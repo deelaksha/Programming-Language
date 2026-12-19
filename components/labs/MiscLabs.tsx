@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import * as B from '@/lib/binary';
+import Icon from '../ui/Icon';
 import { BitRow, LabFrame, LabInputs, StepNote, Val, useStepper } from './common';
 
 /* ---------------- voltage → logic level ---------------- */
@@ -145,10 +146,10 @@ export function FloatLab() {
         <Val label="class">{f.kind}</Val>
         <Val label="hex of the 32 bits">0x{B.toBase(bitsU, 16, 8)}</Val>
       </div>
-      <div className="callout info">
-        {f.kind === 'normal' && <>value = (−1)^{f.sign} × (1 + {f.mantissa}/2²³) × 2^({f.exponent} − 127)<br /></>}
-        Stored exactly as: <b className="mono">{exact}</b>
-        {text.trim() !== '' && Number(text) !== f.stored && Number.isFinite(Number(text)) && <> — not exactly {text}! The nearest float was stored.</>}
+      <div className="callout info"><Icon name="info" />
+        <div>{f.kind === 'normal' && <>value = (−1)^{f.sign} × (1 + {f.mantissa}/2²³) × 2^({f.exponent} − 127)<br /></>}
+          Stored exactly as: <b className="mono">{exact}</b>
+          {text.trim() !== '' && Number(text) !== f.stored && Number.isFinite(Number(text)) && <> — not exactly {text}! The nearest float was stored.</>}</div>
       </div>
     </LabFrame>
   );
@@ -310,7 +311,7 @@ export function EtherTypeLab() {
           <span key={i} title={`offset ${i}: ${name}`} className={`${cur ? 'cur' : ''} ${st.i > 0 && !cur ? 'dim' : ''}`} style={{ '--c': c } as React.CSSProperties}>
             {b.toString(16).padStart(2, '0')}<small>{i}</small></span>); })}
       </div>
-      {!enough ? <div className="callout err">An Ethernet header needs at least 14 bytes (6 + 6 + 2).</div> : (<>
+      {!enough ? <div className="callout err"><Icon name="warn" /><div>An Ethernet header needs at least 14 bytes (6 + 6 + 2).</div></div> : (<>
         <StepNote>{st.i === 0 ? 'Step through to parse the header one field at a time.' : fieldNotes[st.i]}</StepNote>
         <div className="table-scroll"><table className="t">
           <thead><tr><th>offset</th><th>field</th><th>raw bytes</th><th>decoded</th></tr></thead>

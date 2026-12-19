@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import * as B from '@/lib/binary';
+import Icon from '../ui/Icon';
 import { BitRow, LabFrame, LabInputs, StepNote, Val, useStepper } from './common';
 
 const W = [4, 8, 16, 32];
@@ -73,7 +74,7 @@ export function PositionalLab() {
         <div className="seg" role="group" aria-label="Base">{[2, 8, 10, 16].map(b => <button key={b} className={base === b ? 'on' : ''} aria-pressed={base === b} onClick={() => setBase(b)}>{b}</button>)}</div>
         <input value={digits} onChange={e => setDigits(e.target.value)} className="mono" style={{ width: 160 }} aria-label="digits" />
       </LabInputs>
-      {valid === null ? <div className="callout err">“{digits}” is not a valid base-{base} number: allowed digits are {'0123456789ABCDEF'.slice(0, base).split('').join(' ')}.</div> : (
+      {valid === null ? <div className="callout err"><Icon name="warn" /><div>“{digits}” is not a valid base-{base} number: allowed digits are {'0123456789ABCDEF'.slice(0, base).split('').join(' ')}.</div></div> : (
         <>
           {st.controls}
           <div className="table-scroll"><table className="t">
@@ -224,11 +225,11 @@ export function TwosLab() {
       </table></div>
       {st.i < 3 && <StepNote>{['Step 1 inverts every bit of x.', 'Every 0 became 1 and every 1 became 0: this is the one’s complement ~x.', 'Adding 1 to ~x gives the two’s complement: the bit pattern of −x.'][st.i]}</StepNote>}
       {st.i >= 3 && (
-        <div className="callout ok fade-in">
+        <div className="callout ok fade-in"><Icon name="check" /><div>
           Check: x + (−x) = {B.toUnsigned(x, width)} + {s.result} = {B.toUnsigned(x, width) + s.result}; keeping 8 bits gives <b>{check.result}</b>
           {check.carryFlag ? ' (the carry out of bit 7 is discarded)' : ''}.
           {x === -128 && <> Note: −(−128) is −128 again — there is no +128 in 8 bits. In C, negating INT_MIN is undefined behavior.</>}
-        </div>
+        </div></div>
       )}
     </LabFrame>
   );
