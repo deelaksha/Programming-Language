@@ -21,13 +21,24 @@ export function Ring({ value, size = 18, label }: { value: number; size?: number
   );
 }
 
-const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches;
+const NARROW = '(max-width: 1023px)';
+function useNarrow() {
+  const [n, setN] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW);
+    setN(mq.matches);
+    const f = () => setN(mq.matches);
+    mq.addEventListener('change', f); return () => mq.removeEventListener('change', f);
+  }, []);
+  return n;
+}
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? '/';
   const prog = useProgress();
   const ui = useUi();
   const [drawer, setDrawer] = useState(false);      // phone/tablet: drawer open
+  const narrow = useNarrow();
   const [view, setView] = useState<'all' | 'bookmarks'>('all');
   const activeId = path.startsWith('/learn/') ? path.split('/')[2] : null;
   const ready = readyLessons();
@@ -51,7 +62,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // keep the active lesson visible inside the sidebar (never scrolls the page)
   useEffect(() => { revealIn(document.querySelector('.sb-scroll'), document.querySelector('.sb-lessons a.active')); }, [activeId, open, drawer]);
 
-  const toggleSidebar = () => (isNarrow() ? setDrawer(d => !d) : setUi({ sidebarClosed: !ui.sidebarClosed }));
+  const toggleSidebar = () => (narrow ? setDrawer(d => !d) : setUi({ sidebarClosed: !ui.sidebarClosed }));
+  const sbOpen = narrow ? drawer : !ui.sidebarClosed;
+  // a closed drawer (or collapsed sidebar) must not be reachable with Tab
+  const sbRef = useRef<HTMLElement>(null);
+  useEffect(() => { const el = sbRef.current; if (!el) return; if (sbOpen) el.removeAttribute('inert'); else el.setAttribute('inert', ''); }, [sbOpen]);
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
   const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
   const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : 'Dashboard';
@@ -59,7 +74,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className={`app ${ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}>
       <a href="#main" className="skip">Skip to content</a>
-      <nav className="sidebar" aria-label="Curriculum">
+      <nav className="sidebar" id="curriculum" aria-label="Curriculum" ref={sbRef}>
         <div className="sb-inner">
           <div className="sb-top">
             <div className="sb-brand-row">
@@ -104,7 +119,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="main">
         <header className="topbar">
-          <button className="ghost icon-btn" onClick={toggleSidebar} aria-label={ui.sidebarClosed ? 'Show curriculum' : 'Hide curriculum'} aria-expanded={!ui.sidebarClosed} data-tip="Curriculum" data-tip-pos="right">
+          <button className="ghost icon-btn" onClick={toggleSidebar} aria-label={sbOpen ? 'Hide curriculum' : 'Show curriculum'} aria-expanded={sbOpen} aria-controls="curriculum" data-tip="Curriculum" data-tip-pos="right">
             <Icon name="menu" size={18} /></button>
           <nav className="crumb" aria-label="Breadcrumb">
             {activeLesson && activeMod ? (<>

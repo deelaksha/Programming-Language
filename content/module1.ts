@@ -179,7 +179,7 @@ export const module1: Lesson[] = [
       'Just as in decimal, you add column by column from the right and pass the **carry** to the next column. A CPU adder does exactly this in hardware (Module 2 builds it from logic gates).',
     ],
     terms: [{ term: 'Carry', meaning: 'The 1 passed to the next column when a column sum is 2 or 3.' }, { term: 'Carry flag (CF)', meaning: 'A CPU flag set when an unsigned addition produces a carry out of the top bit.' }, { term: 'Overflow flag (OF)', meaning: 'A CPU flag set when a SIGNED addition gives a result with the wrong sign.' }],
-    lab: { id: 'adder', caption: 'Pick two 8-bit operands and press Step to watch the carry ripple from bit 0 to bit 7.' },
+    lab: { id: 'adder', caption: 'Pick two 8-bit operands and press Play or Next step to watch the carry ripple from bit 0 to bit 7.' },
     internals: ['Each column is a **full adder**: inputs a, b and carry-in; outputs sum = a XOR b XOR cin and carry-out = majority(a, b, cin).', 'The lab also computes the flags an x86-64 `add` instruction would set: CF (unsigned overflow), OF (signed overflow), ZF (result is zero), SF (top bit of the result).'],
     experiments: ['Add 0b01111111 + 1. Which flag turns on?', 'Add 255 + 1. Which flag turns on now, and why is the 8-bit result 0?'],
     debug: { brief: 'A student adds 1011 + 0110 by hand and gets 1101. Use the lab to find the mistake.', hint: 'Set a = 11 and b = 6 and step column by column.', rootCause: 'The correct answer is 10001 (17). The student forgot the carry out of column 1 (1+1 = 10) and the carries that follow.', fix: 'Write the carry above the next column at every step.' },

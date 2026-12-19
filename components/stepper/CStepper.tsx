@@ -10,6 +10,9 @@ import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
 import { realToSnapshots } from '@/lib/real/adapt';
 import type { RealResponse, RealResult } from '@/lib/real/types';
+import { setUi, useUi } from '@/lib/ui-prefs';
+import { toast } from '@/lib/toast';
+import { describeOp } from '@/lib/describe-op';
 
 type Tab = 'explain' | 'vars' | 'memory' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build' | 'stats';
 export type ExecMode = 'sim' | 'real';
@@ -50,8 +53,14 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(600);
   const [tab, setTab] = useState<Tab>('explain');
-  const [split, setSplit] = useState(52);
+  const ui = useUi();
+  const [split, setSplit] = useState(ui.split);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  useEffect(() => { setSplit(ui.split); }, [ui.split]);
   const [fs, setFs] = useState(false);
+  const [clearedAt, setClearedAt] = useState(0);     // terminal "clear": hide output written before this offset
+  const [termMax, setTermMax] = useState(false);
   const [stopReason, setStopReason] = useState('');
   const [execMode, setExecMode] = useState<ExecMode>(realOnly ? 'real' : exec);
   const [real, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
@@ -72,7 +81,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   }, [saved]);
 
   const compile = useCallback(async (src: string, how: ExecMode = execMode) => {
-    setIdx(0); setPlaying(false); setStopReason(''); setRunError('');
+    setIdx(0); setPlaying(false); setStopReason(''); setRunError(''); setClearedAt(0);
     if (how === 'sim') {
       const r = runC(src);
       setReal(null); setResult(r); setMode('run');
@@ -220,46 +229,62 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     const rect = host.getBoundingClientRect();
     const el = e.currentTarget as HTMLElement; el.classList.add('drag');
     const move = (ev: PointerEvent) => setSplit(Math.min(80, Math.max(25, ((ev.clientX - rect.left) / rect.width) * 100)));
-    const up = () => { el.classList.remove('drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    const up = () => { el.classList.remove('drag'); setUi({ split: Math.round(splitRef.current) }); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     e.preventDefault();
   };
   const splitKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') { setSplit(x => Math.max(25, x - 3)); e.preventDefault(); e.stopPropagation(); }
-    if (e.key === 'ArrowRight') { setSplit(x => Math.min(80, x + 3)); e.preventDefault(); e.stopPropagation(); }
+    if (e.key === 'ArrowLeft') { setUi({ split: Math.max(25, split - 3) }); e.preventDefault(); e.stopPropagation(); }
+    if (e.key === 'ArrowRight') { setUi({ split: Math.min(80, split + 3) }); e.preventDefault(); e.stopPropagation(); }
   };
 
+  const execSrc = execLine ? lines[execLine - 1]?.trim() ?? '' : '';
+  const opName = execSrc ? describeOp(execSrc) : null;
+  const fullOut = ce ? '' : cur?.output ?? '';
+  const shownOut = fullOut.length >= clearedAt ? fullOut.slice(clearedAt) : fullOut;
+  const termText = () => {
+    const parts = ['$ ./a.out'];
+    if (ce) parts.push(ce.message); else parts.push(shownOut);
+    if (cur?.error) parts.push(cur.error);
+    if (cur?.kind === 'end') parts.push(`[exit status ${result?.exitCode}]`);
+    return parts.join('\n');
+  };
+  const copyTerm = async () => {
+    try { await navigator.clipboard.writeText(termText()); toast('Output copied'); } catch { toast('Copy failed: clipboard not available', 'err'); }
+  };
+  const ceLines = !ce ? [] : execMode === 'real' ? ce.message.split('\n') : [`prog.c:${ce.line}: error: ${ce.message.split('\n')[0]}`];
+  const showInsp = !ui.inspCollapsed;
   const inComment = { v: false };
   return (
-    <div className={`stepper ${fs ? 'fs' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace">
+    <div className={`stepper ${fs ? 'fs' : ''} ${termMax ? 'term-max' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace">
       <div className="st-bar" role="toolbar" aria-label="Workspace controls">
         <div className="tb-group">
           {mode === 'edit'
-            ? <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} title="Compile and run (Ctrl+Enter)"><Icon name="play" size={14} fill />Run</button>
-            : <button onClick={() => { setMode('edit'); setPlaying(false); }} title="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
-          {execMode === 'real' && mode === 'run' && <button className={`ghost ${loading ? '' : ''}`} onClick={() => compile(code)} disabled={loading} title="Compile and run again in a fresh sandbox"><Icon name="restart" size={14} /><span className="lbl">Re-run</span></button>}
+            ? <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile and run (Ctrl+Enter)"><Icon name="play" size={14} fill />Run</button>
+            : <button onClick={() => { setMode('edit'); setPlaying(false); }} data-tip="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
+          {execMode === 'real' && mode === 'run' && <button className={`ghost ${loading ? '' : ''}`} onClick={() => compile(code)} disabled={loading} data-tip="Compile and run again in a fresh sandbox"><Icon name="restart" size={14} /><span className="lbl">Re-run</span></button>}
         </div>
         {running && <>
           <span className="sep" />
           <div className="tb-group" role="group" aria-label="Step controls">
-            <button className="icon-btn" onClick={() => go(0)} disabled={idx === 0} title="Restart: go to the first step" aria-label="Restart"><Icon name="restart" /></button>
-            <button className="icon-btn" onClick={() => go(idx - 1)} disabled={idx === 0} title="Previous step (←)" aria-label="Previous step"><Icon name="stepBack" /></button>
-            <button className="primary" onClick={stepInto} disabled={idx >= last} title={advanced ? 'Step into: next step, entering function calls (F11 or →)' : 'Next step (→)'}>
+            <button className="icon-btn" onClick={() => go(0)} disabled={idx === 0} data-tip="Restart" aria-label="Restart"><Icon name="restart" /></button>
+            <button className="icon-btn" onClick={() => go(idx - 1)} disabled={idx === 0} data-tip="Previous step (←)" aria-label="Previous step"><Icon name="stepBack" /></button>
+            <button className="primary" onClick={stepInto} disabled={idx >= last} data-tip={advanced ? 'Step into (F11 or →)' : 'Next step (→)'}>
               {advanced ? <><Icon name="stepInto" size={15} /><span className="lbl">Step into</span></> : <><span className="lbl">Next</span><Icon name="stepFwd" size={15} /></>}
             </button>
             {advanced && <>
-              <button className="icon-btn" onClick={stepOver} disabled={idx >= last} title="Step over: run calls without stopping inside them (F10)" aria-label="Step over"><Icon name="stepOver" /></button>
-              <button className="icon-btn" onClick={stepOut} disabled={idx >= last || !cur || cur.depth <= 1} title="Step out: finish the current function (Shift+F11)" aria-label="Step out"><Icon name="stepOut" /></button>
+              <button className="icon-btn" onClick={stepOver} disabled={idx >= last} data-tip="Step over (F10)" aria-label="Step over"><Icon name="stepOver" /></button>
+              <button className="icon-btn" onClick={stepOut} disabled={idx >= last || !cur || cur.depth <= 1} data-tip="Step out (Shift+F11)" aria-label="Step out"><Icon name="stepOut" /></button>
             </>}
-            <button className="icon-btn" onClick={() => setPlaying(p => !p)} disabled={idx >= last} title={playing ? 'Pause' : 'Play: run step after step automatically'} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing}>
+            <button className="icon-btn" onClick={() => setPlaying(p => !p)} disabled={idx >= last} data-tip={playing ? 'Pause' : 'Play automatically'} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing}>
               <Icon name={playing ? 'pause' : 'play'} />
             </button>
           </div>
           {advanced && <>
             <span className="sep" />
             <div className="tb-group" role="group" aria-label="Breakpoint navigation">
-              <button className="icon-btn" onClick={reverseCont} disabled={idx === 0} title="Back to the previous breakpoint" aria-label="Reverse continue"><Icon name="back" /></button>
-              <button onClick={cont} disabled={idx >= last} title="Continue to the next breakpoint or watchpoint (F5)"><Icon name="cont" size={14} /><span className="lbl">Continue</span></button>
+              <button className="icon-btn" onClick={reverseCont} disabled={idx === 0} data-tip="Back to the previous breakpoint" aria-label="Reverse continue"><Icon name="back" /></button>
+              <button onClick={cont} disabled={idx >= last} data-tip="Continue to a breakpoint or watchpoint (F5)"><Icon name="cont" size={14} /><span className="lbl">Continue</span></button>
             </div>
           </>}
         </>}
@@ -273,8 +298,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               title={available === false ? 'The sandbox is not available on this server' : 'gcc + gdb in an isolated container: real addresses, registers and system calls'}
               onClick={() => { setExecMode('real'); compile(code, 'real'); }}>Real gcc</button>
           </div>
-          <button className="ghost icon-btn" onClick={resetCode} title="Reset: restore the lesson's original code" aria-label="Reset code"><Icon name="repeat" /></button>
-          <button className="ghost icon-btn" onClick={() => setFs(f => !f)} title={fs ? 'Exit full screen' : 'Full screen'} aria-label={fs ? 'Exit full screen' : 'Full screen'}><Icon name={fs ? 'shrink' : 'expand'} /></button>
+          <button className="ghost icon-btn" onClick={resetCode} data-tip="Restore the original code" data-tip-pos="left" aria-label="Reset code"><Icon name="repeat" /></button>
+          <button className="ghost icon-btn" onClick={() => setFs(f => !f)} data-tip={fs ? 'Exit full screen' : 'Full screen'} data-tip-pos="left" aria-label={fs ? 'Exit full screen' : 'Full screen'}><Icon name={fs ? 'shrink' : 'expand'} /></button>
         </div>
       </div>
       {(execMode === 'real' || (advanced && running)) && (
@@ -294,11 +319,23 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       )}
       {note && <div className="st-note"><Icon name="info" size={14} /><span>{note}</span></div>}
 
-      <div className="st-main" ref={mainRef} style={{ gridTemplateColumns: `${split}% 6px minmax(0, 1fr)` }}>
+      <div className="st-main" ref={mainRef} style={{ gridTemplateColumns: showInsp ? `${split}% 6px minmax(0, 1fr)` : 'minmax(0, 1fr) 0 0' }}>
+        <div className="src-pane">
+        <div className="st-file">
+          <Icon name="file" size={14} /><span className="fname">prog.c</span>
+          <span className="lang">C · {execMode === 'real' ? `gcc -std=${std}` : 'simulated'}</span>
+          {mode === 'edit' && <span className="tiny faint">editing</span>}
+          <span className="spacer" />
+          <button className={`ghost icon-btn sm ${ui.wrap ? 'on' : ''}`} aria-pressed={ui.wrap} onClick={() => setUi({ wrap: !ui.wrap })} aria-label="Wrap long lines" data-tip="Wrap long lines"><Icon name="wrap" size={14} /></button>
+          <button className="ghost icon-btn sm" onClick={() => setUi({ termCollapsed: !ui.termCollapsed })} aria-pressed={!ui.termCollapsed} aria-label={ui.termCollapsed ? 'Show terminal' : 'Hide terminal'} data-tip={ui.termCollapsed ? 'Show terminal' : 'Hide terminal'}>
+            <Icon name={ui.termCollapsed ? 'panelBottomOpen' : 'panelBottomClose'} size={14} /></button>
+          <button className="ghost icon-btn sm" onClick={() => setUi({ inspCollapsed: !ui.inspCollapsed })} aria-pressed={showInsp} aria-label={showInsp ? 'Hide inspector' : 'Show inspector'} data-tip={showInsp ? 'Hide inspector' : 'Show inspector'} data-tip-pos="left">
+            <Icon name={showInsp ? 'panelRightClose' : 'panelRightOpen'} size={14} /></button>
+        </div>
         {mode === 'edit' ? (
           <div className="editor-wrap">
             <div className="nums" aria-hidden>{lines.map((_, i) => i + 1).join('\n')}</div>
-            <textarea value={code} spellCheck={false} aria-label="C source code" rows={Math.max(16, lines.length + 1)}
+            <textarea value={code} spellCheck={false} aria-label="C source code" rows={Math.max(16, lines.length + 1)} className={ui.wrap ? 'wrap' : ''}
               onChange={e => setCode(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; const v = code.slice(0, s) + '    ' + code.slice(t.selectionEnd); setCode(v); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); }
@@ -306,7 +343,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               }} />
           </div>
         ) : (
-          <div className="code" ref={codeRef} aria-label="Source code with execution markers">
+          <div className={`code ${ui.wrap ? 'wrap' : ''}`} ref={codeRef} aria-label="Source code with execution markers">
             <div style={{ padding: '8px 0' }}>
               {lines.map((l, i) => {
                 const n = i + 1;
@@ -327,7 +364,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             </div>
           </div>
         )}
-        <div className="splitter" onPointerDown={dragSplit} onKeyDown={splitKey} role="separator" aria-orientation="vertical" aria-label="Resize panels" aria-valuenow={Math.round(split)} aria-valuemin={25} aria-valuemax={80} tabIndex={0} />
+        </div>
+        {showInsp && <><div className="splitter" onPointerDown={dragSplit} onKeyDown={splitKey} role="separator" aria-orientation="vertical" aria-label="Resize panels" aria-valuenow={Math.round(split)} aria-valuemin={25} aria-valuemax={80} tabIndex={0} />
         <div className="insp">
           <div className="tabs" role="tablist" aria-label="Inspector">
             {tabList.map(([t, label]) => (
@@ -352,37 +390,50 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             )}
             {!ce && cur && tab === 'explain' && (
               <div className="explain" key={idx}>
-                <div className="flow" aria-label="What this step did">
-                  <div><h5><Icon name="code" size={12} />Line executed</h5>
-                    <div className="src-line">{execLine ? <><span className="faint">{execLine}│</span> {lines[execLine - 1]?.trim()}</> : <span className="none">{execMode === 'real' && idx === 0 ? 'nothing yet — stopped at main' : 'program start-up'}</span>}</div></div>
-                  <div><h5><Icon name="layers" size={12} />Values</h5>
-                    {diffs.length ? diffs.slice(0, 4).map((d, i) => (
-                      <div key={i} className="chg-item pulse"><span className="nm">{d.name}</span>{' '}
-                        {d.before === '(did not exist)' ? <span className="tag data" style={{ fontSize: 10, padding: '0 5px' }}>new</span> : <span className="before">{clip(d.before, 16)}</span>}
-                        {' → '}<span className="after">{clip(d.after, 22)}</span></div>
-                    )) : <span className="none">nothing changed</span>}
-                    {diffs.length > 4 && <div className="tiny faint">+{diffs.length - 4} more (Variables)</div>}
+                <div className="live" aria-label="What this step did">
+                  <div className="live-row">
+                    <span className="live-k">Line</span>
+                    <div className="live-v">{execLine ? <code className="src-line"><span className="faint">{execLine}│</span> {execSrc}</code>
+                      : <span className="none">{execMode === 'real' && idx === 0 ? 'nothing yet — stopped at the start of main' : 'program start-up'}</span>}</div>
                   </div>
-                  <div><h5><Icon name="memory" size={12} />Memory</h5>
-                    {changedObjs.length ? changedObjs.map(v => (
-                      <div key={v.addr} className="mem-bytes pulse"><span>0x{v.addr.toString(16)}</span> {v.bytes.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(' ')}{v.bytes.length > 8 ? ' …' : ''}</div>
-                    )) : <span className="none">no bytes written</span>}
+                  {opName && <div className="live-row"><span className="live-k">Operation</span><div className="live-v"><b>{opName}</b></div></div>}
+                  <div className="live-row">
+                    <span className="live-k">Values</span>
+                    <div className="live-v">
+                      {diffs.length ? (
+                        <table className="live-vals"><thead><tr><th>variable</th><th>previous</th><th>new</th></tr></thead><tbody>
+                          {diffs.slice(0, 4).map((d, i) => (
+                            <tr key={i} className="pulse"><td className="nm">{d.name}</td>
+                              <td className="before">{d.before === '(did not exist)' ? <span className="tag data">new</span> : clip(d.before, 18)}</td>
+                              <td className="after">{clip(d.after, 24)}</td></tr>
+                          ))}
+                        </tbody></table>
+                      ) : <span className="none">no variable changed</span>}
+                      {diffs.length > 4 && <div className="tiny faint">+{diffs.length - 4} more in Variables</div>}
+                    </div>
                   </div>
-                  <div><h5><Icon name="terminal" size={12} />Output</h5>
-                    {newOutput ? <div className="out pulse">{JSON.stringify(newOutput).slice(1, -1)}</div> : <span className="none">none</span>}
+                  <div className="live-row">
+                    <span className="live-k">Memory</span>
+                    <div className="live-v">
+                      {changedObjs.length ? changedObjs.map(v => (
+                        <div key={v.addr} className="mem-bytes pulse"><span className="addr">0x{v.addr.toString(16)}</span> <span className="nm">{v.name}</span> {v.bytes.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(' ')}{v.bytes.length > 8 ? ' …' : ''}</div>
+                      )) : <span className="none">no bytes written</span>}
+                      {changedObjs.length > 0 && <div className="tiny faint">{execMode === 'real' ? 'Real addresses and bytes read by gdb.' : 'Simulated memory: addresses are illustrative.'}</div>}
+                    </div>
                   </div>
+                  {newOutput && <div className="live-row"><span className="live-k">Output</span><div className="live-v"><code className="out pulse">{JSON.stringify(newOutput).slice(1, -1)}</code></div></div>}
+                  <div className="live-row why"><span className="live-k">Why</span><div className="live-v">{cur.explanation}</div></div>
+                  <div className="live-row"><span className="live-k">Next</span><div className="live-v">{nextSnap ? (nextSnap.line ? <code className="src-line"><span className="faint">{nextSnap.line}│</span> {lines[nextSnap.line - 1]?.trim()}</code> : '—') : <span className="none">end of the program</span>}</div></div>
                 </div>
                 {stopReason && <div className="callout info small" role="status"><Icon name="flag" /><div>{stopReason}</div></div>}
-                <p>{cur.explanation}</p>
                 {cur.error && <div className="callout err" role="alert"><Icon name="warn" /><div><b>Runtime error:</b> {cur.error}</div></div>}
                 {cur.warnings.map((w, i) => <div key={i} className="callout"><Icon name="warn" /><div>{w}</div></div>)}
                 {cur.kind === 'end' && result && <div className="callout ok"><Icon name="check" /><div>Process exit status: {result.exitCode}</div></div>}
-                <dl className="kv" style={{ marginTop: 12 }}>
+                <dl className="kv">
                   <dt>Step</dt><dd>{idx} of {last}</dd>
                   {execMode === 'real' && cur.kind !== 'end' && <><dt>Stopped before</dt><dd>line {cur.line}: {lines[cur.line - 1]?.trim()}</dd></>}
                   <dt>Function</dt><dd>{cur.func}(){cur.frames.at(-1)?.args ? ` with ${cur.frames.at(-1)!.args}` : ''}</dd>
                   <dt>Called by</dt><dd>{cur.caller ? `${cur.caller}() at line ${cur.frames.at(-1)?.callLine}` : cur.func === 'main' ? 'C runtime (__libc_start_main)' : '—'}</dd>
-                  <dt>Next stop</dt><dd>{nextSnap ? (nextSnap.line ? `line ${nextSnap.line}: ${lines[nextSnap.line - 1]?.trim()}` : '') : '(end)'}</dd>
                 </dl>
               </div>
             )}
@@ -438,7 +489,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               </div>
             )}
           </div>
-        </div>
+        </div></>}
       </div>
       {running && (
         <div className="timeline">
@@ -448,12 +499,30 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           {advanced && cur && <span className="stat">depth {cur.depth}</span>}
         </div>
       )}
-      <div className="term" aria-label="Terminal output" aria-live="polite">
-        <span className="prompt">$ ./a.out{'\n'}</span>
-        {ce ? <span className="err">prog.c:{ce.line}: error: {ce.message.split('\n')[0]}{'\n'}</span> : cur?.output}
-        {cur?.error && <span className="err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
-        {cur?.kind === 'end' && <span className="exit">{'\n'}[exit status {result?.exitCode}]</span>}
-        {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
+      <div className={`term-wrap ${ui.termCollapsed ? 'collapsed' : ''}`}>
+        <div className="term-head">
+          <button className="ghost small term-toggle" onClick={() => setUi({ termCollapsed: !ui.termCollapsed })} aria-expanded={!ui.termCollapsed} aria-controls="term-body">
+            <Icon name="chevronRight" size={13} className="chev" /><Icon name="terminal" size={13} />Terminal</button>
+          {!ui.termCollapsed && <span className="term-legend" aria-hidden><i className="t-cmd">command</i><i className="t-out">stdout</i><i className="t-err">stderr</i><i className="t-info">info</i></span>}
+          <span className="spacer" />
+          {!ui.termCollapsed && <>
+            <button className="ghost icon-btn sm" onClick={copyTerm} aria-label="Copy output" data-tip="Copy output"><Icon name="copy" size={14} /></button>
+            <button className="ghost icon-btn sm" onClick={() => setClearedAt(fullOut.length)} disabled={!shownOut} aria-label="Clear terminal" data-tip="Clear"><Icon name="eraser" size={14} /></button>
+            <button className="ghost icon-btn sm" onClick={() => setTermMax(t => !t)} aria-pressed={termMax} aria-label={termMax ? 'Shrink terminal' : 'Enlarge terminal'} data-tip={termMax ? 'Shrink' : 'Enlarge'} data-tip-pos="left">
+              <Icon name={termMax ? 'shrink' : 'expand'} size={14} /></button>
+          </>}
+        </div>
+        {!ui.termCollapsed && (
+          <div className="term" id="term-body" aria-label="Terminal output" aria-live="polite">
+            <span className="t-cmd">$ {execMode === 'real' ? `gcc -std=${std} -g -O0 -Wall -Wextra prog.c && ./a.out` : './a.out'}{'\n'}</span>
+            {ce ? ceLines.map((l, i) => <span key={i} className={/error:/.test(l) ? 't-err' : /warning:/.test(l) ? 't-warn' : /note:|^\s/.test(l) ? 't-info' : 't-err'}>{l}{'\n'}</span>)
+              : <span className="t-out">{shownOut}</span>}
+            {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
+            {cur?.kind === 'end' && <span className={result?.exitCode === 0 ? 't-info' : 't-warn'}>{'\n'}[process exited with status {result?.exitCode}]</span>}
+            {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
+            {!cur && !ce && <span className="t-info">{loading ? 'compiling…' : 'no output yet — press Run'}</span>}
+          </div>
+        )}
       </div>
     </div>
   );

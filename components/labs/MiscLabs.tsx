@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import * as B from '@/lib/binary';
-import { BitRow, LabFrame, Val } from './common';
+import { BitRow, LabFrame, LabInputs, StepNote, Val, useStepper } from './common';
 
 /* ---------------- voltage → logic level ---------------- */
 const VIL = 0.8, VIH = 2.0, VMAX = 3.3;
@@ -18,23 +18,23 @@ export function SignalLab() {
   samples.forEach(x => counts[level(x)]++);
   const H = 160, Wd = 480, y = (x: number) => H - 10 - (Math.max(-0.5, Math.min(VMAX + 0.5, x)) + 0.5) / (VMAX + 1) * (H - 20);
   return (
-    <LabFrame title="Voltage → logic level (3.3 V LVTTL input)" kind="sim">
-      <div className="row">
+    <LabFrame title="Voltage → logic level (3.3 V LVTTL input)" kind="sim" objective="See how an input pin turns a noisy voltage into 0 or 1, and why voltages between the thresholds are unreliable.">
+      <LabInputs>
         <label className="small">input voltage <input type="range" min={0} max={3.3} step={0.05} value={v} onChange={e => setV(+e.target.value)} /> <b className="mono">{v.toFixed(2)} V</b></label>
         <label className="small">noise ± <input type="range" min={0} max={1} step={0.05} value={noise} onChange={e => setNoise(+e.target.value)} /> <b className="mono">{noise.toFixed(2)} V</b></label>
         <button className="small" onClick={() => setSeed(s => s + 1)}>new noise sample</button>
-      </div>
-      <svg viewBox={`0 0 ${Wd} ${H}`} width="100%" style={{ maxWidth: 640, background: 'var(--bg3)', borderRadius: 6, marginTop: 10 }} aria-label="signal samples">
+      </LabInputs>
+      <svg viewBox={`0 0 ${Wd} ${H}`} width="100%" className="lab-svg" style={{ maxWidth: 640 }} role="img" aria-label={`48 samples around ${v.toFixed(2)} volts: ${counts.HIGH} read as 1, ${counts.LOW} as 0, ${counts['?']} unreliable`}>
         <rect x="0" y={y(VMAX + 0.5)} width={Wd} height={y(VIH) - y(VMAX + 0.5)} fill="var(--accent)" opacity=".10" />
         <rect x="0" y={y(VIH)} width={Wd} height={y(VIL) - y(VIH)} fill="var(--err)" opacity=".10" />
-        <rect x="0" y={y(VIL)} width={Wd} height={y(-0.5) - y(VIL)} fill="var(--muted)" opacity=".10" />
+        <rect x="0" y={y(VIL)} width={Wd} height={y(-0.5) - y(VIL)} fill="var(--text-3)" opacity=".10" />
         <line x1="0" x2={Wd} y1={y(VIH)} y2={y(VIH)} stroke="var(--accent)" strokeDasharray="4" />
-        <line x1="0" x2={Wd} y1={y(VIL)} y2={y(VIL)} stroke="var(--muted)" strokeDasharray="4" />
+        <line x1="0" x2={Wd} y1={y(VIL)} y2={y(VIL)} stroke="var(--text-3)" strokeDasharray="4" />
         <text x="4" y={y(VIH) - 4} fontSize="10" fill="var(--accent)">V_IH 2.0 V — at or above: HIGH (1)</text>
-        <text x="4" y={y(VIL) + 12} fontSize="10" fill="var(--muted)">V_IL 0.8 V — at or below: LOW (0)</text>
+        <text x="4" y={y(VIL) + 12} fontSize="10" fill="var(--text-3)">V_IL 0.8 V — at or below: LOW (0)</text>
         <text x={Wd - 120} y={(y(VIH) + y(VIL)) / 2 + 4} fontSize="10" fill="var(--err)">undefined zone</text>
-        <polyline fill="none" stroke="var(--warn)" strokeWidth="1.5" points={samples.map((s, i) => `${10 + i * (Wd - 20) / 47},${y(s)}`).join(' ')} />
-        {samples.map((s, i) => <circle key={i} cx={10 + i * (Wd - 20) / 47} cy={y(s)} r="2.5" fill={level(s) === '?' ? 'var(--err)' : level(s) === 'HIGH' ? 'var(--accent)' : 'var(--muted)'} />)}
+        <polyline fill="none" stroke="var(--viz-focus)" strokeWidth="1.5" points={samples.map((s, i) => `${10 + i * (Wd - 20) / 47},${y(s)}`).join(' ')} />
+        {samples.map((s, i) => <circle key={i} cx={10 + i * (Wd - 20) / 47} cy={y(s)} r="2.5" fill={level(s) === '?' ? 'var(--err)' : level(s) === 'HIGH' ? 'var(--accent)' : 'var(--text-3)'} />)}
       </svg>
       <div className="vals">
         <Val label="Samples read as 1">{counts.HIGH}</Val>
@@ -48,42 +48,58 @@ export function SignalLab() {
 }
 
 /* ---------------- ASCII / Unicode / UTF-8 ---------------- */
+const utf8Rule = (cp: number) => cp < 0x80 ? '0xxxxxxx (1 byte, plain ASCII)' : cp < 0x800 ? '110xxxxx 10xxxxxx (2 bytes)' : cp < 0x10000 ? '1110xxxx 10xxxxxx 10xxxxxx (3 bytes)' : '11110xxx 10xxxxxx 10xxxxxx 10xxxxxx (4 bytes)';
 export function TextLab() {
   const [text, setText] = useState('Aa0 €✓');
   const chars = Array.from(text);
-  const total = chars.reduce((n, c) => n + B.utf8(c.codePointAt(0)!).length, 0);
+  const enc = chars.map(c => B.utf8(c.codePointAt(0)!));
+  const total = enc.reduce((n, u) => n + u.length, 0);
+  const st = useStepper(chars.length, text, 'character');
+  const cur = st.i - 1;
   const bitsColored = (b: number) => {
     const s = b.toString(2).padStart(8, '0');
     const prefix = b < 0x80 ? 1 : b >= 0xf0 ? 5 : b >= 0xe0 ? 4 : b >= 0xc0 ? 3 : 2;
-    return <><span style={{ color: 'var(--warn)' }}>{s.slice(0, prefix)}</span>{s.slice(prefix)}</>;
+    return <><span className="marker-bits">{s.slice(0, prefix)}</span>{s.slice(prefix)}</>;
   };
+  const cp = cur >= 0 ? chars[cur].codePointAt(0)! : 0;
   return (
-    <LabFrame title="Character encoding inspector" kind="real">
-      <input value={text} onChange={e => setText(e.target.value.slice(0, 24))} style={{ width: '100%', fontSize: 18 }} aria-label="text" />
-      <p className="small muted">{chars.length} character(s) → {total} byte(s) in UTF-8. <code>strlen()</code> would return {total}. Orange bits are UTF-8 marker bits.</p>
-      <table className="t">
+    <LabFrame title="Character encoding inspector" kind="real" objective="Encode text into UTF-8 bytes one character at a time, and see why strlen() counts bytes, not characters.">
+      <input value={text} onChange={e => setText(e.target.value.slice(0, 24))} className="text-input" aria-label="text to encode" />
+      {st.controls}
+      <div className="byte-stream" aria-label="encoded bytes">
+        {enc.flatMap((u, ci) => u.map((b, j) => (
+          <span key={`${ci}-${j}`} className={`${ci < st.i ? 'on' : ''} ${ci === cur ? 'cur' : ''}`}>{ci < st.i ? b.toString(16).padStart(2, '0') : '··'}</span>
+        )))}
+        <span className="small muted bs-count">{enc.slice(0, st.i).reduce((n, u) => n + u.length, 0)} / {total} bytes</span>
+      </div>
+      <StepNote tone={st.i >= chars.length && chars.length > 0 ? 'ok' : undefined}>
+        {st.i === 0 ? <>{chars.length} character(s). Step through to encode them; orange bits are UTF-8 marker bits.</>
+          : <>“{chars[cur] === ' ' ? '␠' : chars[cur]}” is U+{cp.toString(16).toUpperCase().padStart(4, '0')} ({cp}). Rule: {utf8Rule(cp)} → <b className="mono">{enc[cur].map(b => b.toString(16).padStart(2, '0')).join(' ')}</b>.
+              {st.i === chars.length && <> Done: {chars.length} characters became <b>{total} bytes</b>, so <code>strlen()</code> returns {total}.</>}</>}
+      </StepNote>
+      <div className="table-scroll"><table className="t">
         <thead><tr><th>char</th><th>code point</th><th>decimal</th><th>UTF-8 bytes (hex)</th><th>UTF-8 bytes (binary)</th><th>ASCII?</th></tr></thead>
         <tbody>{chars.map((c, i) => {
-          const cp = c.codePointAt(0)!; const u = B.utf8(cp);
+          const p = c.codePointAt(0)!; const u = enc[i];
           return (
-            <tr key={i}>
-              <td style={{ fontSize: 18 }}>{c === ' ' ? '␠' : c}</td>
-              <td>U+{cp.toString(16).toUpperCase().padStart(4, '0')}</td>
-              <td>{cp}</td>
+            <tr key={i} className={i === cur ? 'active' : ''}>
+              <td className="big-char">{c === ' ' ? '␠' : c}</td>
+              <td>U+{p.toString(16).toUpperCase().padStart(4, '0')}</td>
+              <td>{p}</td>
               <td>{u.map(b => b.toString(16).padStart(2, '0')).join(' ')}</td>
-              <td style={{ textAlign: 'left' }}>{u.map((b, j) => <span key={j} style={{ marginRight: 6 }}>{bitsColored(b)}</span>)}</td>
-              <td>{cp < 128 ? 'yes' : 'no'}</td>
+              <td className="left">{u.map((b, j) => <span key={j} className="byte-bits">{bitsColored(b)}</span>)}</td>
+              <td>{p < 128 ? 'yes' : 'no'}</td>
             </tr>
           );
         })}</tbody>
-      </table>
-      <details style={{ marginTop: 10 }}>
-        <summary className="small">Printable ASCII table (32–126)</summary>
-        <div className="hexdump" style={{ marginTop: 6 }}>
+      </table></div>
+      <details className="lab-details">
+        <summary className="small">Printable ASCII table (32–126) — click a character to append it</summary>
+        <div className="hexdump">
           {Array.from({ length: 95 }, (_, i) => i + 32).map(c => (
-            <span key={c} title={`${c} = 0x${c.toString(16)}`} style={{ cursor: 'pointer' }} onClick={() => setText(t => (t + String.fromCharCode(c)).slice(0, 24))}>
+            <button key={c} className="ascii-cell" aria-label={`append ${String.fromCharCode(c)} (${c})`} onClick={() => setText(t => (t + String.fromCharCode(c)).slice(0, 24))}>
               {String.fromCharCode(c)} <small className="muted">{c}</small>
-            </span>
+            </button>
           ))}
         </div>
       </details>
@@ -99,15 +115,29 @@ export function FloatLab() {
   const bits = B.bitsOf(bitsU, 32);
   const exact = Number.isFinite(f.stored) ? f.stored.toPrecision(24).replace(/\.?0+$/, '') : String(f.stored);
   const toggle = (i: number) => { const b = [...bits]; b[i] ^= 1; const u = B.fromBits(b); setBitsU(u); setText(String(B.float32FromBits(u))); };
-  const color = (i: number) => i === 0 ? 'var(--err)' : i <= 8 ? 'var(--warn)' : 'var(--accent2)';
+  const color = (i: number) => i === 0 ? 'var(--f-sign)' : i <= 8 ? 'var(--f-exp)' : 'var(--f-frac)';
+  const st = useStepper(4, bitsU, 'field');
+  const inField = (i: number) => st.i === 1 ? i === 0 : st.i === 2 ? i >= 1 && i <= 8 : st.i === 3 ? i >= 9 : false;
+  const exp = f.kind === 'normal' ? f.exponent - 127 : f.kind === 'subnormal' ? -126 : null;
+  const notes = [
+    'Step through to decode the 32 bits field by field.',
+    <>Sign bit = <b>{f.sign}</b>: the number is {f.sign ? 'negative' : 'positive'}.</>,
+    <>Exponent field = {B.toBase(f.exponent, 2, 8)}₂ = <b>{f.exponent}</b>. {f.kind === 'normal' ? <>Subtract the bias 127: the scale is 2^{exp}.</> : f.exponent === 0 ? 'All zeros: zero or a subnormal number (scale 2^−126, no hidden 1).' : 'All ones: infinity or NaN.'}</>,
+    <>Fraction field = 0x{f.mantissa.toString(16).padStart(6, '0')} = {f.mantissa}. {f.kind === 'normal' ? <>With the hidden leading 1 the significand is 1 + {f.mantissa}/2²³ = {(1 + f.mantissa / 2 ** 23).toPrecision(9)}.</> : null}</>,
+    <>{f.kind === 'normal' ? <>(−1)^{f.sign} × {(1 + f.mantissa / 2 ** 23).toPrecision(9)} × 2^{exp} = </> : 'Value = '}<b className="mono">{exact}</b></>,
+  ];
   return (
-    <LabFrame title="IEEE 754 single-precision (float) explorer" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
+    <LabFrame title="IEEE 754 single-precision (float) explorer" kind="real" objective="Decode the 32 bits of a float into sign, exponent and fraction, and see the exact value that is really stored.">
+      <LabInputs>
         <input className="mono" value={text} onChange={e => { setText(e.target.value); const v = Number(e.target.value); if (e.target.value.trim() !== '' && !Number.isNaN(v)) setBitsU(B.float32Parts(v).bits); }} style={{ width: 180 }} aria-label="decimal value" />
         {['0.1', '0.2', '0.3', '1', '-2.5', '16777217', '1e-45', 'Infinity'].map(s => <button key={s} className="small" onClick={() => { setText(s); setBitsU(B.float32Parts(Number(s)).bits); }}>{s}</button>)}
-      </div>
-      <BitRow bits={bits} onToggle={toggle} colors={color} compact labels={false} />
-      <p className="small"><span style={{ color: 'var(--err)' }}>■ sign (1)</span> <span style={{ color: 'var(--warn)' }}>■ exponent (8)</span> <span style={{ color: 'var(--accent2)' }}>■ fraction/mantissa (23)</span></p>
+      </LabInputs>
+      {st.controls}
+      <BitRow bits={bits} onToggle={toggle} colors={color} compact labels={false} focus={inField} dim={st.i > 0 && st.i < 4 ? i => !inField(i) : undefined} />
+      <p className="legend small"><span className="sw" style={{ '--c': 'var(--f-sign)' } as React.CSSProperties}>sign (1 bit)</span>
+        <span className="sw" style={{ '--c': 'var(--f-exp)' } as React.CSSProperties}>exponent (8 bits)</span>
+        <span className="sw" style={{ '--c': 'var(--f-frac)' } as React.CSSProperties}>fraction (23 bits)</span></p>
+      <StepNote tone={st.i === 4 ? 'ok' : undefined}>{notes[st.i]}</StepNote>
       <div className="vals">
         <Val label="sign">{f.sign} ({f.sign ? 'negative' : 'positive'})</Val>
         <Val label="exponent field">{f.exponent} → 2^{f.kind === 'normal' ? f.exponent - 127 : f.kind === 'subnormal' ? -126 : '—'}</Val>
@@ -115,7 +145,7 @@ export function FloatLab() {
         <Val label="class">{f.kind}</Val>
         <Val label="hex of the 32 bits">0x{B.toBase(bitsU, 16, 8)}</Val>
       </div>
-      <div className="callout info" style={{ marginTop: 10 }}>
+      <div className="callout info">
         {f.kind === 'normal' && <>value = (−1)^{f.sign} × (1 + {f.mantissa}/2²³) × 2^({f.exponent} − 127)<br /></>}
         Stored exactly as: <b className="mono">{exact}</b>
         {text.trim() !== '' && Number(text) !== f.stored && Number.isFinite(Number(text)) && <> — not exactly {text}! The nearest float was stored.</>}
@@ -131,23 +161,32 @@ export function EndianLab() {
   const v = B.parseInBase(hex, 16) ?? 0;
   const vv = B.toUnsigned(v, size * 8);
   const base = 0x1000;
+  const st = useStepper(size, `${vv}-${size}`, 'byte');
+  const hx = (b: number) => b.toString(16).padStart(2, '0').toUpperCase();
   const row = (endian: 'little' | 'big', label: string) => (
-    <tr><th style={{ textAlign: 'left' }}>{label}</th>{B.bytesOf(vv, size, endian).map((b, i) => <td key={i}><b>{b.toString(16).padStart(2, '0').toUpperCase()}</b></td>)}</tr>
+    <tr><th className="left">{label}</th>{B.bytesOf(vv, size, endian).map((b, i) => <td key={i} className={`${i === st.i - 1 ? 'cur' : ''} ${i >= st.i ? 'empty' : ''}`}>{i < st.i ? <b>{hx(b)}</b> : '··'}</td>)}</tr>
   );
+  const j = st.i - 1;
+  const le = B.bytesOf(vv, size, 'little'), be = B.bytesOf(vv, size, 'big');
   return (
-    <LabFrame title="Byte-order explorer" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
+    <LabFrame title="Byte-order explorer" kind="real" objective="Store a multi-byte value into memory one address at a time and compare little-endian with big-endian order.">
+      <LabInputs>
         <span className="mono">0x</span><input className="mono" value={hex} onChange={e => setHex(e.target.value.replace(/[^0-9a-fA-F]/g, '').slice(0, 8))} style={{ width: 120 }} aria-label="hex value" />
-        {[2, 4].map(s => <button key={s} className={`small ${size === s ? 'on' : ''}`} onClick={() => setSize(s)}>{s * 8}-bit</button>)}
+        <div className="seg" role="group" aria-label="Size">{[2, 4].map(s => <button key={s} className={size === s ? 'on' : ''} aria-pressed={size === s} onClick={() => setSize(s)}>{s * 8}-bit</button>)}</div>
         <span className="mono small muted">value = 0x{B.toBase(vv, 16, size * 2)} = {vv}</span>
-      </div>
-      <table className="t">
+      </LabInputs>
+      {st.controls}
+      <div className="table-scroll"><table className="t">
         <thead><tr><th>address →</th>{Array.from({ length: size }, (_, i) => <th key={i}>0x{(base + i).toString(16)}</th>)}</tr></thead>
         <tbody>
           {row('little', 'Little-endian (x86-64, ARM64 default)')}
           {row('big', 'Big-endian (network byte order)')}
         </tbody>
-      </table>
+      </table></div>
+      <StepNote tone={st.i === size ? 'ok' : undefined}>
+        {st.i === 0 ? `The value needs ${size} bytes at addresses 0x${base.toString(16)} upward. Step through to store them.`
+          : <>Address 0x{(base + j).toString(16)}: little-endian stores byte <b>{hx(le[j])}</b>{j === 0 ? ' — the least significant byte first' : ''}; big-endian stores <b>{hx(be[j])}</b>{j === 0 ? ' — the most significant byte first' : ''}.</>}
+      </StepNote>
       <p className="small">On the wire, a {size * 8}-bit field is sent as {B.bytesOf(vv, size, 'big').map(b => b.toString(16).padStart(2, '0')).join(' ')} (big-endian).
         If x86 code loads those wire bytes directly, it sees 0x{B.toBase(B.bytesOf(vv, size, 'big').reduceRight((acc, b) => acc * 256 + b, 0), 16, size * 2)} — that is why <code>{size === 2 ? 'ntohs' : 'ntohl'}()</code> exists.</p>
       <p className="small muted">Addresses are illustrative.</p>
@@ -158,7 +197,7 @@ export function EndianLab() {
 /* ---------------- logic gates ---------------- */
 const GATES: B.Gate[] = ['AND', 'OR', 'XOR', 'NOT', 'NAND', 'NOR', 'XNOR'];
 function GateSymbol({ g, a, b, out }: { g: B.Gate; a: number; b: number; out: number }) {
-  const wire = (x: number) => x ? 'var(--accent)' : 'var(--muted)';
+  const wire = (x: number) => x ? 'var(--accent)' : 'var(--text-3)';
   const inv = ['NOT', 'NAND', 'NOR', 'XNOR'].includes(g);
   const kind = g === 'NOT' ? 'NOT' : g.endsWith('AND') ? 'AND' : g.includes('X') ? 'XOR' : 'OR';
   return (
@@ -172,11 +211,11 @@ function GateSymbol({ g, a, b, out }: { g: B.Gate; a: number; b: number; out: nu
         <line x1="10" y1="55" x2="70" y2="55" stroke={wire(a)} strokeWidth="4" />
         <text x="10" y="48" fontSize="12" fill="var(--text)">A={a}</text>
       </>}
-      {kind === 'AND' && <path d="M65 20 H105 A35 35 0 0 1 105 90 H65 Z" fill="var(--bg3)" stroke="var(--text)" strokeWidth="2" />}
-      {(kind === 'OR' || kind === 'XOR') && <path d="M62 20 Q120 20 145 55 Q120 90 62 90 Q85 55 62 20 Z" fill="var(--bg3)" stroke="var(--text)" strokeWidth="2" />}
+      {kind === 'AND' && <path d="M65 20 H105 A35 35 0 0 1 105 90 H65 Z" fill="var(--surface-2)" stroke="var(--text)" strokeWidth="2" />}
+      {(kind === 'OR' || kind === 'XOR') && <path d="M62 20 Q120 20 145 55 Q120 90 62 90 Q85 55 62 20 Z" fill="var(--surface-2)" stroke="var(--text)" strokeWidth="2" />}
       {kind === 'XOR' && <path d="M52 20 Q75 55 52 90" fill="none" stroke="var(--text)" strokeWidth="2" />}
-      {kind === 'NOT' && <path d="M70 25 L130 55 L70 85 Z" fill="var(--bg3)" stroke="var(--text)" strokeWidth="2" />}
-      {inv && <circle cx={kind === 'NOT' ? 137 : kind === 'AND' ? 147 : 152} cy="55" r="6" fill="var(--bg3)" stroke="var(--text)" strokeWidth="2" />}
+      {kind === 'NOT' && <path d="M70 25 L130 55 L70 85 Z" fill="var(--surface-2)" stroke="var(--text)" strokeWidth="2" />}
+      {inv && <circle cx={kind === 'NOT' ? 137 : kind === 'AND' ? 147 : 152} cy="55" r="6" fill="var(--surface-2)" stroke="var(--text)" strokeWidth="2" />}
       <line x1={inv ? (kind === 'AND' ? 153 : kind === 'NOT' ? 143 : 158) : (kind === 'AND' ? 140 : 145)} y1="55" x2="205" y2="55" stroke={wire(out)} strokeWidth="4" />
       <text x="180" y="45" fontSize="13" fill="var(--text)" fontWeight="700">{out}</text>
     </svg>
@@ -186,33 +225,41 @@ export function GatesLab() {
   const [g, setG] = useState<B.Gate>('AND');
   const [a, setA] = useState(1);
   const [b, setB] = useState(0);
-  const out = B.gate(g, a, b);
   const rows = g === 'NOT' ? [[0, 0], [1, 0]] : [[0, 0], [0, 1], [1, 0], [1, 1]];
+  const st = useStepper(rows.length, g, 'row');
+  // walking the truth table drives the inputs; otherwise the A/B buttons do
+  const A = st.i > 0 ? rows[st.i - 1][0] : a, Bv = st.i > 0 ? rows[st.i - 1][1] : b;
+  const out = B.gate(g, A, Bv);
+  const rule: Record<B.Gate, string> = { AND: '1 only when both inputs are 1', OR: '1 when at least one input is 1', XOR: '1 when the inputs differ', NOT: 'the opposite of the input',
+    NAND: 'NOT of AND: 0 only when both inputs are 1', NOR: 'NOT of OR: 1 only when both inputs are 0', XNOR: '1 when the inputs are equal' };
   const [na, setNa] = useState(0b1100), [nb, setNb] = useState(0b1010);
   const nibble = (x: number, set: (n: number) => void) => <BitRow bits={B.bitsOf(x, 4)} onToggle={i => set(x ^ (1 << (3 - i)))} labels={false} />;
   const nres = [0, 1, 2, 3].reduce((acc, i) => acc | (B.gate(g, (na >> i) & 1, (nb >> i) & 1) << i), 0);
   return (
-    <LabFrame title="Interactive logic gates" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>{GATES.map(x => <button key={x} className={`small ${g === x ? 'on' : ''}`} onClick={() => setG(x)}>{x}</button>)}</div>
-      <div className="row" style={{ alignItems: 'flex-start', gap: 24 }}>
+    <LabFrame title="Interactive logic gates" kind="real" objective="Drive a gate’s inputs, walk its whole truth table, then apply the same gate to four bit positions at once.">
+      <LabInputs><div className="seg" role="group" aria-label="Gate">{GATES.map(x => <button key={x} className={g === x ? 'on' : ''} aria-pressed={g === x} onClick={() => setG(x)}>{x}</button>)}</div></LabInputs>
+      {st.controls}
+      <div className="gate-view">
         <div>
-          <GateSymbol g={g} a={a} b={b} out={out} />
+          <GateSymbol g={g} a={A} b={Bv} out={out} />
           <div className="row">
-            <button className={a ? 'on' : ''} onClick={() => setA(x => x ^ 1)}>A = {a}</button>
-            {g !== 'NOT' && <button className={b ? 'on' : ''} onClick={() => setB(x => x ^ 1)}>B = {b}</button>}
+            <button className={A ? 'on' : ''} aria-pressed={!!A} onClick={() => { setA(A ^ 1); setB(Bv); st.setI(0); }}>A = {A}</button>
+            {g !== 'NOT' && <button className={Bv ? 'on' : ''} aria-pressed={!!Bv} onClick={() => { setB(Bv ^ 1); setA(A); st.setI(0); }}>B = {Bv}</button>}
           </div>
         </div>
         <table className="t">
           <thead><tr><th>A</th>{g !== 'NOT' && <th>B</th>}<th>{g}</th></tr></thead>
-          <tbody>{rows.map(([x, y]) => (
-            <tr key={`${x}${y}`} className={x === a && (g === 'NOT' || y === b) ? 'active' : ''}><td>{x}</td>{g !== 'NOT' && <td>{y}</td>}<td><b>{B.gate(g, x, y)}</b></td></tr>
+          <tbody>{rows.map(([x, y], ri) => (
+            <tr key={`${x}${y}`} className={x === A && (g === 'NOT' || y === Bv) ? 'active' : ''}><td>{x}</td>{g !== 'NOT' && <td>{y}</td>}<td><b>{st.i === 0 || ri < st.i ? B.gate(g, x, y) : '?'}</b></td></tr>
           ))}</tbody>
         </table>
       </div>
+      <StepNote>{st.i === 0 ? <>{g} outputs {rule[g]}. Press Play to walk the truth table, or flip A and B yourself.</>
+        : <>Row {st.i}: A = {A}{g !== 'NOT' ? `, B = ${Bv}` : ''} → {g} = <b>{out}</b> ({rule[g]}).</>}</StepNote>
       {g !== 'NOT' && (
-        <div style={{ marginTop: 14 }}>
-          <b className="small">The same gate on 4 bit positions at once (what a C bitwise operator does):</b>
-          <table className="t" style={{ marginTop: 6 }}><tbody>
+        <div className="lab-sub">
+          <h4>The same gate on 4 bit positions at once (what a C bitwise operator does)</h4>
+          <table className="t bits-table"><tbody>
             <tr><th>A</th><td>{nibble(na, setNa)}</td></tr>
             <tr><th>B</th><td>{nibble(nb, setNb)}</td></tr>
             <tr><th>{g}</th><td><BitRow bits={B.bitsOf(nres, 4)} labels={false} /></td></tr>
@@ -243,30 +290,43 @@ export function EtherTypeLab() {
   const tci = vlan ? u16(14) : 0;
   const t = B.decodeVlanTci(tci);
   const inner = vlan ? u16(16) : 0;
-  const fieldOf = (i: number) => i < 6 ? ['dst MAC', 'var(--accent)'] : i < 12 ? ['src MAC', 'var(--accent2)'] : i < 14 ? ['EtherType / TPID', 'var(--warn)'] : vlan && i < 16 ? ['VLAN TCI', 'var(--err)'] : vlan && i < 18 ? ['inner EtherType', 'var(--warn)'] : ['payload', 'var(--muted)'];
+  const fieldOf = (i: number): [string, string, number] => i < 6 ? ['dst MAC', 'var(--f-a)', 1] : i < 12 ? ['src MAC', 'var(--f-b)', 2] : i < 14 ? ['EtherType / TPID', 'var(--f-c)', 3]
+    : vlan && i < 16 ? ['VLAN TCI', 'var(--f-d)', 4] : vlan && i < 18 ? ['inner EtherType', 'var(--f-c)', 5] : ['payload', 'var(--text-3)', 99];
   const dec = B.decodeEtherType(et);
+  const nFields = !enough ? 0 : vlan ? 5 : 3;
+  const st = useStepper(nFields, text, 'field');
+  const show = (f: number) => st.i >= f;
+  const fieldNotes = ['', 'Bytes 0–5: destination MAC address — who the frame is for.', 'Bytes 6–11: source MAC address — who sent it.',
+    `Bytes 12–13 read big-endian: (b[12] << 8) | b[13] = 0x${et.toString(16).padStart(4, '0')} — ${dec.text}.`,
+    `Bytes 14–15: the VLAN tag control information. PCP = ${t.pcp}, DEI = ${t.dei}, VLAN ID = ${t.vid}.`,
+    `Bytes 16–17: the real EtherType behind the tag: 0x${inner.toString(16).padStart(4, '0')} — ${B.decodeEtherType(inner).text}.`];
   return (
-    <LabFrame title="Ethernet header & EtherType decoder" kind="real">
-      <div className="row" style={{ marginBottom: 8 }}>{Object.keys(PRESETS).map(k => <button key={k} className="small" onClick={() => setText(PRESETS[k])}>{k}</button>)}</div>
+    <LabFrame title="Ethernet header & EtherType decoder" kind="real" objective="Parse a raw Ethernet frame field by field: MAC addresses, EtherType, and an optional 802.1Q VLAN tag.">
+      <LabInputs>{Object.keys(PRESETS).map(k => <button key={k} className="small" onClick={() => setText(PRESETS[k])}>{k}</button>)}</LabInputs>
       <textarea className="mono" value={text} onChange={e => setText(e.target.value)} rows={2} style={{ width: '100%' }} aria-label="frame bytes in hex" />
-      <div className="hexdump" style={{ marginTop: 8 }}>
-        {bytes.map((b, i) => { const [name, c] = fieldOf(i); return <span key={i} title={`offset ${i}: ${name}`} style={{ borderBottom: `3px solid ${c}` }}>{b.toString(16).padStart(2, '0')}<small className="muted" style={{ display: 'block', fontSize: 9 }}>{i}</small></span>; })}
+      {enough && st.controls}
+      <div className="hexdump frame-bytes">
+        {bytes.map((b, i) => { const [name, c, f] = fieldOf(i); const cur = f === st.i; return (
+          <span key={i} title={`offset ${i}: ${name}`} className={`${cur ? 'cur' : ''} ${st.i > 0 && !cur ? 'dim' : ''}`} style={{ '--c': c } as React.CSSProperties}>
+            {b.toString(16).padStart(2, '0')}<small>{i}</small></span>); })}
       </div>
-      {!enough ? <div className="callout err">An Ethernet header needs at least 14 bytes (6 + 6 + 2).</div> : (
-        <table className="t" style={{ marginTop: 10 }}>
+      {!enough ? <div className="callout err">An Ethernet header needs at least 14 bytes (6 + 6 + 2).</div> : (<>
+        <StepNote>{st.i === 0 ? 'Step through to parse the header one field at a time.' : fieldNotes[st.i]}</StepNote>
+        <div className="table-scroll"><table className="t">
           <thead><tr><th>offset</th><th>field</th><th>raw bytes</th><th>decoded</th></tr></thead>
           <tbody>
-            <tr><td>0–5</td><td>destination MAC</td><td>{mac(0)}</td><td>{bytes[0] === 0xff && mac(0) === 'ff:ff:ff:ff:ff:ff' ? 'broadcast' : bytes[0] & 1 ? 'multicast (bit 0 of byte 0 set)' : 'unicast'}</td></tr>
-            <tr><td>6–11</td><td>source MAC</td><td>{mac(6)}</td><td>{bytes[6] & 2 ? 'locally administered (bit 1 of byte 0 set)' : 'globally unique (OUI)'}</td></tr>
-            <tr><td>12–13</td><td>EtherType</td><td>{bytes[12].toString(16).padStart(2, '0')} {bytes[13].toString(16).padStart(2, '0')}</td><td>(b[12] &lt;&lt; 8) | b[13] = <b>0x{et.toString(16).padStart(4, '0')}</b> — {dec.text}</td></tr>
+            {show(1) && <tr className={st.i === 1 ? 'active' : ''}><td>0–5</td><td>destination MAC</td><td>{mac(0)}</td><td>{bytes[0] === 0xff && mac(0) === 'ff:ff:ff:ff:ff:ff' ? 'broadcast' : bytes[0] & 1 ? 'multicast (bit 0 of byte 0 set)' : 'unicast'}</td></tr>}
+            {show(2) && <tr className={st.i === 2 ? 'active' : ''}><td>6–11</td><td>source MAC</td><td>{mac(6)}</td><td>{bytes[6] & 2 ? 'locally administered (bit 1 of byte 0 set)' : 'globally unique (OUI)'}</td></tr>}
+            {show(3) && <tr className={st.i === 3 ? 'active' : ''}><td>12–13</td><td>EtherType</td><td>{bytes[12].toString(16).padStart(2, '0')} {bytes[13].toString(16).padStart(2, '0')}</td><td>(b[12] &lt;&lt; 8) | b[13] = <b>0x{et.toString(16).padStart(4, '0')}</b> — {dec.text}</td></tr>}
             {vlan && <>
-              <tr><td>14–15</td><td>TCI</td><td>0x{tci.toString(16).padStart(4, '0')}</td><td>PCP = (tci &gt;&gt; 13) &amp; 7 = <b>{t.pcp}</b>, DEI = (tci &gt;&gt; 12) &amp; 1 = <b>{t.dei}</b>, VID = tci &amp; 0xFFF = <b>{t.vid}</b></td></tr>
-              <tr><td>16–17</td><td>inner EtherType</td><td>0x{inner.toString(16).padStart(4, '0')}</td><td>{B.decodeEtherType(inner).text}</td></tr>
+              {show(4) && <tr className={st.i === 4 ? 'active' : ''}><td>14–15</td><td>TCI</td><td>0x{tci.toString(16).padStart(4, '0')}</td><td>PCP = (tci &gt;&gt; 13) &amp; 7 = <b>{t.pcp}</b>, DEI = (tci &gt;&gt; 12) &amp; 1 = <b>{t.dei}</b>, VID = tci &amp; 0xFFF = <b>{t.vid}</b></td></tr>}
+              {show(5) && <tr className={st.i === 5 ? 'active' : ''}><td>16–17</td><td>inner EtherType</td><td>0x{inner.toString(16).padStart(4, '0')}</td><td>{B.decodeEtherType(inner).text}</td></tr>}
             </>}
           </tbody>
-        </table>
-      )}
-      {vlan && <div style={{ marginTop: 8 }}><span className="small muted">TCI bits: </span><BitRow bits={B.bitsOf(tci, 16)} compact labels={false} colors={i => i < 3 ? 'var(--accent)' : i === 3 ? 'var(--warn)' : 'var(--accent2)'} /><p className="small"><span style={{ color: 'var(--accent)' }}>■ PCP (3)</span> <span style={{ color: 'var(--warn)' }}>■ DEI (1)</span> <span style={{ color: 'var(--accent2)' }}>■ VLAN ID (12)</span></p></div>}
+        </table></div>
+      </>)}
+      {vlan && show(4) && <div className="lab-sub"><h4>TCI bits</h4><BitRow bits={B.bitsOf(tci, 16)} compact labels={false} colors={i => i < 3 ? 'var(--f-a)' : i === 3 ? 'var(--f-c)' : 'var(--f-b)'} />
+        <p className="legend small"><span className="sw" style={{ '--c': 'var(--f-a)' } as React.CSSProperties}>PCP (3 bits)</span><span className="sw" style={{ '--c': 'var(--f-c)' } as React.CSSProperties}>DEI (1 bit)</span><span className="sw" style={{ '--c': 'var(--f-b)' } as React.CSSProperties}>VLAN ID (12 bits)</span></p></div>}
       {enough && <p className="small muted">Wrong way on x86: loading bytes 12–13 straight into a uint16_t gives 0x{((bytes[13] << 8) | bytes[12]).toString(16).padStart(4, '0')} (little-endian) instead of 0x{et.toString(16).padStart(4, '0')}.</p>}
     </LabFrame>
   );

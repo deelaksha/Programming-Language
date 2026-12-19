@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import * as B from '@/lib/binary';
-import { BitRow, LabFrame, Val, useStepper } from './common';
+import { BitRow, LabFrame, LabInputs, StepNote, Val, useStepper } from './common';
 
 const W = [4, 8, 16, 32];
 
@@ -14,9 +14,14 @@ export function BitsLab({ width: w0 = 8, showWeights = false }: { width?: number
   const setW = (n: number) => { setWidth(n); setValue(v => B.toUnsigned(v, n)); };
   const weights = bits.map((_, i) => 2 ** (width - 1 - i));
   const ones = bits.filter(Boolean).length;
+  const oneIdx = bits.map((b, i) => (b ? i : -1)).filter(i => i >= 0);   // MSB-first positions of the 1-bits
+  const st = useStepper(oneIdx.length, `${value}-${width}`, 'term');
+  const partial = oneIdx.slice(0, st.i).reduce((acc, i) => acc + weights[i], 0);
+  const curIdx = st.i > 0 ? oneIdx[st.i - 1] : -1;
   return (
-    <LabFrame title="Bit editor & binary calculator" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
+    <LabFrame title="Bit editor & binary calculator" kind="real"
+      objective={showWeights ? 'Read a binary number by adding the place values of the 1-bits, one term at a time.' : 'Flip bits and watch the same pattern read as decimal, signed, hex, octal and binary.'}>
+      <LabInputs>
         <span className="small muted">width</span>
         {W.map(n => <button key={n} className={`small ${width === n ? 'on' : ''}`} onClick={() => setW(n)}>{n} bits{n === 4 ? ' (nibble)' : n === 8 ? ' (byte)' : ''}</button>)}
         <span className="small muted" style={{ marginLeft: 8 }}>set value</span>
@@ -25,12 +30,17 @@ export function BitsLab({ width: w0 = 8, showWeights = false }: { width?: number
         <button className="small" onClick={() => setValue(v => B.toUnsigned(v - 1, width))}>−1</button>
         <button className="small" onClick={() => setValue(0)}>clear</button>
         <button className="small" onClick={() => setValue(B.mask(width))}>all 1s</button>
-      </div>
-      <BitRow bits={bits} onToggle={toggle} weights={showWeights || width <= 16 ? weights : undefined} />
+      </LabInputs>
+      {showWeights && st.controls}
+      <BitRow bits={bits} onToggle={toggle} weights={showWeights || width <= 16 ? weights : undefined}
+        focus={showWeights ? i => i === curIdx : undefined} dim={showWeights && st.i > 0 ? i => !oneIdx.slice(0, st.i).includes(i) : undefined} />
       {showWeights && (
-        <p className="mono small" style={{ marginTop: 10 }}>
-          {bits.map((b, i) => b ? weights[i] : null).filter(x => x !== null).join(' + ') || '0'} = <b>{value}</b>
-        </p>
+        <StepNote tone={st.i >= oneIdx.length && st.i > 0 ? 'ok' : undefined}>
+          {st.i === 0 ? <>{oneIdx.length} bit{oneIdx.length === 1 ? ' is' : 's are'} 1. Step through to add each one’s place value.</> : (<>
+            <span className="mono">{oneIdx.slice(0, st.i).map(i => weights[i]).join(' + ')} = <b>{partial}</b></span>
+            {st.i < oneIdx.length ? <> — bit b{width - 1 - curIdx} adds {weights[curIdx]}.</> : <> — that is the value: <b>{value}</b>.</>}
+          </>)}
+        </StepNote>
       )}
       <div className="vals">
         <Val label="Unsigned decimal">{value}</Val>
@@ -53,24 +63,32 @@ export function PositionalLab() {
   const valid = B.parseInBase(digits, base);
   const ds = digits.toUpperCase().replace(/\s/g, '');
   const n = ds.length;
+  const st = useStepper(valid === null ? 0 : n, `${base}-${ds}`, 'digit');
+  const terms = ds.split('').map((d, i) => parseInt(d, base) * base ** (n - 1 - i));
+  const cur = st.i - 1;
   return (
-    <LabFrame title="Place-value explorer" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
+    <LabFrame title="Place-value explorer" kind="real" objective="See that every digit is multiplied by a power of the base, then all the products are added — in any base.">
+      <LabInputs>
         <span className="small muted">base</span>
-        {[2, 8, 10, 16].map(b => <button key={b} className={`small ${base === b ? 'on' : ''}`} onClick={() => setBase(b)}>{b}</button>)}
+        <div className="seg" role="group" aria-label="Base">{[2, 8, 10, 16].map(b => <button key={b} className={base === b ? 'on' : ''} aria-pressed={base === b} onClick={() => setBase(b)}>{b}</button>)}</div>
         <input value={digits} onChange={e => setDigits(e.target.value)} className="mono" style={{ width: 160 }} aria-label="digits" />
-      </div>
+      </LabInputs>
       {valid === null ? <div className="callout err">“{digits}” is not a valid base-{base} number: allowed digits are {'0123456789ABCDEF'.slice(0, base).split('').join(' ')}.</div> : (
         <>
-          <table className="t">
-            <thead><tr><th>position k</th>{ds.split('').map((_, i) => <th key={i}>{n - 1 - i}</th>)}</tr></thead>
+          {st.controls}
+          <div className="table-scroll"><table className="t">
+            <thead><tr><th>position k</th>{ds.split('').map((_, i) => <th key={i} className={i === cur ? 'cur' : ''}>{n - 1 - i}</th>)}</tr></thead>
             <tbody>
-              <tr><td>digit</td>{ds.split('').map((d, i) => <td key={i}><b>{d}</b></td>)}</tr>
-              <tr><td>place value {base}^k</td>{ds.split('').map((_, i) => <td key={i}>{base ** (n - 1 - i)}</td>)}</tr>
-              <tr><td>digit × place</td>{ds.split('').map((d, i) => <td key={i}>{parseInt(d, base) * base ** (n - 1 - i)}</td>)}</tr>
+              <tr><td>digit</td>{ds.split('').map((d, i) => <td key={i} className={i === cur ? 'cur' : ''}><b>{d}</b></td>)}</tr>
+              <tr><td>place value {base}^k</td>{ds.split('').map((_, i) => <td key={i} className={i === cur ? 'cur' : ''}>{base ** (n - 1 - i)}</td>)}</tr>
+              <tr><td>digit × place</td>{terms.map((t, i) => <td key={i} className={i === cur ? 'cur' : ''}>{i < st.i ? t : ''}</td>)}</tr>
             </tbody>
-          </table>
-          <p className="mono" style={{ marginTop: 10 }}>{ds.split('').map((d, i) => `${parseInt(d, base)}×${base}^${n - 1 - i}`).join(' + ')} = <b>{valid}</b> (decimal)</p>
+          </table></div>
+          <StepNote tone={st.i >= n && n > 0 ? 'ok' : undefined}>
+            {st.i === 0 ? 'Step through the digits from left (highest place) to right.'
+              : <><span className="mono">{terms.slice(0, st.i).join(' + ')} = <b>{terms.slice(0, st.i).reduce((a, b) => a + b, 0)}</b></span>
+                {st.i < n ? <> — digit {ds[cur]} × {base}^{n - 1 - cur} = {terms[cur]}.</> : <> — so {ds} in base {base} is <b>{valid}</b> in decimal.</>}</>}
+          </StepNote>
         </>
       )}
     </LabFrame>
@@ -88,17 +106,17 @@ export function BaseConvLab({ showTrace = false }: { showTrace?: boolean }) {
   const bin = B.toBase(v, 2);
   const padded = bin.padStart(Math.ceil(bin.length / 4) * 4, '0');
   return (
-    <LabFrame title="Number base converter" kind="real">
+    <LabFrame title="Number base converter" kind="real" objective="Convert between bases, see why one hex digit is exactly four bits, and follow the repeated-division method.">
       <div className="grid2">
         {fields.map(([label, base]) => {
           const shown = edit && edit.base === base ? edit.text : B.toBase(v, base);
           const bad = edit && edit.base === base && B.parseInBase(edit.text, base) === null && edit.text.trim() !== '';
           return (
             <label key={base} className="small">{label} (base {base})<br />
-              <input className="mono" style={{ width: '100%', borderColor: bad ? 'var(--err)' : undefined }} value={shown}
+              <input className="mono" style={{ width: '100%' }} aria-invalid={!!bad} value={shown}
                 onChange={e => { const t = e.target.value; setEdit({ base, text: t }); const p = B.parseInBase(t, base); if (p !== null && p <= 0xffffffff) setV(p); }}
                 onBlur={() => setEdit(null)} aria-label={label} />
-              {bad && <span style={{ color: 'var(--err)' }}>invalid digit for base {base}</span>}
+              {bad && <span className="err-text">invalid digit for base {base}</span>}
             </label>
           );
         })}
@@ -106,18 +124,16 @@ export function BaseConvLab({ showTrace = false }: { showTrace?: boolean }) {
       <p className="small muted" style={{ marginTop: 10 }}>Binary grouped into nibbles — each group is exactly one hex digit:</p>
       <div className="row mono">
         {padded.match(/.{4}/g)!.map((g, i) => (
-          <div key={i} style={{ textAlign: 'center', background: 'var(--bg3)', borderRadius: 6, padding: '4px 8px' }}>
-            <div>{g}</div><div style={{ color: 'var(--accent)', fontWeight: 700 }}>{parseInt(g, 2).toString(16).toUpperCase()}</div>
-          </div>
+          <div key={i} className="nibble-box"><div>{g}</div><b>{parseInt(g, 2).toString(16).toUpperCase()}</b></div>
         ))}
       </div>
       {showTrace && (
         <div style={{ marginTop: 14 }}>
           <div className="row">
             <b className="small">Repeated division: {v} → base</b>
-            {[2, 8, 16].map(b => <button key={b} className={`small ${target === b ? 'on' : ''}`} onClick={() => setTarget(b)}>{b}</button>)}
+            <div className="seg" role="group" aria-label="Target base">{[2, 8, 16].map(b => <button key={b} className={target === b ? 'on' : ''} aria-pressed={target === b} onClick={() => setTarget(b)}>{b}</button>)}</div>
           </div>
-          <div style={{ margin: '8px 0' }}>{st.controls}</div>
+          {st.controls}
           <table className="t">
             <thead><tr><th>step</th><th>value ÷ {target}</th><th>quotient</th><th>remainder (digit)</th></tr></thead>
             <tbody>
@@ -126,7 +142,11 @@ export function BaseConvLab({ showTrace = false }: { showTrace?: boolean }) {
               ))}
             </tbody>
           </table>
-          {st.i >= trace.length && <p className="fade-in">Read the remainders from bottom to top: <b className="mono">{B.toBase(v, target)}</b></p>}
+          <StepNote tone={st.i >= trace.length ? 'ok' : undefined}>
+            {st.i === 0 ? `Divide ${v} by ${target} repeatedly; each remainder is one digit, starting with the lowest.`
+              : st.i < trace.length ? <>{trace[st.i - 1].value} ÷ {target} = {trace[st.i - 1].quotient}, remainder <b>{trace[st.i - 1].remainder.toString(16).toUpperCase()}</b> — the digit for place {target}^{st.i - 1}. Continue with {trace[st.i - 1].quotient}.</>
+              : <>The quotient reached 0. Read the remainders from bottom to top: <b className="mono">{B.toBase(v, target)}</b></>}
+          </StepNote>
         </div>
       )}
     </LabFrame>
@@ -139,19 +159,30 @@ export function SignedUnsignedLab() {
   const [value, setValue] = useState(0xff);
   const bits = B.bitsOf(value, width);
   const toggle = (i: number) => { const b = [...bits]; b[i] ^= 1; setValue(B.fromBits(b)); };
+  const sw = bits.map((_, i) => (i === 0 ? -(2 ** (width - 1)) : 2 ** (width - 1 - i)));
+  const oneIdx = bits.map((b, i) => (b ? i : -1)).filter(i => i >= 0);
+  const st = useStepper(oneIdx.length, `${value}-${width}`, 'term');
+  const cur = st.i > 0 ? oneIdx[st.i - 1] : -1;
+  const partial = oneIdx.slice(0, st.i).reduce((a, i) => a + sw[i], 0);
   const r = (n: number) => n === 64
     ? { unsignedMax: (2n ** 64n - 1n).toString(), signedMin: (-(2n ** 63n)).toString(), signedMax: (2n ** 63n - 1n).toString() }
     : { unsignedMax: String(B.ranges(n).unsignedMax), signedMin: String(B.ranges(n).signedMin), signedMax: String(B.ranges(n).signedMax) };
   return (
-    <LabFrame title="Signed vs unsigned explorer" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
-        {[8, 16].map(n => <button key={n} className={`small ${width === n ? 'on' : ''}`} onClick={() => { setWidth(n); setValue(v => B.toUnsigned(v, n)); }}>{n} bits</button>)}
+    <LabFrame title="Signed vs unsigned explorer" kind="real" objective="See that the same bits give two numbers: in a signed type the top bit counts as a large negative weight.">
+      <LabInputs>
+        <div className="seg" role="group" aria-label="Width">{[8, 16].map(n => <button key={n} className={width === n ? 'on' : ''} aria-pressed={width === n} onClick={() => { setWidth(n); setValue(v => B.toUnsigned(v, n)); }}>{n} bits</button>)}</div>
         <button className="small" onClick={() => setValue(2 ** (width - 1))}>only MSB</button>
         <button className="small" onClick={() => setValue(B.mask(width))}>all 1s</button>
         <button className="small" onClick={() => setValue(B.mask(width - 1))}>max signed</button>
-      </div>
-      <BitRow bits={bits} onToggle={toggle} weights={bits.map((_, i) => i === 0 ? `−${2 ** (width - 1)}` : 2 ** (width - 1 - i))} colors={i => i === 0 ? 'var(--warn)' : undefined} />
-      <p className="small muted">Signed weights: the MSB (orange) counts as <b>−{2 ** (width - 1)}</b>. Unsigned weights: the MSB counts as +{2 ** (width - 1)}.</p>
+      </LabInputs>
+      {st.controls}
+      <BitRow bits={bits} onToggle={toggle} weights={bits.map((_, i) => i === 0 ? `−${2 ** (width - 1)}` : 2 ** (width - 1 - i))} colors={i => i === 0 ? 'var(--f-sign)' : undefined}
+        focus={i => i === cur} />
+      <StepNote tone={st.i >= oneIdx.length && st.i > 0 ? 'ok' : undefined}>
+        {st.i === 0 ? <>Signed weights: the sign bit (red ring) counts as <b>−{2 ** (width - 1)}</b>; as unsigned it counts +{2 ** (width - 1)}. Step through to add the signed weights.</>
+          : <><span className="mono">{oneIdx.slice(0, st.i).map(i => sw[i]).join(' + ').replace(/\+ -/g, '− ')} = <b>{partial}</b></span>
+            {st.i < oneIdx.length ? <> — bit b{width - 1 - cur} adds {sw[cur]}.</> : <> — the int{width}_t value. As uint{width}_t the same bits are {value}.</>}</>}
+      </StepNote>
       <div className="vals">
         <Val label={`as uint${width}_t (unsigned)`}>{value}</Val>
         <Val label={`as int${width}_t (signed)`}>{B.toSigned(value, width)}</Val>
@@ -177,20 +208,21 @@ export function TwosLab() {
   const add = B.addTrace(s.inverted, 1, width);
   const check = B.addTrace(B.toUnsigned(x, width), s.result, width);
   return (
-    <LabFrame title="Two's complement simulator (8-bit)" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
+    <LabFrame title="Two's complement simulator (8-bit)" kind="real" objective="Negate a number the way the CPU does: invert every bit, add one, then check that x + (−x) wraps to 0.">
+      <LabInputs>
         <span className="small muted">x =</span>
         <input type="number" min={-128} max={127} value={x} onChange={e => setX(Math.max(-128, Math.min(127, Math.trunc(+e.target.value || 0))))} style={{ width: 90 }} aria-label="x" />
         {[5, 6, 1, 0, 127, -128].map(v => <button key={v} className="small" onClick={() => setX(v)}>{v}</button>)}
-      </div>
+      </LabInputs>
       {st.controls}
-      <table className="t" style={{ marginTop: 10 }}>
+      <div className="table-scroll"><table className="t bits-table">
         <tbody>
           <tr><th>x</th><td><BitRow bits={B.bitsOf(s.original, width)} compact labels={false} /></td><td>{B.toSigned(s.original, width)}</td></tr>
-          {st.i >= 1 && <tr className="fade-in"><th>~x (invert every bit)</th><td><BitRow bits={B.bitsOf(s.inverted, width)} compact labels={false} /></td><td>{B.toSigned(s.inverted, width)} <span className="muted small">(one's complement)</span></td></tr>}
+          {st.i >= 1 && <tr className="fade-in"><th>~x (invert every bit)</th><td><BitRow bits={B.bitsOf(s.inverted, width)} compact labels={false} focus={() => st.i === 1} /></td><td>{B.toSigned(s.inverted, width)} <span className="muted small">(one's complement)</span></td></tr>}
           {st.i >= 2 && <tr className="fade-in"><th>~x + 1</th><td><BitRow bits={B.bitsOf(s.result, width)} compact labels={false} /></td><td><b>{B.toSigned(s.result, width)}</b>{add.carryFlag && <span className="muted small"> (carry out discarded)</span>}</td></tr>}
         </tbody>
-      </table>
+      </table></div>
+      {st.i < 3 && <StepNote>{['Step 1 inverts every bit of x.', 'Every 0 became 1 and every 1 became 0: this is the one’s complement ~x.', 'Adding 1 to ~x gives the two’s complement: the bit pattern of −x.'][st.i]}</StepNote>}
       {st.i >= 3 && (
         <div className="callout ok fade-in">
           Check: x + (−x) = {B.toUnsigned(x, width)} + {s.result} = {B.toUnsigned(x, width) + s.result}; keeping 8 bits gives <b>{check.result}</b>
@@ -230,17 +262,17 @@ export function OverflowLab() {
   const frac = (v - (t.signed ? r.signedMin : 0)) / (2 ** t.bits);
   const ang = frac * 2 * Math.PI - Math.PI / 2;
   return (
-    <LabFrame title="Overflow & wrap-around simulator" kind="real">
-      <div className="row" style={{ marginBottom: 10 }}>
-        {OTYPES.map((o, i) => <button key={o.name} className={`small ${ti === i ? 'on' : ''}`} onClick={() => { setTi(i); setRaw(B.toUnsigned(o.signed ? 2 ** (o.bits - 1) - 6 : 2 ** o.bits - 6, o.bits)); setLog([]); }}>{o.name}</button>)}
-      </div>
+    <LabFrame title="Overflow & wrap-around simulator" kind="real" objective="Add and subtract past the end of a type’s range and see unsigned wrap-around next to signed overflow.">
+      <LabInputs>
+        {OTYPES.map((o, i) => <button key={o.name} className={`small ${ti === i ? 'on' : ''}`} aria-pressed={ti === i} onClick={() => { setTi(i); setRaw(B.toUnsigned(o.signed ? 2 ** (o.bits - 1) - 6 : 2 ** o.bits - 6, o.bits)); setLog([]); }}>{o.name}</button>)}
+      </LabInputs>
       <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
         <svg width="170" height="170" viewBox="-85 -85 170 170" aria-label="value wheel">
           <circle r="70" fill="none" stroke="var(--border)" strokeWidth="10" />
-          <circle r="70" fill="none" stroke="var(--accent)" strokeWidth="10" strokeDasharray={`${frac * 440} 440`} transform="rotate(-90)" style={{ transition: 'stroke-dasharray var(--dur)' }} />
-          <line x1="0" y1="0" x2={60 * Math.cos(ang)} y2={60 * Math.sin(ang)} stroke="var(--warn)" strokeWidth="3" style={{ transition: 'all var(--dur)' }} />
-          <text y="-74" textAnchor="middle" fontSize="10" fill="var(--muted)">{t.signed ? `${r.signedMin} | ${r.signedMax}` : `0 | ${r.unsignedMax}`}</text>
-          <text y="5" textAnchor="middle" fontSize="20" fill="var(--text)" fontFamily="monospace">{v}</text>
+          <circle r="70" fill="none" stroke="var(--accent)" strokeWidth="10" strokeDasharray={`${frac * 440} 440`} transform="rotate(-90)" className="anim-step" />
+          <line x1="0" y1="0" x2={60 * Math.cos(ang)} y2={60 * Math.sin(ang)} stroke="var(--viz-focus)" strokeWidth="3" />
+          <text y="-74" textAnchor="middle" fontSize="10" fill="var(--text-2)">{t.signed ? `${r.signedMin} | ${r.signedMax}` : `0 | ${r.unsignedMax}`}</text>
+          <text y="5" textAnchor="middle" fontSize="20" fill="var(--text)">{v}</text>
         </svg>
         <div>
           <BitRow bits={B.bitsOf(raw, t.bits)} compact={t.bits > 8} />
@@ -252,7 +284,7 @@ export function OverflowLab() {
           <p className="small muted">Range of {t.name}: {t.signed ? r.signedMin : 0} … {t.signed ? r.signedMax : r.unsignedMax}. The wheel shows why values “wrap”: past the top they come back round to the bottom.</p>
         </div>
       </div>
-      <ul className="tight mono small">{log.map((l, i) => <li key={i} className={i === 0 ? 'fade-in' : ''} style={{ color: l.includes('UNDEFINED') ? 'var(--err)' : l.includes('wrapped') ? 'var(--warn)' : undefined }}>{l}</li>)}</ul>
+      {log.length > 0 && <ul className="lab-log" aria-live="polite">{log.map((l, i) => <li key={i} className={`${i === 0 ? 'fade-in' : ''} ${l.includes('UNDEFINED') ? 'err-text' : l.includes('wrapped') ? 'warn-text' : ''}`}>{l}</li>)}</ul>}
     </LabFrame>
   );
 }

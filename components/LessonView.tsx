@@ -269,7 +269,9 @@ export default function LessonView({ id }: { id: string }) {
                   note="Run it as it is first. Do not fix anything yet." /></li>
             )}
             <li className={observed ? 'done' : ''}><div className="dbg-n">Observed behavior</div>
-              <p className="small">Run the program and look at the output, the Warnings tab and the variables. Write down what is wrong before reading further.</p>
+              <p className="small">{lesson.debug.code
+                ? 'Run the program and look at the output, the Warnings tab and the variables. Write down what is wrong before reading further.'
+                : `Reproduce the claim with the ${lesson.lab ? 'lab' : 'program'} above and write down what you actually see before reading further.`}</p>
               <button className="small" onClick={() => setObserved(true)} disabled={observed} aria-pressed={observed}><Icon name="eye" size={14} />{observed ? 'Observed' : 'I have observed the problem'}</button></li>
             <li className={observed ? 'done' : ''}><div className="dbg-n">Investigation</div>
               <ul className="small dbg-checks">
