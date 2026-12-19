@@ -455,9 +455,9 @@ table.t tr.active td { background: var(--accent-soft); }
 .splitter { width: 6px; cursor: col-resize; background: var(--border); touch-action: none; position: relative; }
 .splitter:hover, .splitter.drag { background: var(--accent); }
 .insp { display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
-.tabs { display: flex; gap: 0; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); overflow-x: auto; scrollbar-width: none; flex: none; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 10px 8px; font-size: 13px; color: var(--text-2); height: auto; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 9px 9px 7px; font-size: 13px; color: var(--text-2); height: auto; }
 .tabs button:hover:not(:disabled) { background: none; color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--accent); background: none; }
 .tab-body { padding: 14px 16px; overflow: auto; flex: 1; font-size: 14px; max-height: 520px; }

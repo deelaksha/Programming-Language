@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Icon from '../ui/Icon';
 
 /** A row of clickable bits, MSB first. Bits that changed since the last render flash briefly. */
 export function BitRow({ bits, onToggle, weights, labels, dim, colors, compact }: {
@@ -41,9 +42,9 @@ export function LabFrame({ title, children, kind = 'sim' }: { title: string; chi
     <div className={`lab ${fs ? 'fs' : ''}`}>
       <div className="lab-head">
         <b>{title}</b>
-        <span className={`tag ${kind}`}>{kind === 'sim' ? 'Educational simulation' : 'Real computation'}</span>
+        <span className={`tag ${kind}`} title={kind === 'sim' ? 'A deterministic model of the operation, computed in your browser' : 'Computed exactly, the same way the hardware does'}>{kind === 'sim' ? 'Educational simulation' : 'Real computation'}</span>
         <span className="spacer" />
-        <button className="small" onClick={() => setFs(f => !f)}>{fs ? 'Exit full screen' : '⛶ Full screen'}</button>
+        <button className="ghost icon-btn sm" onClick={() => setFs(f => !f)} title={fs ? 'Exit full screen' : 'Full screen'} aria-label={fs ? 'Exit full screen' : 'Full screen'}><Icon name={fs ? 'shrink' : 'expand'} /></button>
       </div>
       {children}
     </div>

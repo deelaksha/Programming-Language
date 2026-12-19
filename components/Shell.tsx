@@ -6,13 +6,14 @@ import { MODULES, readyLessons } from '@/content/curriculum';
 import { PATHS, pathOfModule } from '@/content/paths';
 import { update, useProgress } from '@/lib/progress';
 import Icon from './ui/Icon';
+import { revealIn } from '@/lib/scroll';
 
 export function Ring({ value, size = 18 }: { value: number; size?: number }) {
   const r = (size - 3) / 2, c = 2 * Math.PI * r;
   return (
     <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
       <circle className="track" cx={size / 2} cy={size / 2} r={r} />
-      <circle className="val" cx={size / 2} cy={size / 2} r={r} strokeDasharray={`${c * value} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} strokeLinecap="round" />
+      {value > 0 && <circle className="val" cx={size / 2} cy={size / 2} r={r} strokeDasharray={`${c * value} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} strokeLinecap="round" />}
     </svg>
   );
 }
@@ -45,7 +46,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [drawer]);
   // keep the active lesson visible in the sidebar
-  useEffect(() => { document.querySelector('.sb-lessons a.active')?.scrollIntoView({ block: 'nearest' }); }, [activeId, open]);
+  useEffect(() => { revealIn(document.querySelector('.sb-scroll'), document.querySelector('.sb-lessons a.active')); }, [activeId, open]);
 
   const toggleSidebar = () => (isNarrow() ? setDrawer(d => !d) : setClosed(c => !c));
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
@@ -124,10 +125,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <button className={!prog.settings.advancedPanels ? 'on' : ''} aria-pressed={!prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
               <button className={prog.settings.advancedPanels ? 'on' : ''} aria-pressed={prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
             </div>
-            <button className="ghost icon-btn" onClick={() => update(p => { p.settings.motion = p.settings.motion === 'full' ? 'reduced' : 'full'; })}
-              aria-pressed={prog.settings.motion === 'reduced'} aria-label={prog.settings.motion === 'full' ? 'Reduce motion' : 'Enable motion'} title={prog.settings.motion === 'full' ? 'Animations on — click to reduce motion' : 'Reduced motion — click to enable animations'}>
-              <Icon name={prog.settings.motion === 'full' ? 'play' : 'pause'} />
-            </button>
+            <SettingsMenu />
             <button className="ghost icon-btn" onClick={() => update(p => { p.settings.theme = p.settings.theme === 'dark' ? 'light' : 'dark'; })}
               aria-label={prog.settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Theme">
               <Icon name={prog.settings.theme === 'dark' ? 'sun' : 'moon'} />
@@ -136,6 +134,48 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </header>
         <main id="main" tabIndex={-1} style={{ outline: 'none' }}>{children}</main>
       </div>
+    </div>
+  );
+}
+
+function SettingsMenu() {
+  const prog = useProgress();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('mousedown', close); window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
+  }, [open]);
+  const s = prog.settings;
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)} title="Settings"><Icon name="gear" /></button>
+      {open && (
+        <div className="search-pop" style={{ left: 'auto', right: 0, width: 260, padding: 14, top: 40 }} role="dialog" aria-label="Settings">
+          <div className="stack" style={{ gap: 14 }}>
+            <div><div className="sb-label" style={{ marginBottom: 6 }}>Workspace</div>
+              <div className="seg" role="group" aria-label="Workspace mode">
+                <button className={!s.advancedPanels ? 'on' : ''} aria-pressed={!s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
+                <button className={s.advancedPanels ? 'on' : ''} aria-pressed={s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
+              </div>
+              <p className="tiny muted" style={{ margin: '6px 0 0' }}>Beginner: run, next/previous, play. Advanced: the full debugger.</p></div>
+            <div><div className="sb-label" style={{ marginBottom: 6 }}>Theme</div>
+              <div className="seg" role="group" aria-label="Theme">
+                <button className={s.theme === 'dark' ? 'on' : ''} aria-pressed={s.theme === 'dark'} onClick={() => update(p => { p.settings.theme = 'dark'; })}><Icon name="moon" size={13} />Dark</button>
+                <button className={s.theme === 'light' ? 'on' : ''} aria-pressed={s.theme === 'light'} onClick={() => update(p => { p.settings.theme = 'light'; })}><Icon name="sun" size={13} />Light</button>
+              </div></div>
+            <div><div className="sb-label" style={{ marginBottom: 6 }}>Animations</div>
+              <div className="seg" role="group" aria-label="Animations">
+                <button className={s.motion === 'full' ? 'on' : ''} aria-pressed={s.motion === 'full'} onClick={() => update(p => { p.settings.motion = 'full'; })}>On</button>
+                <button className={s.motion === 'reduced' ? 'on' : ''} aria-pressed={s.motion === 'reduced'} onClick={() => update(p => { p.settings.motion = 'reduced'; })}>Reduced</button>
+              </div></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
