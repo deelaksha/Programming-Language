@@ -10,6 +10,7 @@
     "sandbox:build": "docker build -t b2h-sandbox:dev sandbox"
   },
   "dependencies": {
+    "lucide-react": "^0.460.0",
     "next": "^14.2.33",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

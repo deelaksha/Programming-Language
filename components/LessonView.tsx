@@ -9,6 +9,7 @@ import CStepper from './stepper/CStepper';
 import Lab from './labs';
 import Icon, { type IconName } from './ui/Icon';
 import { revealIn } from '@/lib/scroll';
+import { toast } from '@/lib/toast';
 
 /** Renders `code` and **bold** inside lesson text. */
 export function Rich({ text }: { text: string }) {
@@ -21,7 +22,11 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
   const [picked, setPicked] = useState<number | null>(null);
   const [wrong, setWrong] = useState<number[]>([]);
   const [revealed, setRevealed] = useState(false);
+  const [elim, setElim] = useState<number | null>(null);
   const solved = picked === q.answer || revealed;
+  // hint: rule out one wrong option the learner has not already tried
+  const wrongLeft = q.options.map((_, i) => i).filter(i => i !== q.answer && !wrong.includes(i));
+  const canHint = !solved && elim === null && wrongLeft.length > 1;
   const pick = (i: number) => {
     onAnswer?.(i === q.answer);
     setPicked(i);
@@ -29,20 +34,25 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
   };
   return (
     <div className="quiz-q">
-      {index !== undefined && <div className="qn">Question {index + 1}{total ? ` of ${total}` : ''}</div>}
+      <div className="qhead">
+        {index !== undefined && <div className="qn">Question {index + 1}{total ? ` of ${total}` : ''}</div>}
+        {canHint && <button className="ghost small" onClick={() => setElim(wrongLeft[(q.q.length + q.options.length) % wrongLeft.length])}><Icon name="bulb" size={14} />Hint: remove one option</button>}
+      </div>
       <div className="qtext"><Rich text={q.q} /></div>
       {q.code && <pre>{q.code}</pre>}
       <div className="quiz-opts" role="group" aria-label="Answer options">
         {q.options.map((o, i) => {
           const isRight = solved && i === q.answer;
           const isWrong = wrong.includes(i);
+          const isElim = elim === i && !isWrong;
           return (
-            <button key={i} disabled={solved || isWrong} onClick={() => pick(i)}
-              className={isRight ? 'right' : isWrong ? 'wrong' : solved ? 'dim' : ''}>
+            <button key={i} disabled={solved || isWrong || isElim} onClick={() => pick(i)}
+              className={isRight ? 'right' : isWrong ? 'wrong' : isElim ? 'elim' : solved ? 'dim' : ''}>
               <span className="letter">{String.fromCharCode(65 + i)}</span>
               <span><Rich text={o} /></span>
               {isRight && <span className="mark"><Icon name="check" size={14} />Correct</span>}
               {isWrong && <span className="mark"><Icon name="x" size={14} />Incorrect</span>}
+              {isElim && !solved && <span className="mark">ruled out by hint</span>}
             </button>
           );
         })}
@@ -56,7 +66,7 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
         )}
         {!solved && picked !== null && (
           <div className="row fade-in" style={{ marginTop: 10 }}>
-            <span className="small" style={{ color: 'var(--err)' }}><Icon name="x" size={14} /> Not quite — think about it again and pick another option.</span>
+            <span className="small err-text"><Icon name="x" size={14} /> Not quite — think about it again and pick another option.</span>
             <button className="ghost small" onClick={() => setRevealed(true)}>Show the answer</button>
           </div>
         )}
@@ -67,14 +77,15 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^"|"$/g, '');
 
-interface StageDef { id: string; title: string; kicker: string; icon: IconName; tone: string }
+// Section ids stay stable (deep links such as #visualize); only the labels are shown.
+interface StageDef { id: string; label: string; icon: IconName; tone: string; wide?: boolean }
 
 function Stage({ s, children, right }: { s: StageDef; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section className="stage" id={s.id} aria-labelledby={`${s.id}-h`}>
+    <section className={`stage ${s.wide ? 'wide' : ''}`} id={s.id} aria-labelledby={`${s.id}-h`}>
       <div className="stage-head">
-        <span className={`stage-icon ${s.tone}`}><Icon name={s.icon} size={18} /></span>
-        <div><span className="stage-kicker">{s.kicker}</span><h2 id={`${s.id}-h`}>{s.title}</h2></div>
+        <span className={`stage-icon ${s.tone}`}><Icon name={s.icon} size={16} /></span>
+        <h2 id={`${s.id}-h`}>{s.label}</h2>
         {right && <div className="right">{right}</div>}
       </div>
       {children}
@@ -89,6 +100,7 @@ export default function LessonView({ id }: { id: string }) {
   const [practical, setPractical] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [showHint, setShowHint] = useState(false);
   const [showDebugHint, setShowDebugHint] = useState(false);
+  const [observed, setObserved] = useState(false);
   const [active, setActive] = useState('understand');
   const mod = MODULES.find(m => m.n === lesson.module)!;
   const done = !!prog.completed[id];
@@ -103,13 +115,13 @@ export default function LessonView({ id }: { id: string }) {
   useEffect(() => { visit(id); }, [id]);
 
   const stages: StageDef[] = [
-    { id: 'understand', title: 'Understand the idea', kicker: 'Understand', icon: 'book', tone: '' },
-    ...(lesson.lab ? [{ id: 'visualize', title: 'See it working', kicker: 'Visualize', icon: 'eye' as IconName, tone: 'data' }] : []),
-    ...(lesson.program ? [{ id: 'code', title: 'Run it, step by step', kicker: 'Hands-on coding', icon: 'code' as IconName, tone: 'cpu' }] : []),
-    { id: 'internals', title: 'What really happens inside', kicker: 'Internal implementation', icon: 'cpu', tone: 'cpu' },
-    { id: 'experiments', title: 'Change things and predict', kicker: 'Experiments', icon: 'flask', tone: 'data' },
-    { id: 'debug', title: 'Find the bug', kicker: 'Debugging', icon: 'bug', tone: 'err' },
-    { id: 'check', title: 'Check your understanding', kicker: 'Knowledge check', icon: 'target', tone: 'ok' },
+    { id: 'understand', label: 'Understand', icon: 'book', tone: '' },
+    ...(lesson.lab ? [{ id: 'visualize', label: 'Visualize', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
+    ...(lesson.program ? [{ id: 'code', label: 'Code', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
+    { id: 'internals', label: 'Internals', icon: 'cpu', tone: 'cpu' },
+    { id: 'experiments', label: 'Practice', icon: 'flask', tone: 'data' },
+    { id: 'debug', label: 'Debug', icon: 'bug', tone: 'err', wide: true },
+    { id: 'check', label: 'Quiz', icon: 'quiz', tone: 'ok' },
   ];
   const stageDone: Record<string, boolean> = {
     debug: dbg.revealed || dbg.attempts > 0,
@@ -136,12 +148,14 @@ export default function LessonView({ id }: { id: string }) {
     if (ok) markComplete(id);
   };
   const missingPrereqs = lesson.prerequisites.filter(p => !prog.completed[p]);
-  const objectives = [
-    lesson.lab ? 'Explore it in an interactive visual lab' : null,
-    lesson.program ? (lesson.program.realOnly ? 'Compile and step a real C program with gcc and gdb' : 'Step through a C program and watch memory change') : null,
-    'Diagnose and fix a bug in a debugging challenge',
-    `Predict results in ${lesson.quiz.length} question${lesson.quiz.length > 1 ? 's' : ''} and complete a practical task`,
-  ].filter(Boolean) as string[];
+  // lesson progress = the three checkpoints the app actually records
+  const checkpoints = [
+    { label: 'Debug attempt', ok: stageDone.debug },
+    { label: `Quiz ${quizAnswered}/${lesson.quiz.length}`, ok: quizAnswered >= lesson.quiz.length },
+    { label: 'Practical task', ok: done },
+  ];
+  const cpDone = checkpoints.filter(c => c.ok).length;
+  const bookmark = () => { toggleBookmark(id); toast(bookmarked ? 'Bookmark removed' : 'Lesson bookmarked', bookmarked ? 'info' : 'ok'); };
 
   const stageLinks = (cls: string) => (
     <ol>
@@ -149,7 +163,7 @@ export default function LessonView({ id }: { id: string }) {
         <li key={s.id}>
           <a href={`#${s.id}`} className={active === s.id ? 'on' : ''} aria-current={active === s.id ? 'location' : undefined}
             onClick={() => setActive(s.id)}>
-            {cls === 'rail' ? s.kicker : <><Icon name={s.icon} size={14} />{s.kicker}</>}
+            {cls === 'rail' ? s.label : <><Icon name={s.icon} size={14} />{s.label}</>}
             {cls === 'rail' && stageDone[s.id] && <Icon name="check" size={14} className="ok" label="done" />}
           </a>
         </li>
@@ -161,42 +175,44 @@ export default function LessonView({ id }: { id: string }) {
     <div className="lesson">
       <article className="lesson-main">
         <header className="lesson-head">
-          <div className="eyebrow">
-            <span>{pathOfModule(mod.n).title}</span><span aria-hidden>·</span><span>Module {mod.n}: {mod.title}</span>
-          </div>
-          <h1>{lesson.title}</h1>
-          <p className="summary">{lesson.summary}</p>
-          <div className="lesson-meta">
-            <span className={`status-pill ${done ? 'done' : ''}`}>{done ? <><Icon name="check" size={12} />Completed</> : <><Icon name="clock" size={12} />In progress</>}</span>
-            <span className="tag">{lesson.level}</span>
-            {lesson.program?.realOnly ? <span className="tag real">Real gcc + gdb</span> : lesson.program ? <span className="tag sim">Simulated execution</span> : null}
-            <span className="spacer" />
-            <button className={`small ${bookmarked ? 'on' : ''}`} aria-pressed={bookmarked} onClick={() => toggleBookmark(id)}>
-              <Icon name="star" size={14} fill={bookmarked} />{bookmarked ? 'Bookmarked' : 'Bookmark'}
+          <nav className="eyebrow" aria-label="Lesson location">
+            <span>{pathOfModule(mod.n).title}</span><Icon name="chevronRight" size={12} /><span>{mod.title}</span>
+          </nav>
+          <div className="title-row">
+            <h1>{lesson.title}</h1>
+            <button className={`icon-btn bm-btn ${bookmarked ? 'on' : ''}`} aria-pressed={bookmarked} onClick={bookmark}
+              aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this lesson'} data-tip={bookmarked ? 'Remove bookmark' : 'Bookmark'} data-tip-pos="left">
+              <Icon name="star" size={17} fill={bookmarked} />
             </button>
           </div>
-          <div className="prereq-line">
-            {lesson.prerequisites.length ? (<>
-              <span>Builds on</span>
-              {lesson.prerequisites.map(p => { const l = lessonById(p)!; const ok = !!prog.completed[p]; return (
-                <Link key={p} href={`/learn/${p}`} className="chip" title={ok ? 'Completed' : 'Not completed yet'}>
-                  <span className={`st ${ok ? 'done' : ''}`} style={{ width: 14, height: 14 }}>{ok && <Icon name="check" size={9} />}</span>{l.title}
-                </Link>); })}
-              {missingPrereqs.length > 0 && <span className="warnnote"><Icon name="info" size={13} />{missingPrereqs.length} not completed — open one if a term is unfamiliar</span>}
-            </>) : <span>No prerequisites — a starting point.</span>}
+          <p className="summary">{lesson.summary}</p>
+          <div className="lesson-meta">
+            <span className="tag">{lesson.level}</span>
+            {lesson.program?.realOnly ? <span className="tag real" data-tip="Compiled with gcc, stepped with gdb in a sandbox">Real gcc + gdb</span>
+              : lesson.program ? <span className="tag sim" data-tip="Stepped by the in-browser simulator">Simulated execution</span> : null}
+            <span className="lesson-progress" aria-label={`Lesson progress: ${cpDone} of 3 checkpoints`}>
+              {done ? <span className="status-pill done"><Icon name="check" size={12} />Completed</span> : (<>
+                <span className="cp-bar" aria-hidden>{checkpoints.map(c => <i key={c.label} className={c.ok ? 'on' : ''} title={c.label} />)}</span>
+                <span className="small muted">{cpDone}/3 checkpoints</span>
+              </>)}
+            </span>
           </div>
-          <div className="objectives">
-            <div>
-              <h3>In this lesson you will</h3>
-              <ul>{objectives.map(o => <li key={o}>{o}</li>)}</ul>
-            </div>
-            {lesson.terms && lesson.terms.length > 0 && (
-              <div style={{ maxWidth: 320 }}>
-                <h3>Key terms</h3>
-                <div className="row" style={{ gap: 6 }}>{lesson.terms.slice(0, 8).map(t => <span key={t.term} className="tag data">{t.term}</span>)}</div>
+          {lesson.prerequisites.length > 0 && (
+            <details className="prereq">
+              <summary>
+                <Icon name="layers" size={14} />Builds on {lesson.prerequisites.length} lesson{lesson.prerequisites.length > 1 ? 's' : ''}
+                {missingPrereqs.length > 0 && <span className="warnnote"> · {missingPrereqs.length} not completed</span>}
+                <Icon name="chevronDown" size={14} className="chev" />
+              </summary>
+              <div className="prereq-list">
+                {lesson.prerequisites.map(p => { const l = lessonById(p)!; const ok = !!prog.completed[p]; return (
+                  <Link key={p} href={`/learn/${p}`} className="chip">
+                    <span className={`lst ${ok ? 'done' : ''}`} aria-hidden>{ok ? <Icon name="check" size={12} /> : <span className="lst-dot" />}</span>{l.title}
+                    <span className="sr-only">{ok ? '(completed)' : '(not completed)'}</span>
+                  </Link>); })}
               </div>
-            )}
-          </div>
+            </details>
+          )}
         </header>
 
         <nav className="stage-nav" aria-label="Lesson stages">{stageLinks('bar')}</nav>
@@ -243,21 +259,40 @@ export default function LessonView({ id }: { id: string }) {
           <ol className="exp-list">{lesson.experiments.map((t, i) => <li key={i}><span><Rich text={t} /></span></li>)}</ol>
         </Stage>
 
-        <Stage s={stages.find(s => s.id === 'debug')!} right={<span className="small muted">{dbg.attempts} attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
-          <div className="prose"><p><Rich text={lesson.debug.brief} /></p></div>
-          {lesson.debug.code && <CStepper initialCode={lesson.debug.code} storageKey={`${id}:debug`} startInRun={false} realOnly={lesson.debug.realOnly}
-            note="Investigate: run it, step through, and watch the variables and warnings. Then edit the code and fix it." />}
-          <div className="debug-steps">
-            <div><span className="n">1 · Stuck?</span><button className="small" onClick={() => setShowDebugHint(true)} disabled={showDebugHint}><Icon name="bulb" size={14} />Show a hint</button></div>
-            <div><span className="n">2 · Try a fix</span><button className="small" onClick={() => update(p => { p.debug[id] = { attempts: (p.debug[id]?.attempts ?? 0) + 1, revealed: p.debug[id]?.revealed ?? false }; })}><Icon name="check" size={14} />I made an attempt</button></div>
-            <div><span className="n">3 · Compare</span><button className="small" disabled={dbg.attempts === 0 && !dbg.revealed} title={dbg.attempts === 0 ? 'Make at least one attempt first' : ''}
-              onClick={() => update(p => { p.debug[id] = { attempts: p.debug[id]?.attempts ?? 0, revealed: true }; })}><Icon name="eye" size={14} />Reveal root cause</button>
-              {dbg.attempts === 0 && !dbg.revealed && <span className="tiny faint">Available after one attempt</span>}</div>
-          </div>
-          <div aria-live="polite">
-            {showDebugHint && <div className="callout fade-in"><Icon name="bulb" /><div><b>Hint:</b> <Rich text={lesson.debug.hint} /></div></div>}
-            {dbg.revealed && <div className="callout ok fade-in"><Icon name="check" /><div><b>Root cause:</b> <Rich text={lesson.debug.rootCause} /><br /><b>Fix:</b> <Rich text={lesson.debug.fix} /></div></div>}
-          </div>
+        <Stage s={stages.find(s => s.id === 'debug')!} right={<span className="small muted">{dbg.attempts} fix attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
+          <ol className="dbg-flow">
+            <li className="done"><div className="dbg-n">Problem</div>
+              <div className="prose"><p><Rich text={lesson.debug.brief} /></p></div></li>
+            {lesson.debug.code && (
+              <li className="done wide"><div className="dbg-n">Program</div>
+                <CStepper initialCode={lesson.debug.code} storageKey={`${id}:debug`} startInRun={false} realOnly={lesson.debug.realOnly}
+                  note="Run it as it is first. Do not fix anything yet." /></li>
+            )}
+            <li className={observed ? 'done' : ''}><div className="dbg-n">Observed behavior</div>
+              <p className="small">Run the program and look at the output, the Warnings tab and the variables. Write down what is wrong before reading further.</p>
+              <button className="small" onClick={() => setObserved(true)} disabled={observed} aria-pressed={observed}><Icon name="eye" size={14} />{observed ? 'Observed' : 'I have observed the problem'}</button></li>
+            <li className={observed ? 'done' : ''}><div className="dbg-n">Investigation</div>
+              <ul className="small dbg-checks">
+                <li>Step to the line where the first wrong value appears.</li>
+                <li>Compare each variable with what you expected it to hold.</li>
+                <li>Ask which assumption in the code that line breaks.</li>
+              </ul></li>
+            <li className={showDebugHint ? 'done' : ''}><div className="dbg-n">Hint</div>
+              {showDebugHint ? <div className="callout fade-in"><Icon name="bulb" /><div><Rich text={lesson.debug.hint} /></div></div>
+                : <button className="small" onClick={() => setShowDebugHint(true)} disabled={!observed} data-tip={!observed ? 'Observe the problem first' : undefined}><Icon name="bulb" size={14} />Show a hint</button>}</li>
+            <li className={dbg.attempts > 0 ? 'done' : ''}><div className="dbg-n">Fix</div>
+              <p className="small">Edit the program above, run it again and check the output.</p>
+              <button className="small" onClick={() => { update(p => { p.debug[id] = { attempts: (p.debug[id]?.attempts ?? 0) + 1, revealed: p.debug[id]?.revealed ?? false }; }); toast('Fix attempt recorded'); }}>
+                <Icon name="edit" size={14} />I tried a fix</button></li>
+            <li className={dbg.revealed ? 'done' : ''}><div className="dbg-n">Validation</div>
+              <div aria-live="polite">
+                {dbg.revealed
+                  ? <div className="callout ok fade-in"><Icon name="check" /><div><b>Root cause:</b> <Rich text={lesson.debug.rootCause} /><br /><b>Fix:</b> <Rich text={lesson.debug.fix} /></div></div>
+                  : <><button className="small" disabled={dbg.attempts === 0} onClick={() => update(p => { p.debug[id] = { attempts: p.debug[id]?.attempts ?? 0, revealed: true }; })}>
+                      <Icon name="target" size={14} />Compare with the root cause</button>
+                    {dbg.attempts === 0 && <span className="tiny faint" style={{ marginLeft: 8 }}>Available after one fix attempt</span>}</>}
+              </div></li>
+          </ol>
         </Stage>
 
         <Stage s={stages.find(s => s.id === 'check')!}>
@@ -271,8 +306,8 @@ export default function LessonView({ id }: { id: string }) {
           ))}
 
           <div className="practical">
-            <div className="qn small faint" style={{ textTransform: 'uppercase', letterSpacing: '.05em', fontWeight: 600 }}>Practical task · completes the lesson</div>
-            <p style={{ fontSize: 16, margin: '4px 0 0' }}><Rich text={lesson.practical.task} /></p>
+            <div className="qn">Practical task · completes the lesson</div>
+            <p className="ptask"><Rich text={lesson.practical.task} /></p>
             <div className="answer">
               <input value={answer} onChange={e => { setAnswer(e.target.value); setPractical('idle'); }} onKeyDown={e => e.key === 'Enter' && answer.trim() && checkPractical()}
                 placeholder="Your answer" aria-label="Practical answer" aria-invalid={practical === 'wrong'} />
@@ -296,7 +331,7 @@ export default function LessonView({ id }: { id: string }) {
               {next && <Link className="btn primary" href={`/learn/${next.id}`}>Next lesson<Icon name="arrowRight" size={14} /></Link>}
             </div>
           )}
-          <details className="notes" style={{ marginTop: 20, maxWidth: 900 }} open={!!prog.notes[id]}>
+          <details className="notes" open={!!prog.notes[id]}>
             <summary className="small">My revision notes {prog.notes[id] ? '' : '(optional)'}</summary>
             <textarea rows={3} value={prog.notes[id] ?? ''} onChange={e => update(p => { p.notes[id] = e.target.value; })} placeholder="Write what you learned in your own words…" aria-label="Revision notes" />
           </details>
@@ -313,10 +348,10 @@ export default function LessonView({ id }: { id: string }) {
         <h4>On this page</h4>
         {stageLinks('rail')}
         <div className="rail-box">
-          <div className="row small" style={{ justifyContent: 'space-between' }}><span className="muted">Quiz</span><span>{quizAnswered}/{lesson.quiz.length}</span></div>
-          <div className="row small" style={{ justifyContent: 'space-between', marginTop: 4 }}><span className="muted">Practical</span><span>{done ? 'done' : 'open'}</span></div>
-          {prev && <Link href={`/learn/${prev.id}`}>← {prev.title}</Link>}
-          {next && <Link href={`/learn/${next.id}`}>{next.title} →</Link>}
+          {checkpoints.map(c => (
+            <div key={c.label} className="rail-cp"><span className={`lst ${c.ok ? 'done' : ''}`} aria-hidden>{c.ok ? <Icon name="check" size={12} /> : <span className="lst-dot" />}</span>
+              {c.label}<span className="sr-only">{c.ok ? '(done)' : '(open)'}</span></div>
+          ))}
         </div>
       </aside>
     </div>

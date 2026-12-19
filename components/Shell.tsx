@@ -4,14 +4,17 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MODULES, readyLessons } from '@/content/curriculum';
 import { PATHS, pathOfModule } from '@/content/paths';
+import type { Lesson, ModuleDef } from '@/lib/lesson-types';
 import { update, useProgress } from '@/lib/progress';
-import Icon from './ui/Icon';
+import { setUi, useUi } from '@/lib/ui-prefs';
+import { useToasts } from '@/lib/toast';
 import { revealIn } from '@/lib/scroll';
+import Icon, { type IconName } from './ui/Icon';
 
-export function Ring({ value, size = 18 }: { value: number; size?: number }) {
+export function Ring({ value, size = 18, label }: { value: number; size?: number; label?: string }) {
   const r = (size - 3) / 2, c = 2 * Math.PI * r;
   return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <circle className="track" cx={size / 2} cy={size / 2} r={r} />
       {value > 0 && <circle className="val" cx={size / 2} cy={size / 2} r={r} strokeDasharray={`${c * value} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} strokeLinecap="round" />}
     </svg>
@@ -23,8 +26,8 @@ const isNarrow = () => typeof window !== 'undefined' && window.matchMedia('(max-
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? '/';
   const prog = useProgress();
-  const [closed, setClosed] = useState(false);      // desktop: sidebar hidden
-  const [drawer, setDrawer] = useState(false);      // mobile: drawer open
+  const ui = useUi();
+  const [drawer, setDrawer] = useState(false);      // phone/tablet: drawer open
   const [view, setView] = useState<'all' | 'bookmarks'>('all');
   const activeId = path.startsWith('/learn/') ? path.split('/')[2] : null;
   const ready = readyLessons();
@@ -45,96 +48,149 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [drawer]);
-  // keep the active lesson visible in the sidebar
-  useEffect(() => { revealIn(document.querySelector('.sb-scroll'), document.querySelector('.sb-lessons a.active')); }, [activeId, open]);
+  // keep the active lesson visible inside the sidebar (never scrolls the page)
+  useEffect(() => { revealIn(document.querySelector('.sb-scroll'), document.querySelector('.sb-lessons a.active')); }, [activeId, open, drawer]);
 
-  const toggleSidebar = () => (isNarrow() ? setDrawer(d => !d) : setClosed(c => !c));
+  const toggleSidebar = () => (isNarrow() ? setDrawer(d => !d) : setUi({ sidebarClosed: !ui.sidebarClosed }));
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
   const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
+  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : 'Dashboard';
 
   return (
-    <div className={`app ${closed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}>
+    <div className={`app ${ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}>
       <a href="#main" className="skip">Skip to content</a>
       <nav className="sidebar" aria-label="Curriculum">
-        <div className="sb-top">
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <Link href="/" className="brand"><span className="brand-mark">01</span><span>Binary → Hardware<small>C &amp; systems programming lab</small></span></Link>
-            <span className="spacer" />
-            <button className="ghost icon-btn sm" onClick={toggleSidebar} aria-label="Close curriculum"><Icon name="close" /></button>
+        <div className="sb-inner">
+          <div className="sb-top">
+            <div className="sb-brand-row">
+              <Link href="/" className="brand"><span className="brand-mark" aria-hidden>01</span><span>Binary → Hardware<small>Systems programming lab</small></span></Link>
+              <button className="ghost icon-btn sm sb-close" onClick={toggleSidebar} aria-label="Close curriculum"><Icon name="close" /></button>
+            </div>
+            <div className="sb-nav">
+              <Link href="/" className={path === '/' ? 'on' : ''} aria-current={path === '/' ? 'page' : undefined}><Icon name="dashboard" />Dashboard</Link>
+              <Link href="/review" className={path === '/review' ? 'on' : ''} aria-current={path === '/review' ? 'page' : undefined}><Icon name="repeat" />Review{due > 0 && <span className="count" aria-label={`${due} due`}>{due}</span>}</Link>
+              <Link href="/playground" className={path === '/playground' ? 'on' : ''} aria-current={path === '/playground' ? 'page' : undefined}><Icon name="code" />C playground</Link>
+            </div>
           </div>
-          <div className="sb-nav">
-            <Link href="/" className={path === '/' ? 'on' : ''}><Icon name="dashboard" />Dashboard</Link>
-            <Link href="/review" className={path === '/review' ? 'on' : ''}><Icon name="repeat" />Review{due > 0 && <span className="count" aria-label={`${due} due`}>{due}</span>}</Link>
-            <Link href="/playground" className={path === '/playground' ? 'on' : ''}><Icon name="code" />C playground</Link>
+          <div className="sb-filter">
+            <span className="sb-label" id="curr-label">Curriculum</span>
+            <div className="seg sm" role="group" aria-label="Show lessons">
+              <button className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}>All</button>
+              <button className={view === 'bookmarks' ? 'on' : ''} aria-pressed={view === 'bookmarks'} onClick={() => setView('bookmarks')} aria-label={`Bookmarks (${prog.bookmarks.length})`}>
+                <Icon name="star" size={12} />{prog.bookmarks.length}</button>
+            </div>
           </div>
-        </div>
-        <div className="sb-filter">
-          <span className="sb-label">Curriculum</span>
-          <div className="seg" role="group" aria-label="Show lessons">
-            <button className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}>All</button>
-            <button className={view === 'bookmarks' ? 'on' : ''} aria-pressed={view === 'bookmarks'} onClick={() => setView('bookmarks')}><Icon name="star" size={12} />{prog.bookmarks.length}</button>
+          <div className="sb-scroll" aria-labelledby="curr-label">
+            {view === 'bookmarks' && prog.bookmarks.length === 0 && <p className="empty sb-empty">No bookmarks yet. Use the star on a lesson page.</p>}
+            {PATHS.map(p => {
+              const mods = MODULES.filter(m => p.modules.includes(m.n));
+              const shown = mods.map(m => ({ m, lessons: view === 'all' ? m.lessons : m.lessons.filter(l => prog.bookmarks.includes(l.id)) })).filter(x => x.lessons.length);
+              if (!shown.length) return null;
+              const single = mods.length === 1;
+              return (
+                <section className="sb-path" key={p.id} aria-label={p.title}>
+                  {!single && <div className="sb-path-title"><Icon name={p.icon} size={15} />{p.title}</div>}
+                  {shown.map(({ m, lessons }) => (
+                    <ModuleRow key={m.n} m={m} lessons={lessons} activeId={activeId} isOpen={view === 'bookmarks' || !!open[m.n]}
+                      onToggle={() => setOpen(o => ({ ...o, [m.n]: !o[m.n] }))} title={single ? p.title : m.title} icon={single ? p.icon : undefined} nested={!single} />
+                  ))}
+                </section>
+              );
+            })}
           </div>
-        </div>
-        <div className="sb-scroll">
-          {view === 'bookmarks' && prog.bookmarks.length === 0 && <p className="empty" style={{ padding: '8px' }}>No bookmarks yet. Use the star on a lesson page.</p>}
-          {PATHS.map((p, pi) => {
-            const mods = MODULES.filter(m => p.modules.includes(m.n));
-            const shown = mods.map(m => ({ m, lessons: view === 'all' ? m.lessons : m.lessons.filter(l => prog.bookmarks.includes(l.id)) })).filter(x => x.lessons.length);
-            if (!shown.length) return null;
-            return (
-              <div className="sb-path" key={p.id}>
-                <div className="sb-path-title">{pi + 1} · {p.title}</div>
-                {shown.map(({ m, lessons }) => {
-                  const r = m.lessons.filter(l => l.status === 'ready');
-                  const d = r.filter(l => prog.completed[l.id]).length;
-                  const isOpen = view === 'bookmarks' || !!open[m.n];
-                  return (
-                    <div className="sb-mod" key={m.n}>
-                      <button onClick={() => setOpen(o => ({ ...o, [m.n]: !isOpen }))} aria-expanded={isOpen} aria-controls={`mod-${m.n}`}>
-                        <Icon name="chevronRight" size={14} className="chev" />
-                        <span className="mnum">{String(m.n).padStart(2, '0')}</span>
-                        <span className="mtitle">{m.title}</span>
-                        {r.length ? <span title={`${d} of ${r.length} lessons completed`} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><Ring value={d / r.length} /><span className="sr-only">{d} of {r.length} completed</span></span>
-                          : <span className="mstage" title="Not built yet">Stage {m.stage}</span>}
-                      </button>
-                      {isOpen && <LessonList id={`mod-${m.n}`} lessons={lessons} activeId={activeId} />}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
         </div>
       </nav>
       <div className="backdrop" onClick={() => setDrawer(false)} aria-hidden />
 
       <div className="main">
         <header className="topbar">
-          <button className="ghost icon-btn" onClick={toggleSidebar} aria-label="Toggle curriculum" aria-expanded={!closed}><Icon name="menu" size={18} /></button>
-          {closed && <Link href="/" className="brand" style={{ fontSize: 14 }}><span className="brand-mark" style={{ width: 26, height: 26, fontSize: 11 }}>01</span></Link>}
-          <div className="crumb" aria-label="Location">
+          <button className="ghost icon-btn" onClick={toggleSidebar} aria-label={ui.sidebarClosed ? 'Show curriculum' : 'Hide curriculum'} aria-expanded={!ui.sidebarClosed} data-tip="Curriculum" data-tip-pos="right">
+            <Icon name="menu" size={18} /></button>
+          <nav className="crumb" aria-label="Breadcrumb">
             {activeLesson && activeMod ? (<>
-              <span>{pathOfModule(activeMod.n).short}</span><Icon name="chevronRight" size={12} />
-              <span>Module {activeMod.n}</span><Icon name="chevronRight" size={12} />
-              <b>{activeLesson.title}</b>
-            </>) : <b>{path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : 'Dashboard'}</b>}
-          </div>
+              <span>{pathOfModule(activeMod.n).title}</span><Icon name="chevronRight" size={13} />
+              <span className="crumb-mod">{activeMod.title}</span><Icon name="chevronRight" size={13} />
+              <b aria-current="page">{activeLesson.title}</b>
+            </>) : <b aria-current="page">{pageName}</b>}
+          </nav>
           <Search />
           <div className="tb-right">
-            <div className="seg" role="group" aria-label="Workspace mode" title="Beginner shows only the essential execution controls; Advanced shows the full debugger">
-              <button className={!prog.settings.advancedPanels ? 'on' : ''} aria-pressed={!prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
-              <button className={prog.settings.advancedPanels ? 'on' : ''} aria-pressed={prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
+            <div className="seg mode-seg" role="group" aria-label="Workspace mode">
+              <button className={!prog.settings.advancedPanels ? 'on' : ''} aria-pressed={!prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}
+                data-tip="Essential controls only">Beginner</button>
+              <button className={prog.settings.advancedPanels ? 'on' : ''} aria-pressed={prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}
+                data-tip="Full debugger" data-tip-pos="left">Advanced</button>
             </div>
-            <SettingsMenu />
             <button className="ghost icon-btn" onClick={() => update(p => { p.settings.theme = p.settings.theme === 'dark' ? 'light' : 'dark'; })}
-              aria-label={prog.settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Theme">
+              aria-label={prog.settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} data-tip={prog.settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} data-tip-pos="left">
               <Icon name={prog.settings.theme === 'dark' ? 'sun' : 'moon'} />
             </button>
+            <SettingsMenu />
           </div>
         </header>
-        <main id="main" tabIndex={-1} style={{ outline: 'none' }}>{children}</main>
+        <main id="main" tabIndex={-1}>{children}</main>
       </div>
+      <Toaster />
     </div>
+  );
+}
+
+function ModuleRow({ m, lessons, activeId, isOpen, onToggle, title, icon, nested }: {
+  m: ModuleDef; lessons: Lesson[]; activeId: string | null; isOpen: boolean; onToggle: () => void; title: string; icon?: IconName; nested: boolean;
+}) {
+  const prog = useProgress();
+  const r = m.lessons.filter(l => l.status === 'ready');
+  const d = r.filter(l => prog.completed[l.id]).length;
+  const planned = r.length === 0;
+  return (
+    <div className={`sb-mod ${planned ? 'planned' : ''} ${nested ? 'nested' : ''}`}>
+      <button onClick={onToggle} aria-expanded={isOpen} aria-controls={`mod-${m.n}`} title={`Module ${m.n}: ${m.title}`}>
+        {icon && <Icon name={icon} size={15} className="mod-icon" />}
+        <span className="mtitle">{title}</span>
+        {planned
+          ? <span className="mstage"><Icon name="lock" size={11} />Stage {m.stage}</span>
+          : <span className="mprog"><span className="mcount">{d}/{r.length}</span><Ring value={d / r.length} size={16} label={`${d} of ${r.length} lessons completed`} /></span>}
+        <Icon name="chevronRight" size={14} className="chev" />
+      </button>
+      {isOpen && <LessonList id={`mod-${m.n}`} lessons={lessons} activeId={activeId} />}
+    </div>
+  );
+}
+
+function LessonList({ id, lessons, activeId }: { id: string; lessons: Lesson[]; activeId: string | null }) {
+  const prog = useProgress();
+  const [allPlanned, setAllPlanned] = useState(false);
+  const readyL = lessons.filter(l => l.status === 'ready');
+  const plannedL = lessons.filter(l => l.status !== 'ready');
+  const plannedShown = allPlanned ? plannedL : plannedL.slice(0, readyL.length ? 2 : 5);
+  return (
+    <ul className="sb-lessons" id={id}>
+      {readyL.map(l => {
+        const done = !!prog.completed[l.id];
+        const active = l.id === activeId;
+        return (
+          <li key={l.id}>
+            <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${done ? 'done-l' : ''}`} aria-current={active ? 'page' : undefined} title={l.title}>
+              <span className={`lst ${done ? 'done' : ''}`} aria-hidden>{done ? <Icon name="check" size={13} /> : <span className="lst-dot" />}</span>
+              <span className="lt">{l.title}</span>
+              {done && <span className="sr-only">(completed)</span>}
+              {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
+            </Link>
+          </li>
+        );
+      })}
+      {plannedShown.length > 0 && readyL.length > 0 && <li className="sb-sub" aria-hidden>Planned</li>}
+      {plannedShown.map(l => (
+        <li key={l.id}>
+          <span className="planned" title={`${l.title} — planned for stage ${l.plannedStage}`}>
+            <span className="lst" aria-hidden><span className="lst-dot dashed" /></span><span className="lt">{l.title}</span><span className="sr-only">(planned)</span>
+          </span>
+        </li>
+      ))}
+      {plannedL.length > plannedShown.length && (
+        <li className="more"><button className="ghost small" onClick={() => setAllPlanned(true)}>Show {plannedL.length - plannedShown.length} more planned</button></li>
+      )}
+    </ul>
   );
 }
 
@@ -152,66 +208,41 @@ function SettingsMenu() {
   }, [open]);
   const s = prog.settings;
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(o => !o)} title="Settings"><Icon name="gear" /></button>
+    <div ref={ref} className="menu-anchor">
+      <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)} data-tip="Settings" data-tip-pos="left"><Icon name="gear" /></button>
       {open && (
-        <div className="search-pop" style={{ left: 'auto', right: 0, width: 260, padding: 14, top: 40 }} role="dialog" aria-label="Settings">
-          <div className="stack" style={{ gap: 14 }}>
-            <div><div className="sb-label" style={{ marginBottom: 6 }}>Workspace</div>
-              <div className="seg" role="group" aria-label="Workspace mode">
-                <button className={!s.advancedPanels ? 'on' : ''} aria-pressed={!s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
-                <button className={s.advancedPanels ? 'on' : ''} aria-pressed={s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
-              </div>
-              <p className="tiny muted" style={{ margin: '6px 0 0' }}>Beginner: run, next/previous, play. Advanced: the full debugger.</p></div>
-            <div><div className="sb-label" style={{ marginBottom: 6 }}>Theme</div>
-              <div className="seg" role="group" aria-label="Theme">
-                <button className={s.theme === 'dark' ? 'on' : ''} aria-pressed={s.theme === 'dark'} onClick={() => update(p => { p.settings.theme = 'dark'; })}><Icon name="moon" size={13} />Dark</button>
-                <button className={s.theme === 'light' ? 'on' : ''} aria-pressed={s.theme === 'light'} onClick={() => update(p => { p.settings.theme = 'light'; })}><Icon name="sun" size={13} />Light</button>
-              </div></div>
-            <div><div className="sb-label" style={{ marginBottom: 6 }}>Animations</div>
-              <div className="seg" role="group" aria-label="Animations">
-                <button className={s.motion === 'full' ? 'on' : ''} aria-pressed={s.motion === 'full'} onClick={() => update(p => { p.settings.motion = 'full'; })}>On</button>
-                <button className={s.motion === 'reduced' ? 'on' : ''} aria-pressed={s.motion === 'reduced'} onClick={() => update(p => { p.settings.motion = 'reduced'; })}>Reduced</button>
-              </div></div>
-          </div>
+        <div className="popover settings-pop" role="dialog" aria-label="Settings">
+          <div className="set-row"><span className="sb-label">Workspace</span>
+            <div className="seg" role="group" aria-label="Workspace mode">
+              <button className={!s.advancedPanels ? 'on' : ''} aria-pressed={!s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
+              <button className={s.advancedPanels ? 'on' : ''} aria-pressed={s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
+            </div>
+            <p className="tiny muted">Beginner: run, previous/next, play. Advanced: the full debugger.</p></div>
+          <div className="set-row"><span className="sb-label">Theme</span>
+            <div className="seg" role="group" aria-label="Theme">
+              <button className={s.theme === 'dark' ? 'on' : ''} aria-pressed={s.theme === 'dark'} onClick={() => update(p => { p.settings.theme = 'dark'; })}><Icon name="moon" size={13} />Dark</button>
+              <button className={s.theme === 'light' ? 'on' : ''} aria-pressed={s.theme === 'light'} onClick={() => update(p => { p.settings.theme = 'light'; })}><Icon name="sun" size={13} />Light</button>
+            </div></div>
+          <div className="set-row"><span className="sb-label">Animations</span>
+            <div className="seg" role="group" aria-label="Animations">
+              <button className={s.motion === 'full' ? 'on' : ''} aria-pressed={s.motion === 'full'} onClick={() => update(p => { p.settings.motion = 'full'; })}>On</button>
+              <button className={s.motion === 'reduced' ? 'on' : ''} aria-pressed={s.motion === 'reduced'} onClick={() => update(p => { p.settings.motion = 'reduced'; })}>Reduced</button>
+            </div>
+            <p className="tiny muted">Your operating system’s reduced-motion setting is always respected.</p></div>
         </div>
       )}
     </div>
   );
 }
 
-function LessonList({ id, lessons, activeId }: { id: string; lessons: ReturnType<typeof readyLessons>; activeId: string | null }) {
-  const prog = useProgress();
-  const [allPlanned, setAllPlanned] = useState(false);
-  const readyL = lessons.filter(l => l.status === 'ready');
-  const plannedL = lessons.filter(l => l.status !== 'ready');
-  const plannedShown = allPlanned || !readyL.length ? plannedL : plannedL.slice(0, 3);
+function Toaster() {
+  const items = useToasts();
   return (
-    <ul className="sb-lessons" id={id}>
-      {readyL.map(l => {
-        const done = !!prog.completed[l.id];
-        const active = l.id === activeId;
-        return (
-          <li key={l.id}>
-            <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${done ? 'done-l' : ''}`} aria-current={active ? 'page' : undefined}>
-              <span className={`st ${done ? 'done' : active ? 'active' : ''}`}>{done && <Icon name="check" size={10} />}</span>
-              <span>{l.title}<span className="sr-only">{done ? ' (completed)' : ''}</span></span>
-              {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
-            </Link>
-          </li>
-        );
-      })}
-      {plannedShown.map(l => (
-        <li key={l.id}>
-          <span className="planned" title={`Planned for Stage ${l.plannedStage}: not built yet`}>
-            <span className="st planned" /><span>{l.title}<span className="sr-only"> (planned)</span></span>
-          </span>
-        </li>
+    <div className="toaster" role="status" aria-live="polite">
+      {items.map(t => (
+        <div key={t.id} className={`toast ${t.tone}`}><Icon name={t.tone === 'err' ? 'warn' : t.tone === 'info' ? 'info' : 'check'} size={15} />{t.text}</div>
       ))}
-      {plannedL.length > plannedShown.length && (
-        <li className="more"><button className="ghost" onClick={() => setAllPlanned(true)}>+{plannedL.length - plannedShown.length} more planned topics</button></li>
-      )}
-    </ul>
+    </div>
   );
 }
 
@@ -239,10 +270,12 @@ function Search() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const go = (id: string) => { router.push(`/learn/${id}`); setQ(''); setOpenPop(false); ref.current?.blur(); };
+  const showPop = openPop && !!q.trim();
   return (
     <div className="search" role="search">
       <Icon name="search" />
-      <input ref={ref} value={q} placeholder="Search lessons and terms…" aria-label="Search lessons" aria-expanded={openPop && !!q} aria-controls="search-results"
+      <input ref={ref} value={q} placeholder="Search lessons and terms" aria-label="Search lessons" role="combobox" aria-expanded={showPop} aria-controls="search-results"
+        aria-activedescendant={showPop && results[sel] ? `sr-${results[sel].l.id}` : undefined} aria-autocomplete="list"
         onChange={e => { setQ(e.target.value); setSel(0); setOpenPop(true); }} onFocus={() => setOpenPop(true)} onBlur={() => setTimeout(() => setOpenPop(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(results.length - 1, s + 1)); }
@@ -250,13 +283,13 @@ function Search() {
           if (e.key === 'Enter' && results[sel]) go(results[sel].l.id);
           if (e.key === 'Escape') { setQ(''); ref.current?.blur(); }
         }} />
-      <kbd>Ctrl K</kbd>
-      {openPop && q.trim() && (
-        <div className="search-pop" id="search-results" role="listbox">
+      <kbd aria-hidden>Ctrl K</kbd>
+      {showPop && (
+        <div className="popover search-pop" id="search-results" role="listbox" aria-label="Search results">
           {results.length ? results.map((r, i) => (
-            <a key={r.l.id} href={`/learn/${r.l.id}`} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''}
-              onMouseDown={e => { e.preventDefault(); go(r.l.id); }}>
-              {r.l.title}<small>Module {r.m.n} · {r.m.title}</small>
+            <a key={r.l.id} id={`sr-${r.l.id}`} href={`/learn/${r.l.id}`} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''}
+              onMouseDown={e => { e.preventDefault(); go(r.l.id); }} onMouseEnter={() => setSel(i)}>
+              <span>{r.l.title}</span><small>{pathOfModule(r.m.n).title} · {r.m.title}</small>
             </a>
           )) : <div className="none">No lesson matches “{q}”.</div>}
         </div>

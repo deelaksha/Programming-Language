@@ -3,146 +3,172 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { CAPSTONES, lessonById, MODULES, readyLessons } from '@/content/curriculum';
 import { PATHS } from '@/content/paths';
-import { resetAll, useProgress } from '@/lib/progress';
+import { REVIEW_INTERVALS, resetAll, useProgress } from '@/lib/progress';
 import Icon from './ui/Icon';
 
 export default function HomeView() {
   const prog = useProgress();
   const [allLabs, setAllLabs] = useState(false);
   const ready = readyLessons();
-  const done = ready.filter(l => prog.completed[l.id]).length;
-  const resume = (prog.recent[0] && !prog.completed[prog.recent[0]] ? lessonById(prog.recent[0]) : undefined) ?? ready.find(l => !prog.completed[l.id]);
-  const resumeMod = resume ? MODULES.find(m => m.n === resume.module)! : undefined;
-  const resumeModReady = resumeMod?.lessons.filter(l => l.status === 'ready') ?? [];
+  const isDone = (id: string) => !!prog.completed[id];
+  const done = ready.filter(l => isDone(l.id)).length;
+  const isNew = done === 0 && prog.recent.length === 0;
+
+  // continue: the last lesson opened if unfinished, else the first unfinished lesson after it
+  const last = prog.recent[0] ? lessonById(prog.recent[0]) : undefined;
+  const lastIdx = last ? ready.findIndex(l => l.id === last.id) : -1;
+  const cont = last && !isDone(last.id) ? last : ready.slice(lastIdx + 1).find(l => !isDone(l.id)) ?? ready.find(l => !isDone(l.id));
+  const contIdx = cont ? ready.findIndex(l => l.id === cont.id) : -1;
+  const recommended = cont ? ready.slice(contIdx + 1).find(l => !isDone(l.id)) : undefined;
+  const contMod = cont ? MODULES.find(m => m.n === cont.module)! : undefined;
+  const contModReady = contMod?.lessons.filter(l => l.status === 'ready') ?? [];
+  const contModDone = contModReady.filter(l => isDone(l.id)).length;
+
   const now = Date.now();
-  const due = Object.values(prog.review).filter(r => r.due <= now).length;
+  const due = Object.entries(prog.review).filter(([, r]) => r.due <= now);
+  const nextReview = Object.values(prog.review).filter(r => r.due > now).sort((a, b) => a.due - b.due)[0];
   const answers = Object.values(prog.quiz).flatMap(q => Object.values(q));
-  const accuracy = answers.length ? Math.round((answers.filter(Boolean).length / answers.length) * 100) : null;
+  const right = answers.filter(Boolean).length;
   const recent = prog.recent.map(id => lessonById(id)).filter(Boolean).slice(0, 5);
   const bookmarks = prog.bookmarks.map(id => lessonById(id)).filter(Boolean);
   const labs = ready.filter(l => l.lab);
+  const availablePaths = PATHS.filter(p => MODULES.some(m => p.modules.includes(m.n) && m.lessons.some(l => l.status === 'ready')));
+  const upcoming = MODULES.filter(m => !m.lessons.some(l => l.status === 'ready'));
 
   return (
-    <div className="page wide">
-      <div className="page-head">
-        <h1>{done ? 'Welcome back' : 'Start learning'}</h1>
-        <p>Learn how a computer really works by tracing every operation from binary through C, memory and Linux down to the network switch hardware — running, stepping and breaking real code.</p>
-      </div>
-
-      <div className="dash">
-        <div className="dash-col">
-          {resume && resumeMod && (
-            <section className="card resume" aria-label="Continue learning">
-              <div>
-                <div className="eyebrow"><Icon name="clock" size={13} />{prog.recent.length ? 'Continue where you left off' : 'Your first lesson'} · Module {resumeMod.n}</div>
-                <h2>{resume.title}</h2>
-                <p>{resume.summary}</p>
-                <div className="row small" style={{ marginTop: 12 }}>
-                  <div className="bar" style={{ width: 180 }}><div style={{ width: `${(resumeModReady.filter(l => prog.completed[l.id]).length / Math.max(1, resumeModReady.length)) * 100}%` }} /></div>
-                  <span className="muted">{resumeModReady.filter(l => prog.completed[l.id]).length} of {resumeModReady.length} lessons in {resumeMod.title}</span>
-                </div>
-              </div>
-              <Link href={`/learn/${resume.id}`} className="btn primary">{prog.recent.length ? 'Continue' : 'Start'}<Icon name="arrowRight" size={14} /></Link>
-            </section>
-          )}
-
-          <div className="stat-row">
-            <div className="stat"><b>{done}<span style={{ fontSize: 14, color: 'var(--text-3)' }}> / {ready.length}</span></b><span>lessons completed</span>
-              <div className="bar" style={{ marginTop: 8 }}><div style={{ width: `${(done / ready.length) * 100}%` }} /></div></div>
-            <div className="stat"><b>{accuracy === null ? '—' : `${accuracy}%`}</b><span>{answers.length ? `first-try accuracy over ${answers.length} questions` : 'quiz accuracy (no answers yet)'}</span></div>
-            <Link href="/review" className="stat" style={{ color: 'inherit', textDecoration: 'none' }}><b style={{ color: due ? 'var(--warn)' : undefined }}>{due}</b><span>review question{due === 1 ? '' : 's'} due {due ? '→ review now' : ''}</span></Link>
+    <div className="page dash">
+      {/* 1. Continue learning */}
+      {cont && contMod && (
+        <section className="hero-card" aria-labelledby="cont-h">
+          <div className="hero-main">
+            <div className="eyebrow">{isNew ? 'Start learning' : 'Continue learning'} · {contMod.title}</div>
+            <h1 id="cont-h">{cont.title}</h1>
+            <p>{cont.summary}</p>
+            <div className="hero-actions">
+              <Link href={`/learn/${cont.id}`} className="btn primary lg">{isNew ? 'Start learning' : 'Continue'}<Icon name="arrowRight" size={16} /></Link>
+              {!isNew && <span className="small muted">{contModDone} of {contModReady.length} lessons done in this module</span>}
+            </div>
           </div>
+          {!isNew && <div className="hero-progress" aria-hidden><div className="bar"><div style={{ width: `${(contModDone / Math.max(1, contModReady.length)) * 100}%` }} /></div></div>}
+        </section>
+      )}
+      {!cont && <section className="hero-card"><div className="hero-main"><div className="eyebrow">All built lessons completed</div><h1>Every available lesson is done</h1><p>Keep your knowledge fresh on the Review page while new modules are being built.</p></div></section>}
 
-          <section aria-labelledby="paths-h">
-            <div className="section-title"><h2 id="paths-h">Learning paths</h2><span className="small muted">{MODULES.length} modules · {ready.length} lessons built</span></div>
-            <div className="paths">
-              {PATHS.map((p, i) => {
-                const mods = MODULES.filter(m => p.modules.includes(m.n));
-                const r = mods.flatMap(m => m.lessons.filter(l => l.status === 'ready'));
-                const d = r.filter(l => prog.completed[l.id]).length;
-                return (
-                  <div className="path" key={p.id}>
-                    <div className="path-head">
-                      <span className="pnum">{i + 1}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}><h3>{p.title}</h3>
-                        <span className="meta">{r.length ? `${d} of ${r.length} lessons completed` : `Planned · stage ${Math.min(...mods.map(m => m.stage))}+`}</span></div>
-                    </div>
-                    <div className="path-mods">
-                      {mods.map(m => {
-                        const mr = m.lessons.filter(l => l.status === 'ready');
-                        const md = mr.filter(l => prog.completed[l.id]).length;
-                        const target = mr.find(l => !prog.completed[l.id]) ?? mr[0];
-                        return (
-                          <div className="path-mod" key={m.n}>
-                            <span className="mn">{String(m.n).padStart(2, '0')}</span>
-                            <div className="mt">{m.title}<small title={m.blurb}>{m.blurb}</small></div>
-                            <div className="bar-cell">{mr.length ? <><div className="bar"><div style={{ width: `${(md / mr.length) * 100}%` }} /></div><span className="tiny muted">{md}/{mr.length}</span></> : <span className="tiny faint">{m.lessons.length} topics planned</span>}</div>
-                            <div className="go">{target ? <Link href={`/learn/${target.id}`}>{md ? 'Continue' : 'Open'} →</Link> : <span className="tag">Stage {m.stage}</span>}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+      {/* 2. Progress + 3. Recommended */}
+      <div className="dash-row">
+        <section className="dash-block" aria-labelledby="prog-h">
+          <h2 id="prog-h" className="block-h">Your progress</h2>
+          <div className="stat-row">
+            <div className="stat"><span className="stat-label">Lessons completed</span><b>{done}<small> / {ready.length}</small></b>
+              <div className="bar"><div style={{ width: `${(done / ready.length) * 100}%` }} /></div></div>
+            <div className="stat"><span className="stat-label">Quiz, right first time</span>
+              {answers.length ? <b>{right}<small> / {answers.length}</small></b> : <b className="none">—</b>}
+              <span className="stat-note">{answers.length ? `${Math.round((right / answers.length) * 100)}% of answered questions` : 'No questions answered yet'}</span></div>
+            <div className="stat"><span className="stat-label">Review due</span><b className={due.length ? 'warn' : ''}>{due.length}</b>
+              <span className="stat-note">{due.length ? 'questions waiting' : nextReview ? `next on ${new Date(nextReview.due).toLocaleDateString()}` : 'complete a lesson to start'}</span></div>
+          </div>
+        </section>
+        {recommended && (
+          <section className="dash-block" aria-labelledby="rec-h">
+            <h2 id="rec-h" className="block-h">Recommended next</h2>
+            <Link href={`/learn/${recommended.id}`} className="rec-card">
+              <span className="rec-icon"><Icon name="target" size={18} /></span>
+              <span className="rec-body"><b>{recommended.title}</b><span>{recommended.summary}</span>
+                <small>{MODULES.find(m => m.n === recommended.module)!.title} · {recommended.level}</small></span>
+              <Icon name="chevronRight" size={18} className="rec-go" />
+            </Link>
           </section>
-
-          <section aria-labelledby="labs-h">
-            <div className="section-title"><h2 id="labs-h">Interactive labs</h2><span className="small muted">{labs.length} visual labs</span></div>
-            <div className="tool-grid">
-              {(allLabs ? labs : labs.slice(0, 8)).map(l => (
-                <Link key={l.id} href={`/learn/${l.id}#visualize`} className="tool">
-                  <Icon name={l.module === 1 ? 'layers' : 'memory'} />
-                  <span>{l.title}<small>Module {l.module}{prog.completed[l.id] ? ' · completed' : ''}</small></span>
-                </Link>
-              ))}
-            </div>
-            {labs.length > 8 && <button className="ghost small" style={{ marginTop: 8 }} onClick={() => setAllLabs(a => !a)}>{allLabs ? 'Show fewer' : `Show all ${labs.length} labs`}</button>}
-          </section>
-        </div>
-
-        <div className="dash-col">
-          <section className="card" aria-labelledby="tools-h">
-            <h2 id="tools-h" style={{ fontSize: 16, marginBottom: 12 }}>Practice</h2>
-            <div className="stack">
-              <Link href="/playground" className="tool"><Icon name="code" /><span>C playground<small>Write and step through your own programs — simulated or real gcc + gdb</small></span></Link>
-              <Link href="/review" className="tool"><Icon name="repeat" /><span>Revision {due > 0 && <span className="badge">{due}</span>}<small>Spaced-repetition questions from lessons you completed</small></span></Link>
-            </div>
-          </section>
-
-          <section className="card" aria-labelledby="recent-h">
-            <h2 id="recent-h" style={{ fontSize: 16, marginBottom: 8 }}>Recently visited</h2>
-            {recent.length ? <div className="list">{recent.map(l => (
-              <Link key={l!.id} href={`/learn/${l!.id}`}><span className={`st ${prog.completed[l!.id] ? 'done' : ''}`}>{prog.completed[l!.id] && <Icon name="check" size={10} />}</span>{l!.title}<small>M{l!.module}</small></Link>
-            ))}</div> : <p className="empty">Lessons you open appear here.</p>}
-          </section>
-
-          <section className="card" aria-labelledby="bm-h">
-            <h2 id="bm-h" style={{ fontSize: 16, marginBottom: 8 }}>Bookmarks</h2>
-            {bookmarks.length ? <div className="list">{bookmarks.map(l => (
-              <Link key={l!.id} href={`/learn/${l!.id}`}><Icon name="star" size={14} fill className="bm" />{l!.title}<small>M{l!.module}</small></Link>
-            ))}</div> : <p className="empty">Star a lesson to keep it here.</p>}
-          </section>
-
-          <section className="card" aria-labelledby="modes-h">
-            <h2 id="modes-h" style={{ fontSize: 16, marginBottom: 12 }}>Execution modes</h2>
-            <div className="modes">
-              <div className="mode"><span className="stage-icon warn"><Icon name="eye" size={16} /></span><div><b>Simulation <span className="tag sim">available</span></b><p>Bit labs and a step-through C interpreter. Addresses are illustrative and always labeled.</p></div></div>
-              <div className="mode"><span className="stage-icon ok"><Icon name="cpu" size={16} /></span><div><b>Real C execution <span className="tag real">available</span></b><p>gcc + gdb + strace in an isolated, resource-limited container: real addresses, registers and system calls.</p></div></div>
-              <div className="mode"><span className="stage-icon"><Icon name="lock" size={16} /></span><div><b>Kernel &amp; hardware lab <span className="tag">planned</span></b><p>Disposable QEMU/KVM machines for kernel modules and virtual devices.</p></div></div>
-            </div>
-          </section>
-
-          <details className="card">
-            <summary><b style={{ fontSize: 15 }}>Capstone projects</b> <span className="tag">planned</span></summary>
-            <ol className="small" style={{ margin: '10px 0 0', paddingLeft: 20 }}>{CAPSTONES.map(c => <li key={c}>{c}</li>)}</ol>
-          </details>
-
-          <p className="small faint">Progress is stored in this browser only.{' '}
-            <button className="ghost small" onClick={() => { if (confirm('Erase all progress, notes and saved code in this browser?')) resetAll(); }}>Reset progress</button></p>
-        </div>
+        )}
       </div>
+
+      {/* 4. Learning paths (available) */}
+      <section className="dash-section" aria-labelledby="paths-h">
+        <div className="section-title"><h2 id="paths-h">Learning paths</h2><span className="small muted">{ready.length} lessons available</span></div>
+        <div className="path-grid">
+          {availablePaths.map(p => {
+            const mods = MODULES.filter(m => p.modules.includes(m.n));
+            const r = mods.flatMap(m => m.lessons.filter(l => l.status === 'ready'));
+            const d = r.filter(l => isDone(l.id)).length;
+            const planned = mods.flatMap(m => m.lessons.filter(l => l.status !== 'ready')).length;
+            const target = r.find(l => !isDone(l.id)) ?? r[0];
+            return (
+              <Link key={p.id} href={`/learn/${target.id}`} className="path-card">
+                <div className="path-top"><span className="path-icon"><Icon name={p.icon} size={18} /></span><h3>{p.title}</h3></div>
+                <p>{p.desc}</p>
+                <div className="path-meta">
+                  <span>{r.length} lessons{planned ? ` · ${planned} planned` : ''}</span>
+                  <span className="path-pct">{d ? `${Math.round((d / r.length) * 100)}%` : 'Not started'}</span>
+                </div>
+                <div className="bar"><div style={{ width: `${(d / r.length) * 100}%` }} /></div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 5. Interactive laboratories */}
+      <section className="dash-section" aria-labelledby="labs-h">
+        <div className="section-title"><h2 id="labs-h">Interactive laboratories</h2>
+          {labs.length > 8 && <button className="ghost small" onClick={() => setAllLabs(a => !a)} aria-expanded={allLabs}>{allLabs ? 'Show fewer' : `Show all ${labs.length}`}</button>}</div>
+        <div className="tool-grid">
+          <Link href="/playground" className="tool feature">
+            <Icon name="code" size={18} />
+            <span><b>C playground</b><small>Write your own C and step it — simulated, or compiled with gcc and traced with gdb.</small></span>
+          </Link>
+          {(allLabs ? labs : labs.slice(0, 7)).map(l => (
+            <Link key={l.id} href={`/learn/${l.id}#visualize`} className="tool">
+              <Icon name={isDone(l.id) ? 'check' : 'eye'} size={16} />
+              <span><b>{l.title}</b><small>{l.summary}</small></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* 6. Bookmarks and recently visited */}
+      <div className="dash-row">
+        <section className="dash-block" aria-labelledby="recent-h">
+          <h2 id="recent-h" className="block-h">Recently visited</h2>
+          {recent.length ? <div className="list">{recent.map(l => (
+            <Link key={l!.id} href={`/learn/${l!.id}`}>
+              <span className={`lst ${isDone(l!.id) ? 'done' : ''}`} aria-hidden>{isDone(l!.id) ? <Icon name="check" size={13} /> : <span className="lst-dot" />}</span>
+              <span className="li-t">{l!.title}</span><small>{MODULES.find(m => m.n === l!.module)!.title}</small></Link>
+          ))}</div> : <p className="empty">Lessons you open will appear here.</p>}
+        </section>
+        <section className="dash-block" aria-labelledby="bm-h">
+          <h2 id="bm-h" className="block-h">Bookmarks</h2>
+          {bookmarks.length ? <div className="list">{bookmarks.map(l => (
+            <Link key={l!.id} href={`/learn/${l!.id}`}><Icon name="star" size={14} fill className="bm" /><span className="li-t">{l!.title}</span><small>{MODULES.find(m => m.n === l!.module)!.title}</small></Link>
+          ))}</div> : <p className="empty">Star a lesson to keep it here.</p>}
+        </section>
+      </div>
+
+      {/* 7. Revision and knowledge checks */}
+      <section className="dash-section" aria-labelledby="rev-h">
+        <div className="section-title"><h2 id="rev-h">Revision</h2></div>
+        <div className="revision">
+          <span className="rev-icon"><Icon name="repeat" size={18} /></span>
+          <div>
+            <b>{due.length ? `${due.length} review question${due.length > 1 ? 's' : ''} due` : 'Nothing due right now'}</b>
+            <p>Completed lessons come back as one prediction question after {REVIEW_INTERVALS.join(', ')} days. {Object.keys(prog.review).length} lesson{Object.keys(prog.review).length === 1 ? ' is' : 's are'} on your schedule.</p>
+          </div>
+          <Link href="/review" className={`btn ${due.length ? 'primary' : ''}`}>{due.length ? 'Start review' : 'Open review'}</Link>
+        </div>
+      </section>
+
+      {/* 8. Upcoming modules */}
+      <section className="dash-section upcoming" aria-labelledby="up-h">
+        <div className="section-title"><h2 id="up-h">Coming later</h2><span className="small muted">Planned, not built yet</span></div>
+        <ul className="up-list">
+          {upcoming.map(m => <li key={m.n}><Icon name="lock" size={13} /><span>{m.title}</span><small>Stage {m.stage}</small></li>)}
+        </ul>
+        <details className="capstones">
+          <summary className="small">Capstone projects ({CAPSTONES.length}, planned)</summary>
+          <ul className="small">{CAPSTONES.map(c => <li key={c}>{c}</li>)}</ul>
+        </details>
+      </section>
+
+      <p className="small faint reset-line">Progress is stored in this browser only.{' '}
+        <button className="ghost small" onClick={() => { if (confirm('Erase all progress, notes and saved code in this browser?')) resetAll(); }}>Reset progress</button></p>
     </div>
   );
 }
