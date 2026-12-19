@@ -31,7 +31,7 @@ const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) + '…' : t
 const varKey = (v: VarView, scope: string) => `${scope}|${v.name}|${v.addr}`;
 function flatVars(s: Snapshot): Map<string, VarView> {
   const m = new Map<string, VarView>();
-  s.globals.forEach(v => m.set(varKey(v, 'g'), v));
+  s.globals.filter(v => v.kind !== 'literal').forEach(v => m.set(varKey(v, 'g'), v));  // string literals are not variables
   s.frames.forEach(f => f.vars.forEach(v => m.set(varKey(v, `${f.func}#${f.id}`), v)));
   return m;
 }

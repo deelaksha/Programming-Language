@@ -6,80 +6,75 @@ TypeScript, with no other runtime dependencies.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-npm test           # interpreter, binary-math and lesson-content tests (needs gcc for the differential tests)
+npm run sandbox:build   # optional: Docker image for Real C execution mode (gcc 12, gdb 13, strace)
+npm run dev             # http://localhost:3000
+npm test                # interpreter, binary-math and lesson-content tests (needs gcc)
 npm run build && npm start
 ```
 
-Requires Node 18.17+ (Next.js 14). The differential tests compile programs with the system `gcc`.
+Requires Node 18.17+ (Next.js 14). Real C execution needs Docker on the server and the `b2h-sandbox:dev` image;
+without it the app works in simulation mode and the "Real gcc" button is disabled. (Vercel deployments have no
+Docker, so the public site runs simulation only.)
 
 ## Architecture
 
 | Layer | Location | Notes |
 |---|---|---|
-| Curriculum content | `content/curriculum.ts`, `content/module1.ts`, `content/module3.ts` | All 16 modules. Built lessons are data (`Lesson` in `lib/lesson-types.ts`); unbuilt topics are listed as **planned** with their stage and are never shown as complete. |
-| Lesson framework | `components/LessonView.tsx`, `app/learn/[id]` | One generic page renders the mandatory A–J sequence for every lesson. A new lesson only needs a data entry. |
-| Simulation engine (C) | `lib/cinterp/` | A lexer/parser and tree-walking interpreter for a teaching subset of C17. Records a snapshot after every step. |
-| Execution UI | `components/stepper/` | Reusable stepper: editor, breakpoints, watchpoints, step into/over/out, continue, back-to-breakpoint, autoplay with speed, timeline, and variables/memory/call-stack/changes/warnings panels. |
-| Visualization labs | `components/labs/` | 15 Module 1 labs behind a registry (`components/labs/index.tsx`), referenced by id from lesson data. |
-| Binary math | `lib/binary.ts` | Pure functions used by the labs; unit-tested. |
-| Progress | `lib/progress.ts` | localStorage: completion, quiz results, bookmarks, notes, saved experiments, debug attempts, spaced repetition (1/3/7/16/35 days). |
+| Curriculum content | `content/curriculum.ts`, `content/module1.ts`, `content/module3.ts`, `content/module3b.ts`, `content/paths.ts` | All 16 modules, grouped into 6 learning paths for navigation. Built lessons are data (`Lesson` in `lib/lesson-types.ts`); unbuilt topics are listed as **planned**. |
+| Lesson framework | `components/LessonView.tsx`, `app/learn/[id]` | One generic page renders every lesson in stages: Understand → Visualize → Hands-on coding → Internals → Experiments → Debugging → Knowledge check, with a sticky stage bar (narrow screens) or an "On this page" rail (wide screens). |
+| Design system | `app/globals.css`, `components/ui/Icon.tsx` | Tokens (colors, type, spacing, radii) for dark and light themes; button variants (primary, secondary, ghost, icon, danger, segmented); Inter + JetBrains Mono via `next/font` (self-hosted at build). |
+| App shell | `components/Shell.tsx` | Collapsible curriculum sidebar (drawer on < 1024 px), lesson search (Ctrl+K or /), settings (workspace mode, theme, motion). |
+| Simulation engine (C) | `lib/cinterp/` | Lexer/parser and tree-walking interpreter for a teaching subset of C17. Records a snapshot after every step. |
+| Real execution | `sandbox/`, `lib/real/`, `app/api/run/route.ts` | gcc + gdb + strace in a disposable Docker container per run; the gdb Python tracer emits JSON that `lib/real/adapt.ts` turns into the same snapshots the panels use. |
+| Execution workspace | `components/stepper/` | Editor, breakpoints, watchpoints, step into/over/out, continue, reverse-continue, autoplay, timeline, live "line → values → memory → output" strip, and variables/memory/call-stack/changes/warnings/statistics panels; registers + disassembly, system calls and build output in Real mode. Beginner mode shows Run / Previous / Next / Play / Reset; Advanced shows the full debugger. |
+| Visualization labs | `components/labs/` | 15 Module 1 labs behind a registry, referenced by id from lesson data. |
+| Progress | `lib/progress.ts` | localStorage (`b2h-progress-v1`): completion, quiz results, bookmarks, notes, saved code, debug attempts, spaced repetition, recently visited lessons, settings. |
 
-## Stage 1 status
+## Real C execution — security model
+Student code never runs on the host. `app/api/run` validates the request (C standard allow-list, source ≤ 64 KiB,
+stdin ≤ 4 KiB), allows at most 2 concurrent runs, and starts `docker run` with: `--network none`, `--read-only`
+root filesystem, 16 MiB `/work` tmpfs, `--memory 256m` (no swap), `--cpus 1`, `--pids-limit 64`, `--cap-drop ALL`,
+`--security-opt no-new-privileges`, user 10001 (non-root), no core dumps, 256 open files. Inside, the plain run is
+killed after 5 s, gdb tracing stops at 1500 steps / 15 s (a single line that runs > 2 s is interrupted), and the
+whole container is removed after 45 s. Leftover child processes (for example a fork loop) are killed before tracing.
+Verified with: infinite loop, fork bomb, 3000-line output loop, segfault, compile error, network access, stdin,
+ASan/UBSan.
+
+Facts are never invented: addresses, registers, disassembly and system calls come from gdb/strace. ASLR cannot be
+disabled inside the container, so addresses change between runs and the UI says so. gdb stops **before** the
+highlighted line (the simulator snapshots **after** it); the UI labels each. stdout is made unbuffered for the trace
+run so output appears at the step that produced it; the plain run (shown in "Build & run") uses normal buffering.
+
+## Status
 
 ### Functional
-- The complete curriculum navigation (16 modules) with search, bookmarks, completion indicators and capstone list.
-- **Module 1 — Binary and digital fundamentals: all 17 lessons**, each with an interactive lab:
-  signal thresholds, bit editor, place values, base converter with a division trace, an animated ripple-carry adder
-  with CPU flags, signed/unsigned, two's complement, overflow wheel, ASCII/UTF-8, IEEE 754, endianness, logic gates,
-  shifts, bit masks with field extraction, and an Ethernet EtherType/VLAN decoder.
-- **Module 3 — C from absolute beginner: 20 lessons**: first program, variables/types/sizeof, printf formats,
-  arithmetic, ++/--, comparison/logical operators, if/ternary, switch, **for, while/do-while, break/continue,
-  nested loops**, functions, the call stack, scope/static/global, recursion, arrays, strings and strlen,
-  integer promotions/overflow, and bitwise operators.
-- Every built lesson has prerequisites, an introduction with a glossary of new terms, a lab and/or a stepped program,
-  internals, experiments, a debugging challenge (runnable, with a gated root-cause reveal), prediction quizzes, and a
-  practical answer that marks the lesson complete.
-- Light/dark themes, reduced-motion support (OS setting or toggle), resizable code/inspector split, full-screen labs
-  and stepper, and keyboard shortcuts (F10/F11/Shift+F11/F5, ←/→).
+- **Module 1 — all 17 lessons** with interactive labs.
+- **Module 3 — 33 lessons**: the 20 simulator lessons (first program … bitwise) plus fixed-width types, precedence,
+  conversions, goto cleanup, linkage, storage classes/qualifiers, enum, typedef, struct and alignment, union, bit
+  fields, UB taxonomy with sanitizers, and C standards — the last 12 run in Real mode.
+- Simulation and Real execution modes; dashboard (continue learning, progress, learning paths, recent, bookmarks,
+  labs, review, playground); spaced-repetition review; responsive layout (phone, tablet, desktop); dark/light themes;
+  reduced motion; keyboard navigation and visible focus.
 
-### Simulated (labeled "Simulation mode" in the UI)
-- The C stepper is an **educational interpreter, not a CPU**. Its addresses are deterministic and **illustrative**
-  (the stack starts near 0x7ffc0000, .data at 0x404000), and the UI labels them that way. The stack layout (locals in
-  declaration order plus 16 bytes per frame for the return address and saved frame pointer) is a model; gcc chooses
-  its own layout.
-- Supported subset: integer types (char/short/int/long, unsigned, stdint.h, size_t), pointers, 1-D/2-D arrays,
-  strings, all integer operators, if/switch/for/while/do-while/break/continue, functions, recursion,
-  globals/statics/locals, const, object-like `#define`, and printf/putchar/puts/strlen/abs.
-- UB is shown as typical hardware behavior (two's-complement wrap) **and** flagged with a warning; compiled programs
-  may behave differently. The simulator also detects out-of-bounds indexing, uninitialized reads, dangling pointers,
-  writes to .rodata, NULL dereference, division by zero, a missing return, printf argument mismatches, runaway
-  recursion (120 frames) and infinite loops (3000 steps).
-- "Previous step" replays recorded snapshots; it does not reverse-execute anything.
-- The Registers/Assembly panel (shown when "Advanced panels" is on) states that this data is unavailable in simulation
-  mode, rather than inventing it.
+### Simulated (always labeled)
+- The C interpreter's addresses and stack layout are illustrative; it has no registers or assembly (the panel says so).
+- Module 1 labs are deterministic models of the operations.
 
 ### Verified
-- `npm test` (120 tests): every lesson program is run in the simulator **and** compiled with gcc, and the outputs must
-  match byte for byte (programs that print `%p` addresses are excluded). There are also interpreter semantics tests and
-  binary-math tests.
-- A headless-Chrome check of all 37 lesson pages, stepper controls (step over/into/out, breakpoints, continue), a
-  debugging challenge hitting the step limit, practical completion, the adder flags, the playground and the theme
-  toggle, with zero console errors.
+- `npm test` (159 tests): simulator programs must match gcc output byte for byte; Real-mode lesson programs must
+  compile warning-free and run; each Real-mode debugging challenge must produce the diagnostic or behavior its text
+  describes.
+- Headless Chrome: all 50 lesson pages (stages render, no horizontal overflow, open at the top), quiz retry flow,
+  practical check, bookmarks, search, beginner stepping, a Real-mode run, the mobile drawer, and no overflow on phone
+  width; zero console errors.
 
 ### Not built yet (planned)
-- **Stage 2:** Real C execution mode: gcc/clang in an isolated container (non-root, CPU/memory/pid/time/output
-  limits, no network, disposable), GDB/MI for real registers, frames and disassembly, strace, a WebSocket stream, and a
-  Monaco editor with multiple files. Plus Module 2 (architecture) and the remaining Module 3 topics (struct, union,
-  enum, typedef, goto, volatile, restrict, UB taxonomy, standards differences).
-- **Stage 3:** Modules 4–10 (toolchain/ELF, pointers and heap, libc internals, data structures, OS, system
-  programming, debugging tools).
-- **Stage 4:** Module 11 networking and the packet builder.
-- **Stage 5:** QEMU/KVM kernel labs (Modules 12–13).
-- **Stage 6:** Driver/DMA/descriptor-ring simulators, the switch-ASIC simulator and SONiC tracing (Modules 14–16).
-- Server-side persistence of progress (currently in the browser only) and the 11 capstone projects.
+- Module 3: escape sequences and literals in depth. Module 2 (architecture).
+- Stage 3: Modules 4–10. Stage 4: Module 11 networking. Stage 5: QEMU/KVM kernel labs (12–13).
+  Stage 6: driver/DMA/ASIC simulators and SONiC tracing (14–16).
+- Live streaming of long traces, a multi-file editor, server-side progress, and the 11 capstone projects.
 
 ## Adding a lesson
 Add an entry to a module file in `content/` that follows `Lesson` in `lib/lesson-types.ts`. Reference a lab by id, or
-give a `program` that runs in the stepper. `npm test` then checks that the lesson's structure is complete, that its
+give a `program` that runs in the stepper (set `realOnly: true` for C the simulator does not support). `npm test` then checks that the lesson's structure is complete, that its
 prerequisites exist, and that its program's output matches gcc.

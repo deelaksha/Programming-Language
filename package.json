@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "sandbox:build": "docker build -t b2h-sandbox:dev sandbox"
   },
   "dependencies": {
     "next": "^14.2.33",
