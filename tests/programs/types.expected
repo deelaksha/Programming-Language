@@ -1,0 +1,18 @@
+total=60 sizeof=20
+SONiC 5 5 6
+u=0
+big=-2147483648
+ui=4294967295 ffffffff FF 0xff
+3 -3 1 -1
+0
+flags=0x88 1
+7 5 7
+C 67
+[   42] [42   ] [00042] ok
+6 2
+100
+three
+four
+30 20
+4464 8
+10
