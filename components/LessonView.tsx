@@ -107,7 +107,8 @@ export default function LessonView({ id }: { id: string }) {
           <div className="callout info small">
             <b>How to use:</b> Step into (F11/→) runs one step and enters function calls · Step over (F10) runs calls without stopping inside · Step out (Shift+F11) finishes the current function · ◀ Prev goes back through recorded snapshots · click a line number to set a breakpoint, then Continue (F5) · type variable names in “watch” to stop when they change · Edit code to experiment (your version is saved; Reset restores the original).
           </div>
-          <CStepper initialCode={lesson.program.code} storageKey={`${id}:program`} />
+          {lesson.program.realOnly && <div className="callout small">This program uses C features the educational simulator does not run, so it executes for real: compiled with gcc and stepped with gdb in an isolated sandbox. Press <b>▶ Compile &amp; run</b>.</div>}
+          <CStepper initialCode={lesson.program.code} storageKey={`${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} />
         </Section>
       )}
 
@@ -122,7 +123,7 @@ export default function LessonView({ id }: { id: string }) {
 
       <Section letter="H" title="Debugging challenge" right={<span className="small muted">attempts: {dbg.attempts}</span>}>
         <p><Rich text={lesson.debug.brief} /></p>
-        {lesson.debug.code && <CStepper initialCode={lesson.debug.code} storageKey={`${id}:debug`} startInRun={false} note="Investigate: press Compile & run, step, set breakpoints, and watch the variables and warnings. Then fix the code." />}
+        {lesson.debug.code && <CStepper initialCode={lesson.debug.code} storageKey={`${id}:debug`} startInRun={false} realOnly={lesson.debug.realOnly} note="Investigate: press Compile & run, step, set breakpoints, and watch the variables and warnings. Then fix the code." />}
         <div className="row" style={{ marginTop: 10 }}>
           <button className="small" onClick={() => setShowDebugHint(true)}>Show hint</button>
           <button className="small" onClick={() => update(p => { p.debug[id] = { attempts: (p.debug[id]?.attempts ?? 0) + 1, revealed: p.debug[id]?.revealed ?? false }; })}>I made an attempt</button>

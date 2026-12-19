@@ -10,7 +10,7 @@ function fmtBytes(b: number[], mode: ByteMode) {
 }
 
 /** Memory map grouped by region, with arrows from each pointer to the object it points into. */
-export default function MemoryView({ snap, changed }: { snap: Snapshot; changed: Set<number> }) {
+export default function MemoryView({ snap, changed, real = false }: { snap: Snapshot; changed: Set<number>; real?: boolean }) {
   const [mode, setMode] = useState<ByteMode>('hex');
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -21,9 +21,11 @@ export default function MemoryView({ snap, changed }: { snap: Snapshot; changed:
   [...snap.frames].reverse().forEach(f => f.vars.slice().sort((a, b) => b.addr - a.addr).forEach(v => stack.push({ ...v, frame: f.func })));
   const regions: [string, string, VarView[]][] = [
     ['stack', 'Stack — grows toward lower addresses', stack],
+    ['heap', 'Heap — malloc/calloc/realloc memory', snap.globals.filter(g => g.region === 'heap')],
     ['bss', '.bss — zero-initialized static storage', snap.globals.filter(g => g.region === 'bss')],
     ['data', '.data — initialized static storage', snap.globals.filter(g => g.region === 'data')],
     ['rodata', '.rodata — read-only (string literals)', snap.globals.filter(g => g.region === 'rodata')],
+    ['other', 'Other mappings (shared libraries, mmap)', snap.globals.filter(g => ['lib', 'other', 'text'].includes(g.region))],
   ];
   const all = regions.flatMap(r => r[2]);
   const targetOf = (p: number) => all.find(v => p >= v.addr && p < v.addr + Math.max(1, v.size));
@@ -48,7 +50,7 @@ export default function MemoryView({ snap, changed }: { snap: Snapshot; changed:
   return (
     <div>
       <div className="row small" style={{ marginBottom: 6 }}>
-        <span className="tag sim">illustrative addresses</span>
+        {real ? <span className="tag real">real addresses from gdb</span> : <span className="tag sim">illustrative addresses</span>}
         <span className="muted">bytes:</span>
         {(['hex', 'bin', 'dec'] as ByteMode[]).map(m => <button key={m} className={`small ${mode === m ? 'on' : ''}`} onClick={() => setMode(m)}>{m}</button>)}
         <span className="muted">Raw bytes are in memory order (lowest address first, little-endian).</span>

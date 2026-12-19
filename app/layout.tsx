@@ -1,10 +1,19 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import Shell from '@/components/Shell';
+
+// Self-hosted at build time by next/font: no request to Google from the learner's browser.
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Binary to Hardware — C & Systems Programming Lab',
   description: 'Interactive laboratory: binary, C, memory, OS, kernel, drivers, networking and ASICs.',
+};
+export const viewport: Viewport = {
+  width: 'device-width', initialScale: 1,
+  themeColor: [{ media: '(prefers-color-scheme: dark)', color: '#0B1120' }, { media: '(prefers-color-scheme: light)', color: '#F6F8FB' }],
 };
 
 // Applies the saved theme before first paint to avoid a flash.
@@ -12,7 +21,7 @@ const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${inter.variable} ${mono.variable}`}>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body><Shell>{children}</Shell></body>
     </html>

@@ -11,6 +11,8 @@ export interface Progress {
   code: Record<string, string>;                 // saved experiments: key -> source
   debug: Record<string, { attempts: number; revealed: boolean }>;
   review: Record<string, { box: number; due: number }>; // spaced repetition (Leitner boxes)
+  recent: string[];                             // recently opened lessons, newest first
+  // advancedPanels = the workspace's Advanced mode (all debugger controls); false = Beginner mode
   settings: { theme: 'dark' | 'light'; motion: 'full' | 'reduced'; advancedPanels: boolean };
 }
 
@@ -19,7 +21,7 @@ const DAY = 86400000;
 export const REVIEW_INTERVALS = [1, 3, 7, 16, 35]; // days per Leitner box
 
 const empty = (): Progress => ({
-  completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {},
+  completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [],
   settings: { theme: 'dark', motion: 'full', advancedPanels: false },
 });
 
@@ -70,6 +72,12 @@ export function recordReview(id: string, correct: boolean) {
 
 export function toggleBookmark(id: string) {
   update(p => { p.bookmarks = p.bookmarks.includes(id) ? p.bookmarks.filter(b => b !== id) : [...p.bookmarks, id]; });
+}
+
+export function visit(id: string) {
+  load();
+  if (state.recent[0] === id) return;
+  update(p => { p.recent = [id, ...p.recent.filter(r => r !== id)].slice(0, 8); });
 }
 
 export function resetAll() { update(p => { Object.assign(p, empty(), { settings: p.settings }); }); }

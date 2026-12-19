@@ -55,8 +55,9 @@ export interface VarView {
   size: number;
   bytes: number[];
   display: string;
-  region: 'stack' | 'data' | 'bss' | 'rodata';
+  region: 'stack' | 'data' | 'bss' | 'rodata' | 'heap' | 'text' | 'lib' | 'other';
   initialized: boolean;
+  note?: string;
   isPointer: boolean;
   pointsTo?: number;
   pointsToDesc?: string;
@@ -86,6 +87,8 @@ export interface Snapshot {
   changed: number[];       // start addresses of objects written during this step
   warnings: string[];      // warnings raised during this step
   error?: string;
+  // Present only for Real C execution mode: values read by gdb from the live process.
+  real?: { regs: Record<string, string>; pc: number; asmFunc: string | null; signal?: string; interrupted?: boolean };
 }
 
 export interface RunResult {

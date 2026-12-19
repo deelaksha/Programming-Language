@@ -5,10 +5,25 @@ import type { RunResult, Snapshot, VarView } from '@/lib/cinterp/types';
 import { update, useProgress } from '@/lib/progress';
 import { highlightLine } from './highlight';
 import MemoryView from './MemoryView';
+import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
+import { realToSnapshots } from '@/lib/real/adapt';
+import type { RealResponse, RealResult } from '@/lib/real/types';
 
-type Tab = 'explain' | 'vars' | 'memory' | 'stack' | 'changes' | 'warnings' | 'cpu';
+type Tab = 'explain' | 'vars' | 'memory' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build';
+export type ExecMode = 'sim' | 'real';
 
-interface Props { initialCode: string; storageKey?: string; note?: string; startInRun?: boolean }
+interface Props {
+  initialCode: string; storageKey?: string; note?: string; startInRun?: boolean;
+  exec?: ExecMode;          // default execution mode
+  realOnly?: boolean;       // the program uses C the simulator does not support
+  stdin?: string;
+}
+
+let sandboxCheck: Promise<boolean> | null = null;
+function checkSandbox() {
+  sandboxCheck ??= fetch('/api/run').then(r => r.json()).then(j => !!j.available).catch(() => false);
+  return sandboxCheck;
+}
 
 const varKey = (v: VarView, scope: string) => `${scope}|${v.name}|${v.addr}`;
 function flatVars(s: Snapshot): Map<string, VarView> {
@@ -18,12 +33,13 @@ function flatVars(s: Snapshot): Map<string, VarView> {
   return m;
 }
 
-export default function CStepper({ initialCode, storageKey, note, startInRun = true }: Props) {
+export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '' }: Props) {
   const prog = useProgress();
   const saved = storageKey ? prog.code[storageKey] : undefined;
   const [code, setCode] = useState(initialCode);
   const [loadedSaved, setLoadedSaved] = useState(false);
-  const [mode, setMode] = useState<'edit' | 'run'>(startInRun ? 'run' : 'edit');
+  // real-mode programs are only sent to the sandbox when the student presses Run
+  const [mode, setMode] = useState<'edit' | 'run'>(startInRun && !realOnly && exec === 'sim' ? 'run' : 'edit');
   const [result, setResult] = useState<RunResult | null>(null);
   const [idx, setIdx] = useState(0);
   const [bps, setBps] = useState<Set<number>>(new Set());
@@ -34,23 +50,53 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [split, setSplit] = useState(52);
   const [fs, setFs] = useState(false);
   const [stopReason, setStopReason] = useState('');
+  const [execMode, setExecMode] = useState<ExecMode>(realOnly ? 'real' : exec);
+  const [real, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [runError, setRunError] = useState('');
+  const [std, setStd] = useState<'c99' | 'c11' | 'c17' | 'c2x'>('c17');
+  const [sanitize, setSanitize] = useState(false);
+  const [stdinText, setStdinText] = useState(stdin0);
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => { checkSandbox().then(setAvailable); }, []);
   const mainRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
 
   // restore a saved experiment once progress has loaded
   useEffect(() => {
-    if (!loadedSaved && saved !== undefined) { setCode(saved); setLoadedSaved(true); if (startInRun) compile(saved); }
+    if (!loadedSaved && saved !== undefined) { setCode(saved); setLoadedSaved(true); if (startInRun && execMode === 'sim') compile(saved); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
 
-  const compile = useCallback((src: string) => {
-    const r = runC(src);
-    setResult(r); setIdx(0); setPlaying(false); setStopReason('');
-    setMode('run');
-    if (r.compileError) setTab('explain');
-  }, []);
+  const compile = useCallback(async (src: string, how: ExecMode = execMode) => {
+    setIdx(0); setPlaying(false); setStopReason(''); setRunError('');
+    if (how === 'sim') {
+      const r = runC(src);
+      setReal(null); setResult(r); setMode('run');
+      if (r.compileError) setTab('explain');
+      return;
+    }
+    setLoading(true); setMode('run'); setResult(null);
+    try {
+      const res = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: src, std, sanitize, stdin: stdinText }) });
+      const j: RealResponse = await res.json();
+      if (!j.ok) { setRunError(j.error); setReal(null); return; }
+      setReal({ result: j.result, ms: j.ms });
+      if (!j.result.compile.ok) {
+        const m = /prog\.c:(\d+):\d+: error: ([^\n]*)/.exec(j.result.compile.output);
+        setResult({ ok: false, compileError: { line: m ? +m[1] : 0, message: j.result.compile.output }, snapshots: [], output: '', exitCode: null, allWarnings: [] });
+        setTab('explain');
+        return;
+      }
+      const snaps = realToSnapshots(j.result);
+      const warns = [...j.result.compile.output.matchAll(/prog\.c:(\d+):\d+: warning: ([^\n]*)/g)].map(m => ({ step: 0, line: +m[1], message: `gcc: ${m[2]}` }));
+      setResult({ ok: true, snapshots: snaps, output: j.result.trace?.stdout ?? '', exitCode: j.result.trace?.exitCode ?? j.result.run?.exitCode ?? null, allWarnings: warns });
+    } catch (e) {
+      setRunError(`Could not reach the execution service: ${(e as Error).message}`);
+    } finally { setLoading(false); }
+  }, [execMode, std, sanitize, stdinText]);
 
-  useEffect(() => { if (startInRun && saved === undefined) compile(initialCode); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { if (startInRun && saved === undefined && execMode === 'sim') compile(initialCode); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const snaps = result?.snapshots ?? [];
   const cur = snaps[idx];
@@ -145,12 +191,24 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   return (
     <div className={`stepper ${fs ? 'fs' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program stepper">
       <div className="st-bar">
-        <span className="tag sim" title="Executed by the platform's educational C interpreter, not by a real CPU">Simulation mode</span>
+        <span className="row" style={{ gap: 0 }} role="group" aria-label="Execution mode">
+          <button className={`small ${execMode === 'sim' ? 'on' : ''}`} disabled={realOnly} title={realOnly ? 'This program uses C features the simulator does not support' : 'Educational interpreter: full explanations, illustrative addresses'}
+            onClick={() => { setExecMode('sim'); compile(code, 'sim'); }}>Simulation</button>
+          <button className={`small ${execMode === 'real' ? 'on' : ''}`} disabled={available === false} title={available === false ? 'The sandbox is not available on this server' : 'gcc + gdb in an isolated container: real addresses, registers and system calls'}
+            onClick={() => { setExecMode('real'); compile(code, 'real'); }}>Real (gcc + gdb)</button>
+        </span>
+        <span className={`tag ${execMode === 'sim' ? 'sim' : 'real'}`}>{execMode === 'sim' ? 'Simulation mode' : 'Real execution'}</span>
+        {execMode === 'real' && <>
+          <select className="small" value={std} onChange={e => setStd(e.target.value as typeof std)} aria-label="C standard">{['c99', 'c11', 'c17', 'c2x'].map(x => <option key={x}>{x}</option>)}</select>
+          <label className="small row" style={{ gap: 3 }}><input type="checkbox" checked={sanitize} onChange={e => setSanitize(e.target.checked)} />ASan+UBSan</label>
+          <input className="small" style={{ width: 90 }} placeholder="stdin" value={stdinText} onChange={e => setStdinText(e.target.value)} title="Text given to the program's standard input (for scanf, getchar…)" />
+        </>}
         {mode === 'edit'
           ? <button className="primary" onClick={() => { save(code); compile(code); }}>▶ Compile &amp; run</button>
           : <button onClick={() => { setMode('edit'); setPlaying(false); }}>✎ Edit code</button>}
         <button onClick={resetCode} title="Restore the lesson's original code">Reset</button>
-        {mode === 'run' && !ce && <>
+        {execMode === 'real' && mode === 'run' && <button className="small" onClick={() => compile(code)} disabled={loading}>↻ Re-run</button>}
+        {mode === 'run' && !ce && snaps.length > 0 && <>
           <span className="sep" />
           <button onClick={() => go(0)} disabled={idx === 0} title="Restart (go to the first step)">⏮</button>
           <button onClick={() => go(idx - 1)} disabled={idx === 0} title="Previous step (←)">◀ Prev</button>
@@ -206,20 +264,27 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             {([['explain', 'Explanation'], ['vars', 'Variables'], ['memory', 'Memory'], ['stack', 'Call stack'], ['changes', 'Changes'], ['warnings', `Warnings`]] as [Tab, string][]).map(([t, label]) => (
               <button key={t} role="tab" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{label}{t === 'warnings' && warnCount > 0 && <span className="badge">{warnCount}</span>}</button>
             ))}
-            {prog.settings.advancedPanels && <button className={tab === 'cpu' ? 'on' : ''} onClick={() => setTab('cpu')}>Registers / Asm</button>}
+            {(execMode === 'real' || prog.settings.advancedPanels) && <button className={tab === 'cpu' ? 'on' : ''} onClick={() => setTab('cpu')}>Registers / Asm</button>}
+            {execMode === 'real' && <button className={tab === 'syscalls' ? 'on' : ''} onClick={() => setTab('syscalls')}>System calls</button>}
+            {execMode === 'real' && <button className={tab === 'build' ? 'on' : ''} onClick={() => setTab('build')}>Build &amp; run</button>}
           </div>
           <div className="tab-body">
-            {!result && <p className="muted">Press <b>▶ Compile &amp; run</b> to execute this program step by step.</p>}
+            {loading && <div className="callout info">Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)</div>}
+            {runError && <div className="callout err">{runError}</div>}
+            {!result && !loading && !runError && <p className="muted">Press <b>▶ Compile &amp; run</b> to execute this program step by step.</p>}
+            {result && !result.compileError && snaps.length === 0 && real && (
+              <div className="callout">No step-by-step trace was recorded{real.result.trace?.stopReason ? ` (${real.result.trace.stopReason})` : ''}. The plain run’s output and exit status are in the Build &amp; run tab.</div>
+            )}
             {ce && (
-              <div className="callout err"><b>Compile error, line {ce.line}:</b> {ce.message}
+              <div className="callout err"><b>Compile error, line {ce.line}:</b> <span style={{ whiteSpace: 'pre-wrap', fontFamily: execMode === 'real' ? 'var(--mono)' : undefined }}>{ce.message}</span>
                 <div className="small muted" style={{ marginTop: 4 }}>Press “Edit code”, fix it, and run again.</div></div>
             )}
             {!ce && cur && tab === 'explain' && (
               <div className="explain fade-in" key={idx}>
                 <dl className="kv">
                   <dt>Step</dt><dd>{idx} of {last}</dd>
-                  <dt>Just executed</dt><dd>{cur.line ? `line ${cur.line}: ${lines[cur.line - 1]?.trim()}` : '(program start-up)'}</dd>
-                  <dt>Next</dt><dd>{nextSnap ? (nextSnap.line ? `line ${nextSnap.line}: ${lines[nextSnap.line - 1]?.trim()}` : '') : '(end)'}</dd>
+                  <dt>{execMode === 'real' ? 'Stopped before' : 'Just executed'}</dt><dd>{cur.line ? `line ${cur.line}: ${lines[cur.line - 1]?.trim()}` : '(program start-up)'}</dd>
+                  <dt>Next stop</dt><dd>{nextSnap ? (nextSnap.line ? `line ${nextSnap.line}: ${lines[nextSnap.line - 1]?.trim()}` : '') : '(end)'}</dd>
                   <dt>Previous</dt><dd>{prev ? (prev.line ? `line ${prev.line}` : 'start-up') : '—'}</dd>
                   <dt>Function</dt><dd>{cur.func}(){cur.frames.at(-1)?.args ? ` with ${cur.frames.at(-1)!.args}` : ''}</dd>
                   <dt>Called by</dt><dd>{cur.caller ? `${cur.caller}() at line ${cur.frames.at(-1)?.callLine}` : cur.func === 'main' ? 'C runtime (__libc_start_main)' : '—'}</dd>
@@ -232,7 +297,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               </div>
             )}
             {!ce && cur && tab === 'vars' && <VarsPanel snap={cur} changed={changedSet} />}
-            {!ce && cur && tab === 'memory' && <MemoryView snap={cur} changed={changedSet} />}
+            {!ce && cur && tab === 'memory' && <MemoryView snap={cur} changed={changedSet} real={execMode === 'real'} />}
             {!ce && cur && tab === 'stack' && (
               <div>
                 <p className="small muted">Top of the stack first. Each active call has its own frame.</p>
@@ -256,11 +321,14 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               warnCount ? <ul className="warnlist tight">{result!.allWarnings.map((w, i) => <li key={i}><a href="#" onClick={e => { e.preventDefault(); go(w.step); setTab('explain'); }}>step {w.step}, line {w.line}</a>: {w.message}</li>)}</ul>
                 : <p className="muted">No warnings for the whole run.</p>
             )}
-            {tab === 'cpu' && (
+            {tab === 'cpu' && execMode === 'real' && real && cur && <RegistersAsm result={real.result} snap={cur} prev={prev} />}
+            {tab === 'syscalls' && real && <Syscalls result={real.result} />}
+            {tab === 'build' && real && <BuildInfo result={real.result} ms={real.ms} std={std} sanitize={sanitize} />}
+            {tab === 'cpu' && execMode === 'sim' && (
               <div className="callout info">
                 <b>Not available in simulation mode.</b> This interpreter executes C statements directly, so there are no real CPU registers or
                 assembly instructions to show, and the platform will not invent them. Real registers, disassembly and debugger addresses come from
-                <b> Real C execution mode</b> (GCC + GDB/MI in a sandbox), which is planned for Stage 2 — see the README.
+                <b> Real (gcc + gdb)</b> mode — switch with the button in the toolbar.
               </div>
             )}
           </div>
@@ -294,6 +362,7 @@ function VarsPanel({ snap, changed }: { snap: Snapshot; changed: Set<number> }) 
           <div className="cells">{v.elements.map((e, i) => <span key={i}><small>[{i}]</small>{e}</span>)}</div>
         ) : v.display}
         {v.isPointer && <span className="muted"> → {v.pointsToDesc}</span>}
+        {v.note && <span className="muted small"> ({v.note})</span>}
       </td>
     </tr>
   );

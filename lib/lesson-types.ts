@@ -25,10 +25,11 @@ export interface Lesson {
   intro: string[];                          // B. paragraphs (supports `code` and **bold**)
   terms?: { term: string; meaning: string }[]; // every new word introduced here
   lab?: { id: LabId; props?: Record<string, unknown>; caption: string }; // C/D/G interactive visual
-  program?: { code: string; note: string }; // D/E stepped C program (simulation mode)
+  // D/E stepped C program. realOnly: uses C the simulator does not support, so it runs with gcc + gdb.
+  program?: { code: string; note: string; realOnly?: boolean; stdin?: string };
   internals: string[];                      // F. how it works internally
   experiments: string[];                    // G. guided things to change
-  debug: { brief: string; code?: string; hint: string; rootCause: string; fix: string }; // H
+  debug: { brief: string; code?: string; realOnly?: boolean; hint: string; rootCause: string; fix: string }; // H
   quiz: QuizQ[];                            // I. prediction questions
   practical: { task: string; accept: string[]; hint: string; explain: string }; // J
   revisitedIn?: string[];
