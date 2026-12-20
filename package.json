@@ -15,6 +15,7 @@
     "record:runs": "tsx scripts/record-runs.ts",
     "exec:service": "node exec-service/server.mjs",
     "test:e2e": "node --import tsx tests/e2e/sweep.mjs",
+    "test:e2e:playground": "node tests/e2e/playground.mjs",
     "audit": "tsx scripts/audit.ts --browser tests/e2e/results.json"
   },
   "dependencies": {

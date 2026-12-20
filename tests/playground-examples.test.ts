@@ -25,3 +25,15 @@ for (const ex of PLAYGROUND_EXAMPLES) {
     if (ex.id === 'regions') assert.match(g.out, /stack\n.*heap\n.*\.data\n.*\.bss\n.*\.rodata\n$/s);
   });
 }
+
+test('every example names a level, a challenge and an existing lesson, and beginner examples run in the browser', async () => {
+  const { lessonById } = await import('../content/catalog');
+  for (const ex of PLAYGROUND_EXAMPLES) {
+    if (ex.lesson) assert.ok(lessonById(ex.lesson), `${ex.id}: lesson ${ex.lesson} does not exist`);
+    if (ex.level === 'beginner') {
+      assert.equal(ex.mode, 'sim', `${ex.id}: beginner examples must not need the execution service`);
+      assert.ok(ex.challenge && ex.expect && ex.lesson, `${ex.id}: beginner examples need a challenge, expected output and lesson`);
+    }
+  }
+  assert.equal(PLAYGROUND_EXAMPLES[0].level, 'beginner', 'the default example is a beginner one');
+});

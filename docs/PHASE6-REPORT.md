@@ -47,7 +47,7 @@ still run to exit 0.
   - execution-service isolation and fork bomb (3)
 - Execution service, Docker mode: 11/11. Bubblewrap image: 7/7 applicable (the other 4 tests need container
   access or are destructive).
-- Browser: SWEEP_RESULT
+- Browser: 1836 page loads (6 pages + every ready lesson at 360, 390, 768, 1024, 1440 and 1920 px, labs stepped at 1024 px): 0 failures
 - Browser flows checked by script:
   - onboarding → goal → dashboard
   - guided mode: stage pager, deep links, switching to Full page

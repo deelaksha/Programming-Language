@@ -310,7 +310,10 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       if (window.innerWidth < 1024) { setFitH(null); return; }          // stacked layout: the page scrolls
       const top = root.getBoundingClientRect().top + window.scrollY;
       const chrome = root.offsetHeight - main.offsetHeight;             // toolbar, strips, terminal
-      setFitH(Math.max(300, Math.floor(window.innerHeight - top - chrome - 12)));
+      const below = window.innerHeight - top - chrome - 12;
+      // short windows: fill the window under the sticky top bar instead (scrolling to the workspace shows all of it)
+      const bar = (document.querySelector('.topbar') as HTMLElement | null)?.offsetHeight ?? 0;
+      setFitH(Math.floor(below >= 280 ? below : Math.max(240, window.innerHeight - bar - chrome - 16)));
     };
     measure();
     window.addEventListener('resize', measure);
