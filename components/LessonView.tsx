@@ -123,8 +123,8 @@ function Stage({ s, children, right }: { s: StageDef; children: React.ReactNode;
 }
 
 /** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
-// modules whose labs model hardware or switch software (gates, CPU, devices, ASIC, SONiC) rather than run C
-const HW_MODEL_MODULES = new Set([1, 2, 14, 15, 16]);
+// labs that are teaching models of hardware, or of switch software, rather than runs of C
+const HW_MODEL = new Set(['Digital electronics', 'CPU architecture', 'Device drivers', 'ASIC']);
 
 /** The run-mode badge of a Real-only lesson, from the execution service's actual health. */
 function RealBadge({ id }: { id: string }) {
@@ -233,7 +233,8 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             <span className="tag">{lesson.level}</span>
             {lesson.program?.realOnly ? <RealBadge id={id} />
               : lesson.program ? <span className="tag sim" data-tip="Stepped by the in-browser simulator">Simulated execution</span> : null}
-            {lesson.lab && HW_MODEL_MODULES.has(mod.n) && <span className="tag" data-tip="The lab is a teaching model of the hardware or software, not data captured from a real device">Educational hardware model</span>}
+            {(() => { const c = lessonById(id)?.lab?.category; return c && (HW_MODEL.has(c) || c === 'SONiC')
+              ? <span className="tag" data-tip={`The lab is a teaching model of ${c === 'SONiC' ? 'SONiC switch software' : 'the hardware'}, not data captured from a real device`}>{c === 'SONiC' ? 'Educational model' : 'Educational hardware model'}</span> : null; })()}
             <span className="lesson-progress" aria-label={`Lesson progress: ${cpDone} of 3 checkpoints`}>
               {done ? <span className="status-pill done"><Icon name="check" size={12} />Completed</span> : (<>
                 <span className="cp-bar" aria-hidden>{checkpoints.map(c => <i key={c.label} className={c.ok ? 'on' : ''} title={c.label} />)}</span>

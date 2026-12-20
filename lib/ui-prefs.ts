@@ -10,9 +10,13 @@ export interface UiPrefs {
   wrap: boolean;            // word-wrap long code lines
   sbWidth: number;          // sidebar width, px (260–360)
   sbExpanded: Record<string, boolean>;   // module number -> expanded in the sidebar
+  termHeight: number;       // terminal height in the workspace, px
+  codeFont: number;         // code font size in the workspace, px (12–20)
 }
 const KEY = 'b2h-ui-v1';
-const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, sbWidth: 288, sbExpanded: {} };
+const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, sbWidth: 288, sbExpanded: {}, termHeight: 180, codeFont: 14 };
+/** the workspace's layout settings and their defaults, for "Restore default layout" */
+export const WORKSPACE_DEFAULTS: Partial<UiPrefs> = { split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, termHeight: 180, codeFont: 14 };
 let state = DEFAULTS, loaded = false;
 const ls = new Set<() => void>();
 

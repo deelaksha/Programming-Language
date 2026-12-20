@@ -13,7 +13,9 @@
     "prebuild": "npm run gen:catalog",
     "pretest": "npm run gen:catalog",
     "record:runs": "tsx scripts/record-runs.ts",
-    "exec:service": "node exec-service/server.mjs"
+    "exec:service": "node exec-service/server.mjs",
+    "test:e2e": "node --import tsx tests/e2e/sweep.mjs",
+    "audit": "tsx scripts/audit.ts --browser tests/e2e/results.json"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
@@ -26,6 +28,7 @@
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.33",
     "@types/react-dom": "^18.3.7",
+    "puppeteer-core": "^23.11.1",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3"
   }

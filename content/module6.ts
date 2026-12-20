@@ -136,7 +136,7 @@ printf("%d %s\\n", n, b);`, options: ['7 1234567', '7 12345', '5 12345', '6 1234
   L({
     id: 'm6-stdlib', title: 'stdlib.h: conversion, memory, process control and utilities', level: 'beginner',
     summary: 'strtol vs atoi, malloc/calloc/realloc/free and their failure contracts, exit/atexit/abort, getenv, abs/div, rand, and where qsort/bsearch fit.',
-    prerequisites: ['m6-stdio', 'm7-dynarray'],
+    prerequisites: ['m6-stdio'],
     intro: [
       '`<stdlib.h>` is the **general utilities** header: a mixed bag of things almost every program needs. It has **number conversion** (`atoi`, `strtol`, `strtoul`, `strtod`), **dynamic memory** (`malloc`, `calloc`, `realloc`, `free`), **process control** (`exit`, `atexit`, `abort`, `getenv`, `system`), **integer arithmetic** (`abs`, `labs`, `div`), **pseudo-random numbers** (`rand`, `srand`) and **sorting and searching** (`qsort`, `bsearch`, covered later in this module).',
       'Converting text to numbers is where beginners lose the most robustness. `atoi("12abc")` returns 12 and `atoi("abc")` returns 0, and it has **no way to report an error**; on a number too large for int its behaviour is **undefined**. `strtol(s, &end, base)` instead tells you where it stopped (`end`), reports out-of-range values by returning `LONG_MAX`/`LONG_MIN` and setting `errno` to `ERANGE`, and accepts any base from 2 to 36 (0 means "detect from the prefix": `0x` is hex, a leading `0` is octal).',
@@ -1819,7 +1819,7 @@ int main(void) {
   L({
     id: 'm6-sort-search', title: 'Sorting and searching: qsort, bsearch and comparators',
     summary: 'Use the generic qsort and bsearch with correct comparators, understand the void * interface, and avoid the overflowing a - b comparator.',
-    prerequisites: ['m7-complexity', 'm6-impl-mem', 'm6-stdlib'],
+    prerequisites: ['m6-impl-mem', 'm6-stdlib'],
     intro: [
       '`<stdlib.h>` has one sort and one search, and both are **generic**: they work on arrays of any element type. `qsort(base, n, size, cmp)` sorts n elements of `size` bytes each, starting at base. `bsearch(&key, base, n, size, cmp)` finds an element in a **sorted** array and returns a pointer to it, or NULL.',
       'How can one function sort ints, strings and structs? It never looks inside the elements. It only knows their addresses (base + i·size) and moves bytes around. To decide the order it calls **your comparator**, a function you pass by its address: `int cmp(const void *a, const void *b)`. Each argument points to one element. Return a negative number if a should come first, 0 if they are equal, a positive number if b should come first.',
@@ -1952,7 +1952,7 @@ int main(void) {
   L({
     id: 'm6-allocator', title: 'A simplified memory allocator', level: 'advanced',
     summary: 'Build malloc and free yourself: a first-fit free list over a fixed arena, with headers, 16-byte alignment, splitting and coalescing, then compare it with glibc.',
-    prerequisites: ['m6-stdlib', 'm7-dynarray', 'm3-struct'],
+    prerequisites: ['m6-stdlib', 'm3-struct'],
     intro: [
       '`malloc(n)` looks like magic: you ask for n bytes and get a pointer. Underneath, an **allocator** is ordinary C code that manages one big region of memory and hands out pieces of it. In this lesson we write one in about 60 lines, so that `malloc` and `free` stop being black boxes.',
       'Our allocator owns an **arena**: a fixed array of 512 bytes. It cuts the arena into **blocks**. Every block starts with a small **header** that records the block\'s size, whether it is **free** or **in use**, and where the next block is. The headers form a **free list** (here: a list of all blocks, in address order). The pointer returned to the caller points just **after** the header, at the **payload**, the bytes the caller may use.',

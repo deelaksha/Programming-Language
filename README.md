@@ -8,13 +8,18 @@ TypeScript, with no other runtime dependencies.
 npm install
 npm run sandbox:build   # optional: Docker image for Real C execution mode (gcc 12, gdb 13, strace)
 npm run dev             # http://localhost:3000
-npm test                # interpreter, binary-math and lesson-content tests (needs gcc)
+npm test                # unit, content, recording and execution-service tests (needs gcc; Docker for the live runs)
 npm run build && npm start
+npm run test:e2e        # real-browser sweep of every lesson (B2H_URL, CHROME); then npm run audit
 ```
 
-Requires Node 18.17+ (Next.js 14). Real C execution needs Docker on the server and the `b2h-sandbox:dev` image;
-without it the app works in simulation mode and the "Real gcc" button is disabled. (Vercel deployments have no
-Docker, so the public site runs simulation only.)
+Requires Node 18.17+ (Next.js 14). Real C execution runs in a separate **execution service**
+(`exec-service/`) on a VM with Docker; the web app reaches it through `B2H_EXEC_URL` and `B2H_EXEC_TOKEN`.
+In development, `next dev` uses Docker on the same machine if the image exists. Serverless hosts such as Vercel
+cannot run Docker, so without the service the site says **Execution service unavailable** and replays genuine
+**recorded runs** of the unmodified Real-only lesson programs (`public/recorded/`). Setup, security model and
+verification: [exec-service/DEPLOY.md](exec-service/DEPLOY.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Lesson audit: [docs/LESSON-AUDIT.md](docs/LESSON-AUDIT.md). Phase 5 report: [docs/PHASE5-REPORT.md](docs/PHASE5-REPORT.md).
 
 ## Architecture
 
@@ -25,7 +30,8 @@ Docker, so the public site runs simulation only.)
 | Design system | `app/globals.css`, `components/ui/Icon.tsx` | Tokens for both themes (surfaces, text, semantic, data/CPU, terminal, syntax, visualization colors; type scale; 4–48 px spacing; radii; motion durations, all zero under reduced motion), checked for WCAG AA contrast; button, tooltip (`data-tip`), popover and toast styles; Lucide icons behind one `Icon` component; Inter + JetBrains Mono via `next/font`. |
 | App shell | `components/Shell.tsx` | Collapsible curriculum sidebar (drawer on < 1024 px), lesson search (Ctrl+K or /), settings (workspace mode, theme, motion). |
 | Simulation engine (C) | `lib/cinterp/` | Lexer/parser and tree-walking interpreter for a teaching subset of C17. Records a snapshot after every step. |
-| Real execution | `sandbox/`, `lib/real/`, `app/api/run/route.ts` | gcc + gdb + strace in a disposable Docker container per run; the gdb Python tracer emits JSON that `lib/real/adapt.ts` turns into the same snapshots the panels use. |
+| Real execution | `sandbox/`, `exec-service/`, `lib/real/`, `app/api/run/route.ts` | gcc + gdb + strace in a disposable Docker container per run, started by the execution service (`exec-service/server.mjs`: token auth, rate limits, health, cancellation). `/api/run` forwards to it (or to local Docker in development) and reports `{available, backend, reason}`. The gdb Python tracer emits JSON that `lib/real/adapt.ts` turns into the same snapshots the panels use. Recorded runs: `scripts/record-runs.ts`, `lib/real/recorded.ts`. |
+| Laboratories catalogue | `app/labs`, `components/LabsView.tsx` | All 220 labs by topic, with search, difficulty, execution, progress and bookmark filters, recently used labs and incremental loading; each opens inside its lesson. |
 | Execution workspace | `components/stepper/` | Editor, breakpoints, watchpoints, step into/over/out, continue, reverse-continue, autoplay, timeline, live "line → values → memory → output" strip, and variables/memory/call-stack/changes/warnings/statistics panels; registers + disassembly, system calls and build output in Real mode. Beginner mode shows Run / Previous / Next / Play / Reset; Advanced shows the full debugger. |
 | Visualization labs | `components/labs/` | 15 Module 1 labs and 12 Module 7 labs behind a registry, referenced by id from lesson data. |
 | Data-structure tracers | `lib/ds/`, `components/labs/ds/` | Pure step generators (recursion call stack and call tree, stack/queue/deque/ring buffer, dynamic array, linked lists, hash tables, BST/AVL/traversals, heap, trie, graphs with BFS/DFS/Dijkstra/topological sort, union-find/Kruskal, bitset/Bloom filter). Each step is a full snapshot, so labs step backward as well as forward; tested in `tests/ds*.test.ts`. |
@@ -37,7 +43,7 @@ Docker, so the public site runs simulation only.)
 | Lab controls | `components/labs/common.tsx` | Shared lab frame (objective, real/simulated label, full screen) and step controls (reset, previous, play/pause, next, jump to result, 0.5×/1×/2× speed) with a live step explanation. |
 
 ## Real C execution — security model
-Student code never runs on the host. `app/api/run` validates the request (C standard allow-list, source ≤ 64 KiB,
+Student code never runs on the web host. The execution service validates the request (C standard allow-list, source ≤ 64 KiB,
 stdin ≤ 4 KiB), allows at most 2 concurrent runs, and starts `docker run` with: `--network none`, `--read-only`
 root filesystem, 16 MiB `/work` tmpfs, `--memory 256m` (no swap), `--cpus 1`, `--pids-limit 64`, `--cap-drop ALL`,
 `--security-opt no-new-privileges`, user 10001 (non-root), no core dumps, 256 open files. Inside, the plain run is
@@ -99,7 +105,8 @@ run so output appears at the step that produced it; the plain run (shown in "Bui
   and the mobile drawer.
 
 ### Not built yet (planned)
-- Live streaming of long traces, a multi-file editor, server-side progress, and the 11 capstone projects.
+- See [docs/PHASE5-REPORT.md](docs/PHASE5-REPORT.md) (Not done yet): capstone projects, account sync, the network
+  topology lab, the full SONiC implementation traces and debugging scenarios, live trace streaming, a multi-file editor.
 
 ## Adding a lesson
 Add an entry to a module file in `content/` that follows `Lesson` in `lib/lesson-types.ts`. Reference a lab by id, or

@@ -535,7 +535,7 @@ export const module2: Lesson[] = [
   L({
     id: 'm2-asm', title: 'Machine instructions and assembly language',
     summary: 'Assembly is a readable spelling of machine code. Read real gcc output for two small C functions at -O0 and -O2, and see how each line maps to bytes.',
-    prerequisites: ['m2-fde', 'm3-functions'],
+    prerequisites: ['m2-fde'],
     level: 'intermediate',
     intro: [
       '**Machine code** is what the CPU actually executes: bytes such as `01 f7`. **Assembly language** is a text form of the same thing, one line per instruction: `add edi, esi`. An **assembler** translates assembly into machine code; a **disassembler** (like `objdump -d`) goes back the other way.',
@@ -647,7 +647,7 @@ export const module2: Lesson[] = [
   L({
     id: 'm2-cache', title: 'CPU caches, cache lines and cache misses',
     summary: 'Why a small fast memory in front of DRAM makes programs fast: cache lines, how an address splits into tag, index and offset, hits and misses, and the access patterns that cause misses.',
-    prerequisites: ['m2-memory', 'm2-buses', 'm3-arrays'],
+    prerequisites: ['m2-memory', 'm2-buses'],
     level: 'intermediate',
     intro: [
       'A modern core can execute several instructions per nanosecond, but a trip to DRAM takes on the order of 100 ns. To hide this gap, CPUs keep copies of recently used memory in small, fast SRAM **caches**: **L1** (tiny and fastest, separate for instructions and data), **L2** (bigger, a bit slower), and usually a large shared **L3**.',

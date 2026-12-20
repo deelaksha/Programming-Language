@@ -94,6 +94,14 @@ ex('file /work/prog')
 # Make the traced program's stdout unbuffered so output can be shown at the step that produced it.
 ex('set environment LD_PRELOAD=/usr/libexec/coreutils/libstdbuf.so')
 ex('set environment _STDBUF_O=0')
+# Signals a program sends or receives on purpose (handlers, kill, alarm): stop silently and pass
+# the signal on, so the program's handler runs and stepping continues. Fault
+# signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT) still end the trace as a crash. SIGINT is also
+# the tracer's watchdog; a watchdog stop is handled where guarded() reports it and is never resumed,
+# so a SIGINT seen at the top of the loop was raised by the program itself.
+PASSED = ['SIGUSR1', 'SIGUSR2', 'SIGTERM', 'SIGHUP', 'SIGPIPE', 'SIGQUIT', 'SIGALRM', 'SIGCHLD', 'SIGINT']
+for _sig in PASSED:
+    ex('handle %s stop noprint pass' % _sig)
 ex('tbreak main')
 try:
     run_msg = ex('run < /work/stdin.txt > /work/trace.out 2> /work/trace.err')
@@ -344,6 +352,8 @@ elif alive():
             trace['stopReason'] = 'limit'
             break
         snap = collect()
+        if state['signal'] in PASSED:
+            state['signal'] = None          # passed on to the program when stepping resumes
         if state['signal']:
             snap['signal'] = state['signal']
             trace['steps'].append(snap)

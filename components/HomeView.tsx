@@ -1,6 +1,5 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
 import { CAPSTONES, lessonById, MODULES, readyLessons } from '@/content/catalog';
 import { PATHS } from '@/content/paths';
 import { REVIEW_INTERVALS, resetAll, useProgress } from '@/lib/progress';

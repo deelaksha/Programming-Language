@@ -2154,7 +2154,9 @@ int main(void) {
         connect(c, (struct sockaddr *)&addr, sizeof addr);
         write(c, "hello server", 12);
         char buf[32];
-        ssize_t n = read(c, buf, sizeof buf);
+        // read exactly the 12-byte reply: on a stream socket a bigger read could also swallow the
+        // next byte, which carries the file descriptor, and the kernel would discard the descriptor
+        ssize_t n = read(c, buf, 12);
         printf("client got reply: %.*s\n", (int)n, buf);
         int fd = recv_fd(c);                        // a NEW descriptor number in this process
         n = read(fd, buf, sizeof buf);

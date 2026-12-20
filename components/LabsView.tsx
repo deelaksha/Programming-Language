@@ -33,8 +33,13 @@ export default function LabsView() {
     (!cat || l.lab.category === cat) && (!level || l.level === level) && (!exec || l.exec === exec)
     && (!status || (status === 'done' ? !!prog.completed[l.id] : status === 'todo' ? !prog.completed[l.id] : prog.labBookmarks.includes(l.id)))
     && words.every(w => `${l.title} ${l.lab.objective} ${l.summary} ${l.terms.join(' ')} ${l.lab.category}`.toLowerCase().includes(w)),
+  ).map(l => {
+    // rank: words in the title first, then glossary terms, then the description
+    const t = l.title.toLowerCase(), terms = l.terms.join(' ').toLowerCase();
+    return { l, score: words.reduce((n, w) => n + (t.includes(w) ? 4 : terms.includes(w) ? 2 : 1), 0) };
+  }).sort((a, b) => b.score - a.score).map(x => x.l),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [q, cat, level, exec, status, prog.completed, prog.labBookmarks]);
+  [q, cat, level, exec, status, prog.completed, prog.labBookmarks]);
   const counts = useMemo(() => Object.fromEntries(LAB_CATEGORIES.map(c => [c, ALL.filter(l => l.lab.category === c).length])), []);
   const recent = prog.recentLabs.map(id => ALL.find(l => l.id === id)).filter((l): l is Lab => !!l).slice(0, 6);
   const filtered = q || cat || level || exec || status;
@@ -85,7 +90,7 @@ export default function LabsView() {
                 </Link>
                 <div className="lab-card-foot">
                   <span className="tag sm">{l.level}</span>
-                  <span className={`tag sm ${l.exec === 'real' ? 'real' : l.exec === 'sim' ? 'sim' : ''}`}>{EXEC_LABEL[l.exec]}</span>
+                  {l.exec !== 'none' && <span className={`tag sm ${l.exec === 'real' ? 'real' : 'sim'}`} data-tip="How the lesson's C program runs">{EXEC_LABEL[l.exec]}</span>}
                   {isDone && <span className="tag sm data"><Icon name="check" size={11} />done</span>}
                   <span className="spacer" />
                   <Link href={`/learn/${l.id}`} className="small">Lesson</Link>

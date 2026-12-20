@@ -14,7 +14,7 @@ import { realToSnapshots } from '@/lib/real/adapt';
 import type { ExecHealth, RealResponse, RealResult } from '@/lib/real/types';
 import { execHealth, recheckExecHealth } from '@/lib/real/health-client';
 import { hasRecording, loadRecording } from '@/lib/real/recorded';
-import { setUi, useUi } from '@/lib/ui-prefs';
+import { setUi, useUi, WORKSPACE_DEFAULTS } from '@/lib/ui-prefs';
 import { toast } from '@/lib/toast';
 import { describeOp } from '@/lib/describe-op';
 
@@ -200,6 +200,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   }, [idx, mode]);
 
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && fs && !document.fullscreenElement) { setFocus(false); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+' || e.key === '-')) { e.preventDefault(); setUi({ codeFont: Math.max(12, Math.min(20, ui.codeFont + (e.key === '-' ? -1 : 1))) }); return; }
     if (mode !== 'run' || (e.target as HTMLElement).tagName === 'INPUT') return;
     const map: Record<string, () => void> = { F10: stepOver, F11: e.shiftKey ? stepOut : stepInto, F5: cont, ArrowRight: stepInto, ArrowLeft: () => go(idx - 1) };
     const f = map[e.key]; if (f) { e.preventDefault(); f(); }
@@ -273,8 +275,36 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     if (e.key === 'ArrowRight') { setUi({ split: Math.min(80, split + 3) }); e.preventDefault(); e.stopPropagation(); }
   };
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const setFocus = (on: boolean) => {
+    setFs(on);
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (on) requestAnimationFrame(() => rootRef.current?.focus());
+  };
+  const toggleBrowserFs = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else rootRef.current?.requestFullscreen().catch(() => {}); };
+  // the page behind focus mode must not scroll
+  useEffect(() => { if (!fs) return; const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o; }; }, [fs]);
+  const dragTerm = (e: React.PointerEvent) => {
+    const y0 = e.clientY, h0 = ui.termHeight; const el = e.currentTarget as HTMLElement; el.classList.add('drag');
+    const move = (ev: PointerEvent) => setUi({ termHeight: Math.max(80, Math.min(window.innerHeight * 0.7, h0 - (ev.clientY - y0))) });
+    const up = () => { el.classList.remove('drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); e.preventDefault();
+  };
+
   const execSrc = execLine ? lines[execLine - 1]?.trim() ?? '' : '';
   const opName = execSrc ? describeOp(execSrc) : null;
+  // pointers the executed line dereferences (*p, p->x, p[i]) and the object each one reached
+  const ptrLinks = useMemo(() => {
+    if (!cur || !execSrc) return [];
+    const all = [...cur.frames.flatMap(f => f.vars), ...cur.globals];
+    const names = new Set<string>();
+    const code = execSrc.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+    for (const m of code.matchAll(/(^|[^\w)\]\s]|\breturn)\s*\*\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)\s*(->|\[)/g)) names.add(m[2] ?? m[3]);
+    return [...names].map(n => all.find(v => v.name === n && v.isPointer && v.pointsTo)).filter((v): v is VarView => !!v).slice(0, 3).map(p => {
+      const t = all.find(o => o !== p && p.pointsTo! >= o.addr && p.pointsTo! < o.addr + Math.max(1, o.size));
+      return { p, t, written: !!t && changedSet.has(t.addr), before: t && prev ? [...prev.frames.flatMap(f => f.vars), ...prev.globals].find(o => o.addr === t.addr)?.display : undefined };
+    });
+  }, [cur, prev, execSrc, changedSet]);
   const fullOut = ce ? '' : cur?.output ?? '';
   const shownOut = fullOut.length >= clearedAt ? fullOut.slice(clearedAt) : fullOut;
   const termText = () => {
@@ -291,7 +321,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const showInsp = !ui.inspCollapsed;
   const inComment = { v: false };
   return (
-    <div className={`stepper ${fs ? 'fs' : ''} ${termMax ? 'term-max' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace">
+    <div ref={rootRef} className={`stepper ${fs ? 'fs' : ''} ${termMax ? 'term-max' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace"
+      style={{ '--code-fs': `${ui.codeFont}px`, '--term-h': `${ui.termHeight}px` } as React.CSSProperties}>
       <div className="st-bar" role="toolbar" aria-label="Workspace controls">
         <div className="tb-group">
           {mode === 'edit'
@@ -342,7 +373,13 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               onClick={() => { setExecMode('real'); compile(code, 'real'); }}>Real gcc</button>
           </div>
           <button className="ghost icon-btn" onClick={resetCode} data-tip="Restore the original code" data-tip-pos="left" aria-label="Reset code"><Icon name="repeat" /></button>
-          <button className="ghost icon-btn" onClick={() => setFs(f => !f)} data-tip={fs ? 'Exit full screen' : 'Full screen'} data-tip-pos="left" aria-label={fs ? 'Exit full screen' : 'Full screen'}><Icon name={fs ? 'shrink' : 'expand'} /></button>
+          <div className="seg sm font-seg" role="group" aria-label="Code font size">
+            <button onClick={() => setUi({ codeFont: Math.max(12, ui.codeFont - 1) })} disabled={ui.codeFont <= 12} aria-label="Smaller code font" data-tip="Smaller code (Ctrl −)">A−</button>
+            <button onClick={() => setUi({ codeFont: Math.min(20, ui.codeFont + 1) })} disabled={ui.codeFont >= 20} aria-label="Larger code font" data-tip="Larger code (Ctrl +)">A+</button>
+          </div>
+          <button className="ghost icon-btn" onClick={() => { setUi(WORKSPACE_DEFAULTS); setSplit(WORKSPACE_DEFAULTS.split!); setTermMax(false); toast('Workspace layout restored'); }} data-tip="Restore default layout" data-tip-pos="left" aria-label="Restore default layout"><Icon name="layers" /></button>
+          {fs && typeof document !== 'undefined' && document.fullscreenEnabled && <button className="ghost icon-btn" onClick={toggleBrowserFs} data-tip="Browser full screen" data-tip-pos="left" aria-label="Browser full screen"><Icon name="expand" /></button>}
+          <button className={`ghost ${fs ? 'on' : ''}`} onClick={() => setFocus(!fs)} aria-pressed={fs} data-tip={fs ? 'Back to the lesson (Esc)' : 'Focus mode: a screen-filling workspace'} data-tip-pos="left"><Icon name={fs ? 'shrink' : 'expand'} size={14} /><span className="lbl">{fs ? 'Exit focus' : 'Focus'}</span></button>
         </div>
       </div>
       {(execMode === 'real' || (advanced && running)) && (
@@ -439,6 +476,15 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                       : <span className="none">{execMode === 'real' && idx === 0 ? 'nothing yet — stopped at the start of main' : 'program start-up'}</span>}</div>
                   </div>
                   {opName && <div className="live-row"><span className="live-k">Operation</span><div className="live-v"><b>{opName}</b></div></div>}
+                  {ptrLinks.length > 0 && <div className="live-row"><span className="live-k">Through pointer</span><div className="live-v">
+                    {ptrLinks.map(({ p, t, written, before }) => (
+                      <div key={p.name} className={`ptr-link ${written ? 'pulse' : ''}`}>
+                        <code>{p.name}</code> holds <code>0x{p.pointsTo!.toString(16)}</code> <span aria-hidden>→</span>{' '}
+                        {t ? <><b>{p.pointsTo === t.addr ? t.name : `${t.name} + ${p.pointsTo! - t.addr} bytes`}</b> <span className="faint">({t.type}, {t.size} bytes at 0x{t.addr.toString(16)})</span>
+                          {written ? <> · written through the pointer: {before ?? '?'} → <b>{t.display}</b></> : <> · read: {t.display}</>}</>
+                          : <span className="faint">{p.pointsToDesc ?? 'memory not shown'}</span>}
+                      </div>))}
+                  </div></div>}
                   <div className="live-row">
                     <span className="live-k">Values</span>
                     <div className="live-v">
@@ -447,7 +493,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                           {diffs.slice(0, 4).map((d, i) => (
                             <tr key={i} className="pulse"><td className="nm">{d.name}</td>
                               <td className="before">{d.before === '(did not exist)' ? <span className="tag data">new</span> : clip(d.before, 18)}</td>
-                              <td className="after">{clip(d.after, 24)}</td></tr>
+                              <td className="after">{clip(d.after, 24)}{(() => { const v = [...cur.frames.flatMap(f => f.vars), ...cur.globals].find(x => x.name === d.name && x.isPointer && x.pointsTo); return v?.pointsToDesc ? <span className="faint"> → {clip(v.pointsToDesc, 22)}</span> : null; })()}</td></tr>
                           ))}
                         </tbody></table>
                       ) : <span className="none">no variable changed</span>}
@@ -525,6 +571,9 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           </div>
         </div></>}
       </div>
+      {!ui.termCollapsed && <div className="hsplitter" role="separator" aria-orientation="horizontal" aria-label="Resize terminal" tabIndex={0}
+        aria-valuenow={ui.termHeight} aria-valuemin={80} aria-valuemax={800} onPointerDown={dragTerm}
+        onKeyDown={e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { setUi({ termHeight: Math.max(80, Math.min(800, ui.termHeight + (e.key === 'ArrowUp' ? 24 : -24))) }); e.preventDefault(); e.stopPropagation(); } }} />}
       {running && (
         <div className="timeline">
           <span className="muted small">Timeline</span>
