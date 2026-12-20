@@ -267,6 +267,9 @@ def read_maps():
     return out
 
 
+VAR_FRAMES = 16
+
+
 def collect():
     maps = read_maps()
     changed = maps != state.get('maps')
@@ -283,7 +286,13 @@ def collect():
             fr['fp'] = int(f.read_register('rbp'))
         except gdb.error:
             pass
-        fr['vars'] = frame_vars(f, sal.line) if user else []
+        # deep recursion: variables of the innermost frames and main only, so a trace stays small
+        if user and (len(frames) < VAR_FRAMES or name == 'main'):
+            fr['vars'] = frame_vars(f, sal.line)
+        else:
+            fr['vars'] = []
+            if user:
+                fr['varsOmitted'] = True
         if user:
             function_asm(f, name)
         frames.append(fr)

@@ -9,7 +9,7 @@ export interface RealVar {
   chunkField?: number;
   kind: 'param' | 'local' | 'static' | 'global'; notYetDeclared?: boolean;
 }
-export interface RealFrame { func: string; user: boolean; line: number | null; pc: number; sp?: number; fp?: number; vars: RealVar[] }
+export interface RealFrame { func: string; user: boolean; line: number | null; pc: number; sp?: number; fp?: number; vars: RealVar[]; /** deep recursion: this frame's variables were not read */ varsOmitted?: boolean }
 export interface RealStep {
   line: number | null; func: string; frames: RealFrame[]; globals: RealVar[];
   regs: Record<string, string>; pc: number; outLen: number; signal?: string; interrupted?: boolean;
@@ -32,4 +32,6 @@ export interface RealResult {
   };
 }
 export interface RealRequest { code: string; std?: 'c99' | 'c11' | 'c17' | 'c2x'; sanitize?: boolean; stdin?: string }
-export type RealResponse = { ok: true; result: RealResult; ms: number } | { ok: false; error: string };
+export type RealResponse = { ok: true; result: RealResult; ms: number } | { ok: false; error: string; unavailable?: boolean };
+/** GET /api/run */
+export interface ExecHealth { available: boolean; backend: 'remote' | 'local' | 'none'; reason: string }

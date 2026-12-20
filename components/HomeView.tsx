@@ -8,7 +8,6 @@ import Icon from './ui/Icon';
 
 export default function HomeView() {
   const prog = useProgress();
-  const [allLabs, setAllLabs] = useState(false);
   const ready = readyLessons();
   const isDone = (id: string) => !!prog.completed[id];
   const done = ready.filter(l => isDone(l.id)).length;
@@ -32,6 +31,10 @@ export default function HomeView() {
   const recent = prog.recent.map(id => lessonById(id)).filter(Boolean).slice(0, 5);
   const bookmarks = prog.bookmarks.map(id => lessonById(id)).filter(Boolean);
   const labs = ready.filter(l => l.lab);
+  // homepage: the labs you used last, then the next unfinished labs in the module you are working on
+  const recentLabs = prog.recentLabs.map(id => labs.find(l => l.id === id)).filter((l): l is typeof labs[number] => !!l).slice(0, 3);
+  const nextLabs = [...contModReady, ...labs].filter((l, i, a) => l.lab && !isDone(l.id) && !recentLabs.includes(l) && a.indexOf(l) === i).slice(0, 7 - recentLabs.length);
+  const homeLabs = [...recentLabs.map(l => ({ l, why: 'used recently' })), ...nextLabs.map(l => ({ l, why: 'next in your path' }))];
   const availablePaths = PATHS.filter(p => MODULES.some(m => p.modules.includes(m.n) && m.lessons.some(l => l.status === 'ready')));
   const upcoming = MODULES.filter(m => !m.lessons.some(l => l.status === 'ready'));
 
@@ -109,16 +112,16 @@ export default function HomeView() {
       {/* 5. Interactive laboratories */}
       <section className="dash-section" aria-labelledby="labs-h">
         <div className="section-title"><h2 id="labs-h">Interactive laboratories</h2>
-          {labs.length > 8 && <button className="ghost small" onClick={() => setAllLabs(a => !a)} aria-expanded={allLabs}>{allLabs ? 'Show fewer' : `Show all ${labs.length}`}</button>}</div>
+          <Link href="/labs" className="small">All {labs.length} labs <Icon name="chevronRight" size={12} /></Link></div>
         <div className="tool-grid">
           <Link href="/playground" className="tool feature">
             <Icon name="code" size={18} />
             <span><b>C playground</b><small>Write your own C and step it — simulated, or compiled with gcc and traced with gdb.</small></span>
           </Link>
-          {(allLabs ? labs : labs.slice(0, 7)).map(l => (
+          {homeLabs.map(({ l, why }) => (
             <Link key={l.id} href={`/learn/${l.id}#visualize`} className="tool">
-              <Icon name={isDone(l.id) ? 'check' : 'eye'} size={16} />
-              <span><b>{l.title}</b><small>{l.summary}</small></span>
+              <Icon name={why === 'used recently' ? 'clock' : 'eye'} size={16} />
+              <span><b>{l.title}</b><small><span className="faint">{why} · </span>{l.lab!.objective}</small></span>
             </Link>
           ))}
         </div>

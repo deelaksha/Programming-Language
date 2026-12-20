@@ -12,6 +12,8 @@ export interface Progress {
   debug: Record<string, { attempts: number; revealed: boolean }>;
   review: Record<string, { box: number; due: number }>; // spaced repetition (Leitner boxes)
   recent: string[];                             // recently opened lessons, newest first
+  labBookmarks: string[];                       // lesson ids whose lab is bookmarked
+  recentLabs: string[];                         // lessons whose lab was used, newest first
   // advancedPanels = the workspace's Advanced mode (all debugger controls); false = Beginner mode
   settings: { theme: 'dark' | 'light'; motion: 'full' | 'reduced'; advancedPanels: boolean };
 }
@@ -21,7 +23,7 @@ const DAY = 86400000;
 export const REVIEW_INTERVALS = [1, 3, 7, 16, 35]; // days per Leitner box
 
 const empty = (): Progress => ({
-  completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [],
+  completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [], labBookmarks: [], recentLabs: [],
   settings: { theme: 'dark', motion: 'full', advancedPanels: false },
 });
 
@@ -78,6 +80,16 @@ export function visit(id: string) {
   load();
   if (state.recent[0] === id) return;
   update(p => { p.recent = [id, ...p.recent.filter(r => r !== id)].slice(0, 8); });
+}
+
+export function toggleLabBookmark(id: string) {
+  update(p => { p.labBookmarks = p.labBookmarks.includes(id) ? p.labBookmarks.filter(b => b !== id) : [...p.labBookmarks, id]; });
+}
+/** Called on the first interaction with a lesson's lab. */
+export function usedLab(id: string) {
+  load();
+  if (state.recentLabs[0] === id) return;
+  update(p => { p.recentLabs = [id, ...p.recentLabs.filter(r => r !== id)].slice(0, 12); });
 }
 
 export function resetAll() { update(p => { Object.assign(p, empty(), { settings: p.settings }); }); }

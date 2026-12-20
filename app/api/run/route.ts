@@ -1,30 +1,29 @@
 import { NextResponse } from 'next/server';
-import { BusyError, IMAGE, LIMITS, runInSandbox, sandboxAvailable } from '@/lib/real/runner';
-import type { RealRequest, RealResponse } from '@/lib/real/types';
+import { BadRequest, BusyError, CancelledError, UpstreamError, backendHealth, runProgram, validate } from '@/lib/real/runner';
+import type { RealResponse } from '@/lib/real/types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const STDS = new Set(['c99', 'c11', 'c17', 'c2x']);
+export const maxDuration = 60;
 
 export async function GET() {
-  return NextResponse.json({ available: await sandboxAvailable(), image: IMAGE, limits: LIMITS });
+  const h = await backendHealth();
+  return NextResponse.json(h, { headers: { 'cache-control': 'no-store' } });
 }
 
 export async function POST(req: Request) {
-  let body: Partial<RealRequest>;
-  try { body = await req.json(); } catch { return NextResponse.json<RealResponse>({ ok: false, error: 'Invalid JSON body.' }, { status: 400 }); }
-  const { code, std = 'c17', sanitize = false, stdin = '' } = body;
-  if (typeof code !== 'string' || !code.trim()) return NextResponse.json<RealResponse>({ ok: false, error: 'No source code.' }, { status: 400 });
-  if (code.length > 64 * 1024) return NextResponse.json<RealResponse>({ ok: false, error: 'Source is larger than 64 KiB.' }, { status: 413 });
-  if (!STDS.has(std)) return NextResponse.json<RealResponse>({ ok: false, error: 'Unsupported C standard.' }, { status: 400 });
-  if (typeof stdin !== 'string' || stdin.length > 4096) return NextResponse.json<RealResponse>({ ok: false, error: 'stdin must be at most 4 KiB.' }, { status: 400 });
+  let input;
+  try { input = validate(await req.json()); }
+  catch (e) { return NextResponse.json<RealResponse>({ ok: false, error: e instanceof BadRequest ? e.message : 'Invalid JSON body.' }, { status: 400 }); }
+  const h = await backendHealth();
+  if (!h.available) return NextResponse.json<RealResponse>({ ok: false, error: `Real execution is unavailable: ${h.reason}.`, unavailable: true }, { status: 503 });
+  const client = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'local';
   const t0 = Date.now();
   try {
-    const result = await runInSandbox({ code, std: std as RealRequest['std'], sanitize: !!sanitize, stdin });
+    const result = await runProgram(input, req.signal, client);
     return NextResponse.json<RealResponse>({ ok: true, result, ms: Date.now() - t0 });
   } catch (e) {
-    const status = e instanceof BusyError ? 429 : 500;
+    const status = e instanceof BusyError ? 429 : e instanceof CancelledError ? 499 : e instanceof UpstreamError ? e.status : 500;
     return NextResponse.json<RealResponse>({ ok: false, error: (e as Error).message }, { status });
   }
 }

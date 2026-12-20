@@ -39,7 +39,7 @@ const PLANS: Plan[] = [
   { n: 9, title: 'Linux system programming', stage: 3, blurb: 'POSIX APIs, processes, IPC, threads and event-driven I/O.', topics: [] },
   { n: 10, title: 'Debugging and performance engineering', stage: 3, blurb: 'GDB, sanitizers, tracing and profiling — integrated across all modules.', topics: [] },
   { n: 11, title: 'Networking fundamentals and C socket programming', stage: 4, blurb: 'Packets from the wire to sockets, with an interactive packet builder.', topics: [] },
-  { n: 12, title: 'Linux kernel programming', stage: 5, blurb: 'Kernel modules in disposable VMs, from hello world to a character device.', topics: [] },
+  { n: 12, title: 'Linux kernel programming', stage: 5, blurb: 'Kernel modules from hello world to a character device. The programs here are user-space models of kernel behaviour; real modules are built and loaded only in your own disposable VM.', topics: [] },
   { n: 13, title: 'Linux networking kernel internals', stage: 5, blurb: 'sk_buff, net_device and the packet RX/TX paths.', topics: [] },
   { n: 14, title: 'Device drivers and hardware communication', stage: 6, blurb: 'Registers, interrupts, DMA and descriptor rings — simulated safely.', topics: [] },
   { n: 15, title: 'ASIC and network switch hardware', stage: 6, blurb: 'Inside a switch ASIC: parsers, tables, TCAM, queues and CPU traps.', topics: [] },

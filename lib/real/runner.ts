@@ -1,75 +1,63 @@
 import 'server-only';
-import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import type { RealRequest, RealResult } from './types';
+import * as local from '../../exec-service/runner.mjs';
 
-// Every run gets a fresh, disposable container. Student code never runs on the host.
-export const IMAGE = process.env.B2H_SANDBOX_IMAGE || 'b2h-sandbox:dev';
-const MAX_CONCURRENT = Number(process.env.B2H_MAX_CONCURRENT || 2);
-const WALL_TIMEOUT_MS = 45_000;
-const MAX_STDOUT = 24 * 1024 * 1024;
-const MARK = '@@B2H@@';
+// Where Real-mode programs run:
+//  - remote: B2H_EXEC_URL points at the execution service (exec-service/server.mjs on a sandbox VM).
+//    This is the production setup: the web host (for example Vercel) never runs Docker or student code.
+//  - local:  Docker on this machine, for development (`next dev` with the sandbox image built).
+//  - none:   neither is available; the UI says so and offers simulation or a recorded run.
+const REMOTE = (process.env.B2H_EXEC_URL || '').replace(/\/+$/, '');
+const TOKEN = process.env.B2H_EXEC_TOKEN || '';
+const LOCAL_ALLOWED = !process.env.VERCEL && process.env.B2H_LOCAL_DOCKER !== '0';
 
-let running = 0;
+export type Backend = 'remote' | 'local' | 'none';
+export interface Health { available: boolean; backend: Backend; reason: string; limits?: typeof local.LIMITS }
+export { BadRequest, BusyError, CancelledError, validate } from '../../exec-service/runner.mjs';
 
-export const LIMITS = {
-  memory: '256m', cpus: '1', pids: 64, workTmpfs: '16m', wallSeconds: WALL_TIMEOUT_MS / 1000,
-  runSeconds: 5, traceSteps: 1500, stepSeconds: 2,
-};
-
-function dockerArgs(name: string, env: Record<string, string>): string[] {
-  return [
-    'run', '-i', '--rm', '--name', name,
-    '--network', 'none',                       // no network access
-    '--memory', LIMITS.memory, '--memory-swap', LIMITS.memory,
-    '--cpus', LIMITS.cpus, '--pids-limit', String(LIMITS.pids),
-    '--read-only',                              // immutable root filesystem
-    '--tmpfs', `/work:rw,exec,nosuid,size=${LIMITS.workTmpfs},uid=10001,gid=10001`,
-    '--tmpfs', '/tmp:rw,nosuid,size=8m',
-    '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-    '--ulimit', 'core=0', '--ulimit', 'nofile=256:256',
-    '--user', '10001:10001',
-    ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]),
-    IMAGE,
-  ];
-}
-
-function docker(args: string[]): Promise<number> {
-  return new Promise(res => { const p = spawn('docker', args, { stdio: 'ignore' }); p.on('close', c => res(c ?? 1)); p.on('error', () => res(127)); });
-}
-
-export async function sandboxAvailable(): Promise<boolean> {
-  return (await docker(['image', 'inspect', IMAGE])) === 0;
-}
-
-export class BusyError extends Error {}
-
-export async function runInSandbox(req: RealRequest): Promise<RealResult> {
-  if (running >= MAX_CONCURRENT) throw new BusyError('The sandbox is busy; try again in a few seconds.');
-  running++;
-  const name = 'b2h-' + randomBytes(6).toString('hex');
-  const env: Record<string, string> = { B2H_STD: req.std ?? 'c17', B2H_SAN: req.sanitize ? '1' : '0' };
-  if (req.stdin) env.B2H_STDIN = Buffer.from(req.stdin).toString('base64');
-  try {
-    return await new Promise<RealResult>((resolve, reject) => {
-      const p = spawn('docker', dockerArgs(name, env), { stdio: ['pipe', 'pipe', 'pipe'] });
-      let out = ''; let err = ''; let size = 0; let killed = '';
-      const kill = (why: string) => { if (!killed) { killed = why; docker(['rm', '-f', name]); } };
-      const timer = setTimeout(() => kill(`the sandbox exceeded its ${LIMITS.wallSeconds}s wall-clock limit`), WALL_TIMEOUT_MS);
-      p.stdout.on('data', (d: Buffer) => { size += d.length; if (size > MAX_STDOUT) kill('the result exceeded the output size limit'); else out += d.toString(); });
-      p.stderr.on('data', (d: Buffer) => { if (err.length < 8000) err += d.toString(); });
-      p.on('error', e => { clearTimeout(timer); reject(new Error(`cannot start docker: ${e.message}`)); });
-      p.on('close', () => {
-        clearTimeout(timer);
-        const i = out.lastIndexOf(MARK);
-        if (killed) return reject(new Error(`Run stopped: ${killed}.`));
-        if (i < 0) return reject(new Error(`The sandbox produced no result. ${err.slice(-600)}`));
-        try { resolve(JSON.parse(out.slice(i + MARK.length).split('\n')[0])); }
-        catch { reject(new Error('The sandbox result could not be parsed.')); }
-      });
-      p.stdin.end(req.code);
-    });
-  } finally {
-    running--;
+let cached: { at: number; h: Health } | null = null;
+export async function backendHealth(): Promise<Health> {
+  if (cached && Date.now() - cached.at < 15_000) return cached.h;
+  let h: Health;
+  if (REMOTE) {
+    try {
+      const r = await fetch(`${REMOTE}/health`, { signal: AbortSignal.timeout(4000), cache: 'no-store' });
+      const j = await r.json() as { ok: boolean; reason?: string; limits?: typeof local.LIMITS };
+      h = { available: !!j.ok && !!TOKEN, backend: 'remote', reason: !TOKEN ? 'B2H_EXEC_TOKEN is not configured on the web server' : j.ok ? '' : `the execution service reports: ${j.reason}`, limits: j.limits };
+    } catch (e) {
+      h = { available: false, backend: 'remote', reason: `the execution service is not responding (${(e as Error).name === 'TimeoutError' ? 'timed out' : (e as Error).message})` };
+    }
+  } else if (LOCAL_ALLOWED) {
+    const l = await local.health();
+    h = { available: l.ok, backend: l.ok ? 'local' : 'none', reason: l.reason, limits: local.LIMITS };
+  } else {
+    h = { available: false, backend: 'none', reason: 'no execution service is configured for this deployment' };
   }
+  cached = { at: Date.now(), h };
+  return h;
+}
+
+export class UpstreamError extends Error { constructor(msg: string, public status: number) { super(msg); } }
+
+export async function runProgram(req: RealRequest, signal: AbortSignal, client: string): Promise<RealResult> {
+  if (REMOTE) {
+    let r: Response;
+    try {
+      r = await fetch(`${REMOTE}/run`, {
+        method: 'POST', signal, cache: 'no-store',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}`, 'x-b2h-client': client },
+        body: JSON.stringify(req),
+      });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw new local.CancelledError('Run cancelled.');
+      cached = null;
+      throw new UpstreamError('The execution service could not be reached.', 503);
+    }
+    const j = await r.json().catch(() => null) as { ok: boolean; result?: RealResult; error?: string } | null;
+    if (!j) throw new UpstreamError(`The execution service returned an unreadable response (HTTP ${r.status}).`, 502);
+    if (!j.ok) throw new UpstreamError(j.error ?? 'Run failed.', r.status);
+    return j.result!;
+  }
+  if (!LOCAL_ALLOWED) throw new UpstreamError('No execution service is configured for this deployment.', 503);
+  return local.runInSandbox(req, signal);
 }

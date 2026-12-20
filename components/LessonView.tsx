@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
 import { lessonById, MODULES, nextLesson, prevLesson } from '@/content/catalog';
 import { pathOfModule } from '@/content/paths';
-import { markComplete, toggleBookmark, update, useProgress, visit } from '@/lib/progress';
+import { markComplete, toggleBookmark, update, usedLab, useProgress, visit } from '@/lib/progress';
 import CStepper from './stepper/CStepper';
+import { useExecHealth } from '@/lib/real/health-client';
+import { hasRecording } from '@/lib/real/recorded';
 import Lab from './labs';
 import Icon, { type IconName } from './ui/Icon';
 import { revealIn } from '@/lib/scroll';
@@ -121,6 +123,20 @@ function Stage({ s, children, right }: { s: StageDef; children: React.ReactNode;
 }
 
 /** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
+// modules whose labs model hardware or switch software (gates, CPU, devices, ASIC, SONiC) rather than run C
+const HW_MODEL_MODULES = new Set([1, 2, 14, 15, 16]);
+
+/** The run-mode badge of a Real-only lesson, from the execution service's actual health. */
+function RealBadge({ id }: { id: string }) {
+  const h = useExecHealth();
+  const [rec, setRec] = useState(false);
+  useEffect(() => { hasRecording(id).then(setRec); }, [id]);
+  if (!h) return <span className="tag">Checking execution service…</span>;
+  if (h.available) return <span className="tag real" data-tip="Compiled with gcc and stepped with gdb in an isolated sandbox, live">Real execution available</span>;
+  if (rec) return <span className="tag rec" data-tip={`Live execution is unavailable (${h.reason}). A genuine gcc + gdb run of this program, captured earlier in the sandbox, can be replayed.`}>Recorded execution example</span>;
+  return <span className="tag unavail" data-tip={h.reason}>Execution service unavailable</span>;
+}
+
 export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
   const [answer, setAnswer] = useState('');
@@ -215,8 +231,9 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           <p className="summary">{lesson.summary}</p>
           <div className="lesson-meta">
             <span className="tag">{lesson.level}</span>
-            {lesson.program?.realOnly ? <span className="tag real" data-tip="Compiled with gcc, stepped with gdb in a sandbox">Real gcc + gdb</span>
+            {lesson.program?.realOnly ? <RealBadge id={id} />
               : lesson.program ? <span className="tag sim" data-tip="Stepped by the in-browser simulator">Simulated execution</span> : null}
+            {lesson.lab && HW_MODEL_MODULES.has(mod.n) && <span className="tag" data-tip="The lab is a teaching model of the hardware or software, not data captured from a real device">Educational hardware model</span>}
             <span className="lesson-progress" aria-label={`Lesson progress: ${cpDone} of 3 checkpoints`}>
               {done ? <span className="status-pill done"><Icon name="check" size={12} />Completed</span> : (<>
                 <span className="cp-bar" aria-hidden>{checkpoints.map(c => <i key={c.label} className={c.ok ? 'on' : ''} title={c.label} />)}</span>
@@ -256,7 +273,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         {lesson.lab && (
           <Stage s={stages.find(s => s.id === 'visualize')!}>
             <p className="lead-note"><Rich text={lesson.lab.caption} /></p>
-            <Lab key={id} id={lesson.lab.id} props={lesson.lab.props} />
+            <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div>
           </Stage>
         )}
 
@@ -273,7 +290,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
                 <span className="faint">Breakpoints, step over/out and watchpoints: switch to Advanced</span>
               </>)}
             </div>
-            <CStepper initialCode={lesson.program.code} storageKey={`${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} />
+            <CStepper initialCode={lesson.program.code} storageKey={`${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} recordingId={lesson.program.realOnly ? id : undefined} />
           </Stage>
         )}
 

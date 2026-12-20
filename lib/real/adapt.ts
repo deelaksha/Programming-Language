@@ -94,7 +94,7 @@ export function realToSnapshots(r: RealResult, src?: string): Snapshot[] {
       const vars = f.vars.filter(v => v.kind !== 'static').map(v => view(v, region, v.kind === 'param' ? 'param' : 'local'));
       f.vars.filter(v => v.kind === 'static').forEach(v => statics.push({ ...view(v, region, 'static'), name: `${v.name} (static in ${f.func})` }));
       return {
-        id: f.fp ?? k, func: f.user ? f.func : `${f.func} [C library, no debug info]`, callLine: callerLine,
+        id: f.fp ?? k, func: !f.user ? `${f.func} [C library, no debug info]` : f.varsOmitted ? `${f.func} [variables not read: only the 16 innermost frames and main are traced]` : f.func, callLine: callerLine,
         args: f.vars.filter(v => v.kind === 'param').map(v => `${v.name} = ${v.display}`).join(', '), vars,
       };
     });

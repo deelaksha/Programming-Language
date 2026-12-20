@@ -11,7 +11,9 @@ import Icon from '../ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
 import { realToSnapshots } from '@/lib/real/adapt';
-import type { RealResponse, RealResult } from '@/lib/real/types';
+import type { ExecHealth, RealResponse, RealResult } from '@/lib/real/types';
+import { execHealth, recheckExecHealth } from '@/lib/real/health-client';
+import { hasRecording, loadRecording } from '@/lib/real/recorded';
 import { setUi, useUi } from '@/lib/ui-prefs';
 import { toast } from '@/lib/toast';
 import { describeOp } from '@/lib/describe-op';
@@ -26,14 +28,11 @@ interface Props {
   stdin?: string;
   /** starter programs offered in a picker (the playground) */
   examples?: Example[];
+  /** lesson whose recorded real run (public/recorded) may be replayed when live execution is unavailable */
+  recordingId?: string;
 }
 export interface Example { id: string; title: string; code: string; mode: ExecMode; stdin?: string; about: string }
 
-let sandboxCheck: Promise<boolean> | null = null;
-function checkSandbox() {
-  sandboxCheck ??= fetch('/api/run').then(r => r.json()).then(j => !!j.available).catch(() => false);
-  return sandboxCheck;
-}
 
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) + '…' : t);
 const varKey = (v: VarView, scope: string) => `${scope}|${v.name}|${v.addr}`;
@@ -44,7 +43,7 @@ function flatVars(s: Snapshot): Map<string, VarView> {
   return m;
 }
 
-export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples }: Props) {
+export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples, recordingId }: Props) {
   const prog = useProgress();
   const saved = storageKey ? prog.code[storageKey] : undefined;
   const [code, setCode] = useState(initialCode);
@@ -74,8 +73,16 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [std, setStd] = useState<'c99' | 'c11' | 'c17' | 'c2x'>('c17');
   const [sanitize, setSanitize] = useState(false);
   const [stdinText, setStdinText] = useState(stdin0);
-  const [available, setAvailable] = useState<boolean | null>(null);
-  useEffect(() => { checkSandbox().then(setAvailable); }, []);
+  const [health, setHealth] = useState<ExecHealth | null>(null);
+  const available = health ? health.available : null;
+  const [canReplay, setCanReplay] = useState(false);
+  // set when the shown trace is a recording rather than a live run
+  const [recorded, setRecorded] = useState<{ at: string; tool: string } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    execHealth().then(setHealth);
+    if (recordingId) hasRecording(recordingId).then(setCanReplay);
+  }, [recordingId]);
   const mainRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
 
@@ -93,10 +100,27 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       if (r.compileError) setTab('explain');
       return;
     }
-    setLoading(true); setMode('run'); setResult(null);
+    setLoading(true); setMode('run'); setResult(null); setRecorded(null);
+    const unchanged = src === initialCode && stdinText === stdin0;
+    const replay = !available && canReplay && unchanged;
+    const ac = new AbortController(); abortRef.current = ac;
     try {
-      const res = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: src, std, sanitize, stdin: stdinText }) });
-      const j: RealResponse = await res.json();
+      let j: RealResponse;
+      if (replay) {
+        const rec = await loadRecording(recordingId!);
+        j = { ok: true, result: rec.result, ms: 0 };
+        setRecorded({ at: rec.recordedAt, tool: rec.result.versions.find(v => /^gcc/.test(v)) ?? 'gcc' });
+      } else if (!available) {
+        setReal(null);
+        setRunError(`Real execution is unavailable: ${health?.reason ?? 'the execution service has not answered yet'}.`
+          + (canReplay && !unchanged ? ' A recorded run exists for the original program only: press Reset to restore it, then Run.' : '')
+          + (!realOnly ? ' Switch to Simulated to run this program in the browser.' : ''));
+        return;
+      } else {
+        const res = await fetch('/api/run', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: src, std, sanitize, stdin: stdinText }) });
+        j = await res.json();
+        if (!j.ok && j.unavailable) recheckExecHealth().then(setHealth);
+      }
       if (!j.ok) { setRunError(j.error); setReal(null); return; }
       setReal({ result: j.result, ms: j.ms });
       if (!j.result.compile.ok) {
@@ -109,9 +133,11 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       const warns = [...j.result.compile.output.matchAll(/prog\.c:(\d+):\d+: warning: ([^\n]*)/g)].map(m => ({ step: 0, line: +m[1], message: `gcc: ${m[2]}` }));
       setResult({ ok: true, snapshots: snaps, output: j.result.trace?.stdout ?? '', exitCode: j.result.trace?.exitCode ?? j.result.run?.exitCode ?? null, allWarnings: warns });
     } catch (e) {
-      setRunError(`Could not reach the execution service: ${(e as Error).message}`);
-    } finally { setLoading(false); }
-  }, [execMode, std, sanitize, stdinText]);
+      if ((e as Error).name === 'AbortError') { setRunError('Run cancelled.'); setMode('edit'); }
+      else setRunError(`Could not reach the execution service: ${(e as Error).message}`);
+    } finally { setLoading(false); abortRef.current = null; }
+  }, [execMode, std, sanitize, stdinText, available, canReplay, health, initialCode, stdin0, recordingId, realOnly]);
+  const cancelRun = () => abortRef.current?.abort();
 
   useEffect(() => { if (startInRun && saved === undefined && execMode === 'sim') compile(initialCode); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -271,10 +297,11 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           {mode === 'edit'
             ? <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile and run (Ctrl+Enter)"><Icon name="play" size={14} fill />Run</button>
             : <button onClick={() => { setMode('edit'); setPlaying(false); }} data-tip="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
+          {loading && <button className="ghost" onClick={cancelRun} data-tip="Stop this run and remove its sandbox"><Icon name="pause" size={14} /><span className="lbl">Stop</span></button>}
           {examples && <select className="small ex-pick" aria-label="Load an example program" value="" disabled={loading}
             onChange={e => { const ex = examples.find(x => x.id === e.target.value); if (!ex) return;
               if (code !== initialCode && !examples.some(x => x.code === code) && !confirm('Replace the code in the editor with this example?')) return;
-              const m = ex.mode === 'real' && available === false ? 'sim' : ex.mode;
+              const m = ex.mode;   // a Real example stays Real: Run then explains if the service is unavailable
               setCode(ex.code); setStdinText(ex.stdin ?? ''); setExecMode(m); save(ex.code); setMode('edit'); setResult(null); setReal(null);
               setTab(/malloc|free\(/.test(ex.code) && m === 'real' ? 'heap' : 'explain'); toast(`Loaded “${ex.title}”: ${ex.about}`); }}>
             <option value="">Examples…</option>{examples.map(x => <option key={x.id} value={x.id}>{x.title}{x.mode === 'real' ? ' (Real gcc)' : ''}</option>)}</select>}
@@ -310,8 +337,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             <button className={execMode === 'sim' ? 'on' : ''} aria-pressed={execMode === 'sim'} disabled={realOnly}
               title={realOnly ? 'This program uses C features the simulator does not support' : 'Educational interpreter: full explanations, illustrative addresses'}
               onClick={() => { setExecMode('sim'); compile(code, 'sim'); }}>Simulated</button>
-            <button className={execMode === 'real' ? 'on' : ''} aria-pressed={execMode === 'real'} disabled={available === false}
-              title={available === false ? 'The sandbox is not available on this server' : 'gcc + gdb in an isolated container: real addresses, registers and system calls'}
+            <button className={execMode === 'real' ? 'on' : ''} aria-pressed={execMode === 'real'} disabled={available === false && !canReplay}
+              title={available === false ? `Live execution unavailable: ${health?.reason}${canReplay ? '. A recorded real run of the original program can be replayed.' : ''}` : 'gcc + gdb in an isolated container: real addresses, registers and system calls'}
               onClick={() => { setExecMode('real'); compile(code, 'real'); }}>Real gcc</button>
           </div>
           <button className="ghost icon-btn" onClick={resetCode} data-tip="Restore the original code" data-tip-pos="left" aria-label="Reset code"><Icon name="repeat" /></button>
@@ -320,7 +347,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       </div>
       {(execMode === 'real' || (advanced && running)) && (
         <div className="st-sub">
-          <span className={`tag ${execMode === 'sim' ? 'sim' : 'real'}`}>{execMode === 'sim' ? 'Simulation · illustrative addresses' : 'Real execution · gcc + gdb in a sandbox'}</span>
+          <ExecStatus mode={execMode} health={health} recorded={recorded} canReplay={canReplay} />
           {execMode === 'real' && <>
             <label>Standard<select className="small" value={std} onChange={e => setStd(e.target.value as typeof std)} aria-label="C standard">{['c99', 'c11', 'c17', 'c2x'].map(x => <option key={x}>{x}</option>)}</select></label>
             <label title="Build a second copy with AddressSanitizer and UndefinedBehaviorSanitizer; reports appear in Build & run"><input type="checkbox" checked={sanitize} onChange={e => setSanitize(e.target.checked)} />ASan + UBSan</label>
@@ -389,7 +416,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         <div className="insp">
           <InspectorTabs list={tabList} tab={tab} setTab={setTab} warnCount={warnCount} />
           <div className="tab-body" role="tabpanel">
-            {loading && <div className="callout info" role="status"><Icon name="clock" /><div>Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)</div></div>}
+            {loading && <div className="callout info" role="status"><Icon name="clock" /><div>{available ? 'Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)' : 'Loading the recorded run…'}</div></div>}
+            {recorded && !loading && <div className="callout rec small" role="note"><Icon name="info" /><div><b>Recorded execution.</b> This is a genuine gcc + gdb trace of this lesson’s program, captured in the sandbox on {recorded.at} ({recorded.tool}). It is being replayed, not run now: live execution is unavailable{health?.reason ? ` (${health.reason})` : ''}. Addresses are from that run; edited code cannot be replayed.</div></div>}
             {runError && <div className="callout err" role="alert"><Icon name="warn" /><div>{runError}</div></div>}
             {!result && !loading && !runError && (
               <div className="empty"><p>Press <b>Run</b> to {execMode === 'real' ? 'compile this program with gcc and trace it with gdb' : 'execute this program'} step by step.</p>
@@ -532,6 +560,15 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       </div>
     </div>
   );
+}
+
+/** Which kind of execution the learner is looking at: never shows "real" unless it is. */
+function ExecStatus({ mode, health, recorded, canReplay }: { mode: ExecMode; health: ExecHealth | null; recorded: { at: string; tool: string } | null; canReplay: boolean }) {
+  if (mode === 'sim') return <span className="tag sim" data-tip="The in-browser interpreter: real C semantics, illustrative addresses">Simulated execution · illustrative addresses</span>;
+  if (recorded) return <span className="tag rec" data-tip={`Captured with ${recorded.tool} and gdb in the sandbox on ${recorded.at}; replayed, not running now`}>Recorded execution · {recorded.at}</span>;
+  if (!health) return <span className="tag">Checking the execution service…</span>;
+  if (health.available) return <span className="tag real" data-tip={health.backend === 'local' ? 'Docker sandbox on this machine' : 'Remote sandbox execution service'}>Real execution available · gcc + gdb in a sandbox</span>;
+  return <span className="tag unavail" data-tip={health.reason}>Execution service unavailable{canReplay ? ' · recorded run available' : ''}</span>;
 }
 
 function VarsPanel({ snap, changed }: { snap: Snapshot; changed: Set<number> }) {

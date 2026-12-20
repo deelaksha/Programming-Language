@@ -1,6 +1,20 @@
 // Server/build-side: derive the lightweight catalog from the full curriculum.
 import { MODULES, CAPSTONES } from './curriculum';
-import type { CatalogModule } from './catalog-types';
+import type { CatalogModule, LabCategory } from './catalog-types';
+
+const BY_MODULE: Record<number, LabCategory> = {
+  1: 'Binary and number systems', 2: 'CPU architecture', 3: 'C programming', 4: 'Compilation and executable internals',
+  5: 'Memory and pointers', 6: 'C programming', 7: 'Data structures and algorithms', 8: 'Operating systems',
+  9: 'Linux programming', 10: 'Debugging and performance', 11: 'Networking', 12: 'Kernel programming',
+  13: 'Kernel programming', 14: 'Device drivers', 15: 'ASIC', 16: 'SONiC',
+};
+// lessons about circuits rather than numbers or instructions
+const DIGITAL = /gate|transistor|voltage|signal|circuit|flip-flop|latch|adder|multiplexer|decoder|logic|clock|boolean|karnaugh/i;
+export function labCategory(module: number, title: string, id: string): LabCategory {
+  if ((module === 1 || module === 2) && DIGITAL.test(`${title} ${id}`)) return 'Digital electronics';
+  return BY_MODULE[module];
+}
+const firstSentence = (s: string) => { const t = s.replace(/\*\*|`/g, ''); const m = /^(.{20,200}?[.!?])(\s|$)/.exec(t); return (m ? m[1] : t.slice(0, 200)).trim(); };
 
 export function buildCatalog(): CatalogModule[] {
   return MODULES.map(m => ({
@@ -9,7 +23,8 @@ export function buildCatalog(): CatalogModule[] {
       id: l.id, module: l.module, title: l.title, level: l.level, status: l.status,
       ...(l.plannedStage !== undefined ? { plannedStage: l.plannedStage } : {}),
       summary: l.summary, terms: (l.terms ?? []).map(t => t.term), quizCount: l.quiz.length,
-      ...(l.lab ? { lab: { id: l.lab.id } } : {}),
+      ...(l.lab ? { lab: { id: l.lab.id, category: labCategory(l.module, l.title, l.id), objective: firstSentence(String((l.lab.props as { objective?: string } | undefined)?.objective ?? l.lab.caption ?? l.summary)) } } : {}),
+      exec: l.program ? (l.program.realOnly ? 'real' : 'sim') : 'none',
     })),
   }));
 }

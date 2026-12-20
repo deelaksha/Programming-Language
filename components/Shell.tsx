@@ -71,7 +71,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => { const el = sbRef.current; if (!el) return; if (sbOpen) el.removeAttribute('inert'); else el.setAttribute('inert', ''); }, [sbOpen]);
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
   const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
-  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : 'Dashboard';
+  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : path === '/labs' ? 'Interactive laboratories' : 'Dashboard';
   const sbWidth = Math.min(SB_MAX, Math.max(SB_MIN, ui.sbWidth || 288));
 
   return (
@@ -88,6 +88,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <Link href="/" className={path === '/' ? 'on' : ''} aria-current={path === '/' ? 'page' : undefined}><Icon name="dashboard" />Dashboard</Link>
               <Link href="/review" className={path === '/review' ? 'on' : ''} aria-current={path === '/review' ? 'page' : undefined}><Icon name="repeat" />Review{due > 0 && <span className="count" aria-label={`${due} due`}>{due}</span>}</Link>
               <Link href="/playground" className={path === '/playground' ? 'on' : ''} aria-current={path === '/playground' ? 'page' : undefined}><Icon name="code" />C playground</Link>
+              <Link href="/labs" className={path === '/labs' ? 'on' : ''} aria-current={path === '/labs' ? 'page' : undefined}><Icon name="flask" />Laboratories</Link>
               <Link href="/curriculum" className={path === '/curriculum' ? 'on' : ''} aria-current={path === '/curriculum' ? 'page' : undefined}><Icon name="list" />Curriculum overview</Link>
             </div>
           </div>

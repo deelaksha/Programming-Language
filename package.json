@@ -11,7 +11,9 @@
     "gen:catalog": "tsx scripts/gen-catalog.ts",
     "predev": "npm run gen:catalog",
     "prebuild": "npm run gen:catalog",
-    "pretest": "npm run gen:catalog"
+    "pretest": "npm run gen:catalog",
+    "record:runs": "tsx scripts/record-runs.ts",
+    "exec:service": "node exec-service/server.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

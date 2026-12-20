@@ -1,0 +1,7 @@
+# Caddy terminates HTTPS (automatic certificates) and forwards to the service on localhost.
+exec.example.org {
+	request_body {
+		max_size 128KB
+	}
+	reverse_proxy 127.0.0.1:8787
+}
