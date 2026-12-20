@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { runC } from '@/lib/cinterp/interp';
 import type { RunResult, Snapshot, VarView } from '@/lib/cinterp/types';
 import { update, useProgress } from '@/lib/progress';
@@ -8,6 +8,8 @@ import MemoryView from './MemoryView';
 import CallStackView from './CallStackView';
 import { AddressSpaceView, HeapView } from './AddressSpace';
 import { explainGcc } from '@/lib/gcc-explain';
+import { explainToken, tokenize, type Ctx as TokCtx } from '@/lib/c-tokens';
+import { breakdown } from '@/lib/expr-steps';
 import Icon from '../ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
@@ -31,8 +33,19 @@ interface Props {
   examples?: Example[];
   /** lesson whose recorded real run (public/recorded) may be replayed when live execution is unavailable */
   recordingId?: string;
+  /** size the workspace so the whole of it, terminal included, fits in the window (the playground) */
+  fitViewport?: boolean;
 }
-export interface Example { id: string; title: string; code: string; mode: ExecMode; stdin?: string; about: string }
+export interface Example {
+  id: string; title: string; code: string; mode: ExecMode; stdin?: string; about: string;
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  /** the exact standard output of a correct run (checked by tests/playground-examples.test.ts) */
+  expect?: string;
+  /** a change to try after running it */
+  challenge?: string;
+  /** the curriculum lesson that explains it */
+  lesson?: string;
+}
 
 
 const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n) + '…' : t);
@@ -44,14 +57,16 @@ function flatVars(s: Snapshot): Map<string, VarView> {
   return m;
 }
 
-export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples, recordingId }: Props) {
+export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples, recordingId, fitViewport }: Props) {
   const prog = useProgress();
   const saved = storageKey ? prog.code[storageKey] : undefined;
   const [code, setCode] = useState(initialCode);
   const [loadedSaved, setLoadedSaved] = useState(false);
   // real-mode programs are only sent to the sandbox when the student presses Run
   const [mode, setMode] = useState<'edit' | 'run'>(startInRun && !realOnly && exec === 'sim' ? 'run' : 'edit');
-  const [result, setResult] = useState<RunResult | null>(null);
+  const [resultRaw, setResult] = useState<RunResult | null>(null);
+  // the exact source the shown result belongs to: after an edit, the old trace is stale and is not shown
+  const [ranCode, setRanCode] = useState<string | null>(null);
   const [idx, setIdx] = useState(0);
   const [bps, setBps] = useState<Set<number>>(new Set());
   const [watch, setWatch] = useState('');
@@ -68,7 +83,10 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [termMax, setTermMax] = useState(false);
   const [stopReason, setStopReason] = useState('');
   const [execMode, setExecMode] = useState<ExecMode>(realOnly ? 'real' : exec);
-  const [real, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
+  const [realRaw, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
+  const stale = ranCode !== null && code !== ranCode;
+  const result = stale ? null : resultRaw;
+  const real = stale ? null : realRaw;
   const [loading, setLoading] = useState(false);
   const [runError, setRunError] = useState('');
   const [localHelp, setLocalHelp] = useState(false);   // show how to run this program with your own gcc and gdb
@@ -80,11 +98,13 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [canReplay, setCanReplay] = useState(false);
   // set when the shown trace is a recording rather than a live run
   const [recorded, setRecorded] = useState<{ at: string; tool: string } | null>(null);
+  // an edit makes the last run's messages stale too
+  useEffect(() => { if (stale) { setRunError(''); setLocalHelp(false); setRecorded(null); setPlaying(false); setStopReason(''); } }, [stale]);
   const abortRef = useRef<AbortController | null>(null);
-  useEffect(() => {
-    execHealth().then(setHealth);
-    if (recordingId) hasRecording(recordingId).then(setCanReplay);
-  }, [recordingId]);
+  const curEx = examples?.find(x => x.code === code);
+  const recId = curEx ? (curEx.mode === 'real' ? `pg-${curEx.id}` : undefined) : recordingId;
+  useEffect(() => { execHealth().then(setHealth); }, []);
+  useEffect(() => { setCanReplay(false); if (recId) hasRecording(recId).then(setCanReplay); }, [recId]);
   const mainRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +115,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   }, [saved]);
 
   const compile = useCallback(async (src: string, how: ExecMode = execMode) => {
+    setRanCode(src);
     setIdx(0); setPlaying(false); setStopReason(''); setRunError(''); setClearedAt(0);
     if (how === 'sim') {
       const r = runC(src);
@@ -103,13 +124,14 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       return;
     }
     setLoading(true); setMode('run'); setResult(null); setRecorded(null); setLocalHelp(false);
-    const unchanged = src === initialCode && stdinText === stdin0;
+    const ex0 = examples?.find(x => x.code === src);
+    const unchanged = ex0 ? stdinText === (ex0.stdin ?? '') : src === initialCode && stdinText === stdin0;
     const replay = !available && canReplay && unchanged;
     const ac = new AbortController(); abortRef.current = ac;
     try {
       let j: RealResponse;
       if (replay) {
-        const rec = await loadRecording(recordingId!);
+        const rec = await loadRecording(recId!);
         j = { ok: true, result: rec.result, ms: 0 };
         setRecorded({ at: rec.recordedAt, tool: rec.result.versions.find(v => /^gcc/.test(v)) ?? 'gcc' });
       } else if (!available) {
@@ -139,7 +161,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       if ((e as Error).name === 'AbortError') { setRunError('Run cancelled.'); setMode('edit'); }
       else setRunError(`Could not reach the execution service: ${(e as Error).message}`);
     } finally { setLoading(false); abortRef.current = null; }
-  }, [execMode, std, sanitize, stdinText, available, canReplay, health, initialCode, stdin0, recordingId, realOnly]);
+  }, [execMode, std, sanitize, stdinText, available, canReplay, health, initialCode, stdin0, recId, realOnly, examples]);
   const cancelRun = () => abortRef.current?.abort();
 
   useEffect(() => { if (startInRun && saved === undefined && execMode === 'sim') compile(initialCode); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -279,6 +301,21 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   };
 
   const rootRef = useRef<HTMLDivElement>(null);
+  // fitViewport: give the code/inspector area whatever height is left after everything else in the workspace
+  const [fitH, setFitH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!fitViewport) return;
+    const measure = () => {
+      const root = rootRef.current, main = mainRef.current; if (!root || !main) return;
+      if (window.innerWidth < 1024) { setFitH(null); return; }          // stacked layout: the page scrolls
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      const chrome = root.offsetHeight - main.offsetHeight;             // toolbar, strips, terminal
+      setFitH(Math.max(300, Math.floor(window.innerHeight - top - chrome - 12)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [fitViewport, ui.termHeight, ui.termCollapsed, curEx?.id, mode, loading, runError, stale]);
   const setFocus = (on: boolean) => {
     setFs(on);
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -295,6 +332,44 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   };
 
   const execSrc = execLine ? lines[execLine - 1]?.trim() ?? '' : '';
+  // token explanations: the chosen token, explained from its context and the current step's variables
+  const [tok, setTok] = useState<{ line: number; i: number } | null>(null);
+  useEffect(() => { setTok(null); }, [code]);
+  const tokCtx: TokCtx = {
+    typedefs: new Set([...code.matchAll(/typedef\s+[^;]*?\b(\w+)\s*;/g)].map(m => m[1])),
+    lookup: name => {
+      if (!cur) return undefined;
+      const v = [...[...cur.frames].reverse().flatMap(f => f.vars), ...cur.globals].find(x => x.name === name);
+      return v && { type: v.type, addr: v.addr, display: v.initialized ? v.display : 'not set yet', isPointer: v.isPointer, pointsToDesc: v.pointsToDesc, kind: v.kind, real: execMode === 'real' };
+    },
+  };
+  // explanatory micro-steps for an integer assignment, shown only if they reproduce the value actually stored
+  const micro = useMemo(() => {
+    if (!cur || !prev || !execSrc) return null;
+    const SIGNED = /^(int|long|short|long long|int16_t|int32_t|int64_t)$/;
+    const scope = (sn: Snapshot) => [...sn.globals, ...(sn.frames.at(-1)?.vars ?? [])];
+    const before = new Map<string, number>();
+    for (const v of scope(prev)) if (SIGNED.test(v.type) && v.initialized && /^-?\d+$/.test(v.display)) before.set(v.name, Number(v.display));
+    const b = breakdown(execSrc, before);
+    if (!b) return null;
+    const stored = scope(cur).find(v => v.name === b.target);
+    return stored && SIGNED.test(stored.type) && Number(stored.display) === b.result ? b : null;
+  }, [cur, prev, execSrc]);
+  const tokInfo = tok ? (() => { const ts = tokenize(lines[tok.line - 1] ?? ''); return ts[tok.i] ? { t: ts[tok.i], ...explainToken(ts, tok.i, tokCtx) } : null; })() : null;
+  /** a click in the code: find the token under the pointer from the character offset in that line */
+  const pickAt = (n: number, e: React.MouseEvent<HTMLSpanElement>) => {
+    const host = e.currentTarget;
+    const d = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+    let node: Node | null = null, off = 0;
+    if (d.caretPositionFromPoint) { const p = d.caretPositionFromPoint(e.clientX, e.clientY); if (p) { node = p.offsetNode; off = p.offset; } }
+    else if (document.caretRangeFromPoint) { const rg = document.caretRangeFromPoint(e.clientX, e.clientY); if (rg) { node = rg.startContainer; off = rg.startOffset; } }
+    if (!node || !host.contains(node)) return;
+    const pre = document.createRange(); pre.setStart(host, 0); pre.setEnd(node, off);
+    const col = pre.toString().length;
+    const ts = tokenize(lines[n - 1] ?? '');
+    const i = ts.findIndex(t => col >= t.start && col <= t.start + t.text.length);
+    if (i >= 0) setTok({ line: n, i });
+  };
   const opName = execSrc ? describeOp(execSrc) : null;
   // pointers the executed line dereferences (*p, p->x, p[i]) and the object each one reached
   const ptrLinks = useMemo(() => {
@@ -338,7 +413,12 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               const m = ex.mode;   // a Real example stays Real: Run then explains if the service is unavailable
               setCode(ex.code); setStdinText(ex.stdin ?? ''); setExecMode(m); save(ex.code); setMode('edit'); setResult(null); setReal(null);
               setTab(/malloc|free\(/.test(ex.code) && m === 'real' ? 'heap' : 'explain'); toast(`Loaded “${ex.title}”: ${ex.about}`); }}>
-            <option value="">Examples…</option>{examples.map(x => <option key={x.id} value={x.id}>{x.title}{x.mode === 'real' ? ' (Real gcc)' : ''}</option>)}</select>}
+            <option value="">Examples…</option>
+            {(['beginner', 'intermediate', 'advanced'] as const).map(lv => {
+              const xs = examples.filter(x => (x.level ?? 'intermediate') === lv);
+              return xs.length ? <optgroup key={lv} label={lv[0].toUpperCase() + lv.slice(1)}>{xs.map(x => <option key={x.id} value={x.id}>
+                {x.title} — {x.mode === 'real' ? (available ? 'real gcc + gdb' : 'real gcc + gdb: recorded run only') : 'simulated in the browser'}</option>)}</optgroup> : null;
+            })}</select>}
           {execMode === 'real' && mode === 'run' && <button className={`ghost ${loading ? '' : ''}`} onClick={() => compile(code)} disabled={loading} data-tip="Compile and run again in a fresh sandbox"><Icon name="restart" size={14} /><span className="lbl">Re-run</span></button>}
         </div>
         {running && <>
@@ -402,7 +482,15 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       )}
       {note && <div className="st-note"><Icon name="info" size={14} /><span>{note}</span></div>}
 
-      <div className="st-main" ref={mainRef} style={{ gridTemplateColumns: showInsp ? `${split}% 6px minmax(0, 1fr)` : 'minmax(0, 1fr) 0 0' }}>
+      {curEx && (curEx.challenge || curEx.lesson) && (
+        <div className="ex-strip small">
+          <b>{curEx.title}</b><span className="muted">{curEx.about}.</span>
+          {curEx.expect && <span>Expected output: <code>{curEx.expect.trim()}</code></span>}
+          {curEx.challenge && <span><b>Try:</b> {curEx.challenge}</span>}
+          {curEx.lesson && <a href={`/learn/${curEx.lesson}`}>Lesson</a>}
+        </div>
+      )}
+      <div className="st-main" ref={mainRef} style={{ gridTemplateColumns: showInsp ? `${split}% 6px minmax(0, 1fr)` : 'minmax(0, 1fr) 0 0', ...(fitH && !fs ? { height: fitH } : {}) }}>
         <div className="src-pane">
         <div className="st-file">
           <Icon name="file" size={14} /><span className="fname">prog.c</span>
@@ -444,7 +532,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                       <span className={`bp ${bps.has(n) ? 'set' : ''}`} />{n}
                     </span>
                     <span className="marker" aria-hidden>{isCur ? '➜' : isNext ? '·' : ''}</span>
-                    <span className="src">{highlightLine(l, inComment)}</span>
+                    <span className="src tokens" onClick={e => pickAt(n, e)}>{highlightLine(l, inComment)}</span>
                   </div>
                 );
               })}
@@ -474,6 +562,21 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             )}
             {!ce && cur && tab === 'explain' && (
               <div className="explain" key={idx}>
+                {execLine && (
+                  <div className="tok-row" role="group" aria-label={`Tokens of line ${execLine}: choose one to explain it`}>
+                    <span className="live-k">Tokens</span>
+                    {tokenize(lines[execLine - 1] ?? '').map((t, i) => t.kind === 'cmt' ? null : (
+                      <button key={i} className={`tok-chip k-${t.kind} ${tok?.line === execLine && tok.i === i ? 'on' : ''}`} onClick={() => setTok({ line: execLine, i })}
+                        aria-pressed={tok?.line === execLine && tok.i === i}>{t.text.length > 24 ? t.text.slice(0, 22) + '…' : t.text}</button>))}
+                  </div>
+                )}
+                {tokInfo && (
+                  <div className="tok-explain" role="status">
+                    <code>{tokInfo.t.text.length > 40 ? tokInfo.t.text.slice(0, 38) + '…' : tokInfo.t.text}</code> <b>{tokInfo.title}</b> <span className="faint">line {tok!.line}</span>
+                    <p>{tokInfo.text.split('`').map((x, i) => (i % 2 ? <code key={i}>{x}</code> : x))}</p>
+                    <button className="ghost small" onClick={() => setTok(null)}>Close</button>
+                  </div>
+                )}
                 <div className="live" aria-label="What this step did">
                   <div className="live-row">
                     <span className="live-k">Line</span>
@@ -481,6 +584,11 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                       : <span className="none">{execMode === 'real' && idx === 0 ? 'nothing yet — stopped at the start of main' : 'program start-up'}</span>}</div>
                   </div>
                   {opName && <div className="live-row"><span className="live-k">Operation</span><div className="live-v"><b>{opName}</b></div></div>}
+                  {micro && <div className="live-row"><span className="live-k">Micro-steps</span><div className="live-v">
+                    <ol className="micro">{micro.steps.map((st, i) => <li key={i}>{st.text}{st.value !== undefined && !st.text.startsWith('Store') ? <> → <b>{st.value}</b></> : null}</li>)}</ol>
+                    {micro.notes.map(n => <div key={n} className="tiny warn-text">{n}</div>)}
+                    <div className="tiny faint">Explanatory steps showing how the value is formed, not the machine instructions gcc generates{execMode === 'real' ? ' (see Registers / Asm for those)' : ''}.</div>
+                  </div></div>}
                   {ptrLinks.length > 0 && <div className="live-row"><span className="live-k">Through pointer</span><div className="live-v">
                     {ptrLinks.map(({ p, t, written, before }) => (
                       <div key={p.name} className={`ptr-link ${written ? 'pulse' : ''}`}>
@@ -518,6 +626,10 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                   <div className="live-row why"><span className="live-k">Why</span><div className="live-v">{cur.explanation}</div></div>
                   <div className="live-row"><span className="live-k">Next</span><div className="live-v">{nextSnap ? (nextSnap.line ? <code className="src-line"><span className="faint">{nextSnap.line}│</span> {lines[nextSnap.line - 1]?.trim()}</code> : '—') : <span className="none">end of the program</span>}</div></div>
                 </div>
+                <details className="all-vars" open={!advanced}>
+                  <summary className="small">All variables at this step</summary>
+                  <VarsPanel snap={cur} changed={changedSet} />
+                </details>
                 {stopReason && <div className="callout info small" role="status"><Icon name="flag" /><div>{stopReason}</div></div>}
                 {cur.error && <div className="callout err" role="alert"><Icon name="warn" /><div><b>Runtime error:</b> {cur.error}</div></div>}
                 {cur.warnings.map((w, i) => <div key={i} className="callout"><Icon name="warn" /><div>{w}</div></div>)}
@@ -608,7 +720,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
             {cur?.kind === 'end' && <span className={result?.exitCode === 0 ? 't-info' : 't-warn'}>{'\n'}[process exited with status {result?.exitCode}]</span>}
             {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
-            {!cur && !ce && <span className="t-info">{loading ? 'compiling…' : 'no output yet — press Run'}</span>}
+            {!cur && !ce && <span className="t-info">{loading ? 'compiling…' : stale ? 'The source changed since the last run, so its output is no longer shown. Press Run to run this version.' : 'no output yet — press Run'}</span>}
           </div>
         )}
       </div>

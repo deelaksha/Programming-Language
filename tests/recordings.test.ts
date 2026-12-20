@@ -26,3 +26,12 @@ test('recordings are genuine sandbox results that compiled and ran', () => {
     assert.ok(r.result.trace.steps.length > 0, `${l.id}: has trace steps`);
   }
 });
+
+test('every Real playground example has a current recording', async () => {
+  const { PLAYGROUND_EXAMPLES } = await import('../content/playground-examples');
+  for (const x of PLAYGROUND_EXAMPLES.filter(e => e.mode === 'real')) {
+    assert.equal(index[`pg-${x.id}`], hash(x.code, x.stdin ?? ''), `pg-${x.id}: record it with npm run record:runs -- '^pg-'`);
+    const r = JSON.parse(gunzipSync(readFileSync(`public/recorded/pg-${x.id}.json.gz`)).toString());
+    assert.ok(r.result.compile.ok && r.result.trace.steps.length > 0, `pg-${x.id}: genuine trace`);
+  }
+});

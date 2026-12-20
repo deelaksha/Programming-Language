@@ -14,14 +14,14 @@ for (const ex of PLAYGROUND_EXAMPLES) {
     if (ex.mode === 'sim') {
       const r = runC(ex.code);
       assert.ok(r.ok, r.compileError?.message ?? r.snapshots.at(-1)?.error);
-      if (EXPECT[ex.id]) assert.equal(r.output, EXPECT[ex.id]);
+      if (EXPECT[ex.id] ?? ex.expect) assert.equal(r.output, EXPECT[ex.id] ?? ex.expect);
     }
     const g = gccStrict(ex.code, ex.stdin ?? '');
     assert.ok(g.ok, g.diag);
     if (ex.id === 'overflow') return;      // undefined behavior on purpose: only the build is checked
     assert.equal(g.diag, '', 'no gcc warnings');
     assert.equal(g.status, 0);
-    if (EXPECT[ex.id]) assert.equal(g.out, EXPECT[ex.id]);
+    if (EXPECT[ex.id] ?? ex.expect) assert.equal(g.out, EXPECT[ex.id] ?? ex.expect);
     if (ex.id === 'regions') assert.match(g.out, /stack\n.*heap\n.*\.data\n.*\.bss\n.*\.rodata\n$/s);
   });
 }

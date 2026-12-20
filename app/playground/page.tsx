@@ -10,9 +10,9 @@ export default function Playground() {
     <div className="page wide">
       <div className="page-head">
         <h1>C playground</h1>
-        <p>Write, run and step through your own C programs. Your code is saved in this browser. Choose <b>Simulated</b> for the educational interpreter
-          or <b>Real gcc</b> to compile with gcc and trace with gdb in an isolated sandbox.</p>
+        <p>Write, run and step through C. Your code is saved in this browser. <b>Simulated</b> runs in the browser; <b>Real gcc</b> compiles and traces in a sandbox.</p>
       </div>
+      <CStepper initialCode={SAMPLE} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} fitViewport />
       <details className="modes">
         <summary>What each execution mode supports</summary>
         <div>
@@ -23,7 +23,7 @@ export default function Playground() {
             with real stack and heap addresses, registers, disassembly and system calls. The <b>Address space</b> tab lists the process’s real mappings at each step, and the <b>Heap</b> tab shows each malloc block with the size glibc recorded for it. Limits: 5 s run time, 256 MB memory, no network, 1500 traced steps.</p>
         </div>
       </details>
-      <CStepper initialCode={SAMPLE} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} />
+
     </div>
   );
 }

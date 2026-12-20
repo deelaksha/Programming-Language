@@ -3,7 +3,118 @@ import type { Example } from '@/components/stepper/CStepper';
 
 export const PLAYGROUND_EXAMPLES: Example[] = [
   {
-    id: 'fib', title: 'Recursion: Fibonacci table', mode: 'sim',
+    id: 'basics', title: 'Variables, arithmetic and one pointer', mode: 'sim', level: 'beginner', lesson: 'm3-vars',
+    about: 'three variables get values, one is computed, and a pointer doubles it — step and watch each box change',
+    expect: 'total = 16\n',
+    challenge: 'Change *p = *p * 2 to *p = *p + 1. Predict the output, then run it.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int apples = 3;
+    int oranges = 5;
+    int total = apples + oranges;
+    int *p = &total;
+    *p = *p * 2;
+    printf("total = %d\\n", total);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'loop', title: 'A loop with a condition', mode: 'sim', level: 'beginner', lesson: 'm3-for',
+    about: 'i counts 1 to 6; the if decides which numbers are added',
+    expect: 'sum of even numbers = 12\n',
+    challenge: 'Make it add the odd numbers instead. What is the new sum?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int sum = 0;
+    for (int i = 1; i <= 6; i++) {
+        if (i % 2 == 0) {
+            sum = sum + i;
+        }
+    }
+    printf("sum of even numbers = %d\\n", sum);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'func', title: 'Calling a function', mode: 'sim', level: 'beginner', lesson: 'm3-functions',
+    about: 'add() gets copies of the arguments in its own stack frame and returns one value',
+    expect: '2 + 3 = 5\n',
+    challenge: 'Inside add(), set a = 100 before the return. Does x in main change? Check the Call stack.',
+    code: `#include <stdio.h>
+
+int add(int a, int b) {
+    int sum = a + b;
+    return sum;
+}
+
+int main(void) {
+    int x = 2;
+    int y = 3;
+    int result = add(x, y);
+    printf("%d + %d = %d\\n", x, y, result);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'array', title: 'An array in memory', mode: 'sim', level: 'beginner', lesson: 'm3-arrays',
+    about: 'five ints sit next to each other, 4 bytes apart; the loop finds the largest',
+    expect: 'largest = 9\n',
+    challenge: 'In the Memory tab, find the address of nums[2]. How far is it from nums[0], and why?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int nums[5] = {4, 9, 2, 7, 5};
+    int largest = nums[0];
+    for (int i = 1; i < 5; i++) {
+        if (nums[i] > largest) {
+            largest = nums[i];
+        }
+    }
+    printf("largest = %d\\n", largest);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'string', title: 'A string is an array of chars', mode: 'sim', level: 'beginner', lesson: 'm3-strings',
+    about: 'the bytes of "hello" end with a 0 byte; the loop counts until it finds it',
+    expect: 'hello has 5 characters\n',
+    challenge: 'Switch the byte view to ascii. Which byte ends the string?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    char word[] = "hello";
+    int n = 0;
+    while (word[n] != '\\0') {
+        n++;
+    }
+    printf("%s has %d characters\\n", word, n);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'hex', title: 'Decimal, hexadecimal and bytes', mode: 'sim', level: 'beginner', lesson: 'm1-octal-hex',
+    about: 'the same number printed three ways; the byte map shows it stored least significant byte first',
+    expect: '300 = 0x12c, low byte 44\n',
+    challenge: 'Use 256 instead of 300. Predict all three values first.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int n = 300;
+    int low = n & 0xff;
+    printf("%d = 0x%x, low byte %d\\n", n, n, low);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'fib', title: 'Recursion: Fibonacci table', mode: 'sim', level: 'intermediate', lesson: 'm3-recursion',
     about: 'each call to fib() pushes a frame; watch Call stack and Address space',
     code: `#include <stdio.h>
 

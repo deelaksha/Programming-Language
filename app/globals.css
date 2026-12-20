@@ -671,7 +671,7 @@ table.bits-table td { padding: 6px 8px; }
 .splitter { width: 6px; cursor: col-resize; background: var(--border); touch-action: none; position: relative; }
 .splitter:hover, .splitter.drag { background: var(--accent); }
 .insp { display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
-.tabs { display: flex; flex-wrap: nowrap; gap: 0; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; align-items: stretch; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; align-items: stretch; }
 .tabs > button { white-space: nowrap; }
 .tab-more { position: relative; margin-left: auto; display: flex; }
 .tab-more-btn { border: 0 !important; background: none !important; font-size: 13px; color: var(--text-2); padding: 9px 6px 7px 9px !important; gap: 4px; height: auto !important; }
@@ -1406,3 +1406,40 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .list.stacked a { flex-wrap: wrap; row-gap: 2px; }
 .list.stacked .li-t { white-space: normal; }
 .list.stacked small { flex-basis: 100%; padding-left: 24px; white-space: normal; color: var(--text-2); }
+.ex-strip { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.all-vars { margin: var(--s3) 0; } .all-vars > summary { cursor: pointer; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+
+/* Memory explorer: readable labels, addresses and byte cells */
+.bm-var { grid-template-columns: minmax(120px, 170px) minmax(0, 1fr) auto; gap: 10px; padding: 5px 6px; }
+.bm-name b { font-size: 14.5px; }
+.bm-name small { font-size: 12.5px; color: var(--text-2); }
+.bm-b { min-width: 30px; height: 30px; padding: 0 4px; font-size: 13.5px; border-radius: 4px; }
+.bm-more, .bm-gap { font-size: 12.5px; }
+.bm-gap { padding-left: 180px; }
+.bm-addr { font-size: 13px; color: var(--text-2); font-family: var(--mono); }
+.bm-detail { font-size: 14px; }
+.bm-changes { font-size: 13.5px; }
+.bm-region h5 { font-size: 13.5px; }
+.mem-row .addr { font-size: 13px; color: var(--text-2); }
+.mem-row .bytes { font-size: 13px; }
+.cs-t { font-size: 14px; }
+.pd-v { font-size: 15px; }
+.pd-was, .pd-flag { font-size: 12.5px; }
+.pd-a { font-size: 12.5px; color: var(--text-2); }
+@media (max-width: 640px) { .bm-var { grid-template-columns: 1fr; } .bm-gap { padding-left: 8px; } }
+/* at every width (tablets and a 1024 px window with the sidebar are narrow too): lab button groups wrap and wide tables scroll inside the lab */
+.lab .seg { flex-wrap: wrap; max-width: 100%; }
+.lab table { display: block; max-width: 100%; overflow-x: auto; }
+/* token explanations */
+.src.tokens { cursor: help; }
+.tok-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: var(--s2); }
+.tok-row .live-k { margin-right: 6px; }
+.tok-chip { font-family: var(--mono); font-size: 13px; padding: 2px 7px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+.tok-chip.k-type, .tok-chip.k-kw { color: var(--kw); } .tok-chip.k-num, .tok-chip.k-char { color: var(--num); } .tok-chip.k-str { color: var(--str); }
+.tok-chip.k-op { color: var(--practice); }
+.tok-chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.tok-explain { margin-bottom: var(--s3); padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--r) var(--r) 0; font-size: 14.5px; }
+.tok-explain p { margin: 6px 0; color: var(--text); }
+.micro { margin: 0; padding-left: 20px; font-size: 14px; } .micro li { margin: 1px 0; }
+/* long identifiers (CONFIG_DB keys, paths) in quiz text break instead of widening the page */
+.quiz-q .qtext, .quiz-q button, .quiz-q .explain { overflow-wrap: anywhere; }

@@ -18,16 +18,7 @@ export default function MemoryView({ snap, prev, changed, real = false }: { snap
   const rows = useRef(new Map<number, HTMLDivElement>());
   const [arrows, setArrows] = useState<{ d: string; key: string }[]>([]);
 
-  const stack: (VarView & { frame: string })[] = [];
-  [...snap.frames].reverse().forEach(f => f.vars.slice().sort((a, b) => b.addr - a.addr).forEach(v => stack.push({ ...v, frame: f.func })));
-  const regions: [string, string, VarView[]][] = [
-    ['stack', 'Stack — grows toward lower addresses', stack],
-    ['heap', 'Heap — malloc/calloc/realloc memory', snap.globals.filter(g => g.region === 'heap')],
-    ['bss', '.bss — zero-initialized static storage', snap.globals.filter(g => g.region === 'bss')],
-    ['data', '.data — initialized static storage', snap.globals.filter(g => g.region === 'data')],
-    ['rodata', '.rodata — read-only (string literals)', snap.globals.filter(g => g.region === 'rodata')],
-    ['other', 'Other mappings (shared libraries, mmap)', snap.globals.filter(g => ['lib', 'other', 'text'].includes(g.region))],
-  ];
+  const regions = memoryRegions(snap);
   const all = regions.flatMap(r => r[2]);
   const targetOf = (p: number) => all.find(v => p >= v.addr && p < v.addr + Math.max(1, v.size));
 
@@ -60,7 +51,7 @@ export default function MemoryView({ snap, prev, changed, real = false }: { snap
         <div className="seg sm" role="group" aria-label="Byte format">
           {(['hex', 'bin', 'dec', 'ascii'] as ByteMode[]).map(m => <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}
         </div>
-        <span className="muted">Lowest address first; x86-64 is little-endian, so a number's least significant byte comes first.</span>
+        <span className="muted">Regions and the objects in them are listed lowest address first; each object's bytes run from its lowest address. x86-64 is little-endian, so a number's least significant byte comes first.</span>
       </div>
       {view === 'ptr' ? <PointerDiagram snap={snap} prev={prev} real={real} /> : view === 'bytes' ? <ByteMap regions={regions} prev={prev} mode={mode} real={real} changed={changed} /> : (
       <div className="mem" ref={box}>
@@ -108,7 +99,7 @@ function ByteMap({ regions, prev, mode, real, changed }: { regions: [string, str
           <h5>{title}</h5>
           {vars.map((v, k) => {
             const next = vars[k + 1];
-            const gap = id === 'stack' && next ? v.addr - (next.addr + next.size) : 0;   // stack list is ordered high → low
+            const gap = next ? next.addr - (v.addr + v.size) : 0;   // ascending: unused bytes up to the next object
             const isSel = sel === v.addr, isTarget = target?.addr === v.addr;
             return (
               <div key={`${v.addr}${v.name}`}>
@@ -132,7 +123,7 @@ function ByteMap({ regions, prev, mode, real, changed }: { regions: [string, str
                   </div>
                   <span className="bm-addr mono">0x{v.addr.toString(16)}</span>
                 </div>
-                {gap > 0 && gap <= 64 && <div className="bm-gap">{gap} byte{gap > 1 ? 's' : ''} not used by any variable (alignment padding or space the compiler reserved)</div>}
+                {id === 'stack' && gap > 0 && gap <= 64 && <div className="bm-gap">{gap} byte{gap > 1 ? 's' : ''} not used by any variable (alignment padding or space the compiler reserved)</div>}
               </div>
             );
           })}
@@ -140,7 +131,7 @@ function ByteMap({ regions, prev, mode, real, changed }: { regions: [string, str
       ))}
       <div className="bm-detail" aria-live="polite">
         {selected ? (<>
-          <b className="mono">{selected.name}</b> <span className="muted">({selected.kind}, {selected.type})</span>: {selected.size} byte{selected.size > 1 ? 's' : ''} from 0x{selected.addr.toString(16)} to 0x{(selected.addr + selected.size - 1).toString(16)}, value <b className="mono">{selected.display}</b>.
+          <b className="mono">{selected.name}</b> <span className="muted">({selected.kind}, {selected.type})</span>: {selected.size} byte{selected.size > 1 ? 's' : ''} at 0x{selected.addr.toString(16)}–0x{(selected.addr + selected.size - 1).toString(16)} (both ends inclusive), value <b className="mono">{selected.display}</b>.
           {selected.isPointer && <> It holds an address{target ? <>, which lies inside <b className="mono">{target.name}</b> (outlined).</> : selected.pointsTo ? ' that does not belong to any visible object.' : ' (NULL or not set).'}</>}
           {!selected.initialized && ' It has not been given a value yet, so its bytes are whatever was left in that memory.'}
         </>) : <span className="muted">Select a variable name to see its address range, size and what it points to.</span>}
@@ -165,7 +156,7 @@ function PointerDiagram({ snap, prev, real }: { snap: Snapshot; prev?: Snapshot;
   const boxes = useRef(new Map<number, HTMLDivElement>());
   const [paths, setPaths] = useState<{ d: string; key: string; cls: string }[]>([]);
   const cols: [string, string, VarView[]][] = [
-    ['Stack', 'locals and parameters', [...snap.frames].reverse().flatMap(f => f.vars)],
+    ['Stack', 'locals and parameters, lowest address first', snap.frames.flatMap(f => f.vars).sort((a, b) => a.addr - b.addr)],
     ['Static storage', 'globals, statics, string literals', snap.globals.filter(g => ['data', 'bss', 'rodata', 'text', 'lib', 'other'].includes(g.region))],
     ['Heap', 'malloc / calloc / realloc', snap.globals.filter(g => g.region === 'heap')],
   ];
@@ -225,4 +216,32 @@ function PointerDiagram({ snap, prev, real }: { snap: Snapshot; prev?: Snapshot;
       <p className="tiny muted pd-foot">{real ? 'Addresses read from the process by gdb.' : 'Simulation: addresses are illustrative; which object a pointer refers to is exact.'} Arrows follow the address stored in each pointer.</p>
     </div>
   );
+}
+
+const REGION_TITLES: Record<string, string> = {
+  stack: 'Stack — grows toward lower addresses; the newest frame is lowest',
+  heap: 'Heap — malloc/calloc/realloc memory',
+  bss: '.bss — zero-initialized static storage',
+  data: '.data — initialized static storage',
+  rodata: '.rodata — read-only (string literals)',
+  other: 'Other mappings (shared libraries, mmap)',
+};
+
+/**
+ * Objects grouped by region. Inside a region objects are sorted by address, lowest first, and the regions
+ * themselves are ordered by their lowest object, so the whole map reads in one direction.
+ */
+export function memoryRegions(snap: Snapshot): [string, string, (VarView & { frame?: string })[]][] {
+  const stack = snap.frames.flatMap(f => f.vars.map(v => ({ ...v, frame: f.func })));
+  const groups: [string, (VarView & { frame?: string })[]][] = [
+    ['stack', stack],
+    ['heap', snap.globals.filter(g => g.region === 'heap')],
+    ['bss', snap.globals.filter(g => g.region === 'bss')],
+    ['data', snap.globals.filter(g => g.region === 'data')],
+    ['rodata', snap.globals.filter(g => g.region === 'rodata')],
+    ['other', snap.globals.filter(g => ['lib', 'other', 'text'].includes(g.region))],
+  ];
+  return groups.filter(([, vs]) => vs.length)
+    .map(([id, vs]) => [id, REGION_TITLES[id], vs.slice().sort((a, b) => a.addr - b.addr)] as [string, string, (VarView & { frame?: string })[]])
+    .sort((a, b) => a[2][0].addr - b[2][0].addr);
 }

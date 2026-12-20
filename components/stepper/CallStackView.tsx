@@ -41,7 +41,7 @@ export default function CallStackView({ snap, prev, real }: { snap: Snapshot; pr
 
 function FrameDetail({ f, isTop, real }: { f: FrameView; isTop: boolean; real: boolean }) {
   const params = f.vars.filter(v => v.kind === 'param'), locals = f.vars.filter(v => v.kind !== 'param');
-  const addrs = f.vars.map(v => v.addr);
+  const [lo, hi] = frameRange(f.vars);
   const row = (v: FrameView['vars'][number]) => (
     <tr key={v.name + v.addr}><td className="mono cs-n">{v.name}</td><td className="muted">{v.type}</td><td className="mono">{v.initialized ? v.display : <span className="warn-text">not set</span>}</td>
       <td className="mono muted">0x{v.addr.toString(16)}</td></tr>
@@ -49,11 +49,17 @@ function FrameDetail({ f, isTop, real }: { f: FrameView; isTop: boolean; real: b
   return (
     <div className="cs-detail" aria-live="polite">
       <h5>{f.func}() {isTop ? '— running' : '— paused'}</h5>
-      <p className="small muted">{f.callLine ? `Called from line ${f.callLine}.` : 'Called by the C runtime.'} {addrs.length ? `Its objects are at 0x${Math.min(...addrs).toString(16)}–0x${Math.max(...addrs).toString(16)}${real ? ' (from gdb).' : ' (illustrative addresses).'}` : 'It has no named objects.'}</p>
+      <p className="small muted">{f.callLine ? `Called from line ${f.callLine}.` : 'Called by the C runtime.'} {f.vars.length ? `Its named objects occupy 0x${lo.toString(16)}–0x${hi.toString(16)} (${hi - lo + 1} bytes, both ends inclusive; the frame itself also holds the return address and saved registers)${real ? ', from gdb.' : ', illustrative addresses.'}` : 'It has no named objects.'}</p>
       {params.length > 0 && <><div className="cs-sub">parameters</div><table className="cs-t"><tbody>{params.map(row)}</tbody></table></>}
       {locals.length > 0 && <><div className="cs-sub">local variables</div><table className="cs-t"><tbody>{locals.map(row)}</tbody></table></>}
       {!f.vars.length && <p className="small muted">No parameters or locals.</p>}
       <p className="tiny muted">The C standard does not require a stack. Compilers may keep some of these values in registers instead; this view shows the objects as the {real ? 'debugger' : 'simulator'} reports them.</p>
     </div>
   );
+}
+
+/** Inclusive [first byte, last byte] covered by a frame's named objects: lowest start to the end of the highest object. */
+export function frameRange(vars: { addr: number; size: number }[]): [number, number] {
+  if (!vars.length) return [0, 0];
+  return [Math.min(...vars.map(v => v.addr)), Math.max(...vars.map(v => v.addr + Math.max(1, v.size) - 1))];
 }
