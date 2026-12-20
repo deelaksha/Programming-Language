@@ -33,7 +33,7 @@ export function GraphSvg({ p, edges = p.edges, vClass, eClass, vLabel, onVertex,
   const R = 17;
   const marks = [['n', 'var(--text-3)'], ['on', 'var(--accent)'], ['tree', 'var(--ok)'], ['bad', 'var(--err)']];
   return (
-    <svg className="ds-svg" viewBox="0 0 420 250" role="img" aria-label={`${p.title}: ${edges.length} edges`}>
+    <svg className="ds-svg" viewBox="0 0 420 250" style={{ width: "100%", maxWidth: 620 }} role="img" aria-label={`${p.title}: ${edges.length} edges`}>
       {p.directed && <defs>{marks.map(([k, c]) => (
         <marker key={k} id={`${id}${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" style={{ fill: c }} /></marker>))}</defs>}
@@ -61,7 +61,7 @@ export function GraphSvg({ p, edges = p.edges, vClass, eClass, vLabel, onVertex,
             {...(onVertex ? { role: 'button', tabIndex: 0, 'aria-label': `vertex ${nm}`, onClick: () => onVertex(v), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onVertex(v); } }, style: { cursor: 'pointer' } } : {})}>
             <circle cx={x} cy={y} r={R} />
             <text x={x} y={y + 4} textAnchor="middle">{nm}</text>
-            {vLabel && <text x={x} y={y + R + 13} textAnchor="middle" className="lbl">{vLabel(v)}</text>}
+            {vLabel && <text x={x} y={y + R + 13} textAnchor="middle" className="lbl" style={{ paintOrder: "stroke", stroke: "var(--surface-2)", strokeWidth: 4 }}>{vLabel(v)}</text>}
           </g>
         );
       })}
