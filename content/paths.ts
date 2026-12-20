@@ -9,7 +9,7 @@ export const PATHS: LearningPath[] = [
   { id: 'arch', title: 'Computer architecture', short: 'Architecture', icon: 'cpu', modules: [2],
     desc: 'From transistors and adders to registers, the fetch–decode–execute cycle, caches and the MMU.' },
   { id: 'c', title: 'C programming and memory', short: 'C & memory', icon: 'braces', modules: [3, 4, 5, 6, 7, 10],
-    desc: 'C from the first program to structs and undefined behavior, then compilation, pointers, the heap and debugging.' },
+    desc: 'C from the first program to structs and undefined behavior, recursion and every core data structure, then compilation, pointers, the heap and debugging.' },
   { id: 'os', title: 'Operating systems and Linux', short: 'OS & Linux', icon: 'os', modules: [8, 9],
     desc: 'Processes, virtual memory, scheduling, files, signals, threads and system calls.' },
   { id: 'net', title: 'Networking', short: 'Networking', icon: 'network', modules: [11],

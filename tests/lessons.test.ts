@@ -6,6 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runC } from '../lib/cinterp/interp';
 import { allLessons, lessonById } from '../content/curriculum';
+import { gccStrict } from './gcc';
+import { DEBUG_M7A } from './debug-m7a';
+import { DEBUG_M7REC } from './debug-m7rec';
+import { DEBUG_M7B } from './debug-m7b';
+import { DEBUG_M7C } from './debug-m7c';
 
 const hasGcc = spawnSync('gcc', ['--version']).status === 0;
 const ready = allLessons().filter(l => l.status === 'ready');
@@ -17,19 +22,6 @@ function gccRun(code: string): string {
     execFileSync('gcc', ['-std=gnu17', '-w', '-O0', '-o', join(dir, 'p'), join(dir, 'p.c')]);
     const r = spawnSync(join(dir, 'p'), { timeout: 2000 });
     return r.stdout.toString();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-// the same flags the sandbox uses: returns diagnostics, and the program's stdout if it compiled
-function gccStrict(code: string): { ok: boolean; diag: string; out: string; status: number | null } {
-  const dir = mkdtempSync(join(tmpdir(), 'b2h-'));
-  try {
-    writeFileSync(join(dir, 'p.c'), code);
-    const c = spawnSync('gcc', ['-std=c17', '-g', '-O0', '-Wall', '-Wextra', '-o', join(dir, 'p'), join(dir, 'p.c')]);
-    const diag = c.stderr.toString();
-    if (c.status !== 0) return { ok: false, diag, out: '', status: null };
-    const r = spawnSync(join(dir, 'p'), { timeout: 2000 });
-    return { ok: true, diag, out: r.stdout.toString(), status: r.status };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -48,6 +40,7 @@ const DEBUG_EXPECT: Record<string, (r: ReturnType<typeof gccStrict>) => boolean>
   'm3-bitfields': r => r.ok && /changes value from '?4096'? to '?0'?/.test(r.diag.replace(/[‘’]/g, "'")) && r.out.trim() === 'vid = 0',
   'm3-ub': r => r.ok,
   'm3-standards': r => !r.ok && /static assertion failed/.test(r.diag),
+  ...DEBUG_M7A, ...DEBUG_M7REC, ...DEBUG_M7B, ...DEBUG_M7C,
 };
 
 for (const l of ready) {
@@ -60,7 +53,7 @@ for (const l of ready) {
   });
   if (l.program?.realOnly) {
     test(`lesson ${l.id}: real-mode program compiles cleanly and runs`, { skip: !hasGcc }, () => {
-      const r = gccStrict(l.program!.code);
+      const r = gccStrict(l.program!.code, l.program!.stdin);
       assert.ok(r.ok, r.diag);
       assert.equal(r.status, 0);
       assert.ok(r.out.length > 0);

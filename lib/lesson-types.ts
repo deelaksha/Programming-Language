@@ -3,7 +3,10 @@
 
 export type LabId =
   | 'signal' | 'bits' | 'positional' | 'baseconv' | 'adder' | 'signedunsigned' | 'twos'
-  | 'overflow' | 'text' | 'float' | 'endian' | 'gates' | 'shift' | 'bitmask' | 'ethertype';
+  | 'overflow' | 'text' | 'float' | 'endian' | 'gates' | 'shift' | 'bitmask' | 'ethertype'
+  // Module 7: recursion and data structures
+  | 'recursion' | 'complexity' | 'dynarray' | 'linkedlist' | 'stackqueue' | 'hashtable' | 'tree' | 'heap' | 'trie'
+  | 'graph' | 'unionfind' | 'bitset';
 
 export interface QuizQ {
   q: string;

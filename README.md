@@ -20,14 +20,15 @@ Docker, so the public site runs simulation only.)
 
 | Layer | Location | Notes |
 |---|---|---|
-| Curriculum content | `content/curriculum.ts`, `content/module1.ts`, `content/module3.ts`, `content/module3b.ts`, `content/paths.ts` | All 16 modules, grouped into 6 learning paths for navigation. Built lessons are data (`Lesson` in `lib/lesson-types.ts`); unbuilt topics are listed as **planned**. |
+| Curriculum content | `content/curriculum.ts`, `content/module1.ts`, `content/module3.ts`, `content/module3b.ts`, `content/module7a.ts` / `module7rec.ts` / `module7b.ts` / `module7c.ts` (recursion and data structures), `content/paths.ts` | All 16 modules, grouped into 6 learning paths for navigation. Built lessons are data (`Lesson` in `lib/lesson-types.ts`); unbuilt topics are listed as **planned**. |
 | Lesson framework | `components/LessonView.tsx`, `app/learn/[id]` | One generic page renders every lesson in stages: Understand → Visualize → Hands-on coding → Internals → Experiments → Debugging → Knowledge check, with a sticky stage bar (narrow screens) or an "On this page" rail (wide screens). |
 | Design system | `app/globals.css`, `components/ui/Icon.tsx` | Tokens for both themes (surfaces, text, semantic, data/CPU, terminal, syntax, visualization colors; type scale; 4–48 px spacing; radii; motion durations, all zero under reduced motion), checked for WCAG AA contrast; button, tooltip (`data-tip`), popover and toast styles; Lucide icons behind one `Icon` component; Inter + JetBrains Mono via `next/font`. |
 | App shell | `components/Shell.tsx` | Collapsible curriculum sidebar (drawer on < 1024 px), lesson search (Ctrl+K or /), settings (workspace mode, theme, motion). |
 | Simulation engine (C) | `lib/cinterp/` | Lexer/parser and tree-walking interpreter for a teaching subset of C17. Records a snapshot after every step. |
 | Real execution | `sandbox/`, `lib/real/`, `app/api/run/route.ts` | gcc + gdb + strace in a disposable Docker container per run; the gdb Python tracer emits JSON that `lib/real/adapt.ts` turns into the same snapshots the panels use. |
 | Execution workspace | `components/stepper/` | Editor, breakpoints, watchpoints, step into/over/out, continue, reverse-continue, autoplay, timeline, live "line → values → memory → output" strip, and variables/memory/call-stack/changes/warnings/statistics panels; registers + disassembly, system calls and build output in Real mode. Beginner mode shows Run / Previous / Next / Play / Reset; Advanced shows the full debugger. |
-| Visualization labs | `components/labs/` | 15 Module 1 labs behind a registry, referenced by id from lesson data. |
+| Visualization labs | `components/labs/` | 15 Module 1 labs and 12 Module 7 labs behind a registry, referenced by id from lesson data. |
+| Data-structure tracers | `lib/ds/`, `components/labs/ds/` | Pure step generators (recursion call stack and call tree, stack/queue/deque/ring buffer, dynamic array, linked lists, hash tables, BST/AVL/traversals, heap, trie, graphs with BFS/DFS/Dijkstra/topological sort, union-find/Kruskal, bitset/Bloom filter). Each step is a full snapshot, so labs step backward as well as forward; tested in `tests/ds*.test.ts`. |
 | Progress | `lib/progress.ts` | localStorage (`b2h-progress-v1`): completion, quiz results, bookmarks, notes, saved code, debug attempts, spaced repetition, recently visited lessons, settings. |
 | Interface preferences | `lib/ui-prefs.ts`, `lib/toast.ts` | Separate localStorage key (`b2h-ui-v1`): sidebar collapsed, workspace split, inspector/terminal collapsed, word wrap. Notifications are announced through an `aria-live` region. |
 | Lab controls | `components/labs/common.tsx` | Shared lab frame (objective, real/simulated label, full screen) and step controls (reset, previous, play/pause, next, jump to result, 0.5×/1×/2× speed) with a live step explanation. |
@@ -72,7 +73,7 @@ run so output appears at the step that produced it; the plain run (shown in "Bui
 
 ### Not built yet (planned)
 - Module 3: escape sequences and literals in depth. Module 2 (architecture).
-- Stage 3: Modules 4–10. Stage 4: Module 11 networking. Stage 5: QEMU/KVM kernel labs (12–13).
+- Stage 3: Modules 4–10 (Module 7's recursion and data-structure lessons are built; its remaining advanced-C topics are planned). Stage 4: Module 11 networking. Stage 5: QEMU/KVM kernel labs (12–13).
   Stage 6: driver/DMA/ASIC simulators and SONiC tracing (14–16).
 - Live streaming of long traces, a multi-file editor, server-side progress, and the 11 capstone projects.
 
