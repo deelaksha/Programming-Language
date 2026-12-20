@@ -1,5 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { buildScene } from '@/lib/viz/scene';
+import { PointerMap } from '@/components/viz/VisualCanvas';
 import type { Snapshot, VarView } from '@/lib/cinterp/types';
 
 type ByteMode = 'hex' | 'bin' | 'dec' | 'ascii';
@@ -53,7 +55,7 @@ export default function MemoryView({ snap, prev, changed, real = false }: { snap
         </div>
         <span className="muted">Regions and the objects in them are listed lowest address first; each object's bytes run from its lowest address. x86-64 is little-endian, so a number's least significant byte comes first.</span>
       </div>
-      {view === 'ptr' ? <PointerDiagram snap={snap} prev={prev} real={real} /> : view === 'bytes' ? <ByteMap regions={regions} prev={prev} mode={mode} real={real} changed={changed} /> : (
+      {view === 'ptr' ? <PointerMap scene={buildScene({ before: prev, after: snap, line: undefined, lines: [], real, everyPointer: true })} beginner={false} stepKey={snap.step} /> : view === 'bytes' ? <ByteMap regions={regions} prev={prev} mode={mode} real={real} changed={changed} /> : (
       <div className="mem" ref={box}>
         <svg className="mem-arrows" width="40" height="100%" style={{ height: '100%' }}>
           <defs><marker id="ah" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="var(--warn)" stroke="none" /></marker></defs>
@@ -143,77 +145,6 @@ function ByteMap({ regions, prev, mode, real, changed }: { regions: [string, str
         </div>
       )}
       <p className="tiny muted">{real ? 'Addresses and bytes were read from the running process by gdb.' : 'Simulation: the layout and addresses are illustrative (a real compiler chooses its own); the byte values are exact for the types shown.'}</p>
-    </div>
-  );
-}
-
-/**
- * Boxes for every object, grouped by where it lives, with an arrow from each pointer to the object its address
- * falls inside. NULL pointers and addresses that match no visible object are labelled, never guessed.
- */
-function PointerDiagram({ snap, prev, real }: { snap: Snapshot; prev?: Snapshot; real: boolean }) {
-  const host = useRef<HTMLDivElement>(null);
-  const boxes = useRef(new Map<number, HTMLDivElement>());
-  const [paths, setPaths] = useState<{ d: string; key: string; cls: string }[]>([]);
-  const cols: [string, string, VarView[]][] = [
-    ['Stack', 'locals and parameters, lowest address first', snap.frames.flatMap(f => f.vars).sort((a, b) => a.addr - b.addr)],
-    ['Static storage', 'globals, statics, string literals', snap.globals.filter(g => ['data', 'bss', 'rodata', 'text', 'lib', 'other'].includes(g.region))],
-    ['Heap', 'malloc / calloc / realloc', snap.globals.filter(g => g.region === 'heap')],
-  ];
-  const all = cols.flatMap(c => c[2]);
-  const owner = (p: number) => all.find(v => p >= v.addr && p < v.addr + Math.max(1, v.size));
-  const oldVal = new Map<string, string>();
-  if (prev) [...prev.frames.flatMap(f => f.vars), ...prev.globals].forEach(v => oldVal.set(`${v.name}@${v.addr}`, v.display));
-  useLayoutEffect(() => {
-    const h = host.current; if (!h) return;
-    const r0 = h.getBoundingClientRect();
-    const out: { d: string; key: string; cls: string }[] = [];
-    all.filter(v => v.isPointer && v.pointsTo).forEach(v => {
-      const t = owner(v.pointsTo!); const a = boxes.current.get(v.addr); const b = t && boxes.current.get(t.addr);
-      if (!a || !b || t === v) return;
-      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-      const x1 = ra.right - r0.left, y1 = ra.top - r0.top + ra.height / 2;
-      const sameCol = Math.abs(ra.left - rb.left) < 4;
-      const x2 = (sameCol ? rb.right : rb.left) - r0.left, y2 = rb.top - r0.top + rb.height / 2;
-      const bend = sameCol ? 28 : Math.max(30, (x2 - x1) / 2);
-      out.push({ key: `${v.addr}`, cls: 'ok', d: sameCol ? `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 + bend} ${y2}, ${x2 + 2} ${y2}` : `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2 - 2} ${y2}` });
-    });
-    setPaths(out);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snap]);
-  const ptrNote = (v: VarView) => {
-    if (!v.isPointer) return null;
-    if (!v.initialized) return <span className="pd-flag err">uninitialized: holds a garbage address — dereferencing it is undefined behavior</span>;
-    if (!v.pointsTo) return <span className="pd-flag">NULL — points to nothing; dereferencing it is undefined behavior (on Linux it normally crashes with SIGSEGV)</span>;
-    const t = owner(v.pointsTo);
-    if (!t) return <span className="pd-flag err">0x{v.pointsTo.toString(16)} is not inside any object visible here (freed, out of bounds, or outside the traced program)</span>;
-    const off = v.pointsTo - t.addr;
-    return <span className="pd-flag ok">→ {t.name}{off ? ` + ${off} bytes` : ''}</span>;
-  };
-  return (
-    <div className="pd" ref={host}>
-      <svg className="pd-arrows" aria-hidden><defs><marker id="pd-ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" /></marker></defs>
-        {paths.map(p => <path key={p.key} d={p.d} className={p.cls} markerEnd="url(#pd-ah)" />)}</svg>
-      {cols.map(([title, sub, vars]) => (
-        <section key={title} className="pd-col" aria-label={title}>
-          <h5>{title}<small>{sub}</small></h5>
-          {vars.length === 0 && <p className="tiny muted">none</p>}
-          {vars.map(v => {
-            const was = oldVal.get(`${v.name}@${v.addr}`);
-            const changed = prev && was !== undefined && was !== v.display;
-            return (
-              <div key={`${v.name}${v.addr}`} ref={el => { if (el) boxes.current.set(v.addr, el); }} className={`pd-box ${v.isPointer ? 'ptr' : ''} ${changed ? 'chg' : ''}`}>
-                <div className="pd-h"><b>{v.name}</b><small>{v.type}</small></div>
-                <div className="pd-v mono">{v.initialized ? v.display : '?'}</div>
-                {changed && <div className="pd-was mono">was {was}</div>}
-                <div className="pd-a mono">0x{v.addr.toString(16)}</div>
-                {ptrNote(v)}
-              </div>
-            );
-          })}
-        </section>
-      ))}
-      <p className="tiny muted pd-foot">{real ? 'Addresses read from the process by gdb.' : 'Simulation: addresses are illustrative; which object a pointer refers to is exact.'} Arrows follow the address stored in each pointer.</p>
     </div>
   );
 }

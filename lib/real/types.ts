@@ -8,13 +8,20 @@ export interface RealVar {
   /** pointer into a writable anonymous mapping or [heap]: the 8 bytes before the target (glibc chunk size field) */
   chunkField?: number;
   kind: 'param' | 'local' | 'static' | 'global'; notYetDeclared?: boolean;
+  /** struct or union: its members as gdb reads them */
+  fields?: RealField[];
 }
+export interface RealField { name: string; type: string; offset: number; size: number; display: string; pointsTo?: number; bitpos?: number; bits?: number }
+/** a struct on the heap reached through pointers (and pointer members) */
+export interface RealObject { addr: number; type: string; size: number; fields: RealField[]; bytes: number[] | null }
 export interface RealFrame { func: string; user: boolean; line: number | null; pc: number; sp?: number; fp?: number; vars: RealVar[]; /** deep recursion: this frame's variables were not read */ varsOmitted?: boolean }
 export interface RealStep {
   line: number | null; func: string; frames: RealFrame[]; globals: RealVar[];
   regs: Record<string, string>; pc: number; outLen: number; signal?: string; interrupted?: boolean;
   /** /proc/<pid>/maps, present only when it changed since the previous step */
   maps?: MapEntry[];
+  /** heap structs reachable from pointer variables (tracer v2) */
+  objects?: RealObject[];
 }
 export interface MapEntry { start: number; end: number; perms: string; path: string }
 export interface Syscall { pid: number; name: string; args: string; ret: string }

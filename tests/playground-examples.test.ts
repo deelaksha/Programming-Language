@@ -13,12 +13,13 @@ for (const ex of PLAYGROUND_EXAMPLES) {
     assert.equal(new Set(PLAYGROUND_EXAMPLES.map(x => x.id)).size, PLAYGROUND_EXAMPLES.length);
     if (ex.mode === 'sim') {
       const r = runC(ex.code);
-      assert.ok(r.ok, r.compileError?.message ?? r.snapshots.at(-1)?.error);
+      if (ex.id === 'invalid') { assert.match(r.snapshots.at(-1)?.error ?? '', /NULL/); assert.equal(r.output, 'a[0] = 1\n'); }
+      else assert.ok(r.ok, r.compileError?.message ?? r.snapshots.at(-1)?.error);
       if (EXPECT[ex.id] ?? ex.expect) assert.equal(r.output, EXPECT[ex.id] ?? ex.expect);
     }
     const g = gccStrict(ex.code, ex.stdin ?? '');
     assert.ok(g.ok, g.diag);
-    if (ex.id === 'overflow') return;      // undefined behavior on purpose: only the build is checked
+    if (ex.id === 'overflow' || ex.id === 'invalid') return;      // undefined behavior on purpose: only the build is checked
     assert.equal(g.diag, '', 'no gcc warnings');
     assert.equal(g.status, 0);
     if (EXPECT[ex.id] ?? ex.expect) assert.equal(g.out, EXPECT[ex.id] ?? ex.expect);

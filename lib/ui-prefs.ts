@@ -14,9 +14,9 @@ export interface UiPrefs {
   codeFont: number;         // code font size in the workspace, px (12–20)
 }
 const KEY = 'b2h-ui-v1';
-const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, sbWidth: 288, sbExpanded: {}, termHeight: 180, codeFont: 14 };
+const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 44, inspCollapsed: false, termCollapsed: false, wrap: false, sbWidth: 288, sbExpanded: {}, termHeight: 150, codeFont: 14 };
 /** the workspace's layout settings and their defaults, for "Restore default layout" */
-export const WORKSPACE_DEFAULTS: Partial<UiPrefs> = { split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, termHeight: 180, codeFont: 14 };
+export const WORKSPACE_DEFAULTS: Partial<UiPrefs> = { split: 44, inspCollapsed: false, termCollapsed: false, wrap: false, termHeight: 150, codeFont: 14 };
 let state = DEFAULTS, loaded = false;
 const ls = new Set<() => void>();
 

@@ -10,7 +10,7 @@ export default function Playground() {
     <div className="page wide">
       <div className="page-head">
         <h1>C playground</h1>
-        <p>Write, run and step through C. Your code is saved in this browser. <b>Simulated</b> runs in the browser; <b>Real gcc</b> compiles and traces in a sandbox.</p>
+        <p>Write C, run it, and watch every step as a diagram. Your code is saved in this browser.</p>
       </div>
       <CStepper initialCode={SAMPLE} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} fitViewport />
       <details className="modes">

@@ -155,6 +155,67 @@ def is_user(sal):
     return sal is not None and sal.symtab is not None and sal.symtab.filename.endswith('prog.c')
 
 
+def fmt(v):
+    try:
+        return v.format_string(max_elements=16, repeat_threshold=1000, styling=False)
+    except TypeError:
+        return str(v)
+
+
+def struct_fields(val):
+    """The members of a struct or union value: name, type, offset, size, value, and the address a pointer member holds."""
+    out = []
+    for f in val.type.strip_typedefs().fields():
+        if not f.name or not hasattr(f, 'bitpos'):
+            continue
+        item = {'name': f.name, 'type': str(f.type), 'offset': f.bitpos // 8, 'size': f.type.sizeof}
+        if f.bitsize:
+            item['bitpos'], item['bits'] = f.bitpos, f.bitsize
+        try:
+            fv = val[f.name]
+            item['display'] = fmt(fv)
+            if f.type.strip_typedefs().code == gdb.TYPE_CODE_PTR:
+                item['pointsTo'] = int(fv)
+        except (gdb.error, gdb.MemoryError):
+            item['display'] = '<unavailable>'
+        out.append(item)
+    return out
+
+
+def in_heap(addr):
+    """addr lies in [heap] or a writable anonymous mapping (where large malloc blocks live)"""
+    return any(m['start'] <= addr < m['end'] and 'w' in m['perms'] and m['path'] in ('', '[heap]')
+               for m in state.get('maps') or [])
+
+
+STRUCTS = (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION)
+MAX_OBJECTS = 32
+
+
+def heap_objects(roots):
+    """Structs on the heap reachable from pointer variables, following pointer members (lists, trees).
+    roots: (address, gdb.Type of the pointee). Values are read from the process; nothing is inferred."""
+    objs, queue, seen = [], list(roots), set()
+    while queue and len(objs) < MAX_OBJECTS:
+        addr, t = queue.pop(0)
+        if not addr or addr in seen or not in_heap(addr):
+            continue
+        seen.add(addr)
+        try:
+            val = gdb.Value(addr).cast(t.pointer()).dereference()
+            fields = struct_fields(val)
+        except (gdb.error, gdb.MemoryError, RuntimeError):
+            continue
+        objs.append({'addr': addr, 'type': str(t), 'size': t.sizeof, 'fields': fields, 'bytes': read_mem(addr, min(t.sizeof, 64))})
+        for f in t.strip_typedefs().fields():
+            ft = f.type.strip_typedefs()
+            if ft.code == gdb.TYPE_CODE_PTR and ft.target().strip_typedefs().code in STRUCTS:
+                pt = next((x.get('pointsTo') for x in fields if x['name'] == f.name), None)
+                if pt:
+                    queue.append((pt, ft.target()))
+    return objs
+
+
 def var_info(sym, frame, cur_line, kind=None):
     info = {'name': sym.name, 'type': str(sym.type), 'line': sym.line}
     try:
@@ -166,6 +227,10 @@ def var_info(sym, frame, cur_line, kind=None):
         info['bytes'] = read_mem(addr, min(t.sizeof, 256))
         st = t.strip_typedefs()
         info['isPointer'] = st.code == gdb.TYPE_CODE_PTR
+        if st.code in STRUCTS:
+            info['fields'] = struct_fields(v)
+        elif info['isPointer'] and st.target().strip_typedefs().code in STRUCTS:
+            state.setdefault('roots', []).append((int(v), st.target()))
         if info['isPointer']:
             info['pointsTo'] = int(v)
             # The first bytes at the pointer's target. The debugger cannot know how big a heap
@@ -279,6 +344,7 @@ VAR_FRAMES = 16
 
 
 def collect():
+    state['roots'] = []
     maps = read_maps()
     changed = maps != state.get('maps')
     state['maps'] = maps
@@ -307,6 +373,8 @@ def collect():
         if name == 'main':
             break
         f = f.older()
+    globs = [var_info(s, None, None, k) for s, k in gsyms]
+    objects = heap_objects(state['roots'])
     top_user = next((x for x in frames if x['user']), None)
     try:
         size = os.path.getsize('/work/trace.out')
@@ -316,7 +384,8 @@ def collect():
         'line': top_user['line'] if top_user else None,
         'func': frames[0]['func'] if frames else '??',
         'frames': frames,
-        'globals': [var_info(s, None, None, k) for s, k in gsyms],
+        'globals': globs,
+        **({'objects': objects} if objects else {}),
         'regs': regs(newest),
         'pc': newest.pc(),
         'outLen': size,

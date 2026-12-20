@@ -35,3 +35,13 @@ test('every Real playground example has a current recording', async () => {
     assert.ok(r.result.compile.ok && r.result.trace.steps.length > 0, `pg-${x.id}: genuine trace`);
   }
 });
+
+test('every Real lesson walkthrough has a current recording', async () => {
+  const { VISUALS } = await import('../content/visuals');
+  for (const [id, v] of Object.entries(VISUALS).filter(([, x]) => x.mode === 'real')) {
+    assert.equal(index[`viz-${id}`], hash(v.code, ''), `viz-${id}: record it with npm run record:runs -- '^viz-'`);
+    const r = JSON.parse(gunzipSync(readFileSync(`public/recorded/viz-${id}.json.gz`)).toString());
+    assert.ok(r.result.compile.ok && r.result.trace.steps.length > 0, `viz-${id}: genuine trace`);
+    assert.equal(r.result.trace.stdout, v.expect, `viz-${id}: output`);
+  }
+});

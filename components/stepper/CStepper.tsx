@@ -10,6 +10,8 @@ import { AddressSpaceView, HeapView } from './AddressSpace';
 import { explainGcc } from '@/lib/gcc-explain';
 import { explainToken, tokenize, type Ctx as TokCtx } from '@/lib/c-tokens';
 import { breakdown } from '@/lib/expr-steps';
+import { buildScene } from '@/lib/viz/scene';
+import VisualCanvas from '@/components/viz/VisualCanvas';
 import Icon from '../ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
@@ -21,7 +23,7 @@ import { setUi, useUi, WORKSPACE_DEFAULTS } from '@/lib/ui-prefs';
 import { toast } from '@/lib/toast';
 import { describeOp } from '@/lib/describe-op';
 
-type Tab = 'explain' | 'vars' | 'memory' | 'space' | 'heap' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build' | 'stats';
+type Tab = 'visual' | 'explain' | 'vars' | 'memory' | 'space' | 'heap' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build' | 'stats';
 export type ExecMode = 'sim' | 'real';
 
 interface Props {
@@ -72,7 +74,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [watch, setWatch] = useState('');
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(600);
-  const [tab, setTab] = useState<Tab>('explain');
+  const [tab, setTab] = useState<Tab>('visual');
   const ui = useUi();
   const [split, setSplit] = useState(ui.split);
   const splitRef = useRef(split);
@@ -108,7 +110,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const mainRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
 
-  // restore a saved experiment once progress has loaded
+  // restore a saved experiment once progress has loaded — unless the learner already typed or loaded an example
   useEffect(() => {
     if (!loadedSaved && saved !== undefined) { setCode(saved); setLoadedSaved(true); if (startInRun && execMode === 'sim') compile(saved); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,7 +257,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const running = mode === 'run' && !ce && snaps.length > 0;
   // tabs: essentials always; the full debugger set in Advanced mode; real-mode tabs whenever running for real
   const tabList: [Tab, string][] = [
-    ['explain', 'What happened'], ['vars', 'Variables'], ['memory', 'Memory'],
+    ['visual', 'Visual'], ['explain', 'Details'], ['vars', 'Variables'], ['memory', 'Memory'],
     ...(memoryTabs ? [['space', 'Address space'] as [Tab, string], ['heap', 'Heap'] as [Tab, string]] : []),
     ['stack', 'Call stack'],
     ...(advanced ? [['changes', 'Changes'] as [Tab, string]] : []),
@@ -264,7 +266,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     ...(execMode === 'real' ? [['syscalls', 'System calls'] as [Tab, string], ['build', 'Build & run'] as [Tab, string]] : []),
     ...(advanced ? [['stats', 'Statistics'] as [Tab, string]] : []),
   ];
-  useEffect(() => { if (!tabList.some(([t]) => t === tab)) setTab('explain'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [advanced, execMode, memoryTabs]);
+  useEffect(() => { if (!tabList.some(([t]) => t === tab)) setTab('visual'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [advanced, execMode, memoryTabs]);
 
   const stats = useMemo(() => {
     if (!snaps.length) return null;
@@ -358,6 +360,18 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     const stored = scope(cur).find(v => v.name === b.target);
     return stored && SIGNED.test(stored.type) && Number(stored.display) === b.result ? b : null;
   }, [cur, prev, execSrc]);
+  // Visual Execution: the scene of this step and of the next one (for predictions)
+  const scene = useMemo(() => cur ? buildScene({ before: prev, after: cur, line: execLine, lines, real: execMode === 'real', next: snaps[idx + 1] }) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cur, prev, execLine, code, execMode]);
+  const ptrScene = useMemo(() => cur ? buildScene({ before: prev, after: cur, line: execLine, lines, real: execMode === 'real', everyPointer: true }) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cur, prev, execLine, code, execMode]);
+  const nextScene = useMemo(() => {
+    const n = snaps[idx + 1]; if (!n || !cur) return null;
+    return buildScene({ before: cur, after: n, line: execMode === 'real' ? (n.kind === 'end' ? n.line : cur.line) : n.line, lines, real: execMode === 'real', next: snaps[idx + 2] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snaps, idx, cur, code, execMode]);
   const tokInfo = tok ? (() => { const ts = tokenize(lines[tok.line - 1] ?? ''); return ts[tok.i] ? { t: ts[tok.i], ...explainToken(ts, tok.i, tokCtx) } : null; })() : null;
   /** a click in the code: find the token under the pointer from the character offset in that line */
   const pickAt = (n: number, e: React.MouseEvent<HTMLSpanElement>) => {
@@ -414,8 +428,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             onChange={e => { const ex = examples.find(x => x.id === e.target.value); if (!ex) return;
               if (code !== initialCode && !examples.some(x => x.code === code) && !confirm('Replace the code in the editor with this example?')) return;
               const m = ex.mode;   // a Real example stays Real: Run then explains if the service is unavailable
-              setCode(ex.code); setStdinText(ex.stdin ?? ''); setExecMode(m); save(ex.code); setMode('edit'); setResult(null); setReal(null);
-              setTab(/malloc|free\(/.test(ex.code) && m === 'real' ? 'heap' : 'explain'); toast(`Loaded “${ex.title}”: ${ex.about}`); }}>
+              setCode(ex.code); setLoadedSaved(true); setStdinText(ex.stdin ?? ''); setExecMode(m); save(ex.code); setMode('edit'); setResult(null); setReal(null);
+              setTab('visual'); toast(`Loaded “${ex.title}”: ${ex.about}`); }}>
             <option value="">Examples…</option>
             {(['beginner', 'intermediate', 'advanced'] as const).map(lv => {
               const xs = examples.filter(x => (x.level ?? 'intermediate') === lv);
@@ -513,7 +527,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             {/* syntax colors: the same text, highlighted, drawn under a transparent textarea */}
             <pre className="ed-hl" aria-hidden>{(() => { const ic = { v: false }; return lines.map((l, i) => <React.Fragment key={i}>{highlightLine(l, ic)}{'\n'}</React.Fragment>); })()}</pre>
             <textarea value={code} spellCheck={false} aria-label="C source code" rows={Math.max(16, lines.length + 1)} className={ui.wrap ? 'wrap' : ''}
-              onChange={e => setCode(e.target.value)}
+              onChange={e => { setCode(e.target.value); setLoadedSaved(true); }}
               onKeyDown={e => {
                 if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; const v = code.slice(0, s) + '    ' + code.slice(t.selectionEnd); setCode(v); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); }
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { save(code); compile(code); }
@@ -546,7 +560,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         {showInsp && <><div className="splitter" onPointerDown={dragSplit} onKeyDown={splitKey} role="separator" aria-orientation="vertical" aria-label="Resize panels" aria-valuenow={Math.round(split)} aria-valuemin={25} aria-valuemax={80} tabIndex={0} />
         <div className="insp">
           <InspectorTabs list={tabList} tab={tab} setTab={setTab} warnCount={warnCount} />
-          <div className="tab-body" role="tabpanel">
+          <div className={`tab-body ${tab === 'visual' ? 'vis' : ''}`} role="tabpanel">
             {loading && <div className="callout info" role="status"><Icon name="clock" /><div>{available ? 'Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)' : 'Loading the recorded run…'}</div></div>}
             {recorded && !loading && <div className="callout rec small" role="note"><Icon name="info" /><div><b>Recorded execution.</b> This is a genuine gcc + gdb trace of this lesson’s program, captured in the sandbox on {recorded.at} ({recorded.tool}). It is being replayed, not run now: live execution is unavailable{health?.reason ? ` (${health.reason})` : ''}. Addresses are from that run; edited code cannot be replayed.</div></div>}
             {runError && <div className="callout err" role="alert"><Icon name="warn" /><div>{runError}</div></div>}
@@ -562,6 +576,10 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               <div className="callout err" role="alert"><Icon name="warn" /><div><b>Compile error, line {ce.line}:</b> <span style={{ whiteSpace: 'pre-wrap', fontFamily: execMode === 'real' ? 'var(--mono)' : undefined, fontSize: execMode === 'real' ? 12.5 : undefined }}>{ce.message}</span>
                 {execMode === 'real' && explainGcc(ce.message) && <div className="ce-explain"><b>What this means:</b> {explainGcc(ce.message)!.split('`').map((t, i) => (i % 2 ? <code key={i}>{t}</code> : t))}</div>}
                 <div className="small muted" style={{ marginTop: 4 }}>Press Edit, fix it, and run again.</div></div></div>
+            )}
+            {!ce && cur && tab === 'visual' && (
+              <VisualCanvas scene={scene} pointers={ptrScene} next={nextScene} beginner={!advanced} stepKey={`${ranCode?.length ?? 0}-${idx}`}
+                onNext={idx < last ? stepInto : undefined} frameNames={cur.frames.length > 1} />
             )}
             {!ce && cur && tab === 'explain' && (
               <div className="explain" key={idx}>
@@ -771,7 +789,7 @@ function VarsPanel({ snap, changed }: { snap: Snapshot; changed: Set<number> }) 
   );
 }
 
-const ESSENTIAL: Tab[] = ['explain', 'vars', 'memory'];
+const ESSENTIAL: Tab[] = ['visual', 'explain', 'vars', 'memory'];
 /** Essential tabs stay in one row; everything else lives in one "More" menu, so the tab row never wraps. */
 function InspectorTabs({ list, tab, setTab, warnCount }: { list: [Tab, string][]; tab: Tab; setTab: (t: Tab) => void; warnCount: number }) {
   const [open, setOpen] = useState(false);

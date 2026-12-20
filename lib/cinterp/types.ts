@@ -63,7 +63,13 @@ export interface VarView {
   pointsToDesc?: string;
   elements?: string[];
   kind: 'local' | 'param' | 'global' | 'static' | 'literal';
+  /** struct or union members (Real mode, read by gdb) */
+  fields?: FieldView[];
 }
+
+export interface FieldView { name: string; type: string; offset: number; size: number; display: string; pointsTo?: number; bits?: number }
+/** a struct on the heap, read by gdb through a pointer */
+export interface HeapObject { addr: number; type: string; size: number; fields: FieldView[]; bytes: number[] }
 
 export interface FrameView {
   id: number;
@@ -99,7 +105,9 @@ export interface Snapshot {
     /** the process's mappings at this step (/proc/<pid>/maps) */
     maps?: { start: number; end: number; perms: string; path: string }[];
     /** malloc blocks reached through pointer variables, with glibc's real chunk size field */
-    heap?: HeapBlock[] };
+    heap?: HeapBlock[];
+    /** heap structs reachable through pointers, with their members */
+    objects?: HeapObject[] };
 }
 
 export interface RunResult {

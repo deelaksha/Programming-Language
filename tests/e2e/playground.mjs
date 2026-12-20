@@ -32,6 +32,8 @@ for (const [w, h] of [[1440, 900], [1920, 1080], [1024, 768]]) {
 check(/int apples = 3;/.test(await p.$eval('textarea', t => t.value)), 'default example is the beginner one');
 await p.click('.st-bar button.primary'); await wait(500);
 for (let i = 0; i < 4; i++) { await p.keyboard.press('ArrowRight'); await wait(60); }
+// the Visual view is the default; the text explanation with micro-steps and tokens is under Details
+await clickText('.tabs button', 'Details'); await wait(150);
 const micro = await p.$$eval('.micro li', l => l.map(x => x.textContent));
 check(micro.join('|') === 'Read apples → 3|Read oranges → 5|Compute 3 + 5 → 8|Store 8 in total (its initial value)', 'expression micro-steps for total = apples + oranges', JSON.stringify(micro));
 check((await p.$$('.all-vars tr')).length >= 3, 'variables are shown beside the explanation');

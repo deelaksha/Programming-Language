@@ -33,6 +33,7 @@ function view(v: RealVar, region: (a: number | null) => VarView['region'], kind:
     region: region(v.addr), initialized: !v.notYetDeclared, isPointer: !!v.isPointer,
     pointsTo: v.pointsTo, pointsToDesc: v.isPointer ? (v.pointsTo ? `${region(v.pointsTo)} memory` : 'NULL') : undefined,
     kind, note: v.notYetDeclared ? `declared on line ${v.line}` : undefined,
+    ...(v.fields ? { fields: v.fields.map(f => ({ name: f.name, type: f.type, offset: f.offset, size: f.size, display: f.display, pointsTo: f.pointsTo, bits: f.bits })) } : {}),
   };
 }
 
@@ -153,7 +154,9 @@ export function realToSnapshots(r: RealResult, src?: string): Snapshot[] {
       caller: userFrames[1]?.func ?? null, depth: frames.length, explanation, frames, globals,
       output: t.stdout.slice(0, s.outLen), changed, warnings: [], error,
       real: { regs: s.regs, pc: s.pc, asmFunc: s.frames.find(f => f.user)?.func ?? null, signal: s.signal, interrupted: s.interrupted,
-        maps: curMaps, heap: [...blocks.values()].sort((a, b) => a.addr - b.addr) },
+        maps: curMaps, heap: [...blocks.values()].sort((a, b) => a.addr - b.addr),
+        ...(s.objects ? { objects: s.objects.map(o => ({ addr: o.addr, type: o.type, size: o.size, bytes: o.bytes ?? [],
+          fields: o.fields.map(f => ({ name: f.name, type: f.type, offset: f.offset, size: f.size, display: f.display, pointsTo: f.pointsTo, bits: f.bits })) })) } : {}) },
     });
   });
   const last = snaps[snaps.length - 1];

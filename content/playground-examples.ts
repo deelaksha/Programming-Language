@@ -21,6 +21,25 @@ int main(void) {
 `,
   },
   {
+    id: 'pointer', title: 'A pointer: read, write and re-point', mode: 'sim', level: 'beginner', lesson: 'm5-addrof',
+    about: 'ptr stores the address of x; writing through it changes x, then ptr is pointed at y — watch the arrow move',
+    expect: 'x = 18, y = 14\n',
+    challenge: 'Before ptr = &y, add int **pp = &ptr; and change x with **pp = 1. Predict what the arrows will look like.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int x = 13;
+    int *ptr = &x;          // ptr stores the address of x
+    *ptr = *ptr + 5;        // write through ptr: x becomes 18
+    int y = 7;
+    ptr = &y;               // ptr now points to y; x keeps 18
+    *ptr = *ptr * 2;        // this time y changes
+    printf("x = %d, y = %d\\n", x, y);
+    return 0;
+}
+`,
+  },
+  {
     id: 'loop', title: 'A loop with a condition', mode: 'sim', level: 'beginner', lesson: 'm3-for',
     about: 'i counts 1 to 6; the if decides which numbers are added',
     expect: 'sum of even numbers = 12\n',
@@ -132,6 +151,98 @@ int main(void) {
         printf("%d ", table[i]);
     }
     printf("\\n");
+    return 0;
+}
+`,
+  },
+  {
+    id: 'dblptr', title: 'A pointer to a pointer', mode: 'sim', level: 'intermediate', lesson: 'm5-voidnull',
+    about: 'pp holds the address of ptr, which holds the address of x: two arrows in a row',
+    expect: 'x = 3\n',
+    challenge: 'Add int z = 9; and make **pp read z without naming ptr. Which pointer has to change?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int x = 1;
+    int *ptr = &x;
+    int **pp = &ptr;        // a pointer to a pointer
+    **pp = 2;               // follows both arrows: x changes
+    *ptr = *ptr + 1;
+    printf("x = %d\\n", x);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'invalid', title: 'Invalid memory: out of bounds and NULL', mode: 'sim', level: 'intermediate', lesson: 'm3-ub',
+    about: 'a write past the end of an array, then a NULL dereference — see where each access lands',
+    challenge: 'Change a[3] to a[2]. Which warning disappears, and which error remains?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int a[3] = {1, 2, 3};
+    a[3] = 7;               // index 3 is outside a: undefined behaviour
+    int *q = NULL;
+    printf("a[0] = %d\\n", a[0]);
+    *q = 5;                 // NULL dereference: SIGSEGV
+    return 0;
+}
+`,
+  },
+  {
+    id: 'struct', title: 'A structure, its padding and ->', mode: 'real', level: 'intermediate', lesson: 'm3-struct',
+    about: 'members sit at fixed offsets; char tag is followed by 3 padding bytes so x is 4-byte aligned',
+    expect: 'A: (10, 8), sizeof = 12\n',
+    challenge: 'Move char tag to the end of the struct. Predict sizeof before running.',
+    code: `#include <stdio.h>
+
+struct point {
+    char tag;               // offset 0, then 3 bytes of padding
+    int x;                  // offset 4
+    int y;                  // offset 8
+};
+
+int main(void) {
+    struct point p = {'A', 3, 4};
+    struct point *pp = &p;
+    pp->x = 10;             // same as (*pp).x = 10
+    p.y = p.y * 2;
+    printf("%c: (%d, %d), sizeof = %zu\\n", p.tag, p.x, p.y, sizeof p);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'tree', title: 'A binary search tree on the heap', mode: 'real', level: 'advanced', lesson: 'm7-bst',
+    about: 'insert 50, 30, 70, 20: each malloc adds a node and one pointer member gets an arrow to it',
+    expect: 'root 50, left 30, right 70, left-left 20\n',
+    challenge: 'Insert 60 as well. Which node does its arrow start from?',
+    code: `#include <stdio.h>
+#include <stdlib.h>
+
+struct node {
+    int key;
+    struct node *left, *right;
+};
+
+struct node *insert(struct node *t, int key) {
+    if (t == NULL) {
+        struct node *n = malloc(sizeof *n);
+        n->key = key;
+        n->left = n->right = NULL;
+        return n;
+    }
+    if (key < t->key) t->left = insert(t->left, key);
+    else t->right = insert(t->right, key);
+    return t;
+}
+
+int main(void) {
+    struct node *root = NULL;
+    int keys[] = {50, 30, 70, 20};
+    for (int i = 0; i < 4; i++) root = insert(root, keys[i]);
+    printf("root %d, left %d, right %d, left-left %d\\n",
+           root->key, root->left->key, root->right->key, root->left->left->key);
     return 0;
 }
 `,

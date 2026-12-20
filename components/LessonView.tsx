@@ -1,4 +1,8 @@
 'use client';
+import Walkthrough from '@/components/viz/Walkthrough';
+import { VISUALS } from '@/content/visuals';
+import { FLOWS } from '@/content/flows';
+import SystemFlow from '@/components/viz/SystemFlow';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
@@ -207,10 +211,12 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
 
   useEffect(() => { visit(id); }, [id]);
 
+  const visual = VISUALS[id];
+  const flow = FLOWS[id];
   const stages: StageDef[] = [
     ...(guided ? [{ id: 'overview', label: 'Why it matters', icon: 'target' as IconName, tone: '' }] : []),
     { id: 'understand', label: 'Understand', icon: 'book', tone: '' },
-    ...(lesson.lab ? [{ id: 'visualize', label: 'Visualize', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
+    ...(lesson.lab || visual || flow ? [{ id: 'visualize', label: 'Visualize', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
     ...(lesson.program ? [{ id: 'code', label: 'Code', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
     { id: 'internals', label: 'Internals', icon: 'cpu', tone: 'cpu' },
     { id: 'experiments', label: 'Practice', icon: 'flask', tone: 'data' },
@@ -364,10 +370,15 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           )}
         </Stage>
 
-        {lesson.lab && (
+        {(lesson.lab || visual || flow) && (
           <Stage s={stages.find(s => s.id === 'visualize')!} hidden={hide('visualize')}>
-            <p className="lead-note"><Rich text={lesson.lab.caption} /></p>
-            <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div>
+            {visual && <Walkthrough key={id} id={id} v={visual} />}
+            {flow && <SystemFlow key={`f-${id}`} flow={flow} />}
+            {lesson.lab && <>
+              {(visual || flow) && <h3 className="walk-lab-title">Experiment</h3>}
+              <p className="lead-note"><Rich text={lesson.lab.caption} /></p>
+              <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div>
+            </>}
           </Stage>
         )}
 
