@@ -20,8 +20,11 @@ export default function SystemFlow({ flow }: { flow: Flow }) {
   }, [playing, i, last, ms]);
   const st = flow.steps[i];
   const visited = new Set(flow.steps.slice(0, i + 1).map(s => s.at));
-  const links: Link[] = flow.steps.slice(1, i + 1).filter(s => s.from).map((s, k, arr) => ({
-    from: s.from!, to: s.at, tone: 'flow' as const, faded: k < arr.length - 1, label: k === arr.length - 1 ? 'now' : undefined,
+  // earlier hops stay faded; when data goes back and forth between two nodes, only the latest arrow is drawn
+  const hops = flow.steps.slice(0, i + 1).filter(s => s.from);
+  const pair = (s: { from?: string; at: string }) => [s.from, s.at].sort().join('|');
+  const links: Link[] = hops.filter((s, k) => !hops.slice(k + 1).some(t => pair(t) === pair(s))).map(s => ({
+    from: s.from!, to: s.at, tone: 'flow' as const, faded: s !== st, label: s === st ? 'now' : undefined,
   }));
   return (
     <div className="walk flow">

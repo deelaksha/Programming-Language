@@ -168,6 +168,16 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
 
   useEffect(() => { if (startInRun && saved === undefined && execMode === 'sim') compile(initialCode); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  // Simulated mode compiles and runs in the background while the learner edits: a short pause after typing
+  // updates the output and the diagram. Real gcc runs use the sandbox, so they still wait for Run.
+  useEffect(() => {
+    if (mode !== 'edit' || execMode !== 'sim' || code === ranCode) return;
+    const t = setTimeout(() => {
+      setRanCode(code); setIdx(0); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(runC(code));
+    }, 700);
+    return () => clearTimeout(t);
+  }, [code, mode, execMode, ranCode]);
+
   const snaps = result?.snapshots ?? [];
   const cur = snaps[idx];
   const prev = idx > 0 ? snaps[idx - 1] : undefined;
@@ -724,7 +734,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         <div className="term-head">
           <button className="ghost small term-toggle" onClick={() => setUi({ termCollapsed: !ui.termCollapsed })} aria-expanded={!ui.termCollapsed} aria-controls="term-body">
             <Icon name="chevronRight" size={13} className="chev" /><Icon name="terminal" size={13} />Terminal</button>
-          {!ui.termCollapsed && <span className="term-legend" aria-hidden><i className="t-cmd">command</i><i className="t-out">stdout</i><i className="t-err">stderr</i><i className="t-info">info</i></span>}
+          {!ui.termCollapsed && <span className="term-legend" aria-hidden><i className="t-out">stdout</i><i className="t-err">stderr</i><i className="t-info">info</i></span>}
           <span className="spacer" />
           {!ui.termCollapsed && <>
             <button className="ghost icon-btn sm" onClick={copyTerm} aria-label="Copy output" data-tip="Copy output"><Icon name="copy" size={14} /></button>
@@ -735,13 +745,12 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         </div>
         {!ui.termCollapsed && (
           <div className="term" id="term-body" aria-label="Terminal output" aria-live="polite">
-            <span className="t-cmd">$ {execMode === 'real' ? `gcc -std=${std} -g -O0 -Wall -Wextra prog.c && ./a.out` : './a.out'}{'\n'}</span>
             {ce ? ceLines.map((l, i) => <span key={i} className={/error:/.test(l) ? 't-err' : /warning:/.test(l) ? 't-warn' : /note:|^\s/.test(l) ? 't-info' : 't-err'}>{l}{'\n'}</span>)
               : <span className="t-out">{shownOut}</span>}
             {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
             {cur?.kind === 'end' && <span className={result?.exitCode === 0 ? 't-info' : 't-warn'}>{'\n'}[process exited with status {result?.exitCode}]</span>}
             {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
-            {!cur && !ce && <span className="t-info">{loading ? 'compiling…' : stale ? 'The source changed since the last run, so its output is no longer shown. Press Run to run this version.' : 'no output yet — press Run'}</span>}
+            {!cur && !ce && <span className="t-info">{loading ? 'running…' : stale ? (execMode === 'sim' ? 'The source changed since the last run: updating…' : 'The source changed since the last run, so its output is no longer shown. Press Run to run this version.') : 'no output yet — press Run'}</span>}
           </div>
         )}
       </div>

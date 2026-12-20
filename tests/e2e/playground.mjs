@@ -65,6 +65,10 @@ await clickText('.st-bar button', 'Edit'); await wait(150);
 await p.focus('textarea'); await p.keyboard.press('End'); await p.keyboard.type(' ');
 await wait(150);
 check(/source changed since the last run/.test(await p.$eval('.term', e => e.innerText)), 'editing marks the previous run stale');
+await wait(1200);
+const term = await p.$eval('.term', e => e.innerText);
+check(!/source changed/.test(term) && /total = 16/.test(term), 'simulated mode re-runs in the background after typing stops', term.slice(0, 120));
+check(!/gcc|\$ /.test(term), 'the terminal shows the program\'s output, not compiler commands', term.slice(0, 120));
 
 // a Real gcc example without an execution service replays its recording
 await p.select('select.ex-pick', 'heap'); await wait(200);
