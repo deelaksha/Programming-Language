@@ -6,7 +6,13 @@ export type LabId =
   | 'overflow' | 'text' | 'float' | 'endian' | 'gates' | 'shift' | 'bitmask' | 'ethertype'
   // Module 7: recursion and data structures
   | 'recursion' | 'complexity' | 'dynarray' | 'linkedlist' | 'stackqueue' | 'hashtable' | 'tree' | 'heap' | 'trie'
-  | 'graph' | 'unionfind' | 'bitset';
+  | 'graph' | 'unionfind' | 'bitset'
+  // systems visualizations
+  | 'cpu' | 'pipeline'
+  | ModLabId;
+
+/** Labs added per module (components/labs/m<N>/), named m<N>-<name>. */
+export type ModLabId = `m${number}-${string}`;
 
 export interface QuizQ {
   q: string;

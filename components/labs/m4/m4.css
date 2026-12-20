@@ -1,0 +1,92 @@
+/* Module 4 labs. Every class starts with .m4- */
+.m4-seg { flex-wrap: wrap; max-width: 100%; height: auto; }
+.m4-seg button { height: auto; min-height: 22px; }
+.m4-pre { margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--r-sm); font-family: var(--mono); font-size: 13px; line-height: 20px; padding: 6px 0; overflow: auto; max-height: 420px; max-width: 100%; white-space: pre; color: var(--text); }
+.m4-ln { display: block; padding: 0 10px 0 0; min-width: max-content; }
+.m4-ln > i { display: inline-block; width: 18px; text-align: center; font-style: normal; color: var(--viz-focus); }
+.m4-ln > b { display: inline-block; width: 26px; text-align: right; margin-right: 10px; color: var(--text-3); font-weight: 400; }
+.m4-ln.m4-mark { background: var(--data-soft); }
+.m4-ln.m4-mark > i { color: var(--data); }
+.m4-ln.m4-cur { background: var(--focus-soft); box-shadow: inset 3px 0 0 var(--viz-focus); }
+.m4-err { color: var(--err-text); background: var(--code-bg); padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; }
+.m4-real summary { cursor: pointer; color: var(--text-2); }
+.m4-real .m4-pre { margin-top: 6px; padding: 8px 10px; white-space: pre; }
+.m4-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s4); min-width: 0; }
+.m4-wide-left { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.m4-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.m4-h { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
+.m4-cmd { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.m4-src { width: 100%; max-width: 100%; box-sizing: border-box; background: var(--code-bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--r-sm); font-family: var(--mono); font-size: 13px; line-height: 20px; padding: 6px 10px; resize: vertical; }
+.m4-src:focus-visible, .m4-in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.m4-in { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 3px 6px; font-family: var(--mono); font-size: 13px; max-width: 100%; }
+.m4-scroll { overflow: auto; max-width: 100%; }
+.m4-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.m4-table th { text-align: left; font-weight: 600; color: var(--text-2); font-size: 12px; border-bottom: 1px solid var(--border); padding: 4px 6px; }
+.m4-table td { border-bottom: 1px solid var(--border); padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+.m4-table .mono, .m4-kv .mono, .m4-facts .mono, .m4-sig.mono, .m4-args .mono, .m4-regs .mono, .m4-stackcol .mono, .m4-reps .mono { font-family: var(--mono); }
+.m4-table tr.m4-hot td { background: var(--focus-soft); }
+.m4-table tr.m4-hot td:first-child { box-shadow: inset 3px 0 0 var(--viz-focus); }
+.m4-table tr.m4-actrow td { background: var(--accent-soft); }
+.m4-table tr.m4-chg td { background: var(--ok-soft); }
+.m4-table tr.m4-undef td:nth-child(2) { color: var(--viz-focus); }
+.m4-click tbody tr { cursor: pointer; }
+.m4-click tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.m4-chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 12px; margin: 2px 4px 2px 0; background: var(--surface-2); }
+.m4-chip.m4-ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: var(--ok-soft); color: var(--ok-text); }
+.m4-chip.m4-off { border-color: var(--border); color: var(--text-3); text-decoration: line-through; }
+.m4-chip.m4-warn { border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: var(--warn-soft); color: var(--warn-text); }
+.m4-stack { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.m4-reps { margin: 0; padding-left: 20px; font-size: 13px; }
+.m4-to { color: var(--data); }
+.m4-kv { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.m4-kv b { color: var(--text-2); margin-right: 4px; }
+.m4-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.m4-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); }
+.m4-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.m4-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--border-strong); }
+.m4-sw.m4-k-x { background: var(--cpu); } .m4-sw.m4-k-r { background: var(--accent); } .m4-sw.m4-k-w { background: var(--data); } .m4-sw.m4-k-n { background: var(--surface-3); } .m4-sw.m4-k-h { background: var(--text-3); }
+.m4-svg { width: 100%; height: auto; display: block; }
+.m4-svg-t { font-size: 13px; fill: var(--text); pointer-events: none; }
+.m4-svg-s { font-size: 11px; fill: var(--text-3); }
+.m4-reg rect { stroke: var(--surface); stroke-width: 1; cursor: pointer; }
+.m4-reg.m4-k-x rect { fill: color-mix(in srgb, var(--cpu) 55%, var(--surface)); }
+.m4-reg.m4-k-r rect { fill: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.m4-reg.m4-k-w rect { fill: color-mix(in srgb, var(--data) 50%, var(--surface)); }
+.m4-reg.m4-k-n rect { fill: var(--surface-3); }
+.m4-reg.m4-k-h rect { fill: color-mix(in srgb, var(--text-3) 45%, var(--surface)); }
+.m4-reg.m4-act rect { stroke: var(--viz-focus); stroke-width: 2; }
+.m4-reg.m4-sel rect { stroke: var(--text); stroke-width: 3; }
+.m4-reg:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.m4-seg-band rect { fill: var(--surface-2); stroke: var(--border-strong); stroke-dasharray: 4 3; }
+.m4-seg-band.m4-act rect { fill: var(--focus-soft); stroke: var(--viz-focus); stroke-dasharray: none; stroke-width: 2; }
+.m4-page { stroke: var(--border); stroke-dasharray: 2 3; }
+.m4-mem rect { stroke: var(--border-strong); }
+.m4-mem.m4-perm-RE rect { fill: color-mix(in srgb, var(--cpu) 55%, var(--surface)); }
+.m4-mem.m4-perm-R rect { fill: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.m4-mem.m4-perm-RW rect { fill: color-mix(in srgb, var(--data) 50%, var(--surface)); }
+.m4-mem .m4-bss { fill: var(--surface-3) !important; stroke-dasharray: 3 2; }
+.m4-mem.m4-unmapped rect { fill: var(--surface-2) !important; stroke-dasharray: 4 3; }
+.m4-mem.m4-act rect { stroke: var(--viz-focus); stroke-width: 2.5; }
+.m4-conv { background: var(--surface-2); border-radius: var(--r-sm); padding: 6px 10px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.m4-errt { color: var(--err-text); }
+.m4-on { border-color: var(--accent) !important; background: var(--accent-soft) !important; }
+.m4-args { display: flex; flex-wrap: wrap; gap: 6px; }
+.m4-arg { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px 6px; background: var(--surface-2); }
+.m4-arg.m4-hot { border-color: var(--viz-focus); box-shadow: 0 0 0 1px var(--viz-focus); }
+.m4-sig { overflow-wrap: anywhere; margin: 0; }
+.m4-regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+.m4-reg-cell { display: flex; flex-direction: column; gap: 2px; border: 1px dashed var(--border); border-radius: var(--r-sm); padding: 4px 8px; min-width: 0; overflow-wrap: anywhere; color: var(--text-3); }
+.m4-reg-cell b { font-size: 12px; color: var(--cpu); }
+.m4-reg-cell.m4-full { border-style: solid; color: var(--text); background: var(--data-soft); }
+.m4-reg-cell.m4-hot { border: 2px solid var(--viz-focus); background: var(--focus-soft); }
+.m4-stackcol { display: flex; flex-direction: column; gap: 3px; }
+.m4-slot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px 8px; }
+.m4-slot.m4-full { background: var(--data-soft); }
+.m4-slot.m4-empty { border-style: dashed; color: var(--text-3); }
+.m4-slot.m4-pad { background: var(--surface-2); color: var(--text-2); }
+.m4-slot.m4-zone { border-style: dotted; color: var(--text-2); }
+.m4-slot.m4-hot { border: 2px solid var(--viz-focus); background: var(--focus-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .m4-reg-cell.m4-hot, .m4-slot.m4-hot, .m4-ln.m4-cur, .m4-table tr.m4-chg td { animation: m4-in .3s ease-out; }
+}
+@keyframes m4-in { from { opacity: .45; } to { opacity: 1; } }

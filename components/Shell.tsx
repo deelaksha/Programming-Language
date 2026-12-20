@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MODULES, readyLessons } from '@/content/curriculum';
+import { MODULES, readyLessons } from '@/content/catalog';
 import { PATHS, pathOfModule } from '@/content/paths';
-import type { Lesson, ModuleDef } from '@/lib/lesson-types';
+import type { CatalogLesson as Lesson, CatalogModule as ModuleDef } from '@/content/catalog';
 import { update, useProgress } from '@/lib/progress';
-import { setUi, useUi } from '@/lib/ui-prefs';
+import { setUi, useUi, SB_MIN, SB_MAX } from '@/lib/ui-prefs';
 import { useToasts } from '@/lib/toast';
 import { revealIn } from '@/lib/scroll';
 import Icon, { type IconName } from './ui/Icon';
@@ -44,11 +44,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const ready = readyLessons();
   const resumeId = prog.recent[0] ?? ready.find(l => !prog.completed[l.id])?.id;
   const focusModule = MODULES.find(m => m.lessons.some(l => l.id === (activeId ?? resumeId)))?.n;
-  const [open, setOpen] = useState<Record<number, boolean>>({});
+  // expansion state is remembered across visits; the module of the active lesson is always opened
+  const open = ui.sbExpanded;
+  const setOpen = (f: (o: Record<string, boolean>) => Record<string, boolean>) => setUi({ sbExpanded: f(ui.sbExpanded) });
   const due = Object.values(prog.review).filter(r => r.due <= Date.now()).length;
 
   // only the active module is expanded by default; others open on demand
-  useEffect(() => { if (focusModule) setOpen(o => ({ ...o, [focusModule]: true })); }, [focusModule]);
+  useEffect(() => { if (focusModule && !ui.sbExpanded[focusModule]) setUi({ sbExpanded: { ...ui.sbExpanded, [focusModule]: true } }); }, [focusModule]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
     document.documentElement.dataset.theme = prog.settings.theme;
@@ -69,10 +71,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => { const el = sbRef.current; if (!el) return; if (sbOpen) el.removeAttribute('inert'); else el.setAttribute('inert', ''); }, [sbOpen]);
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
   const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
-  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : 'Dashboard';
+  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : 'Dashboard';
+  const sbWidth = Math.min(SB_MAX, Math.max(SB_MIN, ui.sbWidth || 288));
 
   return (
-    <div className={`app ${ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}>
+    <div className={`app ${ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`} style={{ '--sidebar-w': `${sbWidth}px` } as React.CSSProperties}>
       <a href="#main" className="skip">Skip to content</a>
       <nav className="sidebar" id="curriculum" aria-label="Curriculum" ref={sbRef}>
         <div className="sb-inner">
@@ -85,6 +88,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <Link href="/" className={path === '/' ? 'on' : ''} aria-current={path === '/' ? 'page' : undefined}><Icon name="dashboard" />Dashboard</Link>
               <Link href="/review" className={path === '/review' ? 'on' : ''} aria-current={path === '/review' ? 'page' : undefined}><Icon name="repeat" />Review{due > 0 && <span className="count" aria-label={`${due} due`}>{due}</span>}</Link>
               <Link href="/playground" className={path === '/playground' ? 'on' : ''} aria-current={path === '/playground' ? 'page' : undefined}><Icon name="code" />C playground</Link>
+              <Link href="/curriculum" className={path === '/curriculum' ? 'on' : ''} aria-current={path === '/curriculum' ? 'page' : undefined}><Icon name="list" />Curriculum overview</Link>
             </div>
           </div>
           <div className="sb-filter">
@@ -114,6 +118,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             })}
           </div>
         </div>
+        {!narrow && sbOpen && <SidebarResizer width={sbWidth} />}
       </nav>
       <div className="backdrop" onClick={() => setDrawer(false)} aria-hidden />
 
@@ -123,13 +128,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <Icon name="menu" size={18} /></button>
           <nav className="crumb" aria-label="Breadcrumb">
             {activeLesson && activeMod ? (<>
-              <span>{pathOfModule(activeMod.n).title}</span><Icon name="chevronRight" size={13} />
-              <span className="crumb-mod">{activeMod.title}</span><Icon name="chevronRight" size={13} />
-              <b aria-current="page">{activeLesson.title}</b>
+              <span className="crumb-path" title={pathOfModule(activeMod.n).title}>{pathOfModule(activeMod.n).short}</span><Icon name="chevronRight" size={13} />
+              <span className="crumb-mod" title={activeMod.title}>{activeMod.title}</span><Icon name="chevronRight" size={13} />
+              <b aria-current="page" title={activeLesson.title}>{activeLesson.title}</b>
             </>) : <b aria-current="page">{pageName}</b>}
           </nav>
-          <Search />
           <div className="tb-right">
+            <Search />
             <div className="seg mode-seg" role="group" aria-label="Workspace mode">
               <button className={!prog.settings.advancedPanels ? 'on' : ''} aria-pressed={!prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}
                 data-tip="Essential controls only">Beginner</button>
@@ -266,13 +271,15 @@ function Search() {
   const [q, setQ] = useState('');
   const [openPop, setOpenPop] = useState(false);
   const [sel, setSel] = useState(0);
+  const [expanded, setExpanded] = useState(false);   // compact header: the search field opens over the header
   const ref = useRef<HTMLInputElement>(null);
+  const openSearch = () => { setExpanded(true); requestAnimationFrame(() => ref.current?.focus()); };
   const results = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return [];
     return readyLessons().map(l => {
       const m = MODULES.find(x => x.n === l.module)!;
-      const hay = `${l.title} ${l.summary} ${m.title} ${(l.terms ?? []).map(x => x.term).join(' ')}`.toLowerCase();
+      const hay = `${l.title} ${l.summary} ${m.title} ${l.terms.join(' ')}`.toLowerCase();
       const score = l.title.toLowerCase().includes(t) ? 2 : hay.includes(t) ? 1 : 0;
       return { l, m, score };
     }).filter(x => x.score).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -280,23 +287,25 @@ function Search() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName);
-      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); ref.current?.focus(); }
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
-  const go = (id: string) => { router.push(`/learn/${id}`); setQ(''); setOpenPop(false); ref.current?.blur(); };
+  const go = (id: string) => { router.push(`/learn/${id}`); setQ(''); setOpenPop(false); setExpanded(false); ref.current?.blur(); };
   const showPop = openPop && !!q.trim();
   return (
-    <div className="search" role="search">
+    <>
+    <button className="ghost icon-btn search-trigger" onClick={openSearch} aria-label="Search lessons (Ctrl K)" data-tip="Search (Ctrl K)" aria-expanded={expanded}><Icon name="search" /></button>
+    <div className={`search ${expanded ? 'open' : ''}`} role="search">
       <Icon name="search" />
       <input ref={ref} value={q} placeholder="Search lessons and terms" aria-label="Search lessons" role="combobox" aria-expanded={showPop} aria-controls="search-results"
         aria-activedescendant={showPop && results[sel] ? `sr-${results[sel].l.id}` : undefined} aria-autocomplete="list"
-        onChange={e => { setQ(e.target.value); setSel(0); setOpenPop(true); }} onFocus={() => setOpenPop(true)} onBlur={() => setTimeout(() => setOpenPop(false), 150)}
+        onChange={e => { setQ(e.target.value); setSel(0); setOpenPop(true); }} onFocus={() => setOpenPop(true)} onBlur={() => setTimeout(() => { setOpenPop(false); setExpanded(false); }, 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(results.length - 1, s + 1)); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)); }
           if (e.key === 'Enter' && results[sel]) go(results[sel].l.id);
-          if (e.key === 'Escape') { setQ(''); ref.current?.blur(); }
+          if (e.key === 'Escape') { setQ(''); setExpanded(false); ref.current?.blur(); }
         }} />
       <kbd aria-hidden>Ctrl K</kbd>
       {showPop && (
@@ -310,5 +319,24 @@ function Search() {
         </div>
       )}
     </div>
+    </>
+  );
+}
+
+/** Drag (or use the arrow keys on) the sidebar's right edge to set its width; the width is remembered. */
+function SidebarResizer({ width }: { width: number }) {
+  const set = (w: number) => setUi({ sbWidth: Math.round(Math.min(SB_MAX, Math.max(SB_MIN, w))) });
+  const down = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX, w0 = width;
+    document.documentElement.classList.add('resizing');
+    const move = (ev: PointerEvent) => set(w0 + ev.clientX - x0);
+    const up = () => { document.documentElement.classList.remove('resizing'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="sb-resize" role="separator" aria-orientation="vertical" aria-label="Resize curriculum sidebar" tabIndex={0}
+      aria-valuemin={SB_MIN} aria-valuemax={SB_MAX} aria-valuenow={width} onPointerDown={down} onDoubleClick={() => set(288)}
+      onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); set(width - 16); } if (e.key === 'ArrowRight') { e.preventDefault(); set(width + 16); } }} />
   );
 }

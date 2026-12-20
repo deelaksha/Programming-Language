@@ -1,0 +1,115 @@
+/* Module 15 labs: switch pipeline, TCAM, queues/scheduler, CoPP. Every class starts with .m15- */
+.m15-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.m15-scroll { overflow-x: auto; max-width: 100%; }
+.m15-panel { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; background: var(--surface); min-width: 0; }
+.m15-panel > summary { cursor: pointer; color: var(--text-2); }
+.m15-panel[open] > summary { margin-bottom: var(--s2); }
+.m15-mac { width: 150px; max-width: 100%; }
+.m15-ip { width: 120px; max-width: 100%; }
+.m15-num { width: 68px; }
+.m15-num.w { width: 90px; }
+.m15-pat { width: 100px; letter-spacing: .08em; }
+.m15-act { width: 120px; }
+.m15-lab input.bad, .m15-qin input.bad, .m15-pat[aria-invalid="true"] { border-color: var(--err); }
+.m15-stale { color: var(--text-2); border-left: 3px solid var(--viz-focus); padding-left: 8px; }
+.m15-errs { color: var(--err-text); margin: 6px 0 0; padding-left: 18px; }
+.m15-cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s2); margin-bottom: var(--s2); }
+.m15-cfg-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.m15-cfg-f textarea { width: 100%; font-size: 12.5px; line-height: 1.45; resize: vertical; white-space: pre; overflow-x: auto; }
+
+/* pipeline picture */
+.m15-pl { display: block; width: 100%; min-width: 560px; height: auto; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); }
+.m15-pl-lane { font-size: 10px; letter-spacing: .08em; fill: var(--text-3); font-weight: 600; }
+.m15-pl-edge { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+.m15-pl-edge.done { stroke: var(--accent); }
+.m15-pl-ah { fill: var(--text-3); }
+.m15-pl-node rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.4; transition: fill .15s, stroke .15s; }
+.m15-pl-name { font-size: 12.5px; font-weight: 600; fill: var(--text); }
+.m15-pl-sub { font-size: 11px; fill: var(--text-2); font-family: var(--mono); }
+.m15-pl-node.t-ok rect { stroke: var(--ok); fill: var(--ok-soft); }
+.m15-pl-node.t-warn rect { stroke: var(--viz-focus); fill: var(--focus-soft); }
+.m15-pl-node.t-err rect { stroke: var(--err); fill: var(--err-soft); }
+.m15-pl-node.t-cpu rect { stroke: var(--cpu); fill: var(--cpu-soft); }
+.m15-pl-node.t-off rect { stroke: var(--border); fill: var(--surface-2); }
+.m15-pl-node.t-off text { fill: var(--text-3); }
+.m15-pl-node.on rect { stroke: var(--accent); stroke-width: 3; }
+@media (prefers-reduced-motion: no-preference) {
+  .m15-pl-node.on rect { animation: m15-pulse 1.2s ease-in-out infinite; }
+}
+@keyframes m15-pulse { 50% { stroke-opacity: .45; } }
+
+/* tables */
+.m15-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s3); align-items: start; }
+.m15-col { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.m15-tbl-wrap { min-width: 0; overflow-x: auto; }
+.m15-tbl-name { font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
+.m15-tbl { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.m15-tbl caption { text-align: left; color: var(--text-2); padding-bottom: 4px; }
+.m15-tbl th { text-align: left; font-weight: 600; color: var(--text-2); border-bottom: 1px solid var(--border-strong); padding: 3px 6px; white-space: nowrap; }
+.m15-tbl td { border-bottom: 1px solid var(--border); padding: 3px 6px; vertical-align: middle; }
+.m15-tbl tr.hit.ok td { background: var(--ok-soft); }
+.m15-tbl tr.hit.err td { background: var(--err-soft); }
+.m15-tbl tr.hit.warn td { background: var(--focus-soft); }
+.m15-tbl tr.focus td { background: var(--accent-soft); }
+.m15-tbl tr.bad td { background: var(--err-soft); }
+.m15-mark { width: 14px; color: var(--accent-text); font-weight: 700; }
+.m15-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; margin: 0; }
+.m15-meta div { background: var(--data-soft); border: 1px solid color-mix(in srgb, var(--data) 35%, transparent); border-radius: var(--r-sm); padding: 3px 8px; min-width: 0; }
+.m15-meta dt { font-size: 11px; color: var(--text-2); }
+.m15-meta dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+
+/* frame bytes */
+.m15-bytes { display: flex; flex-wrap: wrap; gap: 2px; }
+.m15-b { display: inline-flex; flex-direction: column; align-items: center; font-family: var(--mono); font-size: 12px; padding: 1px 3px; border-radius: 3px; border: 1px solid var(--border); background: var(--surface-2); min-width: 24px; }
+.m15-b small { font-size: 9px; color: var(--text-3); }
+.m15-b.eth { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-soft); }
+.m15-b.vlan { border-color: var(--viz-focus); background: var(--focus-soft); }
+.m15-b.ip { border-color: color-mix(in srgb, var(--data) 70%, transparent); background: var(--data-soft); }
+.m15-b.l4 { border-color: color-mix(in srgb, var(--cpu) 70%, transparent); background: var(--cpu-soft); }
+.m15-legend { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.m15-legend .m15-b { flex-direction: row; font-size: 11px; }
+
+.m15-result { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: var(--r); border: 1px solid var(--border); border-left-width: 4px; }
+.m15-result.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+.m15-result.err { border-left-color: var(--err); background: var(--err-soft); }
+.m15-result.warn { border-left-color: var(--cpu); background: var(--cpu-soft); }
+
+/* TCAM */
+.m15-tcam td { white-space: nowrap; }
+.m15-bits { display: inline-flex; gap: 2px; }
+.m15-bit { display: inline-grid; place-items: center; width: 20px; height: 22px; font-family: var(--mono); font-size: 12.5px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
+.m15-bit.key { background: var(--data-soft); border-color: var(--data); }
+.m15-bit.dc { color: var(--text-3); background: var(--surface-2); border-style: dashed; }
+.m15-bit.yes { border-color: var(--ok); background: var(--ok-soft); }
+.m15-bit.no { border-color: var(--err); background: var(--err-soft); color: var(--err-text); font-weight: 700; }
+.m15-keyrow td { background: var(--surface-2); font-weight: 600; }
+.m15-ok { color: var(--ok-text); }
+.m15-no { color: var(--err-text); }
+
+/* queues */
+.m15-qin { display: flex; flex-direction: column; gap: 4px; }
+.m15-qin-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.m15-qin-row input:not([type=number]) { width: 300px; max-width: 100%; }
+.m15-queues { display: flex; flex-direction: column; gap: 6px; }
+.m15-q { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) minmax(80px, 120px); gap: 8px; align-items: center; padding: 4px 6px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.m15-q.on { border-color: var(--accent); background: var(--accent-soft); }
+.m15-q-slots { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+.m15-q-sent { text-align: right; }
+.m15-pk { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; font-family: var(--mono); font-size: 11px; padding: 2px 3px; border-radius: 3px; background: var(--data-soft); border: 1px solid color-mix(in srgb, var(--data) 60%, transparent); white-space: nowrap; }
+.m15-pk.drop { background: var(--err-soft); border-color: var(--err); color: var(--err-text); text-decoration: line-through; }
+.m15-pk.q0 { background: var(--surface-2); border-color: var(--border-strong); }
+.m15-pk.q1 { background: var(--data-soft); }
+.m15-pk.q2 { background: var(--cpu-soft); border-color: var(--cpu); }
+.m15-pk.q3 { background: var(--focus-soft); border-color: var(--viz-focus); }
+.m15-wire { display: flex; flex-wrap: wrap; gap: 3px; min-height: 26px; }
+@media (max-width: 520px) { .m15-q { grid-template-columns: minmax(0, 1fr); } .m15-q-sent { text-align: left; } }
+
+/* CoPP */
+.m15-copp td { white-space: nowrap; }
+.m15-bars { min-width: 110px; width: 30%; }
+.m15-bar.off { fill: var(--text-3); }
+.m15-bar.adm { fill: var(--accent); }
+.m15-bar.del { fill: var(--ok); }
+.m15-bar.bad { fill: var(--err); }
+.m15-spark { display: block; width: 100%; max-width: 420px; height: auto; background: var(--surface-2); border-radius: var(--r-sm); }
+.m15-spark-t { font-size: 9px; fill: var(--text-2); font-family: var(--mono); }

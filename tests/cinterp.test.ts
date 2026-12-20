@@ -60,3 +60,19 @@ test('uninitialized read is warned', () => {
   const r = runC('int main(void){ int x; int y = x + 1; return 0; }');
   assert.ok(r.allWarnings.some(w => /before it was given a value/.test(w.message)));
 });
+
+test('const applies to the pointed-to type unless it follows the *', () => {
+  const ok = runC(`#include <stdio.h>\nint len(const char *s) { const char *p = s; while (*p) p++; return p - s; }\nint main(void) { printf("%d\\n", len("hello")); return 0; }\n`);
+  assert.equal(ok.snapshots.at(-1)!.error, undefined);
+  assert.equal(ok.output, '5\n');
+  const bad = runC(`#include <stdio.h>\nint main(void) { int a = 1; int *const p = &a; p = 0; return 0; }\n`);
+  assert.match(bad.snapshots.at(-1)!.error ?? '', /read-only variable 'p'/);
+});
+
+test('64-bit values beyond 2^53 stop the simulator instead of printing a wrong number', () => {
+  const r = runC(`#include <stdio.h>\nint main(void) {\n    int n = -5;\n    unsigned long a = (unsigned long)n;\n    printf("%lu\\n", a);\n    return 0;\n}\n`);
+  assert.match(r.snapshots.at(-1)!.error ?? '', /18446744073709551611.*Real gcc/s);
+  assert.equal(r.output, '');
+  const ok = runC(`#include <stdio.h>\nint main(void) {\n    long big = 9007199254740991;\n    printf("%ld\\n", big);\n    return 0;\n}\n`);
+  assert.equal(ok.output, '9007199254740991\n');
+});

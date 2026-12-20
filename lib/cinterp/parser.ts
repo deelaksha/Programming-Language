@@ -259,9 +259,11 @@ export function parse(src: string): Program {
   }
 
   // declarator: '*'* ident ('[' N? ']')*
-  const parseDeclarator = (base: CType, allowNoName = false): { name: string; t: CType; line: number; unsized: boolean } => {
-    let t = base;
-    while (accept('*')) { t = { k: 'ptr', to: t }; while (accept('const')) { /* const pointer */ } }
+  // ptrConst: the outermost pointer itself is const (char *const p). Its absence for a pointer
+  // means a leading `const` applied to the pointed-to type, so the pointer variable stays modifiable.
+  const parseDeclarator = (base: CType, allowNoName = false): { name: string; t: CType; line: number; unsized: boolean; ptrConst?: boolean } => {
+    let t = base; let ptrConst = false;
+    while (accept('*')) { t = { k: 'ptr', to: t }; ptrConst = false; while (accept('const')) ptrConst = true; }
     const nameTok = peek();
     let name = '';
     if (nameTok.k === 'id') { name = next().v; }
@@ -280,7 +282,7 @@ export function parse(src: string): Program {
       if (dims[d] === null) { unsized = true; t = { k: 'arr', of: t, len: 0 }; }
       else t = { k: 'arr', of: t, len: dims[d] as number };
     }
-    return { name, t, line: nameTok.line, unsized };
+    return { name, t, line: nameTok.line, unsized, ptrConst };
   };
 
   const constEval = (e: Expr): number => {
@@ -305,12 +307,12 @@ export function parse(src: string): Program {
     return { kind: 'expr', e: parseAssign() };
   };
 
-  const finishDecls = (spec: Spec, first: { name: string; t: CType; line: number; unsized: boolean }): Decl[] => {
+  const finishDecls = (spec: Spec, first: { name: string; t: CType; line: number; unsized: boolean; ptrConst?: boolean }): Decl[] => {
     const decls: Decl[] = [];
     let d = first;
     for (;;) {
       if (d.t.k === 'void') throw new CompileError(d.line, `variable '${d.name}' declared void`);
-      const decl: Decl = { name: d.name, t: d.t, isStatic: spec.isStatic, isConst: spec.isConst, line: d.line };
+      const decl: Decl = { name: d.name, t: d.t, isStatic: spec.isStatic, isConst: d.t.k === 'ptr' ? !!d.ptrConst : spec.isConst, line: d.line };
       if (accept('=')) decl.init = parseInit();
       if (d.unsized && d.t.k === 'arr') {
         if (!decl.init) throw new CompileError(d.line, `array size missing in '${d.name}'`);

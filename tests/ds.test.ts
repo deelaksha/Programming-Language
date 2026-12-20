@@ -177,3 +177,13 @@ test('heap: insert, extract, build, heapsort', () => {
     assert.ok(isHeap(h)); assert.equal(h.a.length, 8);
   }
 });
+
+import { traceCpu, PROGRAM } from '../lib/viz/cpu';
+test('conceptual CPU: architectural results match the real instructions', () => {
+  const t = traceCpu(); const end = t[t.length - 1];
+  assert.equal(end.regs.RAX, 18);
+  assert.deepEqual(end.mem, [0x12, 0, 0, 0]);
+  assert.equal(end.regs.RIP, PROGRAM[2].addr + PROGRAM[2].bytes.length);
+  for (let k = 0; k < PROGRAM.length - 1; k++) assert.equal(PROGRAM[k].addr + PROGRAM[k].bytes.length, PROGRAM[k + 1].addr);
+  assert.ok(t.every(s => s.phase >= 0 && s.phase < 7));
+});

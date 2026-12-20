@@ -1,25 +1,7 @@
 import CStepper from '@/components/stepper/CStepper';
+import { PLAYGROUND_EXAMPLES } from '@/content/playground-examples';
 
-const SAMPLE = `#include <stdio.h>
-
-// C playground: write any program using the supported subset and step through it.
-int fib(int n) {
-    if (n < 2) return n;
-    return fib(n - 1) + fib(n - 2);
-}
-
-int main(void) {
-    int table[8];
-    for (int i = 0; i < 8; i++) {
-        table[i] = fib(i);
-    }
-    for (int i = 0; i < 8; i++) {
-        printf("%d ", table[i]);
-    }
-    printf("\\n");
-    return 0;
-}
-`;
+const SAMPLE = PLAYGROUND_EXAMPLES[0].code;
 
 export const metadata = { title: 'C Playground — Binary to Hardware' };
 
@@ -38,10 +20,10 @@ export default function Playground() {
             string literals, all integer operators, if/else, switch, for, while, do-while, break, continue, functions with recursion, global/static/local
             variables, object-like #define, and printf / putchar / puts / strlen / abs. Addresses are illustrative; integer sizes follow x86-64 Linux.</p>
           <p><b>Real gcc:</b> all of C17 (and c99/c11/c2x), the full C library, malloc/free, structs, unions, floating point and stdin input —
-            with real stack and heap addresses, registers, disassembly and system calls. Limits: 5 s run time, 256 MB memory, no network, 1500 traced steps.</p>
+            with real stack and heap addresses, registers, disassembly and system calls. The <b>Address space</b> tab lists the process’s real mappings at each step, and the <b>Heap</b> tab shows each malloc block with the size glibc recorded for it. Limits: 5 s run time, 256 MB memory, no network, 1500 traced steps.</p>
         </div>
       </details>
-      <CStepper initialCode={SAMPLE} storageKey="playground" startInRun={false} />
+      <CStepper initialCode={SAMPLE} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} />
     </div>
   );
 }

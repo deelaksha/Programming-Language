@@ -102,10 +102,6 @@ export function BaseConvLab({ showTrace = false }: { showTrace?: boolean }) {
   const [edit, setEdit] = useState<{ base: number; text: string } | null>(null);
   const [target, setTarget] = useState(2);
   const fields: [string, number][] = [['Decimal', 10], ['Binary', 2], ['Octal', 8], ['Hexadecimal', 16]];
-  const trace = B.divisionTrace(v, target);
-  const st = useStepper(trace.length, `${v}-${target}`);
-  const bin = B.toBase(v, 2);
-  const padded = bin.padStart(Math.ceil(bin.length / 4) * 4, '0');
   return (
     <LabFrame title="Number base converter" kind="real" objective="Convert between bases, see why one hex digit is exactly four bits, and follow the repeated-division method.">
       <div className="grid2">
@@ -122,35 +118,78 @@ export function BaseConvLab({ showTrace = false }: { showTrace?: boolean }) {
           );
         })}
       </div>
-      <p className="small muted" style={{ marginTop: 10 }}>Binary grouped into nibbles — each group is exactly one hex digit:</p>
-      <div className="row mono">
-        {padded.match(/.{4}/g)!.map((g, i) => (
-          <div key={i} className="nibble-box"><div>{g}</div><b>{parseInt(g, 2).toString(16).toUpperCase()}</b></div>
-        ))}
-      </div>
-      {showTrace && (
-        <div style={{ marginTop: 14 }}>
-          <div className="row">
-            <b className="small">Repeated division: {v} → base</b>
-            <div className="seg" role="group" aria-label="Target base">{[2, 8, 16].map(b => <button key={b} className={target === b ? 'on' : ''} aria-pressed={target === b} onClick={() => setTarget(b)}>{b}</button>)}</div>
-          </div>
-          {st.controls}
-          <table className="t">
-            <thead><tr><th>step</th><th>value ÷ {target}</th><th>quotient</th><th>remainder (digit)</th></tr></thead>
-            <tbody>
-              {trace.slice(0, st.i).map((s, i) => (
-                <tr key={i} className={`fade-in ${i === st.i - 1 ? 'active' : ''}`}><td>{i + 1}</td><td>{s.value} ÷ {target}</td><td>{s.quotient}</td><td><b>{s.remainder.toString(16).toUpperCase()}</b></td></tr>
-              ))}
-            </tbody>
-          </table>
-          <StepNote tone={st.i >= trace.length ? 'ok' : undefined}>
-            {st.i === 0 ? `Divide ${v} by ${target} repeatedly; each remainder is one digit, starting with the lowest.`
-              : st.i < trace.length ? <>{trace[st.i - 1].value} ÷ {target} = {trace[st.i - 1].quotient}, remainder <b>{trace[st.i - 1].remainder.toString(16).toUpperCase()}</b> — the digit for place {target}^{st.i - 1}. Continue with {trace[st.i - 1].quotient}.</>
-              : <>The quotient reached 0. Read the remainders from bottom to top: <b className="mono">{B.toBase(v, target)}</b></>}
-          </StepNote>
-        </div>
-      )}
+      <BasesRelation v={v} />
+      {showTrace && <DivisionViz v={v} target={target} setTarget={setTarget} />}
     </LabFrame>
+  );
+}
+
+/** How one value looks in every base: binary bits with weights, grouped by 3 (octal) and by 4 (hex), and the decimal sum. */
+function BasesRelation({ v }: { v: number }) {
+  const bin = B.toBase(v, 2);
+  const n = Math.max(4, Math.ceil(bin.length / 12) * 12);           // a multiple of 3 and 4 so both groupings line up
+  const bits = bin.padStart(n, '0').split('').map(Number);
+  const ones = bits.map((b, i) => (b ? 2 ** (n - 1 - i) : 0)).filter(Boolean);
+  const group = (k: number) => Array.from({ length: n / k }, (_, g) => bits.slice(g * k, g * k + k));
+  return (
+    <div className="lab-sub">
+      <h4>One value, four notations</h4>
+      <div className="ds-scroll">
+        <div className="br-grid" style={{ gridTemplateColumns: `72px repeat(${n}, 26px)` }}>
+          <span className="br-lbl">weight</span>{bits.map((_, i) => <span key={i} className="br-w">{n - 1 - i < 12 ? 2 ** (n - 1 - i) : ''}</span>)}
+          <span className="br-lbl">binary</span>{bits.map((b, i) => <span key={i} className={`br-bit ${b ? 'one' : 'zero'}`}>{b}</span>)}
+          <span className="br-lbl">octal</span>{group(3).map((g, k) => <span key={k} className="br-grp oct" style={{ gridColumn: `span 3` }}>{parseInt(g.join(''), 2).toString(8)}<small>{g.join('')}</small></span>)}
+          <span className="br-lbl">hex</span>{group(4).map((g, k) => <span key={k} className="br-grp hex" style={{ gridColumn: `span 4` }}>{parseInt(g.join(''), 2).toString(16).toUpperCase()}<small>{g.join('')}</small></span>)}
+        </div>
+      </div>
+      <p className="small"><b>decimal</b> = sum of the weights of the 1 bits = <span className="mono">{ones.length ? ones.join(' + ') : '0'} = {v}</span></p>
+      <p className="small muted">Every 3 bits make one octal digit and every 4 bits one hex digit, because 8 = 2³ and 16 = 2⁴. Decimal has no such grouping — 10 is not a power of 2 — so converting to decimal needs the weighted sum.</p>
+    </div>
+  );
+}
+
+/** Repeated division, step by step: the division, quotient and remainder, and the remainder dropping into its digit cell. */
+function DivisionViz({ v, target, setTarget }: { v: number; target: number; setTarget: (b: number) => void }) {
+  const trace = B.divisionTrace(v, target);
+  const st = useStepper(trace.length, `${v}-${target}`, 'division');
+  const k = st.i;                                         // divisions done
+  const curStep = k > 0 ? trace[k - 1] : null;
+  const digits = trace.map(t => t.remainder.toString(16).toUpperCase());
+  const done = k >= trace.length;
+  return (
+    <div className="lab-sub">
+      <div className="row" style={{ gap: 'var(--s3)', flexWrap: 'wrap' }}>
+        <h4>Repeated division: {v} → base {target}</h4>
+        <div className="seg sm" role="group" aria-label="Target base">{[2, 8, 16].map(b => <button key={b} className={target === b ? 'on' : ''} aria-pressed={target === b} onClick={() => setTarget(b)}>base {b}</button>)}</div>
+      </div>
+      {st.controls}
+      <div className="dv-stage">
+        <div className="dv-op" aria-live="polite">
+          {curStep ? (<>
+            <span className="dv-box data">{curStep.value}</span><span className="dv-sym">÷</span><span className="dv-box">{target}</span><span className="dv-sym">=</span>
+            <span className="dv-part"><small>quotient</small><span className="dv-box cpu">{curStep.quotient}</span></span>
+            <span className="dv-part"><small>remainder</small><span key={k} className="dv-box rem">{digits[k - 1]}</span></span>
+          </>) : <span className="muted small">Start with {v}. Each division by {target} produces one digit (the remainder) and a smaller number to keep dividing (the quotient).</span>}
+        </div>
+        <div className="dv-result" aria-label={`Result digits so far: ${digits.slice(0, k).reverse().join('') || 'none'}`}>
+          {digits.map((_, i) => trace.length - 1 - i).map(pos => (
+            <span key={pos} className={`dv-digit ${pos < k ? 'set' : ''} ${pos === k - 1 ? 'new' : ''}`}>
+              <b>{pos < k ? digits[pos] : ''}</b><small>{target}<sup>{pos}</sup></small>
+            </span>
+          ))}
+        </div>
+        <ol className="dv-ladder" aria-label="Divisions so far">
+          {trace.slice(0, k).map((t, i) => (
+            <li key={i} className={i === k - 1 ? 'cur' : ''}><span className="mono">{t.value} ÷ {target} = {t.quotient}</span><span className="dv-r">r <b>{digits[i]}</b></span>{done && <span className="dv-read">{i === 0 ? 'read last ↑' : i === trace.length - 1 ? 'read first' : ''}</span>}</li>
+          ))}
+        </ol>
+      </div>
+      <StepNote tone={done ? 'ok' : undefined}>
+        {k === 0 ? `Divide ${v} by ${target} repeatedly; each remainder is one digit, starting with the lowest place (${target}⁰).`
+          : !done ? <>{curStep!.value} ÷ {target} = {curStep!.quotient} remainder <b>{digits[k - 1]}</b>. The remainder is what is left over that does not fill a whole group of {target}, so it is the digit for place {target}<sup>{k - 1}</sup>. Continue with the quotient {curStep!.quotient}.</>
+          : <>The quotient reached 0, so there is nothing left to divide. The first remainder is the lowest digit, so read the remainders from the last division back to the first: <b className="mono">{B.toBase(v, target)}</b>.</>}
+      </StepNote>
+    </div>
   );
 }
 

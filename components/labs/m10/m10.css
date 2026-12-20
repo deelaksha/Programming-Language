@@ -1,0 +1,105 @@
+/* Module 10 labs (debugging and performance). Every class starts with .m10- */
+.m10-src { margin: 0; max-width: 100%; overflow-x: auto; font-size: 12.5px; line-height: 1.5; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 0; }
+.m10-ln { display: block; padding: 0 8px 0 0; white-space: pre; border-left: 3px solid transparent; }
+.m10-ln i { display: inline-block; width: 4.2em; padding-right: 8px; text-align: right; font-style: normal; color: var(--text-3); user-select: none; }
+.m10-ln .m10-mk { display: inline-block; width: 2.6em; font-size: 10.5px; font-weight: 700; color: var(--accent); }
+.m10-ln.cur { background: var(--focus-soft); border-left-color: var(--viz-focus); }
+.m10-ln.cur i { color: var(--text); font-weight: 700; }
+.m10-ln.bp .m10-mk { color: var(--accent); }
+
+.m10-gdb { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); align-items: start; }
+@media (max-width: 760px) { .m10-gdb { grid-template-columns: minmax(0, 1fr); } }
+.m10-col { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.m10-term { margin: 0; max-width: 100%; max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.45; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m10-term .m10-old { color: var(--text-3); }
+.m10-term .m10-now { color: var(--text); }
+.m10-term .m10-cmd { color: var(--cpu); font-weight: 700; }
+.m10-term .m10-now .m10-cmd { color: var(--viz-focus); }
+.m10-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.m10-chips button { font-family: var(--mono); font-size: 11.5px; padding: 1px 7px; height: auto; border-radius: 999px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m10-chips button.on { border-color: var(--viz-focus); background: var(--focus-soft); color: var(--text); font-weight: 600; }
+.m10-chips button.done { color: var(--text-3); }
+.m10-pts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.m10-pts li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.m10-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; border: 1px solid currentColor; }
+.m10-pill.bp { color: var(--accent); }
+.m10-pill.wp { color: var(--data); }
+.m10-pill.st { color: var(--viz-focus); }
+.m10-pill.ok { color: var(--ok); }
+.m10-pill.err { color: var(--err); }
+.m10-pill.off { color: var(--text-3); }
+.m10-tabs { flex-wrap: wrap; max-width: 100%; }
+
+/* core dump */
+.m10-core { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); align-items: start; }
+@media (max-width: 900px) { .m10-core { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 600px) { .m10-core { grid-template-columns: minmax(0, 1fr); } }
+.m10-stack { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.m10-frame { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: 1px solid var(--border); border-left: 4px solid var(--cpu); border-radius: var(--r-sm); background: var(--surface-2); height: auto; font-size: 12.5px; }
+.m10-frame.lib { border-left-color: var(--text-3); border-style: dashed; border-left-style: solid; }
+.m10-frame.on { border-color: var(--viz-focus); background: var(--focus-soft); }
+.m10-frame small { color: var(--text-2); font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+.m10-evid { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.m10-evid li::before { content: '✓ '; color: var(--ok); font-weight: 700; }
+.m10-evid li.warn::before { content: '! '; color: var(--viz-focus); }
+.m10-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; font-size: 12.5px; margin: 0; }
+.m10-kv dt { color: var(--text-2); }
+.m10-kv dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.m10-bits { display: flex; flex-wrap: wrap; gap: 4px; }
+.m10-bit { display: flex; flex-direction: column; align-items: center; min-width: 44px; padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 11.5px; }
+.m10-bit b { font-family: var(--mono); font-size: 14px; }
+.m10-bit.on { border-color: var(--viz-focus); background: var(--focus-soft); }
+
+/* sanitizer reports */
+.m10-rep { margin: 0; max-width: 100%; max-height: 380px; overflow: auto; font-size: 11.5px; line-height: 1.45; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 0; }
+.m10-rep span { display: block; padding: 0 8px; white-space: pre; border-left: 3px solid transparent; }
+.m10-rep span.seen { color: var(--text-2); }
+.m10-rep span.todo { color: var(--text-3); }
+.m10-rep span.on { background: var(--focus-soft); border-left-color: var(--viz-focus); color: var(--text); }
+.m10-gran { display: flex; flex-wrap: wrap; gap: 6px; }
+.m10-g { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.m10-g-bytes { display: grid; grid-template-columns: repeat(8, 12px); gap: 1px; }
+.m10-byte { width: 12px; height: 16px; border-radius: 2px; background: var(--data-soft); border: 1px solid var(--data); font-size: 8px; line-height: 14px; text-align: center; color: var(--text-2); }
+.m10-byte.rz { background: transparent; border: 1px dashed var(--err); }
+.m10-byte.acc { outline: 2px solid var(--viz-focus); outline-offset: 0; }
+.m10-byte.acc.bad { background: var(--err-soft); }
+.m10-g-sh { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+.m10-g-sh.on { background: var(--focus-soft); outline: 1px solid var(--viz-focus); }
+
+/* cache */
+.m10-cache { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: var(--s3); align-items: start; }
+@media (max-width: 680px) { .m10-cache { grid-template-columns: minmax(0, 1fr); } }
+.m10-grid { display: grid; gap: 2px; max-width: 100%; }
+.m10-cell { aspect-ratio: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 3px; border: 1px solid var(--border); font-family: var(--mono); font-size: 9.5px; line-height: 1.05; color: var(--text-3); background: var(--surface-2); }
+.m10-cell.alt { background: var(--surface-3); }
+.m10-cell.cached { background: var(--data-soft); border-color: var(--data); color: var(--text-2); }
+.m10-cell.cur { outline: 2px solid var(--viz-focus); outline-offset: 1px; color: var(--text); font-weight: 700; }
+.m10-cell .h { color: var(--ok); font-weight: 700; }
+.m10-cell .m { color: var(--err); font-weight: 700; }
+.m10-slots { display: flex; flex-wrap: wrap; gap: 4px; }
+.m10-slot { min-width: 54px; padding: 3px 6px; border: 1px solid var(--data); border-radius: var(--r-sm); background: var(--data-soft); font-family: var(--mono); font-size: 12px; text-align: center; }
+.m10-slot.empty { border-style: dashed; border-color: var(--border); background: transparent; color: var(--text-3); }
+.m10-slot.cur { border-color: var(--viz-focus); background: var(--focus-soft); font-weight: 700; }
+.m10-slot small { display: block; font-size: 10px; color: var(--text-2); font-family: inherit; }
+.m10-bar { height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; display: flex; }
+.m10-bar > div { height: 100%; }
+.m10-bar .h { background: var(--ok); }
+.m10-bar .m { background: var(--err); }
+.m10-tbl { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.m10-tbl th, .m10-tbl td { border-bottom: 1px solid var(--border); padding: 3px 6px; text-align: right; }
+.m10-tbl th:first-child, .m10-tbl td:first-child { text-align: left; }
+.m10-tbl tr.on td { background: var(--focus-soft); }
+
+/* flame graph */
+.m10-flame { width: 100%; height: auto; max-width: 100%; }
+.m10-fr rect { fill: var(--cpu-soft); stroke: var(--cpu); stroke-width: 1; cursor: pointer; }
+.m10-fr.self rect { fill: color-mix(in srgb, var(--cpu) 32%, transparent); }
+.m10-fr.on rect { fill: var(--focus-soft); stroke: var(--viz-focus); stroke-width: 2.5; }
+.m10-fr text { font-size: 12px; fill: var(--text); font-family: var(--mono); pointer-events: none; }
+.m10-fr:focus { outline: none; }
+.m10-fr:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.m10-axis { font-size: 11px; fill: var(--text-2); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .m10-ln, .m10-cell, .m10-slot, .m10-frame, .m10-rep span { transition: background-color .2s ease, border-color .2s ease; }
+}

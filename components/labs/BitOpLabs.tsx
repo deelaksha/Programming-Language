@@ -3,58 +3,77 @@ import { useState } from 'react';
 import * as B from '@/lib/binary';
 import { BitRow, LabFrame, LabInputs, StepNote, Val, useStepper } from './common';
 
-/* ---------------- ripple-carry adder ---------------- */
+/* ---------------- ripple-carry adder / subtractor ---------------- */
 export function AdderLab() {
   const [a, setA] = useState(0b01011011);
   const [b, setB] = useState(0b00110110);
+  const [sub, setSub] = useState(false);
   const bits = 8;
-  const tr = B.addTrace(a, b, bits);
-  const st = useStepper(bits, `${a}-${b}`);
+  const add = B.addTrace(a, b, bits), dif = B.subTrace(a, b, bits);
+  const tr = sub ? dif : add;
+  const st = useStepper(bits, `${a}-${b}-${sub}`, 'column');
   const done = st.i >= bits;
-  // columns MSB..LSB for display; step k reveals column pos < k
-  const cols = Array.from({ length: bits }, (_, c) => bits - 1 - c);
-  const cell = (pos: number, v: number | string, extra?: string) => (
-    <td key={pos} className={`bitcol ${st.i - 1 === pos ? 'cur' : ''} ${extra ?? ''}`}>{v}</td>
-  );
+  const cur = st.i - 1;                       // column just computed
+  const cols = Array.from({ length: bits }, (_, c) => bits - 1 - c);   // MSB..LSB
+  const rows = sub
+    ? { link: (p: number) => dif.steps[p].borrowIn, out: (p: number) => dif.steps[p].borrowOut, res: (p: number) => dif.steps[p].diff, linkName: 'borrow' }
+    : { link: (p: number) => add.steps[p].carryIn, out: (p: number) => add.steps[p].carryOut, res: (p: number) => add.steps[p].sum, linkName: 'carry' };
   const op = (label: string, v: number, set: (n: number) => void) => (
     <label className="small">{label} = <input type="number" min={0} max={255} value={v} onChange={e => set(B.toUnsigned(Math.trunc(+e.target.value || 0), 8))} style={{ width: 70 }} />
       <span className="mono muted"> ({B.toSigned(v, 8)} signed)</span></label>
   );
-  const s = tr.steps;
+  const Cell = ({ p, v, kind }: { p: number; v: number | ''; kind: string }) => (
+    <span className={`ac-cell ${kind} ${p === cur ? 'cur' : ''} ${v === '' ? 'blank' : ''}`} aria-label={`${kind} bit ${p}: ${v === '' ? 'not computed yet' : v}`}>{v}</span>
+  );
+  const c = cur >= 0 && cur < bits ? cur : -1;
   return (
-    <LabFrame title="8-bit ripple-carry adder" kind="real" objective="Add two bytes one column at a time, the way a chain of full adders does, and see where the carry flag and overflow flag come from.">
+    <LabFrame title={sub ? '8-bit subtractor: borrows' : '8-bit ripple-carry adder'} kind="real"
+      objective={sub ? 'Subtract one column at a time from the right. When a column needs to take 1 from 0, it borrows from the next column.' : 'Add two bytes one column at a time, the way a chain of full adders does, and see where the carry and overflow flags come from.'}>
       <LabInputs>
+        <div className="seg sm" role="group" aria-label="Operation">
+          <button className={!sub ? 'on' : ''} aria-pressed={!sub} onClick={() => setSub(false)}>a + b</button>
+          <button className={sub ? 'on' : ''} aria-pressed={sub} onClick={() => setSub(true)}>a − b</button>
+        </div>
         {op('a', a, setA)}{op('b', b, setB)}
-        <button className="small" onClick={() => { setA(127); setB(1); }}>127 + 1</button>
-        <button className="small" onClick={() => { setA(255); setB(1); }}>255 + 1</button>
-        <button className="small" onClick={() => { setA(200); setB(100); }}>200 + 100</button>
-        <button className="small" onClick={() => { setA(0b1011); setB(0b0110); }}>1011 + 0110</button>
+        {!sub ? <>
+          <button className="small" onClick={() => { setA(127); setB(1); }}>127 + 1</button>
+          <button className="small" onClick={() => { setA(255); setB(1); }}>255 + 1</button>
+          <button className="small" onClick={() => { setA(200); setB(100); }}>200 + 100</button>
+        </> : <>
+          <button className="small" onClick={() => { setA(0b1000); setB(1); }}>8 − 1</button>
+          <button className="small" onClick={() => { setA(5); setB(9); }}>5 − 9</button>
+          <button className="small" onClick={() => { setA(128); setB(1); }}>−128 − 1</button>
+        </>}
       </LabInputs>
       {st.controls}
-      <div className="table-scroll"><table className="t">
-        <thead><tr><th></th>{cols.map(p => <th key={p}>b{p}</th>)}<th>dec</th></tr></thead>
-        <tbody>
-          <tr><th className="muted">carry in</th>{cols.map(p => cell(p, p < st.i ? (s[p].carryIn ? '1' : '0') : '', s[p].carryIn && p < st.i ? 'tk-num' : ''))}<td></td></tr>
-          <tr><th>a</th>{cols.map(p => cell(p, s[p].a))}<td>{a}</td></tr>
-          <tr><th>+ b</th>{cols.map(p => cell(p, s[p].b))}<td>{b}</td></tr>
-          <tr><th>sum</th>{cols.map(p => cell(p, p < st.i ? <b>{s[p].sum}</b> as any : ''))}<td>{done ? tr.result : ''}</td></tr>
-          <tr><th className="muted">carry out</th>{cols.map(p => cell(p, p < st.i ? s[p].carryOut : ''))}<td></td></tr>
-        </tbody>
-      </table></div>
-      <StepNote>{st.i === 0 ? 'Press Play or Next to add the rightmost column (b0) first.' : (() => { const c = s[st.i - 1]; return (
-        <>Column b{c.pos}: {c.a} + {c.b} + carry {c.carryIn} = {c.a + c.b + c.carryIn} → write <b>{c.sum}</b>, carry <b>{c.carryOut}</b> {c.pos === 7 ? 'out of the byte (this becomes the carry flag)' : `into column b${c.pos + 1}`}.
+      <div className="ac-wrap ds-scroll">
+        <div className="ac-grid" style={{ gridTemplateColumns: `88px repeat(${bits}, 40px) 64px` }} role="group" aria-label="Column-by-column working">
+          <span className="ac-h" />{cols.map(p => <span key={p} className={`ac-h ${p === c ? 'cur' : ''}`}>b{p}<small>{2 ** p}</small></span>)}<span className="ac-h">value</span>
+          <span className="ac-lbl muted">{rows.linkName} in</span>{cols.map(p => <Cell key={p} p={p} kind="link" v={p <= cur ? rows.link(p) : ''} />)}<span />
+          <span className="ac-lbl">a</span>{cols.map(p => <Cell key={p} p={p} kind="opa" v={(a >> p) & 1} />)}<span className="ac-val mono">{a}</span>
+          <span className="ac-lbl">{sub ? '− b' : '+ b'}</span>{cols.map(p => <Cell key={p} p={p} kind="opb" v={(b >> p) & 1} />)}<span className="ac-val mono">{b}</span>
+          <span className="ac-rule" style={{ gridColumn: `1 / span ${bits + 2}` }} />
+          <span className="ac-lbl">{sub ? 'difference' : 'sum'}</span>{cols.map(p => <Cell key={p} p={p} kind="res" v={p <= cur ? rows.res(p) : ''} />)}<span className="ac-val mono">{done ? tr.result : ''}</span>
+          <span className="ac-lbl muted">{rows.linkName} out</span>{cols.map(p => <Cell key={p} p={p} kind={`link ${p <= cur && rows.out(p) ? 'hot' : ''}`} v={p <= cur ? rows.out(p) : ''} />)}<span />
+        </div>
+      </div>
+      <StepNote>{c < 0 ? `Press Play or Next to work on the rightmost column (b0) first.${sub ? ' Subtraction runs right to left too, but passes a borrow instead of a carry.' : ''}` : sub ? (() => { const x = dif.steps[c]; const need = x.a - x.b - x.borrowIn; return (
+        <>Column b{c}: {x.a} − {x.b}{x.borrowIn ? ' − 1 (borrowed by the column to the right)' : ''} = {need}. {need < 0 ? <>That is negative, so this column <b>borrows</b> 2 from column b{c + 1}: {need} + 2 = <b>{x.diff}</b>, borrow out 1.</> : <>Write <b>{x.diff}</b>, no borrow.</>}
+          {c === 7 && x.borrowOut ? ' A borrow out of the top bit means a < b as unsigned numbers: the CPU sets the carry flag.' : ''}</>); })()
+        : (() => { const x = add.steps[c]; return (
+        <>Column b{c}: {x.a} + {x.b} + carry {x.carryIn} = {x.a + x.b + x.carryIn} → write <b>{x.sum}</b>, carry <b>{x.carryOut}</b> {c === 7 ? 'out of the byte (this becomes the carry flag)' : `into column b${c + 1}`}.
           <span className="muted"> Full adder: sum = a XOR b XOR cin; carry = (a AND b) OR (cin AND (a XOR b)).</span></>); })()}</StepNote>
       {done && (
         <div className="vals fade-in">
-          <Val label="8-bit result">{tr.result} (0x{B.toBase(tr.result, 16, 2)})</Val>
-          <Val label="True sum">{a + b}</Val>
-          <Val label="CF carry flag">{tr.carryFlag ? '1 — unsigned overflow' : '0'}</Val>
+          <Val label="8-bit result">{tr.result} (0x{B.toBase(tr.result, 16, 2)}) = {B.toSigned(tr.result, 8)} signed</Val>
+          <Val label={sub ? 'True difference' : 'True sum'}>{sub ? a - b : a + b}</Val>
+          <Val label="CF carry flag">{tr.carryFlag ? (sub ? '1 — borrow: a < b unsigned' : '1 — unsigned overflow') : '0'}</Val>
           <Val label="OF overflow flag">{tr.overflowFlag ? '1 — signed overflow' : '0'}</Val>
           <Val label="ZF zero flag">{tr.zeroFlag ? 1 : 0}</Val>
           <Val label="SF sign flag">{tr.signFlag ? 1 : 0}</Val>
         </div>
       )}
-      <p className="small muted">The flags are what an x86-64 <code>add</code> instruction on 8-bit registers would set. The adder itself does not know whether you meant signed or unsigned — the same bits are correct for both; only the flags you check differ.</p>
+      <p className="small muted">The flags are what an x86-64 <code>{sub ? 'sub' : 'add'}</code> instruction on 8-bit registers would set. The same bits are correct for signed and unsigned numbers; only the flags you check differ.{sub ? ' (Hardware usually subtracts by adding the two’s complement of b; the borrows shown here give the same bits.)' : ''}</p>
     </LabFrame>
   );
 }

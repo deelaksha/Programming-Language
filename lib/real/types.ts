@@ -5,13 +5,18 @@ export interface RealVar {
   name: string; type: string; line: number; size: number; addr: number | null;
   bytes: number[] | null; display: string; isPointer?: boolean; pointsTo?: number;
   targetBytes?: number[] | null;
+  /** pointer into a writable anonymous mapping or [heap]: the 8 bytes before the target (glibc chunk size field) */
+  chunkField?: number;
   kind: 'param' | 'local' | 'static' | 'global'; notYetDeclared?: boolean;
 }
 export interface RealFrame { func: string; user: boolean; line: number | null; pc: number; sp?: number; fp?: number; vars: RealVar[] }
 export interface RealStep {
   line: number | null; func: string; frames: RealFrame[]; globals: RealVar[];
   regs: Record<string, string>; pc: number; outLen: number; signal?: string; interrupted?: boolean;
+  /** /proc/<pid>/maps, present only when it changed since the previous step */
+  maps?: MapEntry[];
 }
+export interface MapEntry { start: number; end: number; perms: string; path: string }
 export interface Syscall { pid: number; name: string; args: string; ret: string }
 export interface RealResult {
   versions: string[];

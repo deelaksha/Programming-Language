@@ -71,6 +71,29 @@ export function addTrace(a: number, b: number, bits: number) {
   };
 }
 
+/** Column-by-column subtraction a - b with borrows, LSB first (what a CPU's sub computes, flags included). */
+export function subTrace(a: number, b: number, bits: number) {
+  const A = bitsOf(a, bits).reverse(), B = bitsOf(b, bits).reverse();
+  const steps: { pos: number; a: number; b: number; borrowIn: number; diff: number; borrowOut: number }[] = [];
+  let borrow = 0;
+  for (let i = 0; i < bits; i++) {
+    let d = A[i] - B[i] - borrow;
+    const out = d < 0 ? 1 : 0;
+    if (d < 0) d += 2;
+    steps.push({ pos: i, a: A[i], b: B[i], borrowIn: borrow, diff: d, borrowOut: out });
+    borrow = out;
+  }
+  const result = toUnsigned(a - b, bits);
+  const sa = toSigned(a, bits), sb = toSigned(b, bits), sr = toSigned(result, bits);
+  return {
+    steps, result,
+    carryFlag: borrow === 1,                                   // x86 sets CF on an unsigned borrow (a < b)
+    overflowFlag: (sa < 0) !== (sb < 0) && (sr < 0) !== (sa < 0),
+    zeroFlag: result === 0,
+    signFlag: sr < 0,
+  };
+}
+
 export function twosComplementSteps(v: number, bits: number) {
   const original = toUnsigned(v, bits);
   const inverted = toUnsigned(~original, bits);

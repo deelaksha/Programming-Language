@@ -1,0 +1,72 @@
+/* Module 6 labs (C library internals). Every class starts with .m6- */
+.m6-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.m6-row-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.m6-cells { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }
+.m6-cell { display: flex; flex-direction: column; align-items: center; min-width: 34px; padding: 2px 3px 3px; border: 1px solid var(--border);
+  border-radius: var(--r-sm); background: var(--surface-2); position: relative; }
+.m6-cell small { font-size: 9.5px; color: var(--text-3); font-family: var(--mono); }
+.m6-cell b { font-family: var(--mono); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.m6-cell i { font-style: normal; font-size: 9.5px; color: var(--text-2); font-family: var(--mono); }
+.m6-cell.unset b { color: var(--text-3); }
+.m6-cell.nul { border-color: var(--data); background: var(--data-soft); }
+.m6-cell.nul b { color: var(--data); }
+.m6-cell.cur { border-color: var(--viz-focus); box-shadow: 0 0 0 2px var(--focus-soft); }
+.m6-cell.oob { border-style: dashed; border-color: var(--err); background: var(--err-soft); }
+.m6-cell.zone { border-style: dashed; }
+.m6-cell.src { border-bottom: 3px solid var(--data); }
+.m6-cell.dst { border-top: 3px solid var(--cpu); }
+.m6-cell.stale { border-color: var(--err); box-shadow: 0 0 0 2px var(--err-soft); }
+.m6-cell.wrong { background: var(--err-soft); border-color: var(--err); }
+.m6-cell.dim { opacity: .45; }
+.m6-tag { font-size: 9px; font-weight: 700; letter-spacing: .03em; font-family: var(--mono); line-height: 1.2; }
+.m6-tag.err { color: var(--err-text); }
+.m6-tag.focus { color: var(--viz-focus); }
+.m6-tag.data { color: var(--data); }
+.m6-tag.cpu { color: var(--cpu); }
+.m6-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
+.m6-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; border: 2px solid var(--border); }
+.m6-legend .l-nul::before { border-color: var(--data); background: var(--data-soft); }
+.m6-legend .l-cur::before { border-color: var(--viz-focus); }
+.m6-legend .l-oob::before { border: 2px dashed var(--err); background: var(--err-soft); }
+.m6-legend .l-src::before { border-bottom: 3px solid var(--data); }
+.m6-legend .l-dst::before { border-top: 3px solid var(--cpu); }
+.m6-legend .l-stale::before { border-color: var(--err); }
+.m6-num { width: 64px; }
+.m6-wide { width: min(320px, 100%); }
+.m6-out { font-family: var(--mono); font-size: 14px; white-space: pre-wrap; word-break: break-all; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 8px 10px; min-height: 36px; max-width: 100%; }
+.m6-out .new { background: var(--focus-soft); outline: 1px solid var(--viz-focus); border-radius: 2px; }
+.m6-out .sp { color: var(--text-3); }
+.m6-toks { display: flex; flex-wrap: wrap; gap: 4px; }
+.m6-tok { font-family: var(--mono); font-size: 13px; padding: 2px 7px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface-2); white-space: pre; }
+.m6-tok.spec { border-color: color-mix(in srgb, var(--cpu) 55%, transparent); color: var(--cpu); }
+.m6-tok.bad { border-color: var(--err); color: var(--err-text); }
+.m6-tok.cur { border-color: var(--viz-focus); box-shadow: 0 0 0 2px var(--focus-soft); }
+.m6-tok.done { opacity: .6; }
+.m6-tok.used { border-color: var(--data); color: var(--data); }
+.m6-spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.m6-spec > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px 8px; min-width: 0; }
+.m6-spec b { display: block; font-size: 11px; color: var(--text-2); font-weight: 600; }
+.m6-spec span { font-family: var(--mono); font-size: 13.5px; word-break: break-word; }
+.m6-spec .none { color: var(--text-3); }
+.m6-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); }
+.m6-panel { border: 1px solid var(--border); border-radius: var(--r); padding: 8px 10px; background: var(--surface-2); min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.m6-panel h4 { margin: 0; font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+.m6-panel.user h4::after { content: ' · inside the process'; font-weight: 400; color: var(--text-3); }
+.m6-panel.kern h4::after { content: ' · system calls'; font-weight: 400; color: var(--text-3); }
+.m6-prog { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
+.m6-prog li { padding: 2px 6px; border-radius: 4px; border-left: 3px solid transparent; word-break: break-all; }
+.m6-prog li.cur { border-left-color: var(--viz-focus); background: var(--focus-soft); }
+.m6-prog li.done { color: var(--text-3); }
+.m6-prog li .x { float: right; border: 0; background: none; color: var(--text-3); padding: 0 4px; height: auto; }
+.m6-fill { height: 10px; border-radius: 5px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+.m6-fill > div { height: 100%; background: var(--data); transition: width .25s; }
+.m6-writes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-family: var(--mono); font-size: 12.5px; }
+.m6-writes li { padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); word-break: break-all; }
+.m6-writes li.new { border-color: var(--viz-focus); background: var(--focus-soft); }
+.m6-writes li.fd2 { color: var(--err-text); }
+.m6-strace { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 6px 8px; margin: 0; max-width: 100%; overflow-x: auto; }
+.m6-cmp { font-family: var(--mono); font-size: 13px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 10px; white-space: pre-wrap; margin: 0; }
+details.m6-details > summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .m6-fill > div { transition: none; } }

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
-import { lessonById, MODULES, nextLesson, prevLesson } from '@/content/curriculum';
+import { lessonById, MODULES, nextLesson, prevLesson } from '@/content/catalog';
 import { pathOfModule } from '@/content/paths';
 import { markComplete, toggleBookmark, update, useProgress, visit } from '@/lib/progress';
 import CStepper from './stepper/CStepper';
@@ -12,9 +12,36 @@ import { revealIn } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
 
 /** Renders `code` and **bold** inside lesson text. */
-export function Rich({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+function Inline({ text }: { text: string }) {
+  const parts = text.split(/(`[^`\n]+`|\*\*[^*]+\*\*)/g);
   return <>{parts.map((p, i) => p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p)}</>;
+}
+
+/** Inline `code` and **bold**; text with line breaks may also hold listings: a ```fenced``` block, or
+ *  consecutive lines that each consist of one `code` span. Listings render as a block-styled <code>
+ *  (valid inside <p>). Other line breaks become <br>. */
+export function Rich({ text }: { text: string }) {
+  if (!text.includes('\n')) return <Inline text={text} />;
+  const out: React.ReactNode[] = []; const lines = text.split('\n');
+  const isCodeLine = (l: string) => /^`[^`]*`$/.test(l.trim()) && l.trim().length > 2;
+  let k = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.trim().startsWith('```')) {
+      const body: string[] = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) body.push(lines[i++]);
+      out.push(<code key={k++} className="code-block">{body.join('\n')}</code>);
+    } else if (isCodeLine(l)) {
+      const body: string[] = [];
+      while (i < lines.length && isCodeLine(lines[i])) body.push(lines[i++].trim().slice(1, -1));
+      i--;
+      out.push(<code key={k++} className="code-block">{body.join('\n')}</code>);
+    } else {
+      if (out.length && i > 0 && !isCodeLine(lines[i - 1]) && !lines[i - 1].trim().startsWith('```')) out.push(<br key={k++} />);
+      out.push(<Inline key={k++} text={l} />);
+    }
+  }
+  return <>{out}</>;
 }
 
 /** One multiple-choice prediction question. The answer is only revealed after an attempt. */
@@ -93,8 +120,8 @@ function Stage({ s, children, right }: { s: StageDef; children: React.ReactNode;
   );
 }
 
-export default function LessonView({ id }: { id: string }) {
-  const lesson = lessonById(id) as Lesson;
+/** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
+export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
   const [answer, setAnswer] = useState('');
   const [practical, setPractical] = useState<'idle' | 'right' | 'wrong'>('idle');
@@ -229,7 +256,7 @@ export default function LessonView({ id }: { id: string }) {
         {lesson.lab && (
           <Stage s={stages.find(s => s.id === 'visualize')!}>
             <p className="lead-note"><Rich text={lesson.lab.caption} /></p>
-            <Lab id={lesson.lab.id} props={lesson.lab.props} />
+            <Lab key={id} id={lesson.lab.id} props={lesson.lab.props} />
           </Stage>
         )}
 

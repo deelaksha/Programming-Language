@@ -7,7 +7,11 @@
     "build": "next build",
     "start": "next start",
     "test": "node --import tsx --test tests/*.test.ts",
-    "sandbox:build": "docker build -t b2h-sandbox:dev sandbox"
+    "sandbox:build": "docker build -t b2h-sandbox:dev sandbox",
+    "gen:catalog": "tsx scripts/gen-catalog.ts",
+    "predev": "npm run gen:catalog",
+    "prebuild": "npm run gen:catalog",
+    "pretest": "npm run gen:catalog"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

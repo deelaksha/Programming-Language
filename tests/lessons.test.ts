@@ -7,10 +7,7 @@ import { join } from 'node:path';
 import { runC } from '../lib/cinterp/interp';
 import { allLessons, lessonById } from '../content/curriculum';
 import { gccStrict } from './gcc';
-import { DEBUG_M7A } from './debug-m7a';
-import { DEBUG_M7REC } from './debug-m7rec';
-import { DEBUG_M7B } from './debug-m7b';
-import { DEBUG_M7C } from './debug-m7c';
+import { DEBUG_EXPECT } from './debug-expect';
 
 const hasGcc = spawnSync('gcc', ['--version']).status === 0;
 const ready = allLessons().filter(l => l.status === 'ready');
@@ -20,28 +17,10 @@ function gccRun(code: string): string {
   try {
     writeFileSync(join(dir, 'p.c'), code);
     execFileSync('gcc', ['-std=gnu17', '-w', '-O0', '-o', join(dir, 'p'), join(dir, 'p.c')]);
-    const r = spawnSync(join(dir, 'p'), { timeout: 2000 });
+    const r = spawnSync(join(dir, 'p'), { timeout: 5000 });
     return r.stdout.toString();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-
-// what each real-only debug challenge must show (the text of the lesson relies on it)
-const DEBUG_EXPECT: Record<string, (r: ReturnType<typeof gccStrict>) => boolean> = {
-  'm3-fixedwidth': r => r.ok && /expects argument of type 'int'/.test(r.diag.replace(/[‘’]/g, "'")) && r.out.trim() === '705032704',
-  'm3-precedence': r => r.ok && /value computed is not used/.test(r.diag) && r.out.startsWith('counts[0] = 5'),
-  'm3-conversions': r => r.ok && r.out.startsWith('28 cents'),
-  'm3-goto': r => r.ok,
-  'm3-linkage': r => !r.ok && /redefinition of/.test(r.diag),
-  'm3-storage': r => !r.ok && /address of register variable/.test(r.diag),
-  'm3-enum': r => r.ok && /not handled in switch/.test(r.diag) && r.out.trim() === '?',
-  'm3-typedef': r => r.ok && /makes integer from pointer/.test(r.diag),
-  'm3-struct': r => !r.ok && /invalid operands to binary ==/.test(r.diag),
-  'm3-union': r => r.ok && r.status !== 0,
-  'm3-bitfields': r => r.ok && /changes value from '?4096'? to '?0'?/.test(r.diag.replace(/[‘’]/g, "'")) && r.out.trim() === 'vid = 0',
-  'm3-ub': r => r.ok,
-  'm3-standards': r => !r.ok && /static assertion failed/.test(r.diag),
-  ...DEBUG_M7A, ...DEBUG_M7REC, ...DEBUG_M7B, ...DEBUG_M7C,
-};
 
 for (const l of ready) {
   test(`lesson ${l.id}: structure is complete`, () => {

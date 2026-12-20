@@ -1,0 +1,113 @@
+/* Module 16 labs (SONiC architecture). Every class starts with .m16- */
+
+.m16-tabs { flex-wrap: wrap; max-width: 100%; margin: 4px 0; }
+.m16-in { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
+.m16-in input, .m16-in select { max-width: 100%; }
+.m16-grow { flex: 1 1 220px; }
+.m16-grow input { width: 100%; }
+.m16-scroll { max-width: 100%; overflow-x: auto; }
+.m16-legend { margin: 4px 0 8px; }
+.m16-err { color: var(--err-text); }
+
+/* trace step */
+.m16-step { display: grid; gap: var(--s2); min-width: 0; }
+.m16-step-h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.m16-actor { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--cpu) 45%, transparent); color: var(--cpu); background: var(--cpu-soft); }
+.m16-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-width: 100%; }
+.m16-src { display: inline-block; margin: 2px 6px 2px 0; overflow-wrap: anywhere; }
+.m16-hw { margin: 0; padding: 8px 12px 8px 28px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; overflow-wrap: anywhere; }
+.m16-summary ul { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.m16-db-mini { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--data-soft); color: var(--data); }
+
+/* a Redis hash */
+.m16-hash { border: 1px solid var(--border); border-left: 3px solid var(--data); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
+.m16-hash.m16-chg { border-left-color: var(--viz-focus); box-shadow: 0 0 0 1px var(--focus-soft); }
+.m16-hash-h { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.m16-key { font-size: 13px; overflow-wrap: anywhere; word-break: break-all; }
+.m16-db { font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 4px; white-space: nowrap; }
+.m16-db-cfg { background: var(--accent-soft); color: var(--accent-text); }
+.m16-db-app { background: var(--cpu-soft); color: var(--cpu); }
+.m16-db-state { background: var(--ok-soft); color: var(--ok-text); }
+.m16-db-asic { background: var(--focus-soft); color: var(--warn-text); }
+.m16-db-cnt { background: var(--data-soft); color: var(--data); }
+.m16-fv { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
+.m16-fv th, .m16-fv td { text-align: left; padding: 3px 10px; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+.m16-fv th { width: 45%; font-weight: 500; color: var(--text-2); }
+.m16-fv tr + tr th, .m16-fv tr + tr td { border-top: 1px solid var(--border); }
+
+/* SAI call */
+.m16-sai { border: 1px solid var(--border); border-left: 3px solid var(--cpu); border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
+.m16-sai-h { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.m16-fn { color: var(--cpu); font-weight: 600; overflow-wrap: anywhere; }
+
+/* container map */
+.m16-cmap { width: 100%; max-width: 760px; height: auto; display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); }
+.m16-cline { stroke: var(--border-strong); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.m16-cline.m16-on { stroke: var(--viz-focus); stroke-width: 2; stroke-dasharray: none; }
+.m16-cbox { cursor: pointer; }
+.m16-cbox rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.4; }
+.m16-cbox text { fill: var(--text); font-size: 13px; font-family: var(--sans); }
+.m16-cbox.m16-k-data rect { stroke: var(--data); }
+.m16-cbox.m16-k-cpu rect { stroke: var(--cpu); }
+.m16-cbox.m16-k-ctl rect { stroke: var(--accent); }
+.m16-cbox.m16-k-io rect { stroke: color-mix(in srgb, var(--accent) 40%, var(--border-strong)); }
+.m16-cbox.m16-on rect { fill: var(--focus-soft); stroke: var(--viz-focus); stroke-width: 2.6; }
+.m16-cbox.m16-on text { font-weight: 700; }
+.m16-cbox.m16-dim { opacity: .35; }
+.m16-cbox:focus-visible { outline: none; }
+.m16-cbox:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.m16-rw { font-family: var(--mono); font-size: 11px !important; fill: var(--viz-focus) !important; font-weight: 700; }
+.m16-cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--s3); margin-top: var(--s2); }
+.m16-cgrid h4 { margin: 4px 0; }
+.m16-cgrid p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.m16-plist { margin: 0; padding-left: 18px; columns: 2 140px; }
+
+/* pub/sub */
+.m16-ops { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; counter-reset: m16op; }
+.m16-ops li { counter-increment: m16op; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 8px; border-radius: var(--r-sm); border: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.m16-ops li::before { content: counter(m16op) "."; color: var(--text-3); }
+.m16-ops li code { overflow-wrap: anywhere; min-width: 0; }
+.m16-ops li.m16-on { border-color: var(--viz-focus); background: var(--focus-soft); }
+.m16-ops li.m16-done { color: var(--text-2); }
+.m16-ops li.m16-done::before { content: "✓"; color: var(--ok-text); }
+.m16-who { font-size: 11.5px; padding: 0 7px; border-radius: 999px; white-space: nowrap; }
+.m16-who.m16-p { background: var(--cpu-soft); color: var(--cpu); }
+.m16-who.m16-c { background: var(--accent-soft); color: var(--accent-text); }
+.m16-cmd { font-size: 13px; overflow-wrap: anywhere; margin-right: 6px; }
+.m16-state { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: var(--s2); table-layout: fixed; }
+.m16-state th, .m16-state td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; vertical-align: top; }
+.m16-state th { color: var(--text-2); font-weight: 500; }
+.m16-state th:nth-child(2), .m16-state td:nth-child(2) { width: 52px; }
+.m16-state tr.m16-chg td { background: var(--focus-soft); }
+.m16-badge { margin-left: 6px; font-size: 10.5px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--viz-focus); color: var(--warn-text); font-family: var(--sans); }
+
+/* DB browser + OID decoder */
+.m16-browser { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s3); margin-top: var(--s2); }
+@media (max-width: 720px) { .m16-browser { grid-template-columns: minmax(0, 1fr); } }
+.m16-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; align-content: start; }
+.m16-keys button { width: 100%; text-align: left; font-size: 12.5px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); overflow-wrap: anywhere; word-break: break-all; height: auto; white-space: normal; }
+.m16-keys button.m16-on { border-color: var(--viz-focus); background: var(--focus-soft); font-weight: 600; }
+.m16-entry { display: grid; gap: var(--s2); align-content: start; min-width: 0; }
+.m16-oid { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.m16-oid-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 6px; }
+.m16-oid-f { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.m16-oid-f b { font-size: 16px; color: var(--data); }
+.m16-oid-f:nth-child(2) b { color: var(--viz-focus); }
+
+/* VS vs ASIC lanes */
+.m16-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--s3); margin: var(--s2) 0; }
+.m16-lane { border: 1px solid var(--border); border-radius: var(--r); padding: 8px 10px; background: var(--surface-2); min-width: 0; }
+.m16-lane h4 { margin: 0 0 6px; }
+.m16-lane ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.m16-lane li { padding: 4px 8px; border-radius: var(--r-sm); border: 1px solid transparent; color: var(--text-3); overflow-wrap: anywhere; }
+.m16-lane li b { display: block; font-size: 13.5px; }
+.m16-lane li p { margin: 2px 0 0; color: var(--text-2); }
+.m16-lane li.m16-done { color: var(--text); }
+.m16-lane li.m16-on { border-color: var(--viz-focus); background: var(--focus-soft); color: var(--text); }
+.m16-where { font-size: 11px; padding: 0 6px; border-radius: 4px; }
+.m16-where.m16-hw { background: var(--data-soft); color: var(--data); }
+.m16-where.m16-cpu { background: var(--cpu-soft); color: var(--cpu); }
+
+@media (prefers-reduced-motion: reduce) {
+  .m16-cbox rect, .m16-cline { transition: none; }
+}

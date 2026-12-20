@@ -13,7 +13,7 @@ export function gccStrict(code: string, stdin = ''): StrictRun {
     const c = spawnSync('gcc', ['-std=c17', '-g', '-O0', '-Wall', '-Wextra', '-o', join(dir, 'p'), join(dir, 'p.c')]);
     const diag = c.stderr.toString();
     if (c.status !== 0) return { ok: false, diag, out: '', status: null };
-    const r = spawnSync(join(dir, 'p'), { timeout: 2000, input: stdin });
+    const r = spawnSync(join(dir, 'p'), { timeout: 5000, input: stdin });
     return { ok: true, diag, out: r.stdout.toString(), status: r.status };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

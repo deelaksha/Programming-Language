@@ -73,6 +73,13 @@ export interface FrameView {
   vars: VarView[];
 }
 
+/** A heap block found through a pointer (Real mode). chunkField is the raw glibc size field read by gdb. */
+export interface HeapBlock {
+  addr: number; chunkField: number; ptrs: string[];
+  /** the line whose source is free(p) for a pointer to this block — inferred from the source, not from memory */
+  freedAtLine?: number; mapping: 'heap' | 'mmap' | 'gone';
+}
+
 export interface Snapshot {
   step: number;
   line: number;            // line just executed (0 = program start)
@@ -88,7 +95,11 @@ export interface Snapshot {
   warnings: string[];      // warnings raised during this step
   error?: string;
   // Present only for Real C execution mode: values read by gdb from the live process.
-  real?: { regs: Record<string, string>; pc: number; asmFunc: string | null; signal?: string; interrupted?: boolean };
+  real?: { regs: Record<string, string>; pc: number; asmFunc: string | null; signal?: string; interrupted?: boolean;
+    /** the process's mappings at this step (/proc/<pid>/maps) */
+    maps?: { start: number; end: number; perms: string; path: string }[];
+    /** malloc blocks reached through pointer variables, with glibc's real chunk size field */
+    heap?: HeapBlock[] };
 }
 
 export interface RunResult {

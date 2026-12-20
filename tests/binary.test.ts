@@ -43,3 +43,17 @@ test('ethertype and VLAN decode', () => {
 test('gates', () => {
   assert.equal(B.gate('NAND', 1, 1), 0); assert.equal(B.gate('XNOR', 0, 0), 1);
 });
+
+import { subTrace as _sub, addTrace as _add } from '../lib/binary';
+test('subTrace matches integer subtraction and x86 flags for every 8-bit pair (sampled)', () => {
+  for (let a = 0; a < 256; a += 7) for (let b = 0; b < 256; b += 5) {
+    const t = _sub(a, b, 8);
+    assert.equal(t.result, (a - b) & 255);
+    assert.equal(t.steps.reduce((acc, s) => acc | (s.diff << s.pos), 0), t.result);
+    assert.equal(t.carryFlag, a < b);
+    const sa = a > 127 ? a - 256 : a, sb = b > 127 ? b - 256 : b;
+    assert.equal(t.overflowFlag, sa - sb > 127 || sa - sb < -128);
+    const u = _add(a, b, 8);
+    assert.equal(u.steps.reduce((acc, s) => acc | (s.sum << s.pos), 0), u.result);
+  }
+});

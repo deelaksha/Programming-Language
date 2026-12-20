@@ -163,6 +163,15 @@ def var_info(sym, frame, cur_line, kind=None):
             # The first bytes at the pointer's target. The debugger cannot know how big a heap
             # allocation is, so this is a fixed-size peek, not "the object".
             info['targetBytes'] = read_mem(info['pointsTo'], 16) if info['pointsTo'] else None
+            # A pointer into the [heap] mapping: read the 8 bytes before it, which is glibc's
+            # malloc chunk size field when the pointer is the start of a malloc'd block. Raw data:
+            # the client labels it as such (a pointer into the middle of a block reads user bytes).
+            pt = info['pointsTo']
+            if pt and any(m['start'] + 16 <= pt < m['end'] and 'w' in m['perms'] and m['path'] in ('', '[heap]')
+                          for m in state.get('maps') or []):
+                hdr = read_mem(info['pointsTo'] - 8, 8)
+                if hdr:
+                    info['chunkField'] = int.from_bytes(bytes(hdr), 'little')
         try:
             info['display'] = v.format_string(max_elements=32, repeat_threshold=1000, styling=False)
         except TypeError:
@@ -243,7 +252,25 @@ def regs(frame):
     return out
 
 
+def read_maps():
+    # The process's mappings now (/proc/<pid>/maps). The [heap] appears at the first brk-based
+    # malloc and grows; large mallocs get their own anonymous mmap mappings.
+    out = []
+    try:
+        with open('/proc/%d/maps' % gdb.selected_inferior().pid) as fh:
+            for ln in fh:
+                p = ln.split()
+                lo, hi = p[0].split('-')
+                out.append({'start': int(lo, 16), 'end': int(hi, 16), 'perms': p[1], 'path': p[5] if len(p) > 5 else ''})
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def collect():
+    maps = read_maps()
+    changed = maps != state.get('maps')
+    state['maps'] = maps
     newest = gdb.newest_frame()
     frames, f = [], newest
     while f is not None and len(frames) < 200:
@@ -276,6 +303,8 @@ def collect():
         'regs': regs(newest),
         'pc': newest.pc(),
         'outLen': size,
+        # the full mapping list only when it changed since the previous step (keeps the result small)
+        **({'maps': maps} if changed else {}),
     }
 
 

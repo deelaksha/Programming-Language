@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { CAPSTONES, lessonById, MODULES, readyLessons } from '@/content/curriculum';
+import { CAPSTONES, lessonById, MODULES, readyLessons } from '@/content/catalog';
 import { PATHS } from '@/content/paths';
 import { REVIEW_INTERVALS, resetAll, useProgress } from '@/lib/progress';
 import Icon from './ui/Icon';
@@ -132,13 +132,14 @@ export default function HomeView() {
             <Link key={l!.id} href={`/learn/${l!.id}`}>
               <span className={`lst ${isDone(l!.id) ? 'done' : ''}`} aria-hidden>{isDone(l!.id) ? <Icon name="check" size={13} /> : <span className="lst-dot" />}</span>
               <span className="li-t">{l!.title}</span><small>{MODULES.find(m => m.n === l!.module)!.title}</small></Link>
-          ))}</div> : <p className="empty">Lessons you open will appear here.</p>}
+          ))}</div> : <div className="empty-card"><Icon name="clock" size={18} /><span><b>Nothing visited yet</b>The lessons you open will be listed here so you can jump back in.{' '}
+            <Link href="/curriculum">Browse the curriculum</Link></span></div>}
         </section>
         <section className="dash-block" aria-labelledby="bm-h">
           <h2 id="bm-h" className="block-h">Bookmarks</h2>
           {bookmarks.length ? <div className="list">{bookmarks.map(l => (
             <Link key={l!.id} href={`/learn/${l!.id}`}><Icon name="star" size={14} fill className="bm" /><span className="li-t">{l!.title}</span><small>{MODULES.find(m => m.n === l!.module)!.title}</small></Link>
-          ))}</div> : <p className="empty">Star a lesson to keep it here.</p>}
+          ))}</div> : <div className="empty-card"><Icon name="star" size={18} /><span><b>No bookmarks yet</b>Use the star next to a lesson title to keep the lessons you want to revisit here.</span></div>}
         </section>
       </div>
 
@@ -158,9 +159,9 @@ export default function HomeView() {
       {/* 8. Upcoming modules */}
       <section className="dash-section upcoming" aria-labelledby="up-h">
         <div className="section-title"><h2 id="up-h">Coming later</h2><span className="small muted">Planned, not built yet</span></div>
-        <ul className="up-list">
+        {upcoming.length > 0 && <ul className="up-list">
           {upcoming.map(m => <li key={m.n}><Icon name="lock" size={13} /><span>{m.title}</span><small>Stage {m.stage}</small></li>)}
-        </ul>
+        </ul>}
         <details className="capstones">
           <summary className="small">Capstone projects ({CAPSTONES.length}, planned)</summary>
           <ul className="small">{CAPSTONES.map(c => <li key={c}>{c}</li>)}</ul>

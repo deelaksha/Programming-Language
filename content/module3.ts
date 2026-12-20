@@ -23,6 +23,7 @@ export const module3: Lesson[] = [
       { term: 'Comment', meaning: '// to end of line, or /* … */. Ignored by the compiler; written for humans.' },
       { term: 'Exit status', meaning: 'The number main returns; the shell shows it with echo $?. 0 means success.' },
     ],
+    lab: { id: 'pipeline', caption: 'Before stepping your own program: see what gcc does to a C file — preprocessing, compiling, assembling, linking and loading — with the real output of each stage.' },
     program: { code: `// hello.c - the smallest useful C program\n#include <stdio.h>      // declares printf\n\nint main(void)          // execution starts here\n{\n    printf("Hello, world!\\n");   // \\n = newline\n    printf("I am learning C\\n");\n    return 0;           // 0 = success\n}\n`, note: 'Press Next to execute one statement at a time. Watch the call stack: main gets a stack frame when the C runtime calls it.' },
     internals: [
       'Real build: `gcc -Wall -o hello hello.c` then `./hello`. The program is preprocessed, compiled to assembly, assembled into an object file and linked with the C library (Module 4 shows each step).',
@@ -96,6 +97,7 @@ export const module3: Lesson[] = [
       '**Precedence** decides grouping: `*`, `/`, `%` bind tighter than `+` and `-`, so `2 + 3 * 4` is 14. Use parentheses when in doubt.',
     ],
     terms: [{ term: 'Operator', meaning: 'A symbol that computes a value from operands.' }, { term: 'Operand', meaning: 'A value an operator works on.' }, { term: 'Precedence', meaning: 'Which operators group first.' }, { term: 'Associativity', meaning: 'The grouping direction for equal precedence: a - b - c is (a - b) - c.' }],
+    lab: { id: 'cpu', caption: 'What does the processor do for "n = n + 5"? Step through the three real instructions gcc produced, one micro-step at a time.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int a = 17, b = 5;\n    printf("%d %d %d\\n", a + b, a - b, a * b);\n    printf("17 / 5 = %d\\n", a / b);     // integer division\n    printf("17 %% 5 = %d\\n", a % b);    // remainder\n    printf("-7 / 2 = %d, -7 %% 2 = %d\\n", -7 / 2, -7 % 2);\n    int total = 10;\n    total += 5;\n    total *= 2;\n    total -= 3;\n    printf("total = %d\\n", total);\n    printf("%d %d\\n", 2 + 3 * 4, (2 + 3) * 4);\n    return 0;\n}\n`, note: 'Step through the compound assignments and watch total change in the Variables panel.' },
     internals: ['On x86-64, integer division uses the idiv instruction, which produces the quotient and the remainder together. Dividing by zero raises a CPU exception and the kernel sends SIGFPE.', 'Compilers replace division by a constant with a faster multiply-and-shift sequence (visible with gcc -O2 -S, Module 4).'],
     experiments: ['Set b = 0 and step. What happens at the division?', 'Compute an average of 3 and 4 with integers. Why is it 3?'],

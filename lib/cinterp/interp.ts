@@ -19,6 +19,8 @@ interface Frame { id: number; func: string; callLine: number | null; scopes: Map
 
 class RuntimeError extends Error { constructor(public line: number, msg: string) { super(msg); } }
 class StepLimit extends Error {}
+/** A 64-bit result outside ±2^53 cannot be held exactly in a JS number: stop instead of printing a wrong value. */
+class PrecisionLimit extends Error { constructor(public exact: bigint, public type: string) { super(String(exact)); } }
 type Flow = 'normal' | 'break' | 'continue' | { ret: Val | null };
 
 const isInt = (t: CType) => t.k === 'int';
@@ -28,7 +30,9 @@ function wrap(v: bigint, t: CType): number {
   if (t.k === 'ptr') return Number(BigInt.asUintN(64, v));
   if (t.k !== 'int') return Number(v);
   const bits = t.size * 8;
-  return Number(t.signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(bits, v));
+  const r = t.signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(bits, v);
+  if (r > BigInt(Number.MAX_SAFE_INTEGER) || r < BigInt(Number.MIN_SAFE_INTEGER)) throw new PrecisionLimit(r, (t as any).name || `${t.signed ? '' : 'unsigned '}${bits}-bit`);
+  return Number(r);
 }
 
 function promote(t: CType): CType {
@@ -121,10 +125,12 @@ export class Interpreter {
     let big = BigInt.asUintN(size * 8, BigInt(Math.trunc(v)));
     for (let i = 0; i < size; i++) { this.mem.set(addr + i, Number(big & 0xffn)); big >>= 8n; }
   }
-  private rawRead(addr: number, t: CType): number {
+  /** exact = false: for display only (e.g. leftover bytes of an uninitialized variable), never stops the run. */
+  private rawRead(addr: number, t: CType, exact = true): number {
     const size = sizeOf(t);
     let big = 0n;
     for (let i = size - 1; i >= 0; i--) big = (big << 8n) | BigInt(this.mem.get(addr + i) ?? 0);
+    if (!exact && t.k === 'int') return Number(t.signed ? BigInt.asIntN(size * 8, big) : big);
     return wrap(big, t);
   }
   private store(lv: LVal, v: number) {
@@ -203,15 +209,15 @@ export class Interpreter {
       const et = o.t.of; const es = sizeOf(et);
       elements = [];
       for (let i = 0; i < o.t.len; i++) {
-        if (et.k === 'arr') elements.push(`{${Array.from({ length: et.len }, (_, j) => this.formatVal(et.of, this.rawRead(o.addr + i * es + j * sizeOf(et.of), et.of))).join(', ')}}`);
-        else elements.push(this.formatVal(et, this.rawRead(o.addr + i * es, et)));
+        if (et.k === 'arr') elements.push(`{${Array.from({ length: et.len }, (_, j) => this.formatVal(et.of, this.rawRead(o.addr + i * es + j * sizeOf(et.of), et.of, false))).join(', ')}}`);
+        else elements.push(this.formatVal(et, this.rawRead(o.addr + i * es, et, false)));
       }
       if (et.k === 'int' && et.size === 1) {
         let s = ''; for (let i = 0; i < o.t.len; i++) { const b = bytes[i]; s += b === 0 ? '\\0' : b >= 32 && b < 127 ? String.fromCharCode(b) : `\\x${b.toString(16)}`; }
         display = `"${s}"`;
       } else display = `{${elements.join(', ')}}`;
     } else {
-      const v = this.rawRead(o.addr, o.t);
+      const v = this.rawRead(o.addr, o.t, false);
       display = this.formatVal(o.t, v);
       if (o.t.k === 'ptr') { pointsTo = v; pointsToDesc = this.describeAddr(v); }
     }
@@ -408,7 +414,7 @@ export class Interpreter {
         }
         const nv = this.convert(rv, lv.t);
         if (lv.t.k === 'int' && rv.t.k === 'int' && nv.v !== rv.v) this.notes.push(`value ${rv.v} does not fit in ${typeName(lv.t)}; it is converted to ${nv.v} (only the low ${sizeOf(lv.t) * 8} bits are kept)`);
-        const before = lv.obj && !lv.obj.init ? '?' : this.formatVal(lv.t, this.rawRead(lv.addr, lv.t));
+        const before = lv.obj && !lv.obj.init ? '?' : this.formatVal(lv.t, this.rawRead(lv.addr, lv.t, false));
         this.store(lv, nv.v);
         this.notes.push(`${lv.name} ${e.op} ... : ${lv.name} was ${before}, now ${this.formatVal(lv.t, nv.v)} (stored at ${hex(lv.addr)})`);
         return nv;
@@ -585,7 +591,7 @@ export class Interpreter {
       const key = `${f.func}::${d.name}`;
       const o = this.statics.get(key)!; // created once at program start (see run)
       f.scopes[f.scopes.length - 1].set(d.name, o);
-      this.snap('stmt', line, `static local '${d.name}' is NOT created on the stack. It lives in ${o.region === 'data' ? '.data' : '.bss'} for the whole program, was initialized once before main() started, and keeps its value between calls. The initializer does NOT run again here — the current value is ${this.formatVal(o.t, this.rawRead(o.addr, o.t))}.`);
+      this.snap('stmt', line, `static local '${d.name}' is NOT created on the stack. It lives in ${o.region === 'data' ? '.data' : '.bss'} for the whole program, was initialized once before main() started, and keeps its value between calls. The initializer does NOT run again here — the current value is ${this.formatVal(o.t, this.rawRead(o.addr, o.t, false))}.`);
       return;
     }
     const o = this.allocObj(d.name, d.t, 'stack', 'local');
@@ -758,6 +764,9 @@ export class Interpreter {
         this.snaps.length = Math.min(this.snaps.length, MAX_STEPS - 1);
         this.snap('error', err.line, `The program stopped at line ${err.line}.`, err.message);
         exitCode = 139;
+      } else if (err instanceof PrecisionLimit) {
+        this.snaps.length = Math.min(this.snaps.length, MAX_STEPS - 1);
+        this.snap('error', this.curLine, `The simulator stopped at line ${this.curLine}.`, `This step produces the ${err.type} value ${err.exact}, which needs more than 53 bits. The simulator stores numbers in JavaScript doubles and cannot hold it exactly, so it stops rather than show a wrong result. Switch to Real gcc to run this program.`);
       } else if (err instanceof StepLimit) {
         this.snaps.pop();
         this.snap('error', this.curLine, 'Execution stopped by the simulator.', `Step limit reached (${MAX_STEPS} steps). The program may contain an infinite loop — check that the loop condition can become false.`);

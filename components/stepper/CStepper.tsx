@@ -5,6 +5,8 @@ import type { RunResult, Snapshot, VarView } from '@/lib/cinterp/types';
 import { update, useProgress } from '@/lib/progress';
 import { highlightLine } from './highlight';
 import MemoryView from './MemoryView';
+import CallStackView from './CallStackView';
+import { AddressSpaceView, HeapView } from './AddressSpace';
 import Icon from '../ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
@@ -14,7 +16,7 @@ import { setUi, useUi } from '@/lib/ui-prefs';
 import { toast } from '@/lib/toast';
 import { describeOp } from '@/lib/describe-op';
 
-type Tab = 'explain' | 'vars' | 'memory' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build' | 'stats';
+type Tab = 'explain' | 'vars' | 'memory' | 'space' | 'heap' | 'stack' | 'changes' | 'warnings' | 'cpu' | 'syscalls' | 'build' | 'stats';
 export type ExecMode = 'sim' | 'real';
 
 interface Props {
@@ -22,7 +24,10 @@ interface Props {
   exec?: ExecMode;          // default execution mode
   realOnly?: boolean;       // the program uses C the simulator does not support
   stdin?: string;
+  /** starter programs offered in a picker (the playground) */
+  examples?: Example[];
 }
+export interface Example { id: string; title: string; code: string; mode: ExecMode; stdin?: string; about: string }
 
 let sandboxCheck: Promise<boolean> | null = null;
 function checkSandbox() {
@@ -39,7 +44,7 @@ function flatVars(s: Snapshot): Map<string, VarView> {
   return m;
 }
 
-export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '' }: Props) {
+export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples }: Props) {
   const prog = useProgress();
   const saved = storageKey ? prog.code[storageKey] : undefined;
   const [code, setCode] = useState(initialCode);
@@ -100,7 +105,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         setTab('explain');
         return;
       }
-      const snaps = realToSnapshots(j.result);
+      const snaps = realToSnapshots(j.result, src);
       const warns = [...j.result.compile.output.matchAll(/prog\.c:(\d+):\d+: warning: ([^\n]*)/g)].map(m => ({ step: 0, line: +m[1], message: `gcc: ${m[2]}` }));
       setResult({ ok: true, snapshots: snaps, output: j.result.trace?.stdout ?? '', exitCode: j.result.trace?.exitCode ?? j.result.run?.exitCode ?? null, allWarnings: warns });
     } catch (e) {
@@ -192,17 +197,21 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const ce = result?.compileError;
 
   const advanced = prog.settings.advancedPanels;
+  // the whole-process views: always in the playground, in lessons with Advanced panels or a Real run
+  const memoryTabs = !!examples || advanced || execMode === 'real';
   const running = mode === 'run' && !ce && snaps.length > 0;
   // tabs: essentials always; the full debugger set in Advanced mode; real-mode tabs whenever running for real
   const tabList: [Tab, string][] = [
-    ['explain', 'What happened'], ['vars', 'Variables'], ['memory', 'Memory'], ['stack', 'Call stack'],
+    ['explain', 'What happened'], ['vars', 'Variables'], ['memory', 'Memory'],
+    ...(memoryTabs ? [['space', 'Address space'] as [Tab, string], ['heap', 'Heap'] as [Tab, string]] : []),
+    ['stack', 'Call stack'],
     ...(advanced ? [['changes', 'Changes'] as [Tab, string]] : []),
     ['warnings', 'Warnings'],
     ...((execMode === 'real' || advanced) ? [['cpu', 'Registers / Asm'] as [Tab, string]] : []),
     ...(execMode === 'real' ? [['syscalls', 'System calls'] as [Tab, string], ['build', 'Build & run'] as [Tab, string]] : []),
     ...(advanced ? [['stats', 'Statistics'] as [Tab, string]] : []),
   ];
-  useEffect(() => { if (!tabList.some(([t]) => t === tab)) setTab('explain'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [advanced, execMode]);
+  useEffect(() => { if (!tabList.some(([t]) => t === tab)) setTab('explain'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [advanced, execMode, memoryTabs]);
 
   const stats = useMemo(() => {
     if (!snaps.length) return null;
@@ -262,6 +271,13 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           {mode === 'edit'
             ? <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile and run (Ctrl+Enter)"><Icon name="play" size={14} fill />Run</button>
             : <button onClick={() => { setMode('edit'); setPlaying(false); }} data-tip="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
+          {examples && <select className="small ex-pick" aria-label="Load an example program" value="" disabled={loading}
+            onChange={e => { const ex = examples.find(x => x.id === e.target.value); if (!ex) return;
+              if (code !== initialCode && !examples.some(x => x.code === code) && !confirm('Replace the code in the editor with this example?')) return;
+              const m = ex.mode === 'real' && available === false ? 'sim' : ex.mode;
+              setCode(ex.code); setStdinText(ex.stdin ?? ''); setExecMode(m); save(ex.code); setMode('edit'); setResult(null); setReal(null);
+              setTab(/malloc|free\(/.test(ex.code) && m === 'real' ? 'heap' : 'explain'); toast(`Loaded “${ex.title}”: ${ex.about}`); }}>
+            <option value="">Examples…</option>{examples.map(x => <option key={x.id} value={x.id}>{x.title}{x.mode === 'real' ? ' (Real gcc)' : ''}</option>)}</select>}
           {execMode === 'real' && mode === 'run' && <button className={`ghost ${loading ? '' : ''}`} onClick={() => compile(code)} disabled={loading} data-tip="Compile and run again in a fresh sandbox"><Icon name="restart" size={14} /><span className="lbl">Re-run</span></button>}
         </div>
         {running && <>
@@ -367,13 +383,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         </div>
         {showInsp && <><div className="splitter" onPointerDown={dragSplit} onKeyDown={splitKey} role="separator" aria-orientation="vertical" aria-label="Resize panels" aria-valuenow={Math.round(split)} aria-valuemin={25} aria-valuemax={80} tabIndex={0} />
         <div className="insp">
-          <div className="tabs" role="tablist" aria-label="Inspector">
-            {tabList.map(([t, label]) => (
-              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-                {label}{t === 'warnings' && warnCount > 0 && <span className="badge" aria-label={`${warnCount} warnings`}>{warnCount}</span>}
-              </button>
-            ))}
-          </div>
+          <InspectorTabs list={tabList} tab={tab} setTab={setTab} warnCount={warnCount} />
           <div className="tab-body" role="tabpanel">
             {loading && <div className="callout info" role="status"><Icon name="clock" /><div>Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)</div></div>}
             {runError && <div className="callout err" role="alert"><Icon name="warn" /><div>{runError}</div></div>}
@@ -438,20 +448,12 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
               </div>
             )}
             {!ce && cur && tab === 'vars' && <VarsPanel snap={cur} changed={changedSet} />}
-            {!ce && cur && tab === 'memory' && <MemoryView snap={cur} changed={changedSet} real={execMode === 'real'} />}
-            {!ce && cur && tab === 'stack' && (
-              <div>
-                <p className="small muted">Top of the stack first. Each active call has its own frame; it is created when the function is called and removed when it returns.</p>
-                {cur.frames.length === 0 && <p className="empty">No frames: the program has not entered main yet, or it has finished.</p>}
-                {[...cur.frames].reverse().map((f, i) => (
-                  <div key={f.id} className={`frame ${i === 0 ? 'top enter' : ''}`}>
-                    <div className="fh"><b>#{i} {f.func}({f.args})</b><span className="muted">{f.callLine ? `called from line ${f.callLine}` : 'called by the C runtime'}</span></div>
-                    <div className="small" style={{ padding: '6px 12px' }}>{f.vars.length} local object(s) · frame near {f.vars[0] ? '0x' + Math.max(...f.vars.map(v => v.addr)).toString(16) : '—'}</div>
-                  </div>
-                ))}
-                <div className="small muted">Like gdb’s <code>bt</code> (backtrace).</div>
-              </div>
-            )}
+            {!ce && cur && tab === 'memory' && <MemoryView snap={cur} prev={prev} changed={changedSet} real={execMode === 'real'} />}
+            {!ce && cur && tab === 'space' && <AddressSpaceView snap={cur} prev={prev} real={execMode === 'real'} />}
+            {!ce && cur && tab === 'heap' && <HeapView snap={cur} real={execMode === 'real'} />}
+            {!ce && cur && tab === 'stack' && (cur.frames.length
+              ? <CallStackView snap={cur} prev={prev} real={execMode === 'real'} />
+              : <p className="empty">No frames: the program has not entered main yet, or it has finished.</p>)}
             {!ce && cur && tab === 'changes' && (
               diffs.length ? (
                 <table className="vars"><tbody>
@@ -554,6 +556,46 @@ function VarsPanel({ snap, changed }: { snap: Snapshot; changed: Set<number> }) 
       {globals.length > 0 && (
         <div className="frame"><div className="fh"><b>Globals &amp; statics</b><span className="muted">exist for the whole program</span></div>
           <table className="vars"><tbody>{globals.map(row)}</tbody></table></div>
+      )}
+    </div>
+  );
+}
+
+const ESSENTIAL: Tab[] = ['explain', 'vars', 'memory'];
+/** Essential tabs stay in one row; everything else lives in one "More" menu, so the tab row never wraps. */
+function InspectorTabs({ list, tab, setTab, warnCount }: { list: [Tab, string][]; tab: Tab; setTab: (t: Tab) => void; warnCount: number }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('mousedown', close); window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
+  }, [open]);
+  const ess = list.filter(([t]) => ESSENTIAL.includes(t));
+  const more = list.filter(([t]) => !ESSENTIAL.includes(t));
+  const curMore = more.find(([t]) => t === tab);
+  const badge = (t: Tab) => t === 'warnings' && warnCount > 0 ? <span className="badge" aria-label={`${warnCount} warnings`}>{warnCount}</span> : null;
+  return (
+    <div className="tabs" role="tablist" aria-label="Inspector">
+      {ess.map(([t, label]) => (
+        <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{label}</button>
+      ))}
+      {curMore && <button role="tab" aria-selected className="on">{curMore[1]}{badge(curMore[0])}</button>}
+      {more.length > 0 && (
+        <div className="tab-more" ref={ref}>
+          <button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)} className="tab-more-btn">
+            More{warnCount > 0 && tab !== 'warnings' && <span className="badge" aria-label={`${warnCount} warnings`}>{warnCount}</span>}<Icon name="chevronDown" size={13} />
+          </button>
+          {open && (
+            <div className="popover tab-menu" role="menu" aria-label="More inspector panels">
+              {more.map(([t, label]) => (
+                <button key={t} role="menuitemradio" aria-checked={tab === t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setOpen(false); }}>
+                  {label}{badge(t)}</button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

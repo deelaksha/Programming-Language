@@ -1,12 +1,14 @@
 // Converts a RealResult (gdb trace) into the Snapshot list used by the stepper panels.
 // Snapshots in real mode describe the state where gdb STOPPED, i.e. BEFORE the highlighted line runs.
-import type { FrameView, Snapshot, VarView } from '../cinterp/types';
-import type { RealResult, RealVar } from './types';
+import type { FrameView, HeapBlock, Snapshot, VarView } from '../cinterp/types';
+import type { MapEntry, RealResult, RealVar } from './types';
 
 const hex = (n: number) => '0x' + n.toString(16);
 
-export function regionClassifier(r: RealResult) {
+/** maps: the mappings at a given step (they change as the heap grows or mmap/munmap run); default: at start. */
+export function regionClassifier(r: RealResult, maps?: MapEntry[]) {
   const t = r.trace!;
+  const mapList = maps ?? t.maps;
   const sec = (name: string) => t.sections.find(s => s.name === name);
   const within = (a: number, s?: { start: number; end: number }) => !!s && a >= s.start && a < s.end;
   return (addr: number | null | undefined): VarView['region'] => {
@@ -15,7 +17,7 @@ export function regionClassifier(r: RealResult) {
     if (within(addr, sec('.data'))) return 'data';
     if (within(addr, sec('.rodata'))) return 'rodata';
     if (within(addr, sec('.text'))) return 'text';
-    const m = t.maps.find(x => addr >= x.start && addr < x.end);
+    const m = mapList.find(x => addr >= x.start && addr < x.end);
     if (!m) return 'other';
     if (m.path === '[stack]') return 'stack';
     if (m.path === '[heap]') return 'heap';
@@ -36,13 +38,53 @@ function view(v: RealVar, region: (a: number | null) => VarView['region'], kind:
 
 const sameBytes = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export function realToSnapshots(r: RealResult): Snapshot[] {
+/** glibc malloc chunk size field: size in the high bits, flags in the low 3 (PREV_INUSE 1, IS_MMAPPED 2, NON_MAIN_ARENA 4). */
+export function decodeChunk(field: number) {
+  const size = field - (field % 8);
+  const mmapped = (field & 2) !== 0;
+  return { size, prevInUse: (field & 1) !== 0, mmapped, usable: Math.max(0, size - (mmapped ? 16 : 8)) };
+}
+
+const FREE_CALL = /\bfree\s*\(\s*([A-Za-z_]\w*)\s*\)/g;
+
+export function realToSnapshots(r: RealResult, src?: string): Snapshot[] {
   const t = r.trace;
   if (!t) return [];
-  const region = regionClassifier(r);
+  const srcLines = src?.split('\n') ?? [];
+  let curMaps: MapEntry[] = t.maps;
+  const freed = new Map<number, number>();            // block address -> line of the free() call
+  const lastTarget = new Map<string, number>();      // pointer variable -> address it held at the previous step
   const snaps: Snapshot[] = [];
   let prevAll = new Map<number, number[]>();
   t.steps.forEach((s, i) => {
+    if (s.maps) curMaps = s.maps;
+    const region = regionClassifier(r, curMaps);
+    // free(p) on the line that just ran (prev.line): the block p pointed to is now free. Inferred from the
+    // source text; memory itself does not record it (glibc keeps the size field and reuses the payload).
+    const ranLine = i > 0 ? t.steps[i - 1].line : null;
+    if (ranLine) for (const fm of (srcLines[ranLine - 1] ?? '').matchAll(FREE_CALL)) {
+      const pv = [...t.steps[i - 1].frames.flatMap(f => f.vars), ...t.steps[i - 1].globals].find(v => v.name === fm[1] && v.isPointer);
+      if (pv?.pointsTo) freed.set(pv.pointsTo, ranLine);
+    }
+    const rawVars = [...s.frames.flatMap(f => f.vars.map(v => ({ v, key: `${f.func}|${v.name}`, label: `${v.name} in ${f.func}()` }))), ...s.globals.map(v => ({ v, key: `g|${v.name}`, label: v.name }))];
+    rawVars.forEach(({ v, key }) => {
+      if (!v.isPointer) return;
+      // a pointer that newly receives an address that was freed: malloc reused the block
+      if (v.pointsTo && lastTarget.get(key) !== v.pointsTo && freed.has(v.pointsTo) && freed.get(v.pointsTo) !== ranLine) freed.delete(v.pointsTo);
+      lastTarget.set(key, v.pointsTo ?? 0);
+    });
+    const blocks = new Map<number, HeapBlock>();
+    rawVars.forEach(({ v, label }) => {
+      if (!v.isPointer || !v.pointsTo || v.chunkField === undefined) return;
+      const m = curMaps.find(x => v.pointsTo! >= x.start && v.pointsTo! < x.end);
+      const b = blocks.get(v.pointsTo) ?? { addr: v.pointsTo, chunkField: v.chunkField, ptrs: [], mapping: m ? (m.path === '[heap]' ? 'heap' : 'mmap') : 'gone', ...(freed.has(v.pointsTo) ? { freedAtLine: freed.get(v.pointsTo) } : {}) } as HeapBlock;
+      b.ptrs.push(label); blocks.set(v.pointsTo, b);
+    });
+    // pointers whose target is no longer mapped at all (for example after free() of an mmap'd block)
+    rawVars.forEach(({ v, label }) => {
+      if (!v.isPointer || !v.pointsTo || blocks.has(v.pointsTo) || !freed.has(v.pointsTo)) return;
+      if (!curMaps.some(x => v.pointsTo! >= x.start && v.pointsTo! < x.end)) blocks.set(v.pointsTo, { addr: v.pointsTo, chunkField: 0, ptrs: [label], mapping: 'gone', freedAtLine: freed.get(v.pointsTo) });
+    });
     const userFrames = s.frames;
     // frames come innermost-first from gdb; panels want main at index 0
     const ordered = [...userFrames].reverse();
@@ -63,9 +105,10 @@ export function realToSnapshots(r: RealResult): Snapshot[] {
       if (v.isPointer && v.pointsTo && region(v.pointsTo) === 'heap' && !seen.has(v.pointsTo)) {
         seen.add(v.pointsTo);
         const src = [...s.frames.flatMap(f => f.vars), ...s.globals].find(x => x.pointsTo === v.pointsTo);
+        const blk = blocks.get(v.pointsTo); const ck = blk && blk.chunkField ? decodeChunk(blk.chunkField) : null;
         globals.push({
           name: `*${v.name} (heap)`, type: 'heap bytes', addr: v.pointsTo, size: 16, bytes: src?.targetBytes ?? [],
-          display: 'first 16 bytes shown — gdb does not know the allocation size', region: 'heap', initialized: true,
+          display: (ck ? `malloc block: glibc chunk of ${ck.size} bytes (${ck.usable} usable)` : 'heap bytes') + `${blk?.freedAtLine ? `, freed at line ${blk.freedAtLine}` : ''} — first 16 bytes shown`, region: 'heap', initialized: true,
           isPointer: false, kind: 'global',
         });
       }
@@ -76,6 +119,12 @@ export function realToSnapshots(r: RealResult): Snapshot[] {
       if (!v.isPointer || !v.pointsTo) return;
       const tgt = all.find(o => o !== v && v.pointsTo! >= o.addr && v.pointsTo! < o.addr + Math.max(1, o.size));
       if (tgt) { const off = v.pointsTo - tgt.addr; v.pointsToDesc = off ? `${tgt.name} + ${off} bytes` : `&${tgt.name}`; }
+    });
+    all.forEach(v => {
+      const b = v.isPointer && v.pointsTo ? blocks.get(v.pointsTo) : undefined;
+      if (!b) return;
+      const what = b.mapping === 'gone' ? 'unmapped memory' : b.mapping === 'mmap' ? 'a malloc block in its own mmap mapping' : v.pointsToDesc ?? 'heap memory';
+      v.pointsToDesc = b.freedAtLine ? `${what} — freed at line ${b.freedAtLine} (dangling)` : what;
     });
     const now = new Map(all.map(v => [v.addr, v.bytes]));
     const changed = i === 0 ? [] : all.filter(v => { const p = prevAll.get(v.addr); return !p || !sameBytes(p, v.bytes); }).map(v => v.addr);
@@ -103,7 +152,8 @@ export function realToSnapshots(r: RealResult): Snapshot[] {
       step: i, line: s.line ?? 0, kind: i === 0 ? 'start' : error ? 'error' : 'stmt', func: s.func,
       caller: userFrames[1]?.func ?? null, depth: frames.length, explanation, frames, globals,
       output: t.stdout.slice(0, s.outLen), changed, warnings: [], error,
-      real: { regs: s.regs, pc: s.pc, asmFunc: s.frames.find(f => f.user)?.func ?? null, signal: s.signal, interrupted: s.interrupted },
+      real: { regs: s.regs, pc: s.pc, asmFunc: s.frames.find(f => f.user)?.func ?? null, signal: s.signal, interrupted: s.interrupted,
+        maps: curMaps, heap: [...blocks.values()].sort((a, b) => a.addr - b.addr) },
     });
   });
   const last = snaps[snaps.length - 1];

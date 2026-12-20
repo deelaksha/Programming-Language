@@ -14,5 +14,5 @@ export function generateMetadata({ params }: { params: { id: string } }) {
 export default function Page({ params }: { params: { id: string } }) {
   const l = lessonById(params.id);
   if (!l || l.status !== 'ready') notFound();
-  return <LessonView id={params.id} />;
+  return <LessonView id={params.id} lesson={l} />;
 }

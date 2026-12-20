@@ -1,0 +1,9 @@
+// Real strace output captured on x86-64 Ubuntu 24.04 (glibc 2.39, strace 6.8, kernel 7.0.0-43-generic)
+// for the program below; each capture starts with the command line used. Shown in the stdio buffering lab.
+export const STDIO_CAPTURE_SRC = "#include <stdio.h>\nint main(void){ printf(\"hello \"); printf(\"world\\n\"); printf(\"bye\\n\"); fprintf(stderr, \"err\\n\"); return 0; }";
+export const STDIO_CAPTURES: Record<'line' | 'full' | 'pipe' | 'none', { title: string; text: string }> = {
+  line: { title: "stdout is a terminal (pseudo-terminal via script)", text: "$ script -qc \"strace -e trace=write -o trace.txt ./buf\" /dev/null   (stdout is a pseudo-terminal)\nwrite(1, \"hello world\\n\", 12)           = 12\nwrite(1, \"bye\\n\", 4)                    = 4\nwrite(2, \"err\\n\", 4)                    = 4\n+++ exited with 0 +++" },
+  full: { title: "stdout redirected to a file", text: "$ strace -e trace=write -o trace.txt ./buf > out.txt   (stdout is a regular file)\nwrite(2, \"err\\n\", 4)                    = 4\nwrite(1, \"hello world\\nbye\\n\", 16)      = 16\n+++ exited with 0 +++" },
+  pipe: { title: "stdout is a pipe", text: "$ strace -e trace=write -o trace.txt ./buf | cat   (stdout is a pipe)\nwrite(2, \"err\\n\", 4)                    = 4\nwrite(1, \"hello world\\nbye\\n\", 16)      = 16\n+++ exited with 0 +++" },
+  none: { title: "setvbuf(stdout, NULL, _IONBF, 0) added first", text: "$ strace -e trace=write -o trace.txt ./bufnb > out.txt   (setvbuf(stdout, NULL, _IONBF, 0) first)\nwrite(1, \"hello \", 6)                   = 6\nwrite(1, \"world\", 5)                    = 5\nwrite(1, \"\\n\", 1)                       = 1\nwrite(1, \"bye\", 3)                      = 3\nwrite(1, \"\\n\", 1)                       = 1\nwrite(2, \"err\\n\", 4)                    = 4\n+++ exited with 0 +++" },
+};

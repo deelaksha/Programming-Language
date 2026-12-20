@@ -8,9 +8,11 @@ export interface UiPrefs {
   inspCollapsed: boolean;
   termCollapsed: boolean;
   wrap: boolean;            // word-wrap long code lines
+  sbWidth: number;          // sidebar width, px (260–360)
+  sbExpanded: Record<string, boolean>;   // module number -> expanded in the sidebar
 }
 const KEY = 'b2h-ui-v1';
-const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 54, inspCollapsed: false, termCollapsed: false, wrap: false };
+const DEFAULTS: UiPrefs = { sidebarClosed: false, split: 54, inspCollapsed: false, termCollapsed: false, wrap: false, sbWidth: 288, sbExpanded: {} };
 let state = DEFAULTS, loaded = false;
 const ls = new Set<() => void>();
 
@@ -25,6 +27,7 @@ export function setUi(patch: Partial<UiPrefs>) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* quota */ }
   ls.forEach(l => l());
 }
+export const SB_MIN = 260, SB_MAX = 360;
 export function useUi(): UiPrefs {
   return useSyncExternalStore(l => { ls.add(l); return () => ls.delete(l); }, () => { load(); return state; }, () => DEFAULTS);
 }

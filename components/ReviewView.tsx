@@ -1,13 +1,15 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { lessonById } from '@/content/curriculum';
+import { lessonById } from '@/content/catalog';
+import type { QuizQ } from '@/lib/lesson-types';
 import { recordReview, REVIEW_INTERVALS, useProgress } from '@/lib/progress';
 import { QuizQuestion } from './LessonView';
 import Icon from './ui/Icon';
 
 /** Spaced repetition: completed lessons come back after 1, 3, 7, 16 and 35 days; a wrong answer resets the interval. */
-export default function ReviewView() {
+/** `quizzes` (lesson id → questions) comes from the server page; the catalog has only metadata. */
+export default function ReviewView({ quizzes }: { quizzes: Record<string, QuizQ[]> }) {
   const prog = useProgress();
   const [now] = useState(() => Date.now());
   const due = useMemo(() => Object.entries(prog.review).filter(([, r]) => r.due <= now).map(([id]) => id), [prog.review, now]);
@@ -30,9 +32,9 @@ export default function ReviewView() {
         <div className="callout info"><Icon name="info" /><div>Nothing is due right now. {Object.keys(prog.review).length === 0 ? 'Complete a lesson (its practical task) to start your review schedule.' : 'Come back when the next review is due.'}</div></div>
       )}
       {due.map(id => {
-        const l = lessonById(id); if (!l || !l.quiz.length) return null;
+        const l = lessonById(id); const quiz = quizzes[id]; if (!l || !quiz?.length) return null;
         const box = prog.review[id]?.box ?? 0;
-        const q = l.quiz[(box + Math.floor(now / 86400000)) % l.quiz.length];
+        const q = quiz[(box + Math.floor(now / 86400000)) % quiz.length];
         return (
           <div key={id} className="review-item">
             <div className="eyebrow"><Link href={`/learn/${id}`}>{l.title}</Link><span>· interval {REVIEW_INTERVALS[box]} days</span>

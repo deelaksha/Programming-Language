@@ -1,0 +1,63 @@
+/* Module 14 labs: device drivers. Every class starts with .m14- */
+.m14-in { width: 9.5em; max-width: 100%; }
+.m14-in-s { width: 3.2em; }
+.m14-code { margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: none; }
+.m14-nic-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: var(--s4); align-items: start; }
+@media (max-width: 820px) { .m14-nic-grid { grid-template-columns: minmax(0, 1fr); } }
+.m14-col { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.m14-ring { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.m14-slot { border: 1.5px solid var(--border); border-radius: var(--r-sm); padding: 6px 8px; background: var(--surface-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m14-slot-h { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.m14-own { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; border: 1px solid currentColor; }
+.m14-own-device { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+.m14-own-device .m14-own { color: var(--accent-text); background: var(--accent-soft); }
+.m14-own-done { border-color: color-mix(in srgb, var(--ok) 60%, var(--border)); background: var(--ok-soft); }
+.m14-own-done .m14-own { color: var(--ok-text); }
+.m14-own-driver .m14-own { color: var(--cpu); background: var(--cpu-soft); }
+.m14-own-empty { border-style: dashed; }
+.m14-own-empty .m14-own { color: var(--text-3); }
+.m14-cur { outline: 2.5px solid var(--viz-focus); outline-offset: 1px; background: var(--focus-soft); }
+.m14-marks { display: flex; flex-wrap: wrap; gap: 3px; min-height: 18px; }
+.m14-mark { font-family: var(--mono); font-size: 10.5px; font-weight: 700; padding: 0 4px; border-radius: 4px; background: var(--surface-3); color: var(--text); }
+.m14-mark-RDT { background: var(--cpu-soft); }
+.m14-mark-RDH { background: var(--accent-soft); }
+.m14-mark-ntc { background: var(--data-soft); }
+.m14-regs { width: 100%; font-size: 13px; }
+.m14-regs th, .m14-regs td { padding: 3px 8px; }
+.m14-hot td, .m14-hot th { background: var(--focus-soft); }
+.m14-hot th::after { content: " ◀"; color: var(--viz-focus); }
+.m14-cfg { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; max-width: 100%; }
+.m14-cfg-row { display: flex; gap: 3px; align-items: center; }
+.m14-cfg-off { width: 3em; flex: none; }
+.m14-cfg-b { flex: none; width: 2.1em; text-align: center; font-size: 12.5px; padding: 2px 0; border-radius: 4px; border: 1px solid var(--border); background: var(--surface-2); cursor: default; }
+.m14-cfg-f { border-color: color-mix(in srgb, var(--data) 50%, var(--border)); }
+.m14-cfg-bar { border-color: color-mix(in srgb, var(--cpu) 60%, var(--border)); background: var(--cpu-soft); }
+.m14-cfg-b:focus-visible { outline: 2px solid var(--accent); }
+.m14-bars { font-size: 13px; }
+.m14-steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.m14-steps li { padding: 2px 6px; border-radius: 4px; }
+.m14-steps li.m14-cur { outline-width: 2px; }
+.m14-steps li.m14-done { color: var(--text-2); }
+.m14-split { display: flex; flex-wrap: wrap; gap: 4px; }
+.m14-f { display: flex; flex-direction: column; padding: 4px 10px; border-radius: var(--r-sm); border: 1px solid var(--border); min-width: 0; }
+.m14-f small { font-size: 11px; color: var(--text-2); }
+.m14-f1 { background: var(--accent-soft); } .m14-f2 { background: var(--cpu-soft); } .m14-f3 { background: var(--data-soft); }
+.m14-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s4); }
+@media (max-width: 720px) { .m14-two { grid-template-columns: minmax(0, 1fr); } }
+.m14-map { font-size: 13px; width: 100%; }
+.m14-tlb { margin: 0 0 var(--s2); padding-left: 1.4em; font-size: 13px; }
+.m14-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s2); }
+.m14-wave-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+.m14-wave { display: block; width: 100%; height: auto; }
+.m14-wv-line { fill: none; stroke: var(--data); stroke-width: 2; }
+.m14-wv-name { font-size: 12px; font-weight: 700; fill: var(--text); }
+.m14-wv-lab { font-size: 9.5px; fill: var(--text-2); }
+.m14-wv-lab.on { fill: var(--viz-focus); font-weight: 700; }
+.m14-wv-gt { font-size: 9.5px; fill: var(--text-2); }
+.m14-wv-grp { stroke: var(--border-strong); stroke-width: 1.2; }
+.m14-wv-cur { fill: var(--focus-soft); stroke: var(--viz-focus); stroke-width: 1.2; }
+.m14-wv-dim { fill: var(--surface-2); opacity: .72; }
+@media (prefers-reduced-motion: no-preference) { .m14-slot, .m14-hot td { transition: background-color .25s, border-color .25s; } }
+.m14-seg { flex-wrap: wrap; max-width: 100%; height: auto; }
+.m14-sel { max-width: min(100%, 26rem); }
+.lab-inputs label:has(.m14-sel) { max-width: 100%; min-width: 0; }

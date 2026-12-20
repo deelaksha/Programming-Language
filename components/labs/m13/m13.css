@@ -1,0 +1,90 @@
+/* Module 13 labs. Every class starts with .m13- */
+
+/* ---- sk_buff byte strip ---- */
+.m13-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(24px, 1fr)); gap: 15px 2px; max-width: 100%; padding-top: 14px; overflow-x: clip; }
+.m13-cell { position: relative; min-width: 0; height: 30px; display: grid; place-items: center; border-radius: 3px; border: 1px solid var(--border);
+  font-family: var(--mono); font-size: 11px; color: var(--text); background: var(--surface); }
+.m13-cell.z-head, .m13-cell.z-tailr { color: var(--text-3); background: repeating-linear-gradient(135deg, var(--surface-2) 0 3px, var(--surface) 3px 6px); }
+.m13-cell.z-in { border-color: var(--data); border-width: 2px; }
+.m13-cell.z-head.l-eth, .m13-cell.z-head.l-ip, .m13-cell.z-head.l-udp, .m13-cell.z-head.l-vlan, .m13-cell.z-head.l-pay { opacity: .55; }
+.m13-cell.z-shinfo { background: var(--cpu-soft); border-style: dashed; color: var(--text-2); }
+.m13-cell.l-eth { background: var(--accent-soft); }
+.m13-cell.l-vlan { background: var(--focus-soft); }
+.m13-cell.l-ip { background: var(--cpu-soft); }
+.m13-cell.l-udp { background: color-mix(in srgb, var(--ok) 18%, var(--surface)); }
+.m13-cell.l-pay { background: var(--data-soft); }
+.m13-cell.w { outline: 2px solid var(--viz-focus); outline-offset: -1px; }
+.m13-mark { position: absolute; top: -14px; left: 0; font-size: 9.5px; line-height: 12px; white-space: nowrap; color: var(--viz-focus); font-weight: 700; z-index: 1; }
+.m13-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--text-2); }
+.m13-key { display: inline-flex; align-items: center; gap: 5px; }
+.m13-key i { font-style: normal; font-family: var(--mono); font-size: 11px; width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 3px; }
+.m13-key.l-eth i { background: var(--accent-soft); } .m13-key.l-vlan i { background: var(--focus-soft); } .m13-key.l-ip i { background: var(--cpu-soft); }
+.m13-key.l-udp i { background: color-mix(in srgb, var(--ok) 18%, var(--surface)); } .m13-key.l-pay i { background: var(--data-soft); }
+.m13-key.z-head i, .m13-key.z-tailr i { background: repeating-linear-gradient(135deg, var(--surface-2) 0 3px, var(--surface) 3px 6px); }
+.m13-key.z-shinfo i { background: var(--cpu-soft); border-style: dashed; }
+.m13-ops { margin: 0; padding-left: 22px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.m13-ops li { color: var(--text-3); overflow-wrap: anywhere; }
+.m13-ops li.done { color: var(--text-2); }
+.m13-ops li.on { color: var(--text); font-weight: 600; }
+.m13-ops li.on::marker { color: var(--viz-focus); }
+.m13-ops li.bad .m13-flag { color: var(--err); }
+.m13-try { border: 1px solid var(--border); border-radius: var(--r); padding: var(--s2) var(--s3) var(--s3); margin: 0; min-width: 0; }
+.m13-src summary { cursor: pointer; color: var(--text-2); }
+.m13-pre { max-height: 340px; white-space: pre; font-size: 12.5px; line-height: 18px; padding: 8px 10px; border-radius: var(--r-sm); }
+
+/* ---- RX/TX path ---- */
+.m13-ctxbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.m13-ctx { font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border); color: var(--text-3); }
+.m13-ctx.on { color: var(--text); border-color: var(--viz-focus); background: var(--focus-soft); font-weight: 600; }
+.m13-path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.m13-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 6px 8px;
+  border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-sm); background: var(--surface); color: var(--text-3); min-width: 0; }
+.m13-stage.c-hw { border-left-color: var(--text-3); }
+.m13-stage.c-hardirq { border-left-color: var(--err); }
+.m13-stage.c-softirq { border-left-color: var(--cpu); }
+.m13-stage.c-process { border-left-color: var(--data); }
+.m13-stage.done { color: var(--text-2); }
+.m13-stage.on { color: var(--text); background: var(--focus-soft); border-color: var(--viz-focus); box-shadow: 0 0 0 1px var(--viz-focus); }
+.m13-sn { grid-row: 1 / span 2; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 1px solid var(--border); }
+.m13-stage.done .m13-sn { color: var(--ok-text); border-color: var(--ok); }
+.m13-stage.on .m13-sn { border-color: var(--viz-focus); color: var(--text); font-weight: 700; }
+.m13-sl { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.m13-sc { font-size: 11px; color: var(--text-3); }
+.m13-detail .val span { font-size: 13px; }
+
+/* ---- netfilter diagram ---- */
+.m13-nf { width: 100%; max-width: 680px; height: auto; display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); }
+.m13-nf marker path { fill: var(--text-3); }
+.m13-nfl { stroke: var(--border-strong); stroke-width: 2; }
+.m13-nfl.on { stroke: var(--accent); stroke-width: 3; }
+.m13-nfb rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
+.m13-nfb.k-hook rect { stroke: var(--cpu); }
+.m13-nfb.k-route rect { stroke-dasharray: 4 3; }
+.m13-nfb text { font-size: 14px; font-weight: 600; fill: var(--text-2); }
+.m13-nfb.done rect { fill: var(--accent-soft); }
+.m13-nfb.done text, .m13-nfb.on text { fill: var(--text); }
+.m13-nfb.on rect { fill: var(--focus-soft); stroke: var(--viz-focus); stroke-width: 3; }
+.m13-nfb.drop rect { fill: color-mix(in srgb, var(--err) 22%, var(--surface)); stroke: var(--err); }
+.m13-nfb .m13-nfrule { font-size: 12px; fill: var(--err); font-weight: 700; }
+.m13-nflist { margin: 0; padding-left: 22px; display: flex; flex-wrap: wrap; gap: 2px 22px; color: var(--text-2); }
+
+/* ---- GSO ---- */
+.m13-gso { display: flex; flex-direction: column; gap: 10px; }
+.m13-gso-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.m13-gso-tag { font-size: 12px; color: var(--text-2); min-width: 80px; }
+.m13-gso-bar { display: flex; flex: 1; min-width: 0; height: 28px; gap: 1px; }
+.m13-segs { display: flex; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.m13-seg { display: flex; min-width: 64px; height: 28px; gap: 1px; flex-basis: 0; }
+.m13-seg .m13-pl { flex-grow: 1; }
+.m13-seg.ghost { opacity: .25; }
+.m13-seg.cur { outline: 2px solid var(--viz-focus); outline-offset: 2px; border-radius: 3px; }
+.m13-hdr { flex: 0 0 auto; padding: 0 4px; display: grid; place-items: center; font-size: 10.5px; font-family: var(--mono); background: var(--cpu-soft); border: 1px solid var(--cpu); border-radius: 3px; }
+.m13-pl { flex-basis: 0; min-width: 0; display: grid; place-items: center; font-size: 11px; font-family: var(--mono); overflow: hidden; border: 1px solid var(--border); border-radius: 3px; color: var(--text-3); }
+.m13-pl.have { background: var(--data-soft); border-color: var(--data); color: var(--text); }
+.m13-pl.cur { outline: 2px solid var(--viz-focus); outline-offset: -2px; }
+.m13-tab td, .m13-tab th { white-space: nowrap; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .m13-cell, .m13-stage, .m13-nfb rect, .m13-seg { transition: background-color .25s, opacity .25s, border-color .25s; }
+}
+:root[data-motion="reduced"] .m13-cell, :root[data-motion="reduced"] .m13-stage, :root[data-motion="reduced"] .m13-seg { transition: none; }
