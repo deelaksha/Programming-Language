@@ -89,7 +89,7 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
       {effective === 'stack' && trace && now && full ? <CallStackTower snaps={trace.snaps} idx={trace.idx} now={now} full={full} stepKey={stepKey} beginner={beginner} />
         : effective === 'tree' && trace && now && full ? <RecursionTree now={now} full={full} idx={trace.idx} stepKey={stepKey} />
         : effective === 'history' && trace ? <ValueHistory snaps={trace.snaps} idx={trace.idx} stepKey={stepKey} />
-        : <OpDiagram scene={effective === 'pointers' && pointers ? pointers : scene} view={effective} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} frameNames={frameNames} />}
+        : <OpDiagram scene={effective === 'pointers' && pointers ? pointers : scene} view={effective} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} frameNames={frameNames} manual={view === 'objects'} />}
 
       <p className="vz-summary" aria-live="polite">{scene.summary}</p>
       {sel && <Selected scene={scene} k={sel} />}
@@ -100,12 +100,14 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
 }
 
 /** the diagram for the scene's operation */
-function OpDiagram({ scene, view, beginner, sel, setSel, stepKey, frameNames }: {
+function OpDiagram({ scene, view, beginner, sel, setSel, stepKey, frameNames, manual = false }: {
   scene: Scene; view: VizView; beginner: boolean; sel: string | null; setSel: (k: string | null) => void; stepKey: string | number; frameNames: boolean;
+  /** the learner picked Objects: show the objects even when the step has its own diagram (call, branch, output) */
+  manual?: boolean;
 }) {
   const s = scene;
   if (view === 'expression' && s.expr) return <ExprDiagram scene={s} stepKey={stepKey} beginner={beginner} />;
-  if (view !== 'pointers') {
+  if (view !== 'pointers' && !manual) {
     if (s.op === 'branch' && s.branch) return <BranchDiagram scene={s} stepKey={stepKey} />;
     if (s.op === 'call' && s.call) return <CallDiagram scene={s} stepKey={stepKey} beginner={beginner} />;
     if ((s.op === 'return' || s.op === 'returned') && s.ret) return <ReturnDiagram scene={s} stepKey={stepKey} />;
@@ -130,7 +132,9 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
   }
   const dangling = scene.arrows.filter(a => (!a.to || a.dangling) && !(a.field && a.dangling === 'null'));
   const describe = scene.arrows.map(a => `${byKey.get(a.from)?.v.name} points to ${a.to ? (byKey.get(a.to)?.v.name ?? 'a heap block') + (a.toIndex !== undefined ? `[${a.toIndex}]` : '') : a.dangling === 'null' ? 'nothing (NULL)' : 'memory that is not a known object'}`).join('. ');
-  const showBits = !all && (scene.op === 'declare' || scene.op === 'arith');
+  // with index markers the array is the point of the picture: put it first and keep the scalars compact
+  const marked = scene.objects.some(o => o.markers?.length);
+  const showBits = !all && !marked && (scene.op === 'declare' || scene.op === 'arith');
   const node = (k: string) => {
     const o = byKey.get(k)!;
     return <ObjectNode key={k} o={o} selected={sel === k} onSelect={x => setSel(sel === x ? null : x)} beginner={beginner}
@@ -175,7 +179,7 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
         {links.length === 0 && cols.flat().length > 1 ? (
           // nothing points anywhere: lay the objects out in rows (arrays last, on their own line), not one tall column
           <div className="vz-flow">
-            {cols.flat().sort((a, b) => Number(!!byKey.get(a)?.v.elements) - Number(!!byKey.get(b)?.v.elements)).map(node)}
+            {cols.flat().sort((a, b) => (Number(!!byKey.get(a)?.v.elements) - Number(!!byKey.get(b)?.v.elements)) * (marked ? -1 : 1)).map(node)}
           </div>
         ) : <div className="vz-cols">
           {cols.map((c, i) => (

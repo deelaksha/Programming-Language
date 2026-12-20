@@ -59,7 +59,7 @@ export function ObjectNode({ o, selected, onSelect, beginner, showBits, highligh
   const heap = o.heap;
   const tone = heap ? (heap.freed ? 'err' : 'heap') : ptr ? 'ptr' : v.region === 'text' ? 'fn' : 'mem';
   const changedVal = o.changed && o.before && o.before.display !== v.display;
-  const cls = `vz-node ${tone} ${o.changed ? 'is-changed' : ''} ${o.isNew ? 'is-new' : ''} ${selected ? 'selected' : ''} ${o.role}`;
+  const cls = `vz-node ${tone} ${isArr(o) ? 'arr' : ''} ${o.changed ? 'is-changed' : ''} ${o.isNew ? 'is-new' : ''} ${selected ? 'selected' : ''} ${o.role}`;
   const name = heap ? (v.fields ? v.type : 'heap block') : v.name;
   const aria = `${name}, ${v.type}, ${v.size} bytes at ${hex(v.addr)}${ptr ? `, stores the address ${v.display}` : `, value ${v.display}`}${changedVal ? `, was ${o.before!.display}` : ''}`;
   return (
@@ -139,6 +139,9 @@ function ArrayCells({ o, highlight, oob }: { o: SceneObj; highlight?: number; oo
   const at = (i: number) => marks.filter(m => m.i === i);
   const past = marks.filter(m => m.i === (o.v.elements?.length ?? 0));
   const outside = marks.filter(m => m.i < 0 || m.i > (o.v.elements?.length ?? 0));
+  // a search range (lo..hi, left..right): the cells outside it are already ruled out
+  const lo = marks.find(m => /^(lo|low|left|l|start|first)$/.test(m.name)), hi = marks.find(m => /^(hi|high|right|r|last)$/.test(m.name));
+  const ruledOut = (i: number) => !!lo && !!hi && (i < lo.i || i > hi.i);
   const anchor = useAnchor();
   const els = o.v.elements ?? [];
   const es = els.length ? o.v.size / els.length : o.v.size;
@@ -151,8 +154,8 @@ function ArrayCells({ o, highlight, oob }: { o: SceneObj; highlight?: number; oo
         const shown = isStr ? (m ? m[1] : e) : e;
         const was = ch && o.before?.elements ? o.before.elements[i] : undefined;
         return (
-          <div key={i} className={`vz-cell ${ch ? 'changed' : ''} ${highlight === i ? 'active' : ''} ${at(i).length ? 'marked' : ''} ${isStr && shown === '\\0' ? 'nul' : ''}`}
-            ref={anchor(`${o.key}#e${i}`)} role="listitem" aria-label={`[${i}] = ${e}${was ? `, was ${was}` : ''}, at ${hex(o.v.addr + i * es)}`}>
+          <div key={i} className={`vz-cell ${ch ? 'changed' : ''} ${highlight === i ? 'active' : ''} ${at(i).length ? 'marked' : ''} ${ruledOut(i) ? 'out' : ''} ${isStr && shown === '\\0' ? 'nul' : ''}`}
+            ref={anchor(`${o.key}#e${i}`)} role="listitem" aria-label={`[${i}] = ${e}${was ? `, was ${was}` : ''}${at(i).length ? `, ${at(i).map(m => m.name).join(' and ')} here` : ''}${ruledOut(i) ? ', ruled out' : ''}, at ${hex(o.v.addr + i * es)}`}>
             <span className="vz-idx">[{i}]</span>
             {was !== undefined && <s className="vz-old">{isStr ? (was.match(/'(.*)'$/)?.[1] ?? was) : was}</s>}
             <b>{shown}</b>

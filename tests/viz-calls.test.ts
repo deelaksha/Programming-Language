@@ -51,3 +51,19 @@ test('branching recursion: fib(3) makes five calls with their return values', ()
   assert.deepEqual(root.children.map(c => t.nodes[c].args), ['n = 2', 'n = 1']);
   assert.deepEqual(f.map(n => n.ret), ['2', '1', '1', '0', '1']);
 });
+
+test('Real mode: gdb stepping from one call straight into the next at the same depth makes two calls', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { gunzipSync } = await import('node:zlib');
+  const { realToSnapshots } = await import('../lib/real/adapt');
+  const { PLAYGROUND_EXAMPLES } = await import('../content/playground-examples');
+  const code = PLAYGROUND_EXAMPLES.find(e => e.id === 'tree')!.code;
+  const rec = JSON.parse(gunzipSync(readFileSync('public/recorded/pg-tree.json.gz')).toString());
+  const t = callTree(realToSnapshots(rec.result, code), undefined, code.split('\n'));
+  const fromMain = t.nodes.filter(n => n.func === 'insert' && n.parent === 0);
+  assert.deepEqual(fromMain.map(n => n.args.match(/key = (\d+)/)![1]), ['50', '30', '70', '20']);
+  const deepest = t.nodes.filter(n => n.func === 'insert').reduce((a, b) => (b.depth > a.depth ? b : a));
+  assert.equal(deepest.depth, 3);
+  assert.ok(t.recursive.has('insert') && !t.branching);
+  assert.ok(fromMain.every(n => n.ret && /^0x/.test(n.ret)), 'returned pointers are read from the return line');
+});

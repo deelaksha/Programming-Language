@@ -9,7 +9,9 @@ import Diagram, { useAnchor, type Link } from './Diagram';
 import type { Snapshot } from '@/lib/cinterp/types';
 import type { CallNode, CallTree } from '@/lib/viz/calls';
 
-const argVals = (args: string) => args.split(/,\s*/).map(a => a.split(' = ')[1] ?? a).filter(Boolean).join(', ');
+// "n = 3, from = 65 'A'" → "3, 'A'": a char argument is shown as the character, not its code
+const argVals = (args: string) => args.split(/,\s*(?=\w+ = )/).map(a => a.split(' = ')[1] ?? a).filter(Boolean)
+  .map(v => v.match(/^-?\d+ ('.*')$/)?.[1] ?? v).join(', ');
 const label = (n: CallNode) => `${n.func}(${argVals(n.args)})`;
 
 /** a recursive call that made no recursive call of its own: where the recursion stops */

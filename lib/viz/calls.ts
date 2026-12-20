@@ -34,10 +34,14 @@ export function callTree(snaps: Snapshot[], upto = snaps.length - 1, lines: stri
   for (let i = 0; i <= upto && i < snaps.length; i++) {
     const s = snaps[i];
     const frames = s.frames;
-    // the first depth whose frame differs: everything at or above it has returned. (Real mode reuses a frame
-    // address for a sibling call at the same depth, but the trace always passes through the caller in between.)
+    // the first depth whose frame differs: everything at or above it has returned. Real mode identifies a frame
+    // by its address, which the next call at the same depth reuses, and gdb can step from one call's closing
+    // brace straight into the next call (for (…) root = insert(root, k);): a top frame that has just passed its
+    // function's closing `}` and is still there is a new call.
+    const prev = snaps[i - 1];
+    const reentered = !!s.real && !!prev && prev.frames.length === frames.length && /^\}/.test(lines[prev.line - 1] ?? '');
     let d = 0;
-    while (d < active.length && d < frames.length && activeFid[d] === frames[d].id) d++;
+    while (d < active.length && d < frames.length && activeFid[d] === frames[d].id && !(reentered && d === frames.length - 1)) d++;
     for (let k = active.length - 1; k >= d; k--) {
       const n = nodes[active[k]];
       n.end = i;
@@ -46,7 +50,7 @@ export function callTree(snaps: Snapshot[], upto = snaps.length - 1, lines: stri
         const m = s.explanation.match(/^\w+\(\) returned (\S+?) to/);
         if (m && k === active.length - 1) n.ret = m[1];
       }
-      if (n.ret === undefined && s.real && snaps[i - 1]) n.ret = realReturn(snaps[i - 1], lines);
+      if (n.ret === undefined && s.real) n.ret = realReturn(snaps, i, k, lines);
     }
     active.length = d; activeFid.length = d;
     for (let k = d; k < frames.length; k++) {
@@ -72,11 +76,17 @@ export function callTree(snaps: Snapshot[], upto = snaps.length - 1, lines: stri
 
 function baseName(func: string) { return func.replace(/ \[.*\]$/, ''); }
 
-/** in Real mode the returned value is the variable or literal named by the `return` line that ran last */
-function realReturn(last: Snapshot, lines: string[]): string | undefined {
-  const src = (lines[last.line - 1] ?? '').replace(/\/\/.*$/, '').trim();
-  const m = src.match(/^return\s+(\w+)\s*;/);
-  if (!m) return undefined;
-  if (/^-?\d+$/.test(m[1])) return m[1];
-  return last.frames[last.frames.length - 1]?.vars.find(v => v.name === m[1])?.display;
+/** in Real mode the returned value is the variable or literal named by the last `return` line the call ran
+ *  (gdb then stops on the closing brace, so look back a few steps at the same depth) */
+function realReturn(snaps: Snapshot[], i: number, depth: number, lines: string[]): string | undefined {
+  for (let j = i - 1; j >= Math.max(0, i - 4); j--) {
+    const last = snaps[j];
+    if (last.frames.length !== depth + 1) break;
+    const src = (lines[last.line - 1] ?? '').replace(/\/\/.*$/, '').trim();
+    const m = src.match(/^return\s+(\w+)\s*;/);
+    if (!m) continue;
+    if (/^-?\d+$/.test(m[1])) return m[1];
+    return last.frames[depth]?.vars.find(v => v.name === m[1])?.display;
+  }
+  return undefined;
 }

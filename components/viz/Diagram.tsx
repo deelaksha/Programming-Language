@@ -93,7 +93,9 @@ export default function Diagram({ links = [], children, label, className = '', d
     const cw = c.scrollWidth, ch = c.scrollHeight;
     const isFull = document.fullscreenElement === h;
     const byWidth = Math.min(1, (h.clientWidth - 16) / cw);
-    const capH = isFull ? h.clientHeight : Math.max(minHeight, Math.round(window.innerHeight * 0.7));
+    // inside a scrolling panel (the playground's Visual tab) the panel's height is the limit, else 70% of the window
+    const panel = h.closest('.tab-body') as HTMLElement | null;
+    const capH = isFull ? h.clientHeight : Math.max(minHeight, panel ? panel.clientHeight - 24 : Math.round(window.innerHeight * 0.7));
     const byHeight = (capH - 24) / ch;
     const s = Math.max(0.35, Math.min(byWidth, Math.max(byHeight, Math.min(byWidth, 0.6))));
     const hh = isFull ? undefined : Math.max(minHeight, Math.min(capH, Math.ceil(ch * s + 28)));

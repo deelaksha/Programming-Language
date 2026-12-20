@@ -1711,3 +1711,6 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .vz-mark-note { align-self: center; font-family: var(--mono); font-size: 12px; color: var(--v-ptr); padding-left: 6px; }
 .vz-flow { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; max-width: 820px; }
 .vz-flow > .vz-node.arr { flex-basis: 100%; max-width: max-content; }
+.vz-diagram { flex-shrink: 0; }
+.vz-cell.out { opacity: .38; }
+.vz-cell.out::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-3) 25%, transparent) 5px 6px); pointer-events: none; }

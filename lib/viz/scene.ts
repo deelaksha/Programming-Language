@@ -269,12 +269,12 @@ export function buildScene({ before, after, line, lines, real, next, iteration, 
     }
     return out;
   };
-  // an index variable that changed (i++, top--) brings its array into the picture, to show where it now points
+  // an array with live index variables (i, top, lo/hi) stays in the picture on every step of its algorithm
   for (const o of all) {
     if (!o.v.elements || o.v.type.startsWith('char') && !subscripts(o.v.name).size) continue;
     if (o.frame !== null && !o.key.startsWith(`${topFrame}:`)) continue;
     const ms = markerOf({ v: o.v } as SceneObj);
-    if (ms.some(m => m.changed) && !objs.has(o.key)) add(o, 'target');
+    if (ms.length && !objs.has(o.key)) add(o, 'target');
   }
   for (const so of objs.values()) if (so.v.elements) { const ms = markerOf(so); if (ms.length) so.markers = ms; }
 

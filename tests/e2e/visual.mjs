@@ -27,13 +27,22 @@ const PROGRAMS = [
   ['heap', 'dynamic allocation (recorded gcc run)', ['malloc', 'free']],
   ['list', 'linked list (recorded gcc run)', ['malloc', 'deref-write', 'call']],
   ['invalid', 'invalid memory operations', ['invalid', 'error']],
+  ['countdown', 'linear recursion (call stack)', ['call', 'returned', 'output']],
+  ['fibtree', 'branching recursion (recursion tree)', ['call', 'return']],
+  ['hanoi', 'Towers of Hanoi', ['call', 'output']],
+  ['bubble', 'bubble sort', ['array', 'branch']],
+  ['bsearch', 'binary search', ['arith', 'branch']],
+  ['stack', 'stack in an array', ['call', 'array']],
+  ['queue', 'queue as a ring buffer', ['call', 'array']],
+  ['minheap', 'binary heap', ['array', 'branch']],
+  ['dfs', 'depth-first search', ['call', 'array']],
 ];
 
 /** in the page: arrow ends must touch a registered node; visible nodes must not overlap */
 const GEOMETRY = () => {
   const host = document.querySelector('.tab-body .vz-diagram, .walk .vz-diagram');
   if (!host) return { arrows: 0, detached: [], overlaps: [] };
-  const targets = [...host.querySelectorAll('.vz-node, .vz-stored, .vz-cell, .vz-field, .vz-frame, .vz-path, .vz-xop, .vz-xn')].map(e => e.getBoundingClientRect());
+  const targets = [...host.querySelectorAll('.vz-node, .vz-stored, .vz-cell, .vz-field, .vz-frame, .vz-path, .vz-xop, .vz-xn, .cs-frame, .rt-node')].map(e => e.getBoundingClientRect());
   const near = (x, y) => targets.some(r => x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6);
   const detached = [];
   const paths = [...host.querySelectorAll('.vz-arrow path')];
@@ -42,7 +51,7 @@ const GEOMETRY = () => {
     const a = p.getPointAtLength(0).matrixTransform(m), z = p.getPointAtLength(len).matrixTransform(m);
     if (!near(a.x, a.y) || !near(z.x, z.y)) detached.push(`${Math.round(a.x)},${Math.round(a.y)}→${Math.round(z.x)},${Math.round(z.y)}`);
   }
-  const nodes = [...host.querySelectorAll('.vz-node, .vz-frame')].filter(n => !n.parentElement.closest('.vz-node, .vz-frame')).map(n => n.getBoundingClientRect());
+  const nodes = [...host.querySelectorAll('.vz-node, .vz-frame, .cs-frame, .rt-node')].filter(n => !n.parentElement.closest('.vz-node, .vz-frame')).map(n => n.getBoundingClientRect());
   const overlaps = [];
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const r = nodes[i], s = nodes[j];
@@ -171,6 +180,66 @@ for (const t of ['Variables', 'Memory']) {
 }
 await p.evaluate(() => [...document.querySelectorAll('.seg button')].find(x => x.textContent.trim() === 'Pointer diagram')?.click()); await wait(700);
 check(await p.evaluate(() => document.querySelectorAll('.tab-body .vz-arrow').length > 0), 'Memory → Pointer diagram uses the new diagram with arrows');
+
+// recursion and data-structure views
+const stepUntil = async (pred, max = 200) => { for (let i = 0; i < max; i++) { if (await p.evaluate(pred)) return true; await step(); } await settle(); return p.evaluate(pred); };
+await load('countdown');
+await stepUntil(() => document.querySelectorAll('.cs-frame:not(.gone)').length === 7);
+await settle();
+const deep = await p.evaluate(() => ({ frames: [...document.querySelectorAll('.cs-frame:not(.gone) .cs-head b')].map(b => b.textContent), auto: document.querySelector('.vz-views button.on')?.textContent }));
+check(deep.frames.join(' ') === 'printNumber(0) printNumber(1) printNumber(2) printNumber(3) printNumber(4) printNumber(5) main()' && deep.auto === 'Automatic',
+  'recursion: the call stack is chosen automatically and shows all six calls, newest on top', JSON.stringify(deep));
+await stepUntil(() => document.querySelectorAll('.cs-out code').length === 2);
+await settle();
+const unwind = await p.evaluate(() => ({ out: [...document.querySelectorAll('.cs-out code')].map(c => c.textContent), phase: document.querySelector('.vz-phase')?.textContent ?? '',
+  base: [...document.querySelectorAll('.cs-frame .vz-badge.ok')].length }));
+check(unwind.out.join(',') === '1,2' , 'recursion: output appears while the stack unwinds, 1 before 2', JSON.stringify(unwind));
+check((await p.evaluate(GEOMETRY)).detached.length === 0, 'recursion: call stack arrows attached');
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-callstack.png` });
+
+await load('fibtree');
+const n0 = await total();
+for (let i = 0; i < n0 - 3; i++) await step();
+// the recursion has finished here, so Automatic shows objects again: the tree stays available as a view
+await p.evaluate(() => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === 'Recursion tree')?.click());
+await settle();
+const fibT = await p.evaluate(() => ({ nodes: [...document.querySelectorAll('.rt-node b')].map(b => b.textContent), root: document.querySelector('.rt-forest > .rt-sub > .rt-node')?.innerText ?? '' }));
+check(fibT.nodes.length === 9 && /fib\(4\)[\s\S]*= 3/.test(fibT.root), 'recursion tree: fib(4) makes 9 calls and the root shows the result 3', JSON.stringify(fibT));
+const gT = await p.evaluate(GEOMETRY);
+check(!gT.detached.length && !gT.overlaps.length, 'recursion tree: arrows attached, no overlapping boxes', JSON.stringify(gT));
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-rectree.png` });
+await p.evaluate(() => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === 'Automatic')?.click());
+
+await load('bsearch');
+await stepUntil(() => /lo = mid \+ 1/.test(document.querySelector('.tab-body .vz-src')?.textContent ?? ''));
+await settle();
+const bs = await p.evaluate(() => {
+  const cells = [...document.querySelectorAll('.tab-body .vz-array .vz-cell')];
+  return { marks: cells.map((c, i) => [...c.querySelectorAll('.vz-mark')].map(m => `${m.textContent}@${i}`)).flat(), out: cells.map((c, i) => c.classList.contains('out') ? i : -1).filter(i => i >= 0) };
+});
+check(['mid@3', 'lo@4', 'hi@7'].every(m => bs.marks.includes(m)) && bs.out.join(',') === '0,1,2,3', 'binary search: lo, mid and hi sit under their cells and the discarded half is greyed', JSON.stringify(bs));
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-bsearch.png` });
+
+await load('stack');
+await stepUntil(() => /stack\[top\] = v/.test(document.querySelector('.tab-body .vz-src')?.textContent ?? '') && [...document.querySelectorAll('.tab-body .vz-mark')].some(m => m.textContent === 'top'));
+await settle();
+check(await p.evaluate(() => { const c = [...document.querySelectorAll('.tab-body .vz-cell')].find(x => [...x.querySelectorAll('.vz-mark')].some(m => m.textContent === 'top')); return c?.querySelector('b')?.textContent === '10'; }),
+  'stack: top marks the element just pushed');
+
+await load('tree');
+for (let i = 0; i < 47; i++) await step();
+await p.evaluate(() => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === 'Objects')?.click());
+await settle();
+const bst = await p.evaluate(() => {
+  const keyOf = n => n.innerText.match(/\.key\s+(\d+)/)?.[1];
+  const nodes = [...document.querySelectorAll('.tab-body .rt-forest .vz-node')].map(n => ({ k: keyOf(n), y: n.getBoundingClientRect().top }));
+  return nodes;
+});
+const y = k => bst.find(n => n.k === k)?.y ?? NaN;
+check(bst.length === 4 && y('50') < y('30') && y('30') < y('20') && Math.abs(y('30') - y('70')) < 4, 'binary tree on the heap is drawn as a tree: 50 on top, 30 and 70 below, 20 under 30', JSON.stringify(bst));
+const gB = await p.evaluate(GEOMETRY);
+check(!gB.detached.length && !gB.overlaps.length, 'binary tree: arrows attached, no overlap', JSON.stringify(gB));
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-bst.png` });
 
 // edits make the diagram stale instead of showing old values
 await p.evaluate(() => [...document.querySelectorAll('.st-bar button')].find(x => x.textContent.includes('Edit'))?.click()); await wait(200);
