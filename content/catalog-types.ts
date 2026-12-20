@@ -4,6 +4,10 @@ import type { Lesson } from '../lib/lesson-types';
 export interface CatalogLesson {
   id: string; module: number; title: string; level: Lesson['level']; status: Lesson['status'];
   plannedStage?: number; summary: string; terms: string[]; quizCount: number;
+  /** lesson ids to finish first */
+  prereqs: string[];
+  /** estimated study time in minutes (reading plus activities) */
+  minutes: number;
   lab?: { id: string; category: LabCategory; objective: string };
   /** how the lesson's program runs: real gcc + gdb, the simulator, or there is none */
   exec: 'real' | 'sim' | 'none';

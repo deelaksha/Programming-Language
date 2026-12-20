@@ -6,6 +6,7 @@ import {
   HelpCircle, Info, LayoutDashboard, Layers, Lightbulb, ListChecks, Lock, Maximize2, Menu, MemoryStick, Microscope, Minimize2, Moon,
   Network, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Pencil, Play, Redo2, Repeat, Rewind, RotateCcw,
   Search, Server, Settings, SquareTerminal, Star, StepBack, StepForward, Sun, Target, TerminalSquare, Trash2, WrapText, X,
+  Download, Upload, Map as MapIcon, Route, GraduationCap, CircleDot,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -19,7 +20,8 @@ const ICONS = {
   flask: FlaskConical, quiz: HelpCircle, eye: Eye, bulb: Lightbulb, gear: Settings, clock: Clock, lock: Lock,
   warn: AlertTriangle, info: Info, terminal: SquareTerminal, target: Target, repeat: Repeat, dashboard: LayoutDashboard,
   flag: Flag, copy: Copy, eraser: Eraser, wrap: WrapText, trash: Trash2, schedule: CalendarClock, list: ListChecks,
-  microscope: Microscope, circle: Circle,
+  microscope: Microscope, circle: Circle, circleDot: CircleDot,
+  download: Download, upload: Upload, map: MapIcon, route: Route, goal: GraduationCap,
   panelRightClose: PanelRightClose, panelRightOpen: PanelRightOpen, panelBottomClose: PanelBottomClose, panelBottomOpen: PanelBottomOpen,
   // learning paths
   binary: Binary, braces: Braces, os: TerminalSquare, network: Network, server: Server,

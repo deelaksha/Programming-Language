@@ -16,6 +16,14 @@ export function labCategory(module: number, title: string, id: string): LabCateg
 }
 const firstSentence = (s: string) => { const t = s.replace(/\*\*|`/g, ''); const m = /^(.{20,200}?[.!?])(\s|$)/.exec(t); return (m ? m[1] : t.slice(0, 200)).trim(); };
 
+// Estimated study time: reading at 180 words a minute, plus fixed times for the activities.
+const words = (xs: string[]) => xs.join(' ').split(/\s+/).filter(Boolean).length;
+export function estimateMinutes(l: (typeof MODULES)[number]['lessons'][number]): number {
+  const read = words([l.summary, ...l.intro, ...l.internals, ...l.experiments, l.debug.brief, l.practical.task]) / 180;
+  const act = (l.lab ? 6 : 0) + (l.program ? 5 : 0) + (l.debug.code ? 4 : 2) + l.quiz.length * 1.5 + 3;
+  return Math.max(5, Math.round((read + act) / 5) * 5);
+}
+
 export function buildCatalog(): CatalogModule[] {
   return MODULES.map(m => ({
     n: m.n, title: m.title, stage: m.stage, blurb: m.blurb,
@@ -23,6 +31,7 @@ export function buildCatalog(): CatalogModule[] {
       id: l.id, module: l.module, title: l.title, level: l.level, status: l.status,
       ...(l.plannedStage !== undefined ? { plannedStage: l.plannedStage } : {}),
       summary: l.summary, terms: (l.terms ?? []).map(t => t.term), quizCount: l.quiz.length,
+      prereqs: l.prerequisites, minutes: estimateMinutes(l),
       ...(l.lab ? { lab: { id: l.lab.id, category: labCategory(l.module, l.title, l.id), objective: firstSentence(String((l.lab.props as { objective?: string } | undefined)?.objective ?? l.lab.caption ?? l.summary)) } } : {}),
       exec: l.program ? (l.program.realOnly ? 'real' : 'sim') : 'none',
     })),

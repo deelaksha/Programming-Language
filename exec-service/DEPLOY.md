@@ -25,6 +25,16 @@ this kind of sandbox at all, so the sandbox now runs on its own VM and the web a
 made by `npm run record:runs`). Recordings are labeled with their date and gcc version, and only the
 unmodified lesson program can be replayed. Edited code needs the live service.
 
+## Two ways to host it
+
+| | A. VM with Docker (sections 1–4) | B. Single image, no Docker (section 5) |
+|---|---|---|
+| Where | any Linux VM you manage | a microVM container host such as Fly.io Machines |
+| Per-run isolation | a fresh Docker container | bubblewrap namespaces inside the service's own image |
+| Tested | yes: all 11 tests in `tests/exec-service.test.ts` | the run and isolation tests pass in a local test container; **not yet run on a real host** |
+
+Both use the same `runner.mjs`, `run.sh` and `tracer.py`, so lessons behave the same.
+
 ## 1. The VM
 
 - A dedicated small Linux VM that runs **nothing else**: no other services, no credentials, no access
@@ -99,6 +109,50 @@ Residual risks:
   service account is in it.
 - Kernel modules are never built or loaded by this service. Module 12 uses user-space models;
   learners load real modules only in their own disposable VM.
+
+## 5. Option B: single image (no Docker on the host)
+
+`exec-service/Dockerfile` packages gcc, gdb, strace, bubblewrap and the service into one image. Set
+`B2H_ISOLATION=bwrap` (the image does this). Each run then starts:
+
+```
+prlimit (address space 2 GB per process, CPU 40 s, 128 processes, 256 files, 16 MB files, no core)
+  └─ bwrap --unshare-all --die-with-parent --clearenv
+       read-only /usr /etc /lib /bin and the sandbox scripts; fresh /proc, /dev, /tmp; /work tmpfs 16 MB
+       uid 10001, no network except an empty loopback, no service files, no token in the environment
+```
+
+Build and deploy (Fly.io example; any host that runs an image in its own microVM works the same way):
+
+```sh
+docker build -f exec-service/Dockerfile -t b2h-exec .
+cp exec-service/fly.toml.example fly.toml   # edit the app name
+fly launch --no-deploy --copy-config
+fly secrets set B2H_EXEC_TOKEN=$(openssl rand -hex 32)
+fly deploy
+curl https://<app>.fly.dev/health           # must say "ok":true
+```
+
+Then set `B2H_EXEC_URL=https://<app>.fly.dev` and the token in Vercel (section 3) and verify:
+
+```sh
+B2H_TEST_EXEC_URL=https://<app>.fly.dev B2H_TEST_EXEC_TOKEN=<token> \
+  node --import tsx --test tests/exec-service.test.ts
+```
+
+If `/health` says the host does not allow unprivileged user namespaces, this host cannot run option B.
+That is the case for a plain `docker run` on Ubuntu 24.04 (AppArmor restricts user namespaces, and
+Docker's default seccomp profile blocks them), so use a microVM host or option A.
+
+How option B differs from option A:
+
+- Memory is limited per process (2 GB of address space; gdb with Python needs about that), not as a
+  256 MB total; the Machine's own memory size is the overall cap. AddressSanitizer needs far more address
+  space, so the sanitizer option is turned off in this mode.
+- The process limit counts every process of the service's user, including the service itself.
+- A run that ends or is cancelled is killed with its whole namespace (`--die-with-parent`), so no
+  sandbox outlives its request.
+- ASLR can be turned off for gdb runs, so traced addresses repeat between runs.
 
 ## Refreshing the recordings
 

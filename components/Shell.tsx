@@ -71,7 +71,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => { const el = sbRef.current; if (!el) return; if (sbOpen) el.removeAttribute('inert'); else el.setAttribute('inert', ''); }, [sbOpen]);
   const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
   const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
-  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : path === '/labs' ? 'Interactive laboratories' : 'Dashboard';
+  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : path === '/labs' ? 'Interactive laboratories' : path === '/map' ? 'System map' : 'Dashboard';
   const sbWidth = Math.min(SB_MAX, Math.max(SB_MIN, ui.sbWidth || 288));
 
   return (
@@ -90,6 +90,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <Link href="/playground" className={path === '/playground' ? 'on' : ''} aria-current={path === '/playground' ? 'page' : undefined}><Icon name="code" />C playground</Link>
               <Link href="/labs" className={path === '/labs' ? 'on' : ''} aria-current={path === '/labs' ? 'page' : undefined}><Icon name="flask" />Laboratories</Link>
               <Link href="/curriculum" className={path === '/curriculum' ? 'on' : ''} aria-current={path === '/curriculum' ? 'page' : undefined}><Icon name="list" />Curriculum overview</Link>
+              <Link href="/map" className={path === '/map' ? 'on' : ''} aria-current={path === '/map' ? 'page' : undefined}><Icon name="map" />System map</Link>
             </div>
           </div>
           <div className="sb-filter">
@@ -108,7 +109,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               if (!shown.length) return null;
               const single = mods.length === 1;
               return (
-                <section className="sb-path" key={p.id} aria-label={p.title}>
+                <section className="sb-path" key={p.id} aria-label={p.title} style={{ '--path': `var(--path-${p.id})` } as React.CSSProperties}>
                   {!single && <div className="sb-path-title"><Icon name={p.icon} size={15} />{p.title}</div>}
                   {shown.map(({ m, lessons }) => (
                     <ModuleRow key={m.n} m={m} lessons={lessons} activeId={activeId} isOpen={view === 'bookmarks' || !!open[m.n]}
@@ -188,13 +189,14 @@ function LessonList({ id, lessons, activeId }: { id: string; lessons: Lesson[]; 
     <ul className="sb-lessons" id={id}>
       {readyL.map(l => {
         const done = !!prog.completed[l.id];
+        const started = !done && !!prog.started?.[l.id];
         const active = l.id === activeId;
         return (
           <li key={l.id}>
             <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${done ? 'done-l' : ''}`} aria-current={active ? 'page' : undefined} title={l.title}>
-              <span className={`lst ${done ? 'done' : ''}`} aria-hidden>{done ? <Icon name="check" size={13} /> : <span className="lst-dot" />}</span>
+              <span className={`lst ${done ? 'done' : ''}`} aria-hidden>{done ? <Icon name="check" size={13} /> : <span className={`lst-dot ${started ? 'half' : ''}`} />}</span>
               <span className="lt">{l.title}</span>
-              {done && <span className="sr-only">(completed)</span>}
+              {done && <span className="sr-only">(completed)</span>}{started && <span className="sr-only">(in progress)</span>}
               {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
             </Link>
           </li>

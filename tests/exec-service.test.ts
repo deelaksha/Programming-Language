@@ -1,13 +1,18 @@
 // Integration tests for exec-service/server.mjs. Runs that need Docker and the sandbox image are
 // skipped (and reported as skipped) when they are not available on the test machine.
+// To test an already-running service instead (for example the single-image bwrap build):
+//   B2H_TEST_EXEC_URL=https://exec.example.org B2H_TEST_EXEC_TOKEN=... node --import tsx --test tests/exec-service.test.ts
+// The fork-bomb test runs against an external service only with B2H_TEST_DESTRUCTIVE=1: run it only
+// against a properly deployed service (non-root, limits enforced), never a privileged test container.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 
+const EXTERNAL = process.env.B2H_TEST_EXEC_URL;
 const PORT = 18787 + Math.floor(Math.random() * 1000);
-const URL_ = `http://127.0.0.1:${PORT}`;
-const TOKEN = 'test-token-0123456789abcdef0123';
-const dockerOk = spawnSync('docker', ['image', 'inspect', process.env.B2H_SANDBOX_IMAGE || 'b2h-sandbox:dev'], { stdio: 'ignore' }).status === 0;
+const URL_ = EXTERNAL || `http://127.0.0.1:${PORT}`;
+const TOKEN = EXTERNAL ? process.env.B2H_TEST_EXEC_TOKEN! : 'test-token-0123456789abcdef0123';
+const dockerOk = !!EXTERNAL || spawnSync('docker', ['image', 'inspect', process.env.B2H_SANDBOX_IMAGE || 'b2h-sandbox:dev'], { stdio: 'ignore' }).status === 0;
 let srv: ChildProcess;
 
 const run = (body: unknown, token = TOKEN, signal?: AbortSignal, client = 'c1') => fetch(`${URL_}/run`, {
@@ -16,13 +21,14 @@ const run = (body: unknown, token = TOKEN, signal?: AbortSignal, client = 'c1') 
 const sandboxes = () => spawnSync('docker', ['ps', '-q', '--filter', 'label=b2h.sandbox=1']).stdout.toString().trim();
 
 before(async () => {
+  if (EXTERNAL) return;
   srv = spawn('node', ['exec-service/server.mjs'], { env: { ...process.env, B2H_EXEC_TOKEN: TOKEN, B2H_EXEC_PORT: String(PORT), B2H_RATE_PER_MIN: '6' }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { await fetch(`${URL_}/health`); return; } catch { await new Promise(r => setTimeout(r, 100)); } }
   throw new Error('service did not start');
 });
-after(() => { srv.kill('SIGTERM'); });
+after(() => { srv?.kill('SIGTERM'); });
 
-test('refuses to start without a strong token', () => {
+test('refuses to start without a strong token', { skip: !!EXTERNAL && 'external service' }, () => {
   const r = spawnSync('node', ['exec-service/server.mjs'], { env: { ...process.env, B2H_EXEC_TOKEN: 'short' }, timeout: 5000 });
   assert.equal(r.status, 1);
   assert.match(r.stderr.toString(), /at least 24 characters/);
@@ -72,7 +78,7 @@ test('returns compiler errors', { skip: !dockerOk && 'Docker or the sandbox imag
   assert.match(j.result.compile.output, /'x' undeclared/);
 });
 
-test('cancelling a run removes its sandbox container', { skip: !dockerOk && 'Docker or the sandbox image is not available' }, async () => {
+test('cancelling a run removes its sandbox container', { skip: (EXTERNAL ? 'external service: containers are not visible' : !dockerOk && 'Docker or the sandbox image is not available') }, async () => {
   const ac = new AbortController();
   const p = run({ code: 'int main(void) { for (;;); }\n' }, TOKEN, ac.signal, 'r3').catch(e => e);
   await new Promise(r => setTimeout(r, 2500));
@@ -82,10 +88,60 @@ test('cancelling a run removes its sandbox container', { skip: !dockerOk && 'Doc
   assert.equal(sandboxes(), '', 'no sandbox container is left');
 });
 
-test('rate-limits each client', async () => {
+test('rate-limits each client', { skip: !!EXTERNAL && 'external service has its own limits' }, async () => {
   const codes: number[] = [];
   for (let i = 0; i < 8; i++) codes.push((await run({ code: '' }, TOKEN, undefined, 'flood')).status);
   assert.deepEqual(codes.slice(0, 6), [400, 400, 400, 400, 400, 400]);
   assert.deepEqual(codes.slice(6), [429, 429]);
   assert.equal((await run({ code: '' }, TOKEN, undefined, 'other')).status, 400, 'other clients are not affected');
+});
+
+// What a submitted program can reach. Each probe prints one line; the sandbox must refuse all of them.
+const PROBE = `#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+
+int main(void) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(53) };
+    inet_pton(AF_INET, "1.1.1.1", &a.sin_addr);
+    printf("net:%s\\n", connect(s, (struct sockaddr *)&a, sizeof a) == 0 ? "OPEN" : "blocked");
+    printf("token-env:%s\\n", getenv("B2H_EXEC_TOKEN") ? "VISIBLE" : "absent");
+    FILE *f = fopen("/proc/1/environ", "r"); char buf[8192] = {0}; size_t n = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+    for (size_t i = 0; i < n; i++) if (!buf[i]) buf[i] = ' ';
+    printf("token-pid1:%s\\n", strstr(buf, "B2H_EXEC_TOKEN") ? "VISIBLE" : "absent");
+    printf("service-files:%s\\n", fopen("/srv/exec/server.mjs", "r") ? "VISIBLE" : "absent");
+    printf("docker-socket:%s\\n", access("/var/run/docker.sock", F_OK) == 0 ? "VISIBLE" : "absent");
+    printf("write-usr:%s\\n", fopen("/usr/bin/x", "w") ? "WRITABLE" : "denied");
+    printf("uid:%d\\n", (int)getuid());
+    return 0;
+}
+`;
+
+test('a program cannot reach the network, the service token, service files or the Docker socket', { skip: !dockerOk && 'Docker or the sandbox image is not available' }, async () => {
+  const j = await (await run({ code: PROBE }, TOKEN, undefined, 'iso1')).json();
+  assert.equal(j.ok, true, j.error);
+  const out = j.result.run.stdout as string;
+  assert.match(out, /net:blocked/); assert.match(out, /token-env:absent/); assert.match(out, /token-pid1:absent/);
+  assert.match(out, /service-files:absent/); assert.match(out, /docker-socket:absent/); assert.match(out, /write-usr:denied/);
+  assert.match(out, /uid:10001/);
+});
+
+test('an endless loop is stopped and the service stays healthy', { skip: !dockerOk && 'Docker or the sandbox image is not available' }, async () => {
+  const loop = await (await run({ code: 'int main(void) {\n    for (;;) ;\n}\n' }, TOKEN, undefined, 'iso2')).json();
+  assert.equal(loop.ok, true, loop.error);
+  assert.notEqual(loop.result.run.exitCode, 0, 'the plain run was killed');
+  assert.equal(loop.result.trace.stopReason, 'timeout');
+  const h = await (await fetch(`${URL_}/health`)).json();
+  assert.equal(h.ok, true); assert.equal(h.active, 0);
+});
+
+test('a fork bomb is contained', { skip: EXTERNAL && !process.env.B2H_TEST_DESTRUCTIVE ? 'external service: set B2H_TEST_DESTRUCTIVE=1 against a real deployment' : !dockerOk && 'Docker or the sandbox image is not available' }, async () => {
+  const bomb = await (await run({ code: '#include <unistd.h>\nint main(void) {\n    for (;;) fork();\n}\n' }, TOKEN, undefined, 'iso3')).json();
+  assert.ok(bomb.ok === true || /stopped|limit/.test(bomb.error), bomb.error);
+  const h = await (await fetch(`${URL_}/health`)).json();
+  assert.equal(h.ok, true); assert.equal(h.active, 0);
 });

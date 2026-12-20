@@ -70,6 +70,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [real, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [runError, setRunError] = useState('');
+  const [localHelp, setLocalHelp] = useState(false);   // show how to run this program with your own gcc and gdb
   const [std, setStd] = useState<'c99' | 'c11' | 'c17' | 'c2x'>('c17');
   const [sanitize, setSanitize] = useState(false);
   const [stdinText, setStdinText] = useState(stdin0);
@@ -100,7 +101,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       if (r.compileError) setTab('explain');
       return;
     }
-    setLoading(true); setMode('run'); setResult(null); setRecorded(null);
+    setLoading(true); setMode('run'); setResult(null); setRecorded(null); setLocalHelp(false);
     const unchanged = src === initialCode && stdinText === stdin0;
     const replay = !available && canReplay && unchanged;
     const ac = new AbortController(); abortRef.current = ac;
@@ -115,6 +116,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         setRunError(`Real execution is unavailable: ${health?.reason ?? 'the execution service has not answered yet'}.`
           + (canReplay && !unchanged ? ' A recorded run exists for the original program only: press Reset to restore it, then Run.' : '')
           + (!realOnly ? ' Switch to Simulated to run this program in the browser.' : ''));
+        setLocalHelp(true);
         return;
       } else {
         const res = await fetch('/api/run', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: src, std, sanitize, stdin: stdinText }) });
@@ -456,6 +458,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             {loading && <div className="callout info" role="status"><Icon name="clock" /><div>{available ? 'Compiling with gcc and tracing with gdb in a fresh sandbox container… (usually 3–10 s)' : 'Loading the recorded run…'}</div></div>}
             {recorded && !loading && <div className="callout rec small" role="note"><Icon name="info" /><div><b>Recorded execution.</b> This is a genuine gcc + gdb trace of this lesson’s program, captured in the sandbox on {recorded.at} ({recorded.tool}). It is being replayed, not run now: live execution is unavailable{health?.reason ? ` (${health.reason})` : ''}. Addresses are from that run; edited code cannot be replayed.</div></div>}
             {runError && <div className="callout err" role="alert"><Icon name="warn" /><div>{runError}</div></div>}
+            {localHelp && runError && <LocalRunHelp std={std} code={code} />}
             {!result && !loading && !runError && (
               <div className="empty"><p>Press <b>Run</b> to {execMode === 'real' ? 'compile this program with gcc and trace it with gdb' : 'execute this program'} step by step.</p>
                 <p className="small faint">Each step shows the line, the variables that changed, their bytes in memory, and the output it produced.</p></div>
@@ -688,5 +691,33 @@ function InspectorTabs({ list, tab, setTab, warnCount }: { list: [Tab, string][]
         </div>
       )}
     </div>
+  );
+}
+
+/** Shown when live execution is unavailable: the same compile and debug steps, on the learner's own machine. */
+function LocalRunHelp({ std, code }: { std: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <details className="local-help">
+      <summary>Run it on your own computer with gcc and gdb</summary>
+      <p className="small muted">Needs gcc and gdb (Linux, WSL on Windows, or a Linux VM). These are the same commands the sandbox runs.</p>
+      <button type="button" className="ghost small" onClick={() => navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
+        {copied ? 'Copied' : 'Copy this program'}
+      </button>
+      <pre className="local-help-cmds">{`# save the program as prog.c, then compile with debug info and no optimization
+gcc -std=${std} -g -O0 -Wall -Wextra -fno-omit-frame-pointer -o prog prog.c
+./prog
+
+# step through it
+gdb -q ./prog
+(gdb) break main
+(gdb) run
+(gdb) next                # run one line (step enters a function call)
+(gdb) info locals         # variables in this function
+(gdb) print &x            # the address of a variable x
+(gdb) x/8xb &x            # the 8 bytes at that address
+(gdb) backtrace           # the call stack
+(gdb) info registers rip rsp`}</pre>
+    </details>
   );
 }

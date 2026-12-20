@@ -16,6 +16,11 @@ export default function ReviewView({ quizzes }: { quizzes: Record<string, QuizQ[
   const [answered, setAnswered] = useState<Record<string, boolean>>({});
   const upcoming = Object.entries(prog.review).filter(([, r]) => r.due > now).sort((a, b) => a[1].due - b[1].due);
   const doneCount = Object.keys(answered).length;
+  // questions answered wrong on the first attempt (retrying here does not change that record)
+  const missed = Object.entries(prog.quiz).flatMap(([id, qs]) => Object.entries(qs).filter(([, ok]) => !ok).map(([i]) => ({ id, i: Number(i) })))
+    .filter(m => quizzes[m.id]?.[m.i]);
+  const [showAllMissed, setShowAllMissed] = useState(false);
+  const notes = Object.entries(prog.notes).filter(([id, n]) => n.trim() && lessonById(id));
   return (
     <div className="page narrow">
       <div className="page-head">
@@ -44,6 +49,27 @@ export default function ReviewView({ quizzes }: { quizzes: Record<string, QuizQ[
         );
       })}
       {due.length > 0 && doneCount === due.length && <div className="complete-banner" role="status"><Icon name="check" size={22} /><b>Review finished for today.</b></div>}
+      {missed.length > 0 && (
+        <section className="dash-section" aria-labelledby="missed-h">
+          <h2 id="missed-h" className="block-h">Questions you missed the first time ({missed.length})</h2>
+          <p className="small muted">Try them again. Your first-attempt record stays as it was; mastery improves when you revise the lesson.</p>
+          {(showAllMissed ? missed : missed.slice(0, 5)).map(m => (
+            <div key={`${m.id}:${m.i}`} className="review-item">
+              <div className="eyebrow"><Link href={`/learn/${m.id}#check`}>{lessonById(m.id)?.title}</Link></div>
+              <QuizQuestion q={quizzes[m.id][m.i]} reread={[{ href: `/learn/${m.id}#understand`, label: 'Re-read the lesson' }]} />
+            </div>
+          ))}
+          {missed.length > 5 && !showAllMissed && <button className="ghost small" onClick={() => setShowAllMissed(true)}>Show all {missed.length}</button>}
+        </section>
+      )}
+      {notes.length > 0 && (
+        <section className="dash-section" aria-labelledby="notes-h">
+          <h2 id="notes-h" className="block-h">Your notes</h2>
+          <div className="notes-list">
+            {notes.map(([id, n]) => <div key={id}><Link href={`/learn/${id}#check`}>{lessonById(id)?.title}</Link><p>{n}</p></div>)}
+          </div>
+        </section>
+      )}
       {upcoming.length > 0 && (
         <section className="dash-section">
           <h2 className="block-h">Upcoming</h2>

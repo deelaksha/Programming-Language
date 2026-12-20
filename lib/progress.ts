@@ -14,9 +14,18 @@ export interface Progress {
   recent: string[];                             // recently opened lessons, newest first
   labBookmarks: string[];                       // lesson ids whose lab is bookmarked
   recentLabs: string[];                         // lessons whose lab was used, newest first
+  started: Record<string, number>;              // lessonId -> first opened (in progress until completed)
+  hints: Record<string, number>;                // lessonId -> hints used (practical hint, debug solution shown)
+  practicalTries: Record<string, number>;       // lessonId -> answers submitted to the practical task
+  /** learning goal chosen at onboarding (null = skipped); undefined = not asked yet */
+  goal?: GoalId | null;
+  dailyMinutes: number;                         // study time per day the learner planned
   // advancedPanels = the workspace's Advanced mode (all debugger controls); false = Beginner mode
-  settings: { theme: 'dark' | 'light'; motion: 'full' | 'reduced'; advancedPanels: boolean };
+  // lessonMode: guided = one stage at a time; full = the whole lesson on one page (default from the goal)
+  settings: { theme: 'dark' | 'light'; motion: 'full' | 'reduced'; advancedPanels: boolean; lessonMode?: 'guided' | 'full' };
 }
+
+export type GoalId = 'beginner' | 'c' | 'linux' | 'net' | 'kernel' | 'asic';
 
 const KEY = 'b2h-progress-v1';
 const DAY = 86400000;
@@ -24,6 +33,7 @@ export const REVIEW_INTERVALS = [1, 3, 7, 16, 35]; // days per Leitner box
 
 const empty = (): Progress => ({
   completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [], labBookmarks: [], recentLabs: [],
+  started: {}, hints: {}, practicalTries: {}, dailyMinutes: 30,
   settings: { theme: 'dark', motion: 'full', advancedPanels: false },
 });
 
@@ -78,8 +88,8 @@ export function toggleBookmark(id: string) {
 
 export function visit(id: string) {
   load();
-  if (state.recent[0] === id) return;
-  update(p => { p.recent = [id, ...p.recent.filter(r => r !== id)].slice(0, 8); });
+  if (state.recent[0] === id && state.started[id]) return;
+  update(p => { p.recent = [id, ...p.recent.filter(r => r !== id)].slice(0, 8); p.started[id] ??= Date.now(); });
 }
 
 export function toggleLabBookmark(id: string) {
@@ -93,3 +103,73 @@ export function usedLab(id: string) {
 }
 
 export function resetAll() { update(p => { Object.assign(p, empty(), { settings: p.settings }); }); }
+
+export function usedHint(id: string) { update(p => { p.hints[id] = (p.hints[id] ?? 0) + 1; }); }
+export function triedPractical(id: string) { update(p => { p.practicalTries[id] = (p.practicalTries[id] ?? 0) + 1; }); }
+export function setGoal(goal: GoalId | null, dailyMinutes?: number) {
+  update(p => { p.goal = goal; if (dailyMinutes) p.dailyMinutes = dailyMinutes; });
+}
+
+// ---- export / import -------------------------------------------------------------------------
+const EXPORT_FORMAT = 'b2h-progress';
+
+/** Everything this browser stores about the learner, as a JSON file's text. */
+export function exportProgress(): string {
+  load();
+  return JSON.stringify({ format: EXPORT_FORMAT, version: 1, exportedAt: new Date().toISOString(), progress: state }, null, 2);
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const ids = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+
+/**
+ * Merge an exported file into the current progress. Nothing is lost: completions keep the earliest
+ * date, quiz first attempts already recorded here win, notes that differ are both kept, lists are
+ * united, counters take the larger value. Throws with a readable message for a file that is not ours.
+ */
+export function importProgress(text: string): { lessons: number; notes: number } {
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { throw new Error('This file is not JSON.'); }
+  if (!isObj(j) || j.format !== EXPORT_FORMAT || !isObj(j.progress)) throw new Error('This is not a progress file exported from this site.');
+  const inc = j.progress as Partial<Progress>;
+  let lessons = 0; let notes = 0;
+  update(p => {
+    for (const [id, t] of Object.entries(isObj(inc.completed) ? inc.completed : {})) {
+      if (typeof t !== 'number') continue;
+      if (!p.completed[id]) lessons++;
+      p.completed[id] = Math.min(p.completed[id] ?? t, t);
+    }
+    for (const [id, qs] of Object.entries(isObj(inc.quiz) ? inc.quiz : {})) {
+      if (!isObj(qs)) continue;
+      p.quiz[id] = { ...Object.fromEntries(Object.entries(qs).filter(([, v]) => typeof v === 'boolean')), ...(p.quiz[id] ?? {}) };
+    }
+    for (const [id, n] of Object.entries(isObj(inc.notes) ? inc.notes : {})) {
+      if (typeof n !== 'string' || !n.trim()) continue;
+      const mine = p.notes[id] ?? '';
+      if (mine.includes(n)) continue;
+      p.notes[id] = mine ? `${mine}\n\n${n}` : n; notes++;
+    }
+    for (const [id, c] of Object.entries(isObj(inc.code) ? inc.code : {})) if (typeof c === 'string' && p.code[id] === undefined) p.code[id] = c;
+    for (const [id, d] of Object.entries(isObj(inc.debug) ? inc.debug : {})) {
+      if (!isObj(d)) continue;
+      const cur = p.debug[id] ?? { attempts: 0, revealed: false };
+      p.debug[id] = { attempts: Math.max(cur.attempts, Number(d.attempts) || 0), revealed: cur.revealed || d.revealed === true };
+    }
+    for (const [id, r] of Object.entries(isObj(inc.review) ? inc.review : {})) {
+      if (!isObj(r) || typeof r.box !== 'number' || typeof r.due !== 'number') continue;
+      if (!p.review[id] || r.box > p.review[id].box) p.review[id] = { box: r.box, due: r.due };
+    }
+    for (const k of ['started', 'hints', 'practicalTries'] as const) {
+      for (const [id, v] of Object.entries(isObj(inc[k]) ? inc[k]! : {})) {
+        if (typeof v !== 'number') continue;
+        p[k][id] = k === 'started' ? Math.min(p[k][id] ?? v, v) : Math.max(p[k][id] ?? 0, v);
+      }
+    }
+    p.bookmarks = [...new Set([...p.bookmarks, ...ids(inc.bookmarks)])];
+    p.labBookmarks = [...new Set([...p.labBookmarks, ...ids(inc.labBookmarks)])];
+    p.recent = [...new Set([...p.recent, ...ids(inc.recent)])].slice(0, 8);
+    p.recentLabs = [...new Set([...p.recentLabs, ...ids(inc.recentLabs)])].slice(0, 12);
+    if (p.goal === undefined && inc.goal !== undefined) p.goal = inc.goal;
+  });
+  return { lessons, notes };
+}

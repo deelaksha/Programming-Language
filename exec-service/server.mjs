@@ -47,7 +47,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   if (req.method === 'GET' && url.pathname === '/health') {
     const h = await health();
-    return send(res, h.ok ? 200 : 503, { ok: h.ok, reason: h.reason, image: IMAGE, limits: LIMITS, active: activeRuns() });
+    return send(res, h.ok ? 200 : 503, { ok: h.ok, reason: h.reason, image: LIMITS.isolation === 'docker' ? IMAGE : null, limits: LIMITS, active: activeRuns() });
   }
   if (url.pathname !== '/run') return send(res, 404, { ok: false, error: 'Not found.' });
   if (req.method !== 'POST') return send(res, 405, { ok: false, error: 'Use POST.' }, { allow: 'POST' });

@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
 import { lessonById, MODULES, nextLesson, prevLesson } from '@/content/catalog';
 import { pathOfModule } from '@/content/paths';
-import { markComplete, toggleBookmark, update, usedLab, useProgress, visit } from '@/lib/progress';
+import { markComplete, toggleBookmark, triedPractical, update, usedHint, usedLab, useProgress, visit } from '@/lib/progress';
 import CStepper from './stepper/CStepper';
 import { useExecHealth } from '@/lib/real/health-client';
 import { hasRecording } from '@/lib/real/recorded';
 import Lab from './labs';
+import ArchMap from './ArchMap';
+import { layerOf } from '@/lib/layers';
 import Icon, { type IconName } from './ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
@@ -47,7 +49,13 @@ export function Rich({ text }: { text: string }) {
 }
 
 /** One multiple-choice prediction question. The answer is only revealed after an attempt. */
-export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer?: (correct: boolean) => void; index?: number; total?: number }) {
+export function QuizQuestion({ q, onAnswer, index, total, onHint, reread }: {
+  q: QuizQ; onAnswer?: (correct: boolean) => void; index?: number; total?: number;
+  /** called when the learner uses the option-removal hint (counts against mastery) */
+  onHint?: () => void;
+  /** where the idea behind the question is explained, offered after a wrong answer */
+  reread?: { href: string; label: string }[];
+}) {
   const [picked, setPicked] = useState<number | null>(null);
   const [wrong, setWrong] = useState<number[]>([]);
   const [revealed, setRevealed] = useState(false);
@@ -65,7 +73,7 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
     <div className="quiz-q">
       <div className="qhead">
         {index !== undefined && <div className="qn">Question {index + 1}{total ? ` of ${total}` : ''}</div>}
-        {canHint && <button className="ghost small" onClick={() => setElim(wrongLeft[(q.q.length + q.options.length) % wrongLeft.length])}><Icon name="bulb" size={14} />Hint: remove one option</button>}
+        {canHint && <button className="ghost small" onClick={() => { onHint?.(); setElim(wrongLeft[(q.q.length + q.options.length) % wrongLeft.length]); }}><Icon name="bulb" size={14} />Hint: remove one option</button>}
       </div>
       <div className="qtext"><Rich text={q.q} /></div>
       {q.code && <pre>{q.code}</pre>}
@@ -95,7 +103,8 @@ export function QuizQuestion({ q, onAnswer, index, total }: { q: QuizQ; onAnswer
         )}
         {!solved && picked !== null && (
           <div className="row fade-in" style={{ marginTop: 10 }}>
-            <span className="small err-text"><Icon name="x" size={14} /> Not quite — think about it again and pick another option.</span>
+            <span className="small err-text"><Icon name="x" size={14} /> Not quite. Pick another option{reread?.length ? ', or go back to the explanation first' : ''}.</span>
+            {reread?.map(x => <a key={x.href} className="small" href={x.href}>{x.label}</a>)}
             <button className="ghost small" onClick={() => setRevealed(true)}>Show the answer</button>
           </div>
         )}
@@ -109,9 +118,9 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(
 // Section ids stay stable (deep links such as #visualize); only the labels are shown.
 interface StageDef { id: string; label: string; icon: IconName; tone: string; wide?: boolean }
 
-function Stage({ s, children, right }: { s: StageDef; children: React.ReactNode; right?: React.ReactNode }) {
+function Stage({ s, children, right, hidden }: { s: StageDef; children: React.ReactNode; right?: React.ReactNode; hidden?: boolean }) {
   return (
-    <section className={`stage ${s.wide ? 'wide' : ''}`} id={s.id} aria-labelledby={`${s.id}-h`}>
+    <section className={`stage ${s.wide ? 'wide' : ''}`} id={s.id} aria-labelledby={`${s.id}-h`} hidden={hidden}>
       <div className="stage-head">
         <span className={`stage-icon ${s.tone}`}><Icon name={s.icon} size={16} /></span>
         <h2 id={`${s.id}-h`}>{s.label}</h2>
@@ -154,10 +163,14 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const next = nextLesson(id), prev = prevLesson(id);
   const bookmarked = prog.bookmarks.includes(id);
   const advanced = prog.settings.advancedPanels;
+  // guided: one stage at a time (default for the complete-beginner goal); full: the whole lesson as one page
+  const guided = (prog.settings.lessonMode ?? (prog.goal === 'beginner' ? 'guided' : 'full')) === 'guided';
+  const cat = lessonById(id);
 
   useEffect(() => { visit(id); }, [id]);
 
   const stages: StageDef[] = [
+    ...(guided ? [{ id: 'overview', label: 'Why it matters', icon: 'target' as IconName, tone: '' }] : []),
     { id: 'understand', label: 'Understand', icon: 'book', tone: '' },
     ...(lesson.lab ? [{ id: 'visualize', label: 'Visualize', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
     ...(lesson.program ? [{ id: 'code', label: 'Code', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
@@ -165,7 +178,24 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
     { id: 'experiments', label: 'Practice', icon: 'flask', tone: 'data' },
     { id: 'debug', label: 'Debug', icon: 'bug', tone: 'err', wide: true },
     { id: 'check', label: 'Quiz', icon: 'quiz', tone: 'ok' },
+    ...(guided ? [{ id: 'summary', label: 'Summary', icon: 'repeat' as IconName, tone: 'ok' }] : []),
   ];
+  const stageIdx = Math.max(0, stages.findIndex(s => s.id === active));
+  const hide = (sid: string) => guided && active !== sid;
+  const goStage = (sid: string) => {
+    setActive(sid);
+    history.replaceState(null, '', `#${sid}`);
+    document.querySelector('.lesson-main')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  };
+  // guided: the stage comes from the address (#visualize …), so links and reloads land on it
+  useEffect(() => {
+    if (!guided) return;
+    const fromHash = () => { const h = location.hash.slice(1); setActive(stages.some(s => s.id === h) ? h : 'overview'); };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guided, id]);
   const stageDone: Record<string, boolean> = {
     debug: dbg.revealed || dbg.attempts > 0,
     check: done && quizAnswered >= lesson.quiz.length,
@@ -173,6 +203,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
 
   // scroll-spy: highlight the stage being read
   useEffect(() => {
+    if (guided) return;
     const els = stages.map(s => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
     const io = new IntersectionObserver(entries => {
       const vis = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -181,13 +212,14 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
     els.forEach(e => io.observe(e));
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, guided]);
   // keep the active tab of the horizontal stage bar in view
   useEffect(() => { revealIn(document.querySelector('.stage-nav'), document.querySelector(`.stage-nav a[href="#${active}"]`), 'x'); }, [active]);
 
   const checkPractical = () => {
     const ok = lesson.practical.accept.some(a => norm(a) === norm(answer));
     setPractical(ok ? 'right' : 'wrong');
+    if (!prog.completed[id]) triedPractical(id);   // attempts before completion count toward mastery
     if (ok) markComplete(id);
   };
   const missingPrereqs = lesson.prerequisites.filter(p => !prog.completed[p]);
@@ -204,8 +236,8 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
     <ol>
       {stages.map(s => (
         <li key={s.id}>
-          <a href={`#${s.id}`} className={active === s.id ? 'on' : ''} aria-current={active === s.id ? 'location' : undefined}
-            onClick={() => setActive(s.id)}>
+          <a href={`#${s.id}`} className={active === s.id ? 'on' : ''} aria-current={active === s.id ? (guided ? 'step' : 'location') : undefined}
+            onClick={e => { if (guided) { e.preventDefault(); goStage(s.id); } else setActive(s.id); }}>
             {cls === 'rail' ? s.label : <><Icon name={s.icon} size={14} />{s.label}</>}
             {cls === 'rail' && stageDone[s.id] && <Icon name="check" size={14} className="ok" label="done" />}
           </a>
@@ -231,6 +263,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           <p className="summary">{lesson.summary}</p>
           <div className="lesson-meta">
             <span className="tag">{lesson.level}</span>
+            {cat && <span className="tag" data-tip="Estimated: reading plus the lab, program, debugging and knowledge checks"><Icon name="clock" size={12} />about {cat.minutes} min</span>}
             {lesson.program?.realOnly ? <RealBadge id={id} />
               : lesson.program ? <span className="tag sim" data-tip="Stepped by the in-browser simulator">Simulated execution</span> : null}
             {(() => { const c = lessonById(id)?.lab?.category; return c && (HW_MODEL.has(c) || c === 'SONiC')
@@ -242,6 +275,16 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               </>)}
             </span>
           </div>
+          <div className="seg sm lesson-mode" role="group" aria-label="Lesson layout">
+            <button className={guided ? 'on' : ''} aria-pressed={guided} onClick={() => update(p => { p.settings.lessonMode = 'guided'; })} data-tip="One stage at a time">Guided</button>
+            <button className={!guided ? 'on' : ''} aria-pressed={!guided} onClick={() => update(p => { p.settings.lessonMode = 'full'; })} data-tip="The whole lesson on one page">Full page</button>
+          </div>
+          {cat && (
+            <details className="prereq where">
+              <summary><Icon name="map" size={14} />Where this fits in the system<Icon name="chevronDown" size={14} className="chev" /></summary>
+              <ArchMap current={layerOf(cat)} />
+            </details>
+          )}
           {lesson.prerequisites.length > 0 && (
             <details className="prereq">
               <summary>
@@ -262,7 +305,19 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
 
         <nav className="stage-nav" aria-label="Lesson stages">{stageLinks('bar')}</nav>
 
-        <Stage s={stages.find(s => s.id === 'understand')!}>
+        {guided && (
+          <Stage s={stages.find(s => s.id === 'overview')!} hidden={hide('overview')}>
+            <dl className="overview">
+              <dt>You will learn</dt><dd><Rich text={lesson.summary} /></dd>
+              <dt>You will be able to</dt><dd><Rich text={lesson.practical.task} /></dd>
+              {lesson.prerequisites.length > 0 && <><dt>Builds on</dt><dd>{lesson.prerequisites.map((p, i) => <span key={p}>{i ? ', ' : ''}<Link href={`/learn/${p}`}>{lessonById(p)?.title}</Link>{prog.completed[p] ? ' ✓' : ' (not completed)'}</span>)}</dd></>}
+              {lesson.revisitedIn && <><dt>Used later in</dt><dd>{lesson.revisitedIn.map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)?.title}</Link></span>)}</dd></>}
+              <dt>Stages</dt><dd>{stages.filter(s => s.id !== 'overview').map(s => s.label).join(' → ')}{cat ? ` · about ${cat.minutes} min` : ''}</dd>
+            </dl>
+          </Stage>
+        )}
+
+        <Stage s={stages.find(s => s.id === 'understand')!} hidden={hide('understand')}>
           <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} /></p>)}</div>
           {lesson.terms && (
             <dl className="terms" aria-label="New terms">
@@ -272,14 +327,14 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         </Stage>
 
         {lesson.lab && (
-          <Stage s={stages.find(s => s.id === 'visualize')!}>
+          <Stage s={stages.find(s => s.id === 'visualize')!} hidden={hide('visualize')}>
             <p className="lead-note"><Rich text={lesson.lab.caption} /></p>
             <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div>
           </Stage>
         )}
 
         {lesson.program && (
-          <Stage s={stages.find(s => s.id === 'code')!}>
+          <Stage s={stages.find(s => s.id === 'code')!} hidden={hide('code')}>
             <p className="lead-note"><Rich text={lesson.program.note} /></p>
             <div className="howto" aria-label="How to use the workspace">
               {lesson.program.realOnly && <span><Icon name="info" size={14} />Runs for real: compiled with gcc, stepped with gdb in an isolated sandbox. Press Run.</span>}
@@ -295,16 +350,20 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           </Stage>
         )}
 
-        <Stage s={stages.find(s => s.id === 'internals')!}>
-          <ul className="internals">{lesson.internals.map((t, i) => <li key={i}><Rich text={t} /></li>)}</ul>
+        <Stage s={stages.find(s => s.id === 'internals')!} hidden={hide('internals')}>
+          <ul className="internals">{(guided ? lesson.internals.slice(0, 2) : lesson.internals).map((t, i) => <li key={i}><Rich text={t} /></li>)}</ul>
+          {guided && lesson.internals.length > 2 && (
+            <details className="deeper"><summary>Deeper technical detail ({lesson.internals.length - 2} more)</summary>
+              <ul className="internals">{lesson.internals.slice(2).map((t, i) => <li key={i}><Rich text={t} /></li>)}</ul></details>
+          )}
         </Stage>
 
-        <Stage s={stages.find(s => s.id === 'experiments')!}>
+        <Stage s={stages.find(s => s.id === 'experiments')!} hidden={hide('experiments')}>
           <p className="lead-note">Predict the result first, then try it in the {lesson.lab ? 'lab' : ''}{lesson.lab && lesson.program ? ' or the ' : ''}{lesson.program ? 'program' : ''} above.</p>
           <ol className="exp-list">{lesson.experiments.map((t, i) => <li key={i}><span><Rich text={t} /></span></li>)}</ol>
         </Stage>
 
-        <Stage s={stages.find(s => s.id === 'debug')!} right={<span className="small muted">{dbg.attempts} fix attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
+        <Stage s={stages.find(s => s.id === 'debug')!} hidden={hide('debug')} right={<span className="small muted">{dbg.attempts} fix attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
           <ol className="dbg-flow">
             <li className="done"><div className="dbg-n">Problem</div>
               <div className="prose"><p><Rich text={lesson.debug.brief} /></p></div></li>
@@ -335,20 +394,22 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               <div aria-live="polite">
                 {dbg.revealed
                   ? <div className="callout ok fade-in"><Icon name="check" /><div><b>Root cause:</b> <Rich text={lesson.debug.rootCause} /><br /><b>Fix:</b> <Rich text={lesson.debug.fix} /></div></div>
-                  : <><button className="small" disabled={dbg.attempts === 0} onClick={() => update(p => { p.debug[id] = { attempts: p.debug[id]?.attempts ?? 0, revealed: true }; })}>
+                  : <><button className="small" disabled={dbg.attempts === 0} onClick={() => { usedHint(id); update(p => { p.debug[id] = { attempts: p.debug[id]?.attempts ?? 0, revealed: true }; }); }}>
                       <Icon name="target" size={14} />Compare with the root cause</button>
                     {dbg.attempts === 0 && <span className="tiny faint" style={{ marginLeft: 8 }}>Available after one fix attempt</span>}</>}
               </div></li>
           </ol>
         </Stage>
 
-        <Stage s={stages.find(s => s.id === 'check')!}>
+        <Stage s={stages.find(s => s.id === 'check')!} hidden={hide('check')}>
           <div className="quiz-top">
             <span className="small muted">{quizAnswered}/{lesson.quiz.length} answered · {quizRight} right first time</span>
             <div className="bar accent" aria-hidden><div style={{ width: `${(quizAnswered / Math.max(1, lesson.quiz.length)) * 100}%` }} /></div>
           </div>
           {lesson.quiz.map((q, i) => (
             <QuizQuestion key={i} q={q} index={i} total={lesson.quiz.length}
+              onHint={() => { if (!prog.completed[id]) usedHint(id); }}
+              reread={[{ href: '#understand', label: 'Re-read: Understand' }, ...(lesson.lab ? [{ href: '#visualize', label: 'Try it in the lab' }] : []), ...(lesson.program ? [{ href: '#code', label: 'Step the program' }] : [])]}
               onAnswer={ok => update(p => { p.quiz[id] = p.quiz[id] ?? {}; if (p.quiz[id][i] === undefined) p.quiz[id][i] = ok; })} />
           ))}
 
@@ -359,7 +420,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               <input value={answer} onChange={e => { setAnswer(e.target.value); setPractical('idle'); }} onKeyDown={e => e.key === 'Enter' && answer.trim() && checkPractical()}
                 placeholder="Your answer" aria-label="Practical answer" aria-invalid={practical === 'wrong'} />
               <button className="primary" onClick={checkPractical} disabled={!answer.trim()}>Check answer</button>
-              <button className="ghost" onClick={() => setShowHint(true)} disabled={showHint}><Icon name="bulb" size={14} />Hint</button>
+              <button className="ghost" onClick={() => { setShowHint(true); if (!prog.completed[id]) usedHint(id); }} disabled={showHint}><Icon name="bulb" size={14} />Hint</button>
             </div>
             <div aria-live="polite">
               {showHint && <div className="callout fade-in"><Icon name="bulb" /><div><Rich text={lesson.practical.hint} /></div></div>}
@@ -384,6 +445,26 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           </details>
           {lesson.revisitedIn && <p className="small muted" style={{ marginTop: 12 }}>This idea comes back in: {lesson.revisitedIn.map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)?.title}</Link></span>)}.</p>}
         </Stage>
+
+        {guided && (
+          <Stage s={stages.find(s => s.id === 'summary')!} hidden={hide('summary')}>
+            <div className="prose"><p><Rich text={lesson.summary} /></p></div>
+            {lesson.terms && <dl className="terms" aria-label="Terms to remember">{lesson.terms.map(t => <div key={t.term} style={{ display: 'contents' }}><dt>{t.term}</dt><dd><Rich text={t.meaning} /></dd></div>)}</dl>}
+            <p className="small muted">{done ? `Completed. ${quizRight} of ${lesson.quiz.length} knowledge checks right on the first try.` : 'Not completed yet: solve the practical task in the Quiz stage.'}
+              {' '}Completed lessons return on the Review page after 1, 3, 7, 16 and 35 days.</p>
+            {prog.notes[id] && <div className="callout"><Icon name="edit" /><div><b>Your notes</b><br />{prog.notes[id]}</div></div>}
+          </Stage>
+        )}
+
+        {guided && (
+          <nav className="guided-pager" aria-label="Lesson stages">
+            {stageIdx > 0 ? <button onClick={() => goStage(stages[stageIdx - 1].id)}><Icon name="chevronLeft" size={14} />{stages[stageIdx - 1].label}</button> : <span />}
+            <span className="small muted">Stage {stageIdx + 1} of {stages.length}</span>
+            {stageIdx < stages.length - 1
+              ? <button className="primary" onClick={() => goStage(stages[stageIdx + 1].id)}>{stages[stageIdx + 1].label}<Icon name="chevronRight" size={14} /></button>
+              : next ? <Link className="btn primary" href={`/learn/${next.id}`}>Next lesson<Icon name="arrowRight" size={14} /></Link> : <span />}
+          </nav>
+        )}
 
         <nav className="pn" aria-label="Lesson navigation">
           {prev ? <Link href={`/learn/${prev.id}`}><small><Icon name="chevronLeft" size={12} />Previous</small>{prev.title}</Link> : <span />}

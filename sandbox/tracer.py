@@ -94,14 +94,14 @@ ex('file /work/prog')
 # Make the traced program's stdout unbuffered so output can be shown at the step that produced it.
 ex('set environment LD_PRELOAD=/usr/libexec/coreutils/libstdbuf.so')
 ex('set environment _STDBUF_O=0')
-# Signals a program sends or receives on purpose (handlers, kill, alarm): stop silently and pass
-# the signal on, so the program's handler runs and stepping continues. Fault
-# signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT) still end the trace as a crash. SIGINT is also
-# the tracer's watchdog; a watchdog stop is handled where guarded() reports it and is never resumed,
-# so a SIGINT seen at the top of the loop was raised by the program itself.
+# Signals a program sends or receives on purpose (handlers, kill, raise, alarm) go straight to the
+# program without stopping (gdb's noprint implies nostop), so its handler runs and stepping
+# continues. Fault signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT) still end the trace as a crash.
+# The watchdog in guarded() uses SIGSTOP, which gdb stops on and never passes to the program.
 PASSED = ['SIGUSR1', 'SIGUSR2', 'SIGTERM', 'SIGHUP', 'SIGPIPE', 'SIGQUIT', 'SIGALRM', 'SIGCHLD', 'SIGINT']
 for _sig in PASSED:
-    ex('handle %s stop noprint pass' % _sig)
+    ex('handle %s nostop noprint pass' % _sig)
+ex('handle SIGSTOP stop print nopass')
 ex('tbreak main')
 try:
     run_msg = ex('run < /work/stdin.txt > /work/trace.out 2> /work/trace.err')
@@ -117,15 +117,15 @@ result['trace'] = trace
 
 
 def guarded(cmd, secs=2.0):
-    """Run a gdb execution command; if it does not return within `secs`, interrupt the
-    inferior with SIGINT so gdb regains control. Returns True if the watchdog fired."""
+    """Run a gdb execution command; if it does not return within `secs`, stop the inferior
+    with SIGSTOP so gdb regains control. Returns True if the watchdog fired."""
     pid = gdb.selected_inferior().pid
     fired = {'v': False}
 
     def fire():
         fired['v'] = True
         try:
-            os.kill(pid, sigmod.SIGINT)
+            os.kill(pid, sigmod.SIGSTOP)
         except OSError:
             pass
     timer = threading.Timer(secs, fire)
