@@ -49,10 +49,11 @@ No diagram generates values of its own. This report covers:
 - Recordings re-made: `pg-struct`, `pg-tree`, `pg-list`, `pg-heap`, `pg-regions`, `pg-stdin`, `pg-overflow` and four `viz-*` walkthroughs.
 
 ### Lessons
-- **31 lessons gained a visual walkthrough** in their Visualize stage (`content/visuals.ts`): a short program per concept, played as diagrams. It comes directly after Understand and before Code and Debug, and needs no editing or running.
-  - 27 run in the simulator. 4 are recorded gcc runs (struct, union, linked list, heap bugs).
+- **46 lessons gained a visual walkthrough** in their Visualize stage (`content/visuals.ts`): a short program per concept, played as diagrams. It comes directly after Understand and before Code and Debug, and needs no editing or running.
+  - 28 run in the simulator. 18 are recorded gcc runs: struct, union, linked list, heap bugs, plus fixed-width types, goto cleanup, linkage, enum, typedef, bit fields, C standards, function pointers, object representation, stdlib, errno/assert, a first-fit allocator, variadic functions and an opaque-type API.
+  - A function pointer is drawn as an arrow to a purple function node ("code starts at …"), from gdb's `<add>` symbol.
   - **m5-addrof (Address-of and dereference)** now has one: create x, &x into ptr, read through ptr, write through ptr, re-point ptr to y, and pp = &ptr showing the pointer's own address versus the address it stores.
-- **7 lessons gained a system data-path diagram** (`content/flows.ts`), labelled as an educational model, not a capture:
+- **37 lessons gained a system data-path diagram** (`content/flows.ts`), labelled as an educational model, not a capture. The first seven:
   - socket `send()` from the buffer through the syscall, TCP, IP, neighbour/qdisc, driver ring, DMA, NIC and wire
   - Unix domain sockets
   - AF_PACKET receive
@@ -60,7 +61,15 @@ No diagram generates values of its own. This report covers:
   - `mmap` + page fault (MMU, page table)
   - NIC receive (interrupt, NAPI)
   - SONiC CLI → CONFIG_DB → vlanmgrd → APPL_DB → orchagent → ASIC_DB → syncd → ASIC
-- **Coverage:** before, 220 of 300 lessons had an interactive visualization (their lab). Now **255 of 300** have one (lab, walkthrough or data path).
+- The other 30 cover hardware and kernel lessons that have no C program to trace:
+  - hardware: fetch–decode–execute with flags, cache misses down to DRAM, the same function in x86-64 and ARM64 bytes, MESI states, MMIO register access
+  - build and start-up: static vs shared linking, execve → `_start` → `main` → `exit`, make rebuilding only util.o
+  - C library internals: signal delivery to a handler, a lost update vs `lock xadd`, malloc's brk/mmap
+  - Linux: namespaces and cgroups, shared memory vs message queues, netlink and D-Bus, eBPF load/verify/JIT/map, pcap capture to file, XDP/AF_XDP/DPDK
+  - kernel networking: nonlinear skbs and `pskb_may_pull`, bridge learning/flooding, FIB longest-prefix match plus ARP, veth between namespaces, Generic Netlink/psample
+  - devices: char/block/net paths, device tree → `probe()`, a DMA descriptor with `dma_wmb()`, firmware/MAC/MDIO/PHY bring-up, `ethtool -S`
+  - switching: the per-packet time budget at line rate, sFlow sampling, an LLDP frame through the host interface
+- **Coverage:** before, 220 of 300 lessons had an interactive visualization (their lab). Now **all 300** have one (lab, walkthrough or data path).
 
 ### Fixes (§11)
 - **Example selector:** I could not reproduce the failure locally or on the deployed site (fresh, from run mode, after own edits, after reload). I found and closed one race: picking an example before saved progress finished loading let the late restore overwrite the editor.
@@ -76,7 +85,7 @@ No diagram generates values of its own. This report covers:
 
 | Suite | Result |
 |---|---|
-| `npm test` (unit) | 1242 / 1242 pass, including the new `viz-scene`, `visuals` (31 walkthroughs, simulator + strict gcc), `flows` and walkthrough-recording tests |
+| `npm test` (unit) | 1257 / 1257 pass, including the new `viz-scene`, `visuals` (46 walkthroughs, simulator + strict gcc, no warnings, exact output), `flows` (37 data paths: valid lessons, nodes, lanes, every node visited) and walkthrough-recording tests |
 | `npm run test:e2e:visual` (new, spec §12) | VISUAL_RESULT |
 | `npx tsc --noEmit -p .` | clean |
 
@@ -109,12 +118,17 @@ Long programs (the recursion example: 457 steps) are checked for their first 150
 | Heap, malloc/free, dangling pointers | real gcc runs |
 | Linked lists, trees | real gcc runs (members followed through pointers) |
 | Output (printf) path | model diagram |
-| System calls, sockets, page faults, NIC receive/transmit, SONiC | educational data-path models in 7 lessons |
+| Enums, typedef, bit fields, fixed-width types, goto, linkage | real gcc runs |
+| Function pointers, dispatch tables, variadic functions | real gcc runs (function nodes; va_arg shown as values, not the register save area) |
+| Object representation, errno, stdlib, a custom allocator | real gcc runs |
+| CPU, caches, ISA, MESI, MMIO, barriers | educational models |
+| Linking, start-up, make, signals, atomics, malloc syscalls | educational models |
+| System calls, sockets, page faults, NIC receive/transmit, SONiC | educational models (37 lessons in all) |
 
 ## 4. Not done (largest first)
 
-- **Visualizations for the remaining 45 lessons:** m2-registers, m2-memory, m2-isa, m2-multicore, m2-mmio, m3-printf, m3-fixedwidth, m3-goto, m3-linkage, m3-enum, m3-typedef, m3-bitfields, m3-standards, m4-libs, m4-start, m4-make, m5-funcptr, m5-objrep, m6-stdlib, m6-errno-assert, m6-time-signal, m6-stdatomic, m6-allocator, m6-trace-malloc, m7-variadic, m7-api, m8-namespaces, m9-shm-mq, m9-netlink-dbus, m10-ebpf, m11-pcap, m11-xdp, m13-nonlinear, m13-bridge, m13-fib, m13-netns, m13-genl, m14-devtypes, m14-platform, m14-barriers, m14-phy, m14-ethtool, m15-chips, m15-sflow, m15-hostif.
-- **Floating point, enums, typedef, bitfields and function pointers in the simulator:** these need real gcc recordings or simulator support. No diagrams exist for them yet.
+- **Educational models are not captures:** for the 37 data-path lessons, nothing is traced. The diagrams describe how Linux and the hardware behave in general, and each one says so. Capturing these paths for real (strace, bpftrace, pcap) would need tools the sandbox does not allow.
+- **Enums, typedef, bit fields and function pointers in the simulator:** their walkthroughs are recorded gcc runs, so learners cannot edit and re-run them in the simulator. Bit fields are shown as member values, not as bit positions inside the shared word.
 - **Queues and graphs** as dedicated examples (the engine draws any pointer structure gdb reads, but no lesson walkthrough exists).
 - **Diagram components the spec lists that were not built:** CPU registers/ALU as a diagram, function call graph, control-flow graph, packet-header layout, compile/link pipeline.
 - **Real-mode conditions:** gdb does not report a condition's value, so only the path taken is shown.
