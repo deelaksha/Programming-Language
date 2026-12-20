@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { runC } from '@/lib/cinterp/interp';
 import type { RunResult, Snapshot, VarView } from '@/lib/cinterp/types';
 import { update, useProgress } from '@/lib/progress';
@@ -351,12 +351,16 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         {mode === 'edit' ? (
           <div className="editor-wrap">
             <div className="nums" aria-hidden>{lines.map((_, i) => i + 1).join('\n')}</div>
+            <div className={`ed-stack ${ui.wrap ? 'wrap' : ''}`}>
+            {/* syntax colors: the same text, highlighted, drawn under a transparent textarea */}
+            <pre className="ed-hl" aria-hidden>{(() => { const ic = { v: false }; return lines.map((l, i) => <React.Fragment key={i}>{highlightLine(l, ic)}{'\n'}</React.Fragment>); })()}</pre>
             <textarea value={code} spellCheck={false} aria-label="C source code" rows={Math.max(16, lines.length + 1)} className={ui.wrap ? 'wrap' : ''}
               onChange={e => setCode(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Tab') { e.preventDefault(); const t = e.currentTarget; const s = t.selectionStart; const v = code.slice(0, s) + '    ' + code.slice(t.selectionEnd); setCode(v); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = s + 4; }); }
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { save(code); compile(code); }
               }} />
+            </div>
           </div>
         ) : (
           <div className={`code ${ui.wrap ? 'wrap' : ''}`} ref={codeRef} aria-label="Source code with execution markers">

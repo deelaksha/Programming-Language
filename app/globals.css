@@ -651,6 +651,13 @@ table.bits-table td { padding: 6px 8px; }
 .stepper.fs .editor-wrap { max-height: none; }
 .editor-wrap .nums { padding: 8px 8px 8px 0; width: 52px; flex: none; text-align: right; color: var(--text-3); white-space: pre; user-select: none; font-size: 12.5px; }
 .editor-wrap textarea { flex: 1; background: transparent; border: 0; border-radius: 0; resize: none; font: inherit; line-height: inherit; padding: 8px; white-space: pre; overflow: hidden; min-height: 360px; tab-size: 4; box-shadow: none; color: var(--text); }
+.editor-wrap .nums { position: sticky; left: 0; z-index: 2; background: var(--code-bg); }
+.ed-stack { flex: 1; min-width: 0; display: grid; }
+.ed-stack > * { grid-area: 1 / 1; }
+.ed-hl { margin: 0; padding: 8px; font: inherit; line-height: inherit; white-space: pre; tab-size: 4; color: var(--text); background: none; border: 0; pointer-events: none; }
+.ed-stack.wrap .ed-hl { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-stack textarea { color: transparent; caret-color: var(--text); position: relative; }
+.ed-stack textarea::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
 .tk-kw { color: var(--kw); } .tk-str { color: var(--str); } .tk-num { color: var(--num); } .tk-cmt { color: var(--cmt); font-style: italic; } .tk-fn { color: var(--fn); } .tk-pp { color: var(--pp); }
 .splitter { width: 6px; cursor: col-resize; background: var(--border); touch-action: none; position: relative; }
 .splitter:hover, .splitter.drag { background: var(--accent); }

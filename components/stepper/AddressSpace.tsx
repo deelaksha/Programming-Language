@@ -17,7 +17,7 @@ function describe(m: Map1, exe: string): { name: string; kind: string; why: stri
   if (p === '[vdso]' || p === '[vvar]' || p === '[vsyscall]') return { name: p, kind: 'kernel', why: 'kernel-provided page for fast system calls such as clock_gettime' };
   if (p === exe) return { name: `${p.split('/').pop()} ${x ? '(.text: machine code)' : w ? '(.data/.bss: globals)' : '(read-only: .rodata, headers)'}`, kind: 'prog', why: 'your program file mapped into memory' };
   if (p.startsWith('/')) return { name: `${p.split('/').pop()}${x ? ' (code)' : w ? ' (data)' : ' (read-only)'}`, kind: 'lib', why: 'shared library or loader mapped from a file' };
-  return { name: 'anonymous mapping', kind: 'anon', why: w ? 'mmap memory: thread stacks, library data, or a large malloc block' : 'anonymous memory (guard page or reserved space)' };
+  return { name: 'anonymous mapping', kind: 'anon', why: w ? 'mmap memory: thread stacks, library data, or a large malloc block' : m.perms.startsWith('---') ? 'guard or reserved space: no access allowed, touching it causes SIGSEGV' : 'read-only anonymous memory (set up by the loader or the C library)' };
 }
 
 /** The whole process, highest address first: every real mapping, gaps between them, and what lives where. */
