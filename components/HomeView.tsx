@@ -100,7 +100,8 @@ export default function HomeView() {
       {/* 3. Practical lab + revision */}
       <div className="dash-row">
         <section className="dash-block" aria-labelledby="lab-h">
-          <h2 id="lab-h" className="block-h">Recommended laboratory</h2>
+          <div className="section-title"><h2 id="lab-h" className="block-h">Recommended laboratory</h2>
+            <Link href="/labs" className="small more-link">All {ready.filter(l => l.lab).length} labs <Icon name="chevronRight" size={12} /></Link></div>
           {lab ? (
             <Link href={`/learn/${lab.id}#visualize`} className="rec-card">
               <span className="rec-icon viz"><Icon name="flask" size={18} /></span>
@@ -109,11 +110,10 @@ export default function HomeView() {
               <Icon name="chevronRight" size={18} className="rec-go" />
             </Link>
           ) : <p className="muted small">No unlocked laboratory left on your roadmap. <Link href="/labs">Browse all labs</Link></p>}
-          <Link href="/labs" className="small more-link">All {ready.filter(l => l.lab).length} laboratories <Icon name="chevronRight" size={12} /></Link>
         </section>
         <section className="dash-block" aria-labelledby="weak-h">
           <h2 id="weak-h" className="block-h">Concepts to revise</h2>
-          {weak.length ? <div className="list">{weak.map(w => (
+          {weak.length ? <div className="list stacked">{weak.map(w => (
             <Link key={w.lesson.id} href={`/learn/${w.lesson.id}#check`}>
               <Icon name="target" size={14} className="warn-text" />
               <span className="li-t">{w.lesson.title}</span><small>{w.m.why}</small></Link>

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { MODULES } from '@/content/catalog';
 import { LAB_CATEGORIES, type CatalogLesson, type LabCategory } from '@/content/catalog-types';
+import { recommendLabs } from '@/lib/learner';
 import { toggleLabBookmark, useProgress } from '@/lib/progress';
 import Icon from './ui/Icon';
 
@@ -43,6 +44,7 @@ export default function LabsView() {
   const counts = useMemo(() => Object.fromEntries(LAB_CATEGORIES.map(c => [c, ALL.filter(l => l.lab.category === c).length])), []);
   const recent = prog.recentLabs.map(id => ALL.find(l => l.id === id)).filter((l): l is Lab => !!l).slice(0, 6);
   const filtered = q || cat || level || exec || status;
+  const suggested = recommendLabs(MODULES, prog, 3);
   const done = ALL.filter(l => prog.completed[l.id]).length;
 
   return (
@@ -56,6 +58,13 @@ export default function LabsView() {
         <section className="labs-recent" aria-labelledby="lr-h">
           <h2 id="lr-h" className="block-h">Recently used</h2>
           <div className="labs-strip">{recent.map(l => <Link key={l.id} href={`/learn/${l.id}#visualize`} className="chip"><Icon name="eye" size={13} />{l.title}</Link>)}</div>
+        </section>
+      )}
+
+      {suggested.length > 0 && !filtered && (
+        <section className="labs-recent" aria-labelledby="ls-h">
+          <h2 id="ls-h" className="block-h">Recommended for you <span className="small faint">· prerequisites done{prog.goal ? ', on your roadmap' : ''}</span></h2>
+          <div className="labs-strip">{suggested.map(l => <Link key={l.id} href={`/learn/${l.id}#visualize`} className="chip"><Icon name="target" size={13} />{l.title}</Link>)}</div>
         </section>
       )}
 
@@ -76,7 +85,8 @@ export default function LabsView() {
       <p className="small muted" role="status" aria-live="polite">{list.length === ALL.length ? `${ALL.length} labs` : `${list.length} of ${ALL.length} labs`}</p>
 
       {list.length === 0 ? (
-        <div className="empty-card"><Icon name="search" size={18} /><span><b>No lab matches</b>Try fewer words, or clear the filters.{status === 'saved' && ' Bookmark a lab with its star to find it here.'}</span></div>
+        <div className="empty-card"><Icon name="search" size={18} /><span><b>No lab matches{q ? ` “${q}”` : ''}</b>Try fewer or shorter words (for example “pointer” instead of “pointers to structs”), or clear the filters.{status === 'saved' && ' Bookmark a lab with its star to find it here.'}
+          {filtered && <> <button className="ghost small" onClick={() => { setQ(''); setCat(''); setLevel(''); setExec(''); setStatus(''); }}>Clear search and filters</button></>}</span></div>
       ) : (
         <ul className="labs-grid">
           {list.slice(0, shown).map(l => {
@@ -90,10 +100,11 @@ export default function LabsView() {
                 </Link>
                 <div className="lab-card-foot">
                   <span className="tag sm">{l.level}</span>
+                  <span className="tag sm" data-tip="Estimated time for the whole lesson; the lab alone takes a few minutes"><Icon name="clock" size={11} />{l.minutes} min</span>
                   {l.exec !== 'none' && <span className={`tag sm ${l.exec === 'real' ? 'real' : 'sim'}`} data-tip="How the lesson's C program runs">{EXEC_LABEL[l.exec]}</span>}
                   {isDone && <span className="tag sm data"><Icon name="check" size={11} />done</span>}
                   <span className="spacer" />
-                  <Link href={`/learn/${l.id}`} className="small">Lesson</Link>
+                  <Link href={`/learn/${l.id}#visualize`} className="btn small primary lab-open" aria-label={`Open lab: ${l.title}`}>Open lab</Link>
                   <button className={`icon-btn sm ghost ${saved ? 'on' : ''}`} aria-pressed={saved} onClick={() => toggleLabBookmark(l.id)}
                     aria-label={saved ? `Remove bookmark: ${l.title}` : `Bookmark lab: ${l.title}`} data-tip={saved ? 'Remove bookmark' : 'Bookmark'} data-tip-pos="left">
                     <Icon name="star" size={15} fill={saved} /></button>

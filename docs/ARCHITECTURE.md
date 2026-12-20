@@ -37,6 +37,25 @@
 | Lesson and lab catalogue (small, for navigation) | `content/catalog-build.ts` → `content/catalog.data.ts` (generated) |
 | Labs page | `app/labs`, `components/LabsView.tsx` |
 | Lesson audit | `scripts/audit.ts` → `docs/LESSON-AUDIT.md`; browser data from `tests/e2e/sweep.mjs` |
+| Single-image execution service (bubblewrap isolation, no Docker on the host) | `exec-service/Dockerfile`, `exec-service/fly.toml.example`, `B2H_ISOLATION=bwrap` in `runner.mjs` |
+| Learner model: goals, mastery, recommendations, daily plan, milestones | `lib/learner.ts` (pure, tested in `tests/learner.test.ts`) |
+| Dashboard and onboarding | `components/HomeView.tsx` |
+| Guided lesson mode, expandable term definitions, wrong-answer links | `components/LessonView.tsx` |
+| System map (electricity → SONiC) | `lib/layers.ts`, `components/ArchMap.tsx`, `app/map` |
+| Plain-language gcc errors | `lib/gcc-explain.ts` (tested against the local gcc in both locales) |
+| Progress export / import (merge, never overwrite) | `exportProgress`, `importProgress` in `lib/progress.ts` |
+
+## Learner model
+
+- **Completion** is the practical task. **Mastery** additionally needs every knowledge check answered, at least
+  80 % right on the first attempt, the practical solved within two tries and no hints. A completed lesson with
+  under 60 % first-attempt accuracy (or hints after several tries) **needs revision**.
+- **Recommendations** follow the chosen goal's module roadmap, never offer a lesson with unfinished
+  prerequisites (a blocked roadmap lesson brings its missing prerequisite forward, even from another module),
+  and put lessons already started first. The daily plan fills the learner's minutes with due reviews, one weak
+  concept, a chain of lessons and a lab.
+- Progress stays in `localStorage` under the same key; new fields default when missing, so existing progress
+  loads unchanged.
 
 ## Cancellation path
 

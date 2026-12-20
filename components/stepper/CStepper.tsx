@@ -7,6 +7,7 @@ import { highlightLine } from './highlight';
 import MemoryView from './MemoryView';
 import CallStackView from './CallStackView';
 import { AddressSpaceView, HeapView } from './AddressSpace';
+import { explainGcc } from '@/lib/gcc-explain';
 import Icon from '../ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { BuildInfo, RegistersAsm, Syscalls } from './RealPanels';
@@ -468,6 +469,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             )}
             {ce && (
               <div className="callout err" role="alert"><Icon name="warn" /><div><b>Compile error, line {ce.line}:</b> <span style={{ whiteSpace: 'pre-wrap', fontFamily: execMode === 'real' ? 'var(--mono)' : undefined, fontSize: execMode === 'real' ? 12.5 : undefined }}>{ce.message}</span>
+                {execMode === 'real' && explainGcc(ce.message) && <div className="ce-explain"><b>What this means:</b> {explainGcc(ce.message)!.split('`').map((t, i) => (i % 2 ? <code key={i}>{t}</code> : t))}</div>}
                 <div className="small muted" style={{ marginTop: 4 }}>Press Edit, fix it, and run again.</div></div></div>
             )}
             {!ce && cur && tab === 'explain' && (

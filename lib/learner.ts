@@ -118,20 +118,22 @@ export function recommend(mods: CatalogModule[], p: Progress, n = 3): Rec[] {
     if (done(t.id)) continue;
     const next = firstOpen(t);
     if (!next) continue;
-    if (next.id === t.id) add(t, goal ? `Next in your ${goal.title.toLowerCase()} roadmap` : 'Next in the curriculum');
+    if (next.id === t.id) add(t, goal ? `Next on your roadmap: ${goal.title}` : 'Next in the curriculum');
     else add(next, `Needed before “${t.title}”`);
   }
   return out;
 }
 
-/** A lab to practise with: the first unfinished, unlocked lab in the roadmap, preferring the current module. */
-export function recommendLab(mods: CatalogModule[], p: Progress, near?: CatalogLesson): CatalogLesson | undefined {
+/** Labs to practise with: unfinished labs whose prerequisites are done, in roadmap order, the current module first. */
+export function recommendLabs(mods: CatalogModule[], p: Progress, n: number, near?: CatalogLesson): CatalogLesson[] {
   const { ready, byId } = index(mods);
   const order = goalById(p.goal)?.roadmap ?? ALL_ORDER;
   const ok = (l: CatalogLesson) => !!l.lab && !p.completed[l.id] && l.prereqs.every(id => p.completed[id] || !byId.has(id));
-  const first = near ? ready.filter(l => l.module === near.module).find(ok) : undefined;
-  return first ?? order.flatMap(m => ready.filter(l => l.module === m)).find(ok);
+  const near1 = near ? ready.filter(l => l.module === near.module && ok(l)) : [];
+  const rest = order.flatMap(m => ready.filter(l => l.module === m)).filter(ok);
+  return [...new Set([...near1, ...rest])].slice(0, n);
 }
+export const recommendLab = (mods: CatalogModule[], p: Progress, near?: CatalogLesson) => recommendLabs(mods, p, 1, near)[0];
 
 // ---- revision -----------------------------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
 import { lessonById, MODULES, nextLesson, prevLesson } from '@/content/catalog';
 import { pathOfModule } from '@/content/paths';
@@ -15,17 +15,45 @@ import Icon, { type IconName } from './ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
 
-/** Renders `code` and **bold** inside lesson text. */
-function Inline({ text }: { text: string }) {
+type Def = { term: string; meaning: string };
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A new term in the text: press it to read its definition in place. */
+function TermRef({ word, meaning }: { word: string; meaning: string }) {
+  const [open, setOpen] = useState(false);
+  return (<>
+    <button type="button" className="term-ref" aria-expanded={open} onClick={() => setOpen(o => !o)} data-tip={open ? undefined : 'Definition'}>{word}</button>
+    {open && <span className="term-def" role="note"><Inline text={meaning} /></span>}
+  </>);
+}
+
+/** Plain text with the first mention of each defined term made expandable. */
+function withDefs(text: string, defs: Def[] | undefined, key: number): React.ReactNode {
+  if (!defs?.length) return text;
+  const re = new RegExp(`\\b(${defs.map(d => esc(d.term)).join('|')})\\b`, 'i');
+  const out: React.ReactNode[] = []; let rest = text; let k = 0; const used = new Set<string>();
+  for (let m = re.exec(rest); m; m = re.exec(rest)) {
+    const d = defs.find(x => x.term.toLowerCase() === m![1].toLowerCase())!;
+    if (used.has(d.term)) { out.push(rest.slice(0, m.index + m[1].length)); rest = rest.slice(m.index + m[1].length); continue; }
+    used.add(d.term);
+    out.push(rest.slice(0, m.index), <TermRef key={`${key}-${k++}`} word={m[1]} meaning={d.meaning} />);
+    rest = rest.slice(m.index + m[1].length);
+  }
+  out.push(rest);
+  return out;
+}
+
+/** Renders `code` and **bold** inside lesson text; `defs` are terms to make expandable on first mention. */
+function Inline({ text, defs }: { text: string; defs?: Def[] }) {
   const parts = text.split(/(`[^`\n]+`|\*\*[^*]+\*\*)/g);
-  return <>{parts.map((p, i) => p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : p)}</>;
+  return <>{parts.map((p, i) => p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : withDefs(p, defs, i))}</>;
 }
 
 /** Inline `code` and **bold**; text with line breaks may also hold listings: a ```fenced``` block, or
  *  consecutive lines that each consist of one `code` span. Listings render as a block-styled <code>
  *  (valid inside <p>). Other line breaks become <br>. */
-export function Rich({ text }: { text: string }) {
-  if (!text.includes('\n')) return <Inline text={text} />;
+export function Rich({ text, defs }: { text: string; defs?: Def[] }) {
+  if (!text.includes('\n')) return <Inline text={text} defs={defs} />;
   const out: React.ReactNode[] = []; const lines = text.split('\n');
   const isCodeLine = (l: string) => /^`[^`]*`$/.test(l.trim()) && l.trim().length > 2;
   let k = 0;
@@ -42,7 +70,7 @@ export function Rich({ text }: { text: string }) {
       out.push(<code key={k++} className="code-block">{body.join('\n')}</code>);
     } else {
       if (out.length && i > 0 && !isCodeLine(lines[i - 1]) && !lines[i - 1].trim().startsWith('```')) out.push(<br key={k++} />);
-      out.push(<Inline key={k++} text={l} />);
+      out.push(<Inline key={k++} text={l} defs={defs} />);
     }
   }
   return <>{out}</>;
@@ -166,6 +194,16 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   // guided: one stage at a time (default for the complete-beginner goal); full: the whole lesson as one page
   const guided = (prog.settings.lessonMode ?? (prog.goal === 'beginner' ? 'guided' : 'full')) === 'guided';
   const cat = lessonById(id);
+  // each new term becomes an expandable definition in the first intro paragraph that mentions it
+  const firstDefs = useMemo(() => {
+    const out: Def[][] = lesson.intro.map(() => []);
+    for (const t of lesson.terms ?? []) {
+      const re = new RegExp(`\\b${esc(t.term)}\\b`, 'i');
+      const i = lesson.intro.findIndex(p => re.test(p.replace(/`[^`]*`/g, '')));
+      if (i >= 0) out[i].push(t);
+    }
+    return out;
+  }, [lesson]);
 
   useEffect(() => { visit(id); }, [id]);
 
@@ -309,7 +347,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           <Stage s={stages.find(s => s.id === 'overview')!} hidden={hide('overview')}>
             <dl className="overview">
               <dt>You will learn</dt><dd><Rich text={lesson.summary} /></dd>
-              <dt>You will be able to</dt><dd><Rich text={lesson.practical.task} /></dd>
+              <dt>Practical task</dt><dd><Rich text={lesson.practical.task} /> <span className="faint small">(answer it in the Quiz stage to complete the lesson)</span></dd>
               {lesson.prerequisites.length > 0 && <><dt>Builds on</dt><dd>{lesson.prerequisites.map((p, i) => <span key={p}>{i ? ', ' : ''}<Link href={`/learn/${p}`}>{lessonById(p)?.title}</Link>{prog.completed[p] ? ' ✓' : ' (not completed)'}</span>)}</dd></>}
               {lesson.revisitedIn && <><dt>Used later in</dt><dd>{lesson.revisitedIn.map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)?.title}</Link></span>)}</dd></>}
               <dt>Stages</dt><dd>{stages.filter(s => s.id !== 'overview').map(s => s.label).join(' → ')}{cat ? ` · about ${cat.minutes} min` : ''}</dd>
@@ -318,7 +356,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         )}
 
         <Stage s={stages.find(s => s.id === 'understand')!} hidden={hide('understand')}>
-          <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} /></p>)}</div>
+          <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} defs={firstDefs[i]} /></p>)}</div>
           {lesson.terms && (
             <dl className="terms" aria-label="New terms">
               {lesson.terms.map(t => <div key={t.term} style={{ display: 'contents' }}><dt>{t.term}</dt><dd><Rich text={t.meaning} /></dd></div>)}
