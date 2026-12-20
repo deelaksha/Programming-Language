@@ -9,8 +9,15 @@ import { ObjectNode, hex } from './nodes';
 import { columns, type Scene, type SceneObj } from '@/lib/viz/scene';
 import type { Node as ExprNode } from '@/lib/expr-steps';
 import Icon from '@/components/ui/Icon';
+import type { Snapshot } from '@/lib/cinterp/types';
+import { callTree } from '@/lib/viz/calls';
+import { CallStackTower, RecursionTree, ValueHistory } from './Recursion';
 
-export type VizView = 'auto' | 'pointers' | 'objects' | 'expression';
+export type VizView = 'auto' | 'pointers' | 'objects' | 'expression' | 'stack' | 'tree' | 'history';
+
+const VIEW_LABEL: Record<VizView, string> = {
+  auto: 'Automatic', objects: 'Objects', expression: 'Expression', stack: 'Call stack', tree: 'Recursion tree', history: 'History', pointers: 'All pointers',
+};
 
 const OP_ICON: Record<string, string> = {
   declare: '＋', arith: '∑', assign: '=', 'ptr-declare': '→', 'ptr-assign': '↪', 'deref-read': '*', 'deref-write': '*', array: '[ ]', string: '" "',
@@ -24,7 +31,7 @@ export function PointerMap({ scene, beginner, stepKey }: { scene: Scene; beginne
   return <ObjectsDiagram scene={scene} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} all frameNames />;
 }
 
-export default function VisualCanvas({ scene, pointers, beginner, next, onNext, stepKey, frameNames = true }: {
+export default function VisualCanvas({ scene, pointers, beginner, next, onNext, stepKey, frameNames = true, trace }: {
   scene: Scene | null;
   /** the same step with every pointer in scope, for the "All pointers" view */
   pointers?: Scene | null;
@@ -35,14 +42,31 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
   /** identifies the step, so the view fits again when it changes */
   stepKey: string | number;
   frameNames?: boolean;
+  /** the whole run and the current step: for the call stack, recursion tree and history views */
+  trace?: { snaps: Snapshot[]; idx: number; lines: string[] };
 }) {
   const [sel, setSel] = useState<string | null>(null);
   const [view, setView] = useState<VizView>('auto');
+  const snaps = trace?.snaps; const tIdx = trace?.idx ?? 0; const tLines = trace?.lines;
+  const full = useMemo(() => snaps ? callTree(snaps, undefined, tLines) : null, [snaps, tLines]);
+  const now = useMemo(() => snaps ? callTree(snaps, tIdx, tLines) : null, [snaps, tIdx, tLines]);
   const [predict, setPredict] = useState(false);
   useEffect(() => { setSel(null); }, [stepKey]);
   if (!scene) return <p className="empty">Run the program to see each step as a diagram.</p>;
   const hasExpr = !!scene.expr;
-  const effective: VizView = view === 'auto' ? (hasExpr && scene.op !== 'deref-write' ? 'expression' : 'objects') : view;
+  const recursive = !!full && full.recursive.size > 0;
+  const hasCalls = !!full && full.nodes.some(n => n.depth > 0);
+  // inside a recursive function (or just back from one) the stack or the tree explains the step best
+  const inRec = recursive && !!now && (now.nodes.some(n => n.end === undefined && full!.recursive.has(n.func))
+    || now.nodes.some(n => n.end === tIdx && full!.recursive.has(n.func)));
+  const available: VizView[] = ['auto', 'objects', ...(hasExpr ? ['expression' as const] : []), ...(hasCalls ? ['stack' as const] : []),
+    ...(recursive ? ['tree' as const] : []), ...(trace ? ['history' as const] : []), 'pointers'];
+  const autoView: VizView = inRec ? (full!.branching ? 'tree' : 'stack')
+    // an index that moved (j++, lo = mid + 1): show it moving along the array
+    : scene.objects.some(o => o.markers?.some(m => m.changed)) ? 'objects'
+    : scene.op === 'loop' && trace ? 'history'
+    : hasExpr && scene.op !== 'deref-write' ? 'expression' : 'objects';
+  const effective: VizView = view === 'auto' || !available.includes(view) ? autoView : view;
 
   return (
     <div className="vz-canvas" data-op={scene.op}>
@@ -53,15 +77,19 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
           {scene.src && <code className="vz-src">{scene.line ? `line ${scene.line}: ` : ''}{scene.src}</code>}
         </div>
         <div className="seg sm vz-views" role="group" aria-label="Diagram">
-          {(['auto', 'objects', ...(hasExpr ? ['expression'] : []), 'pointers'] as VizView[]).map(v => (
-            <button key={v} className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
-              {v === 'auto' ? 'Automatic' : v === 'objects' ? 'Objects' : v === 'expression' ? 'Expression' : 'All pointers'}
+          {available.map(v => (
+            <button key={v} className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}
+              data-tip={v === 'auto' ? `Chosen for this step: ${VIEW_LABEL[autoView]}` : undefined}>
+              {VIEW_LABEL[v]}
             </button>
           ))}
         </div>
       </div>
 
-      <OpDiagram scene={effective === 'pointers' && pointers ? pointers : scene} view={effective} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} frameNames={frameNames} />
+      {effective === 'stack' && trace && now && full ? <CallStackTower snaps={trace.snaps} idx={trace.idx} now={now} full={full} stepKey={stepKey} beginner={beginner} />
+        : effective === 'tree' && trace && now && full ? <RecursionTree now={now} full={full} idx={trace.idx} stepKey={stepKey} />
+        : effective === 'history' && trace ? <ValueHistory snaps={trace.snaps} idx={trace.idx} stepKey={stepKey} />
+        : <OpDiagram scene={effective === 'pointers' && pointers ? pointers : scene} view={effective} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} frameNames={frameNames} />}
 
       <p className="vz-summary" aria-live="polite">{scene.summary}</p>
       {sel && <Selected scene={scene} k={sel} />}
@@ -103,11 +131,53 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
   const dangling = scene.arrows.filter(a => (!a.to || a.dangling) && !(a.field && a.dangling === 'null'));
   const describe = scene.arrows.map(a => `${byKey.get(a.from)?.v.name} points to ${a.to ? (byKey.get(a.to)?.v.name ?? 'a heap block') + (a.toIndex !== undefined ? `[${a.toIndex}]` : '') : a.dangling === 'null' ? 'nothing (NULL)' : 'memory that is not a known object'}`).join('. ');
   const showBits = !all && (scene.op === 'declare' || scene.op === 'arith');
+  const node = (k: string) => {
+    const o = byKey.get(k)!;
+    return <ObjectNode key={k} o={o} selected={sel === k} onSelect={x => setSel(sel === x ? null : x)} beginner={beginner}
+      showBits={showBits && (o.changed || o.isNew) && !o.v.isPointer} highlightIndex={scene.index?.key === k && !scene.index.oob ? scene.index.i : scene.arrows.find(a => a.to === k)?.toIndex}
+      outOfBounds={scene.index?.key === k && scene.index.oob ? scene.index.i : undefined}
+      frameLabel={frameNames && o.frame ? `${o.frame}()` : o.frame === null && !o.heap ? 'global' : null} />;
+  };
+  // a binary tree (or any node type with two or more pointer members): draw it as a tree, root on top
+  const shownKeys = new Set(cols.flat());
+  const fieldKids = (k: string) => scene.arrows.filter(a => a.from === k && a.field && a.to && shownKeys.has(a.to)).map(a => a.to);
+  const treeNodes = [...shownKeys].filter(k => (byKey.get(k)?.v.fields?.filter(f => f.pointsTo !== undefined).length ?? 0) >= 2);
+  const isTree = treeNodes.length >= 2 && treeNodes.some(k => fieldKids(k).length > 0);
+  if (isTree) {
+    const targeted = new Set(treeNodes.flatMap(fieldKids));
+    const roots = treeNodes.filter(k => !targeted.has(k));
+    const others = [...shownKeys].filter(k => !treeNodes.includes(k));
+    const placed = new Set<string>();
+    const sub = (k: string): React.ReactNode => {
+      if (placed.has(k)) return null;
+      placed.add(k);
+      const kids = fieldKids(k).filter(c => treeNodes.includes(c));
+      return (
+        <div className="rt-sub" key={k}>
+          {node(k)}
+          {kids.length > 0 && <div className="rt-kids">{kids.map(sub)}</div>}
+        </div>
+      );
+    };
+    return (
+      <Diagram links={links} label={`Tree: ${scene.title}`} describe={describe} fitKey={`${stepKey}-${all}-tree`} minHeight={320}>
+        <div className="vz-cols">
+          {others.length > 0 && <div className="vz-col">{others.map(node)}</div>}
+          <div className="rt-forest">{(roots.length ? roots : treeNodes.slice(0, 1)).map(sub)}</div>
+        </div>
+      </Diagram>
+    );
+  }
   if (!cols.length) return <p className="empty">{scene.op === 'start' ? 'Nothing is in memory yet: the program has not entered main().' : scene.op === 'end' ? 'The program has finished; its stack frames are gone.' : 'This step did not create, change or name any object.'}</p>;
   return (
     <>
       <Diagram links={links} label={`Diagram: ${scene.title}`} describe={describe} fitKey={`${stepKey}-${all}`} minHeight={beginner ? 260 : 220}>
-        <div className="vz-cols">
+        {links.length === 0 && cols.flat().length > 1 ? (
+          // nothing points anywhere: lay the objects out in rows (arrays last, on their own line), not one tall column
+          <div className="vz-flow">
+            {cols.flat().sort((a, b) => Number(!!byKey.get(a)?.v.elements) - Number(!!byKey.get(b)?.v.elements)).map(node)}
+          </div>
+        ) : <div className="vz-cols">
           {cols.map((c, i) => (
             <div className="vz-col" key={i}>
               {c.map(k => {
@@ -119,7 +189,7 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
               })}
             </div>
           ))}
-        </div>
+        </div>}
       </Diagram>
       {dangling.length > 0 && (
         <ul className="vz-notes">

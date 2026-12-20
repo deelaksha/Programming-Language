@@ -29,6 +29,8 @@ export interface SceneObj {
   isNew: boolean;
   /** a heap block (Real mode) */
   heap?: { size: number | null; freed: boolean; mapping: HeapBlock['mapping'] };
+  /** arrays: integer variables the program uses as an index of this array, and where they point now (i, j, top, rear…) */
+  markers?: { name: string; i: number; changed: boolean }[];
 }
 
 export interface SceneArrow {
@@ -243,6 +245,39 @@ export function buildScene({ before, after, line, lines, real, next, iteration, 
   };
   for (const so of [...objs.values()]) follow(so, 0);
 
+  // index variables: for each array, the integer variables used as its subscript anywhere in the program
+  const code = lines.join('\n').replace(/\/\/.*$/gm, '');
+  // also the variables an index is computed from or assigned to: lo and hi in mid = (lo + hi) / 2, lo = mid + 1
+  const assigns = [...code.matchAll(/(?:^|[;{(,]\s*)(?:[A-Za-z_]\w*\s+)?([A-Za-z_]\w*)\s*=(?!=)\s*([^;,{})]+)/gm)].map(m => ({ to: m[1], from: identsOf(m[2]), indexes: m[2].includes('[') }));
+  const subscripts = (arr: string) => {
+    const s = new Set([...code.matchAll(new RegExp(`\\b${arr}\\s*\\[\\s*(?:[+-]{2})?([A-Za-z_]\\w*)`, 'g'))].map(m => m[1]));
+    if (!s.size) return s;
+    const base = [...s];
+    for (const a of assigns) {
+      if (base.includes(a.to)) a.from.forEach(n => s.add(n));
+      else if (!a.indexes && base.some(b => a.from.has(b))) s.add(a.to);   // v = stack[top] reads data: v is not a position
+    }
+    return s;
+  };
+  const markerOf = (arr: SceneObj) => {
+    const out: NonNullable<SceneObj['markers']> = [];
+    for (const n of subscripts(arr.v.name)) {
+      const o = inScope(n);
+      if (!o || o.v.elements || o.v.isPointer || !o.v.initialized || !/^-?\d+$/.test(o.v.display)) continue;
+      const p = prevByKey.get(o.key)?.v;
+      out.push({ name: n, i: Number(o.v.display), changed: !p || !p.initialized || p.display !== o.v.display });
+    }
+    return out;
+  };
+  // an index variable that changed (i++, top--) brings its array into the picture, to show where it now points
+  for (const o of all) {
+    if (!o.v.elements || o.v.type.startsWith('char') && !subscripts(o.v.name).size) continue;
+    if (o.frame !== null && !o.key.startsWith(`${topFrame}:`)) continue;
+    const ms = markerOf({ v: o.v } as SceneObj);
+    if (ms.some(m => m.changed) && !objs.has(o.key)) add(o, 'target');
+  }
+  for (const so of objs.values()) if (so.v.elements) { const ms = markerOf(so); if (ms.length) so.markers = ms; }
+
   const focus = [...objs.values()].filter(o => o.role === 'focus');
   const written = focus.filter(o => o.changed);
   const scene: Scene = { op: 'other', title: 'Statement', summary: after.explanation, line: ln, src, objects: [...objs.values()], arrows, real, warnings: after.warnings ?? [] };
@@ -383,6 +418,11 @@ export function buildScene({ before, after, line, lines, real, next, iteration, 
     add(declName, 'focus').isNew = true;
     return { ...scene, objects: [...objs.values()], op: declName.v.isPointer ? 'ptr-declare' : 'declare', title: `Variable ${declName.v.name} is created`,
       summary: `${declName.v.name} gets its initial value ${declName.v.display}. Its bytes already held that value, so no byte changed.` };
+  }
+  const callStmt = line0.match(/^(\w+)\s*\(.*\)\s*;$/);
+  if (callStmt && !written.length && !/^(printf|puts|putchar|if|while|for|switch|return)$/.test(callStmt[1])) {
+    return { ...scene, op: 'other', title: `${callStmt[1]}() call complete`,
+      summary: `${callStmt[1]}() has returned and its frame is gone; this statement is finished, so execution moves on to the next one.` };
   }
   const baseM = lhs.trim().match(/^(\w+)(?:\.\w+)*$/);
   const tgt0 = baseM && /=/.test(line0) ? inScope(baseM[1]) : undefined;

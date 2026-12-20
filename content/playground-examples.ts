@@ -133,6 +133,281 @@ int main(void) {
 `,
   },
   {
+    id: 'countdown', title: 'Recursion: printing on the way back', mode: 'sim', level: 'beginner', lesson: 'm7-rec-model',
+    about: 'each call waits on the stack until the one above it finishes; the numbers are printed while the stack unwinds, so they come out 1 to 5',
+    expect: '1\n2\n3\n4\n5\n',
+    challenge: 'Move the printf above the recursive call. Predict the order of the output, then run it.',
+    code: `#include <stdio.h>
+
+void printNumber(int n)
+{
+    if (n == 0)
+        return;              // base case: stop calling
+    printNumber(n - 1);      // this call waits here until n - 1 is done
+    printf("%d\\n", n);       // runs while the stack unwinds
+}
+
+int main(void)
+{
+    printNumber(5);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'factorial', title: 'Recursion: factorial and return values', mode: 'sim', level: 'beginner', lesson: 'm7-rec-linear',
+    about: 'fact(4) waits for fact(3), which waits for fact(2)… then each result is returned and multiplied on the way back',
+    expect: '4! = 24\n',
+    challenge: 'What happens with fact(0)? Change the base case to n == 0 and check that 0! is 1.',
+    code: `#include <stdio.h>
+
+int fact(int n) {
+    if (n <= 1)
+        return 1;                // base case
+    int rest = fact(n - 1);      // wait for the smaller problem
+    return n * rest;             // then use its answer
+}
+
+int main(void) {
+    int r = fact(4);
+    printf("4! = %d\\n", r);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'fibtree', title: 'Recursion tree: fib(4)', mode: 'sim', level: 'intermediate', lesson: 'm7-rec-tree',
+    about: 'every call to fib makes two more: watch the recursion tree grow left first, and see fib(2) computed twice',
+    expect: 'fib(4) = 3\n',
+    challenge: 'Count the boxes for fib(4). How many would fib(5) need? Try it.',
+    code: `#include <stdio.h>
+
+int fib(int n) {
+    if (n < 2)
+        return n;                          // fib(0) = 0, fib(1) = 1
+    return fib(n - 1) + fib(n - 2);        // two recursive calls
+}
+
+int main(void) {
+    int r = fib(4);
+    printf("fib(4) = %d\\n", r);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'hanoi', title: 'Towers of Hanoi', mode: 'sim', level: 'intermediate', lesson: 'm7-rec-hanoi',
+    about: 'to move n disks, move n-1 out of the way, move the largest, then move n-1 back on top: 7 moves for 3 disks',
+    expect: 'A->C A->B C->B A->C B->A B->C A->C \n7 moves\n',
+    challenge: 'How many moves for 4 disks? Predict, then change the 3.',
+    code: `#include <stdio.h>
+
+int moves = 0;
+
+void hanoi(int n, char from, char to, char via) {
+    if (n == 0)
+        return;
+    hanoi(n - 1, from, via, to);     // clear the way
+    printf("%c->%c ", from, to);     // move the largest disk
+    moves++;
+    hanoi(n - 1, via, to, from);     // put the rest back on top
+}
+
+int main(void) {
+    hanoi(3, 'A', 'C', 'B');
+    printf("\\n%d moves\\n", moves);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'bubble', title: 'Bubble sort: i and j move through the array', mode: 'sim', level: 'beginner', lesson: 'm6-sort-search',
+    about: 'j walks along the array comparing neighbours and swapping them; after each pass the largest value has bubbled to the end',
+    expect: '1 2 4 5 8 \n',
+    challenge: 'Add a counter for the swaps. How many swaps does this array need?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int a[5] = {5, 1, 4, 2, 8};
+    int n = 5;
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - 1 - i; j++) {
+            if (a[j] > a[j + 1]) {          // neighbours in the wrong order
+                int tmp = a[j];
+                a[j] = a[j + 1];
+                a[j + 1] = tmp;
+            }
+        }
+    }
+    for (int k = 0; k < n; k++)
+        printf("%d ", a[k]);
+    printf("\\n");
+    return 0;
+}
+`,
+  },
+  {
+    id: 'bsearch', title: 'Binary search: lo, mid and hi', mode: 'sim', level: 'beginner', lesson: 'm7-rec-dc',
+    about: 'each step looks at the middle element and throws away the half that cannot contain the key',
+    expect: 'found 23 at index 5 in 2 steps\n',
+    challenge: 'Search for 4, which is not in the array. Where do lo and hi end up?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int a[8] = {2, 5, 8, 12, 16, 23, 38, 56};
+    int key = 23;
+    int lo = 0, hi = 7, steps = 0, found = -1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        steps++;
+        if (a[mid] == key) { found = mid; break; }
+        if (a[mid] < key)
+            lo = mid + 1;        // the key is in the right half
+        else
+            hi = mid - 1;        // the key is in the left half
+    }
+    printf("found %d at index %d in %d steps\\n", key, found, steps);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'stack', title: 'A stack (LIFO) in an array', mode: 'sim', level: 'beginner', lesson: 'm7-stack',
+    about: 'push puts a value at top and moves top up; pop moves top down: the last value in is the first out',
+    expect: 'popped 30 20\ntop is now 0, holding 10\n',
+    challenge: 'What happens if you pop three more times? Add a check for an empty stack.',
+    code: `#include <stdio.h>
+
+int stack[5];
+int top = -1;                 // -1: the stack is empty
+
+void push(int v) {
+    top++;
+    stack[top] = v;
+}
+
+int pop(void) {
+    int v = stack[top];
+    top--;
+    return v;
+}
+
+int main(void) {
+    push(10);
+    push(20);
+    push(30);
+    int a = pop();
+    int b = pop();
+    printf("popped %d %d\\n", a, b);
+    printf("top is now %d, holding %d\\n", top, stack[top]);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'queue', title: 'A queue (FIFO) as a ring buffer', mode: 'sim', level: 'intermediate', lesson: 'm7-queue',
+    about: 'enqueue writes at rear, dequeue reads at front; both wrap around to index 0, so the array is reused',
+    expect: 'out: 1 2 3\ncount 2, front 3, rear 1\n',
+    challenge: 'Enqueue two more values. Which index does rear wrap to?',
+    code: `#include <stdio.h>
+
+#define N 4
+int q[N];
+int front = 0, rear = 0, count = 0;
+
+void enqueue(int v) {
+    q[rear] = v;
+    rear = (rear + 1) % N;      // wrap around
+    count++;
+}
+
+int dequeue(void) {
+    int v = q[front];
+    front = (front + 1) % N;
+    count--;
+    return v;
+}
+
+int main(void) {
+    enqueue(1); enqueue(2); enqueue(3);
+    int x = dequeue();
+    int y = dequeue();
+    enqueue(4); enqueue(5);       // rear wraps to the start
+    int z = dequeue();
+    printf("out: %d %d %d\\n", x, y, z);
+    printf("count %d, front %d, rear %d\\n", count, front, rear);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'minheap', title: 'A binary heap: sift up', mode: 'sim', level: 'intermediate', lesson: 'm7-heap',
+    about: 'a min-heap kept in an array: the parent of index i is (i - 1) / 2; a new value swaps upward until its parent is smaller',
+    expect: '1 2 3 9 5 \n',
+    challenge: 'Insert 0 as well. How many swaps does it take to reach the root?',
+    code: `#include <stdio.h>
+
+int h[8];
+int size = 0;
+
+void insert(int v) {
+    int i = size;
+    h[i] = v;
+    size++;
+    while (i > 0) {
+        int parent = (i - 1) / 2;
+        if (h[parent] <= h[i])
+            break;                 // heap order holds
+        int tmp = h[parent];       // swap with the parent
+        h[parent] = h[i];
+        h[i] = tmp;
+        i = parent;
+    }
+}
+
+int main(void) {
+    insert(5); insert(3); insert(2); insert(9); insert(1);
+    for (int k = 0; k < size; k++)
+        printf("%d ", h[k]);
+    printf("\\n");
+    return 0;
+}
+`,
+  },
+  {
+    id: 'dfs', title: 'Depth-first search on a graph', mode: 'sim', level: 'intermediate', lesson: 'm7-dfs',
+    about: 'the graph is an adjacency matrix; dfs() visits a node, then recursively each unvisited neighbour — the call stack is the path',
+    expect: 'visit order: 0 1 3 2 4 \n',
+    challenge: 'Remove the edge 1-3 (set both entries to 0). What is the new order?',
+    code: `#include <stdio.h>
+
+#define N 5
+int adj[N][N] = {
+    {0, 1, 1, 0, 0},
+    {1, 0, 0, 1, 0},
+    {1, 0, 0, 0, 1},
+    {0, 1, 0, 0, 0},
+    {0, 0, 1, 0, 0},
+};
+int visited[N];
+
+void dfs(int v) {
+    visited[v] = 1;
+    printf("%d ", v);
+    for (int w = 0; w < N; w++)
+        if (adj[v][w] && !visited[w])
+            dfs(w);                 // go deeper first
+}
+
+int main(void) {
+    printf("visit order: ");
+    dfs(0);
+    printf("\\n");
+    return 0;
+}
+`,
+  },
+  {
     id: 'fib', title: 'Recursion: Fibonacci table', mode: 'sim', level: 'intermediate', lesson: 'm3-recursion',
     about: 'each call to fib() pushes a frame; watch Call stack and Address space',
     code: `#include <stdio.h>

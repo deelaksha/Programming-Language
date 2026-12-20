@@ -1663,3 +1663,51 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .vz-canvas { min-width: 0; }
 .vz-node.fn { border-color: var(--v-fn); }
 .vz-node.fn .vz-name { color: var(--v-fn); }
+/* recursion: call stack tower, recursion tree; value history */
+.vz-phase { margin: 0 0 8px; font-size: 14px; }
+.vz-phase.down b { color: var(--v-fn); }
+.vz-phase.up b { color: var(--v-ok); }
+.cs-wrap { display: flex; gap: 56px; align-items: flex-start; }
+.cs-stack { display: flex; flex-direction: column; gap: 22px; min-width: 260px; }
+.cs-top-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; text-align: center; }
+.cs-frame { border: 2px solid var(--border); border-left: 6px solid var(--v-fn); border-radius: 10px; padding: 8px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.cs-frame.active { border-color: var(--v-op); border-left-color: var(--v-op); background: color-mix(in srgb, var(--v-op) 12%, var(--surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--v-op) 20%, transparent); }
+.cs-frame.gone { border-style: dashed; border-left-style: solid; border-left-color: var(--v-ok); opacity: .85; }
+.cs-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cs-head b { font-family: var(--mono); font-size: 16px; }
+.cs-row { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.cs-vars { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-var { display: inline-flex; gap: 6px; align-items: baseline; padding: 2px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--v-mem) 50%, var(--border)); font-family: var(--mono); font-size: 14px; }
+.cs-var.chg { border-color: var(--v-ok); background: color-mix(in srgb, var(--v-ok) 14%, var(--surface)); }
+.cs-out { min-width: 140px; display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.cs-out code { font-family: var(--mono); font-size: 15px; }
+.cs-out code.new { color: var(--v-ok); font-weight: 700; }
+.cs-out code.new::after { content: '  ← new'; font-size: 11px; font-weight: 600; }
+.rt-forest { display: flex; gap: 40px; align-items: flex-start; }
+.rt-sub { display: flex; flex-direction: column; align-items: center; gap: 34px; }
+.rt-kids { display: flex; gap: 22px; align-items: flex-start; }
+.rt-node { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 12px; min-width: 76px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--v-ptr) 60%, var(--border)); background: var(--surface); }
+.rt-node b { font-family: var(--mono); font-size: 15px; white-space: nowrap; }
+.rt-node.active { border-color: var(--v-op); background: color-mix(in srgb, var(--v-op) 14%, var(--surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--v-op) 22%, transparent); }
+.rt-node.done { border-color: color-mix(in srgb, var(--v-ok) 70%, var(--border)); }
+.rt-node.just { box-shadow: 0 0 0 4px color-mix(in srgb, var(--v-ok) 28%, transparent); }
+.rt-ret { font-family: var(--mono); font-weight: 700; color: var(--v-ok); }
+.rt-base { color: var(--text-2); font-style: italic; }
+.vh-rows { display: flex; flex-direction: column; gap: 10px; min-width: 320px; }
+.vh-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: center; }
+.vh-name { font-family: var(--mono); font-weight: 700; color: var(--v-mem); }
+.vh-name.ptr { color: var(--v-ptr); }
+.vh-seq { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.vh-val { font-family: var(--mono); font-size: 14px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-2); }
+.vh-val.now { color: var(--text); border-color: var(--v-mem); font-weight: 700; }
+.vh-val.just { border-color: var(--v-ok); background: color-mix(in srgb, var(--v-ok) 16%, var(--surface)); }
+.vh-arrow { color: var(--text-2); font-size: 12px; }
+/* index markers under array cells (i, j, top, front, rear) */
+.vz-cell { position: relative; }
+.vz-mark { display: block; margin-top: 2px; font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--v-ptr); white-space: nowrap; }
+.vz-mark::before { content: '↑ '; }
+.vz-cell.marked { border-color: var(--v-ptr); }
+.vz-cell.past { border-style: dashed; opacity: .75; }
+.vz-mark-note { align-self: center; font-family: var(--mono); font-size: 12px; color: var(--v-ptr); padding-left: 6px; }
+.vz-flow { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; max-width: 820px; }
+.vz-flow > .vz-node.arr { flex-basis: 100%; max-width: max-content; }

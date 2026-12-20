@@ -85,14 +85,22 @@ export default function Diagram({ links = [], children, label, className = '', d
     if (el) { els.current.set(id, el); ro.current?.observe(el); } else els.current.delete(id);
   }, []);
 
-  /** fit the content into the visible area (never enlarging past 1.25×) */
+  /** fit the content: scale to the width, and let the diagram grow taller (up to 70% of the window) instead of
+   *  shrinking tall content until it is unreadable; never below 60% unless the width forces it. Full screen fits both. */
+  const [height, setHeight] = useState<number | undefined>(undefined);
   const fit = useCallback(() => {
     const h = host.current, c = content.current; if (!h || !c) return;
     const cw = c.scrollWidth, ch = c.scrollHeight;
-    const scale = Math.min(1.25, Math.max(0.35, Math.min((h.clientWidth - 16) / cw, (h.clientHeight - 16) / ch)));
-    const s = scale > 1 ? 1 : scale;
-    setView({ scale: s, x: Math.max(8, (h.clientWidth - cw * s) / 2), y: Math.max(8, Math.min(24, (h.clientHeight - ch * s) / 2)), auto: true });
-  }, []);
+    const isFull = document.fullscreenElement === h;
+    const byWidth = Math.min(1, (h.clientWidth - 16) / cw);
+    const capH = isFull ? h.clientHeight : Math.max(minHeight, Math.round(window.innerHeight * 0.7));
+    const byHeight = (capH - 24) / ch;
+    const s = Math.max(0.35, Math.min(byWidth, Math.max(byHeight, Math.min(byWidth, 0.6))));
+    const hh = isFull ? undefined : Math.max(minHeight, Math.min(capH, Math.ceil(ch * s + 28)));
+    setHeight(hh);
+    const boxH = hh ?? h.clientHeight;
+    setView({ scale: s, x: Math.max(8, (h.clientWidth - cw * s) / 2), y: Math.max(8, Math.min(24, (boxH - ch * s) / 2)), auto: true });
+  }, [minHeight]);
 
   useEffect(() => {
     ro.current = new ResizeObserver(() => { measure(); if (viewRef.current.auto) fit(); });
@@ -137,7 +145,7 @@ export default function Diagram({ links = [], children, label, className = '', d
 
   return (
     <Ctx.Provider value={reg}>
-      <div className={`vz-diagram ${full ? 'full' : ''} ${className}`} ref={host} style={{ minHeight }} role="group" aria-label={label}
+      <div className={`vz-diagram ${full ? 'full' : ''} ${className}`} ref={host} style={{ minHeight, height: full ? undefined : height }} role="group" aria-label={label}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }} onWheel={onWheel}>
         <div className="vz-tools" role="toolbar" aria-label="Diagram view">
           <button className="icon-btn" onClick={() => zoom(1 / 1.2)} aria-label="Zoom out" data-tip="Zoom out">−</button>

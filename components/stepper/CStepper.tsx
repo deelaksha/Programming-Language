@@ -377,6 +377,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const ptrScene = useMemo(() => cur ? buildScene({ before: prev, after: cur, line: execLine, lines, real: execMode === 'real', everyPointer: true }) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cur, prev, execLine, code, execMode]);
+  const traceLines = useMemo(() => code.split('\n'), [code]);
+  const trace = useMemo(() => ({ snaps, idx, lines: traceLines }), [snaps, idx, traceLines]);
   const nextScene = useMemo(() => {
     const n = snaps[idx + 1]; if (!n || !cur) return null;
     return buildScene({ before: cur, after: n, line: execMode === 'real' ? (n.kind === 'end' ? n.line : cur.line) : n.line, lines, real: execMode === 'real', next: snaps[idx + 2] });
@@ -589,7 +591,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             )}
             {!ce && cur && tab === 'visual' && (
               <VisualCanvas scene={scene} pointers={ptrScene} next={nextScene} beginner={!advanced} stepKey={`${ranCode?.length ?? 0}-${idx}`}
-                onNext={idx < last ? stepInto : undefined} frameNames={cur.frames.length > 1} />
+                onNext={idx < last ? stepInto : undefined} frameNames={cur.frames.length > 1} trace={trace} />
             )}
             {!ce && cur && tab === 'explain' && (
               <div className="explain" key={idx}>

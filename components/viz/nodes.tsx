@@ -135,6 +135,10 @@ function Fields({ o }: { o: SceneObj }) {
 
 /** array elements as cells with their index; strings show characters */
 function ArrayCells({ o, highlight, oob }: { o: SceneObj; highlight?: number; oob?: number }) {
+  const marks = o.markers ?? [];
+  const at = (i: number) => marks.filter(m => m.i === i);
+  const past = marks.filter(m => m.i === (o.v.elements?.length ?? 0));
+  const outside = marks.filter(m => m.i < 0 || m.i > (o.v.elements?.length ?? 0));
   const anchor = useAnchor();
   const els = o.v.elements ?? [];
   const es = els.length ? o.v.size / els.length : o.v.size;
@@ -147,16 +151,24 @@ function ArrayCells({ o, highlight, oob }: { o: SceneObj; highlight?: number; oo
         const shown = isStr ? (m ? m[1] : e) : e;
         const was = ch && o.before?.elements ? o.before.elements[i] : undefined;
         return (
-          <div key={i} className={`vz-cell ${ch ? 'changed' : ''} ${highlight === i ? 'active' : ''} ${isStr && shown === '\\0' ? 'nul' : ''}`}
+          <div key={i} className={`vz-cell ${ch ? 'changed' : ''} ${highlight === i ? 'active' : ''} ${at(i).length ? 'marked' : ''} ${isStr && shown === '\\0' ? 'nul' : ''}`}
             ref={anchor(`${o.key}#e${i}`)} role="listitem" aria-label={`[${i}] = ${e}${was ? `, was ${was}` : ''}, at ${hex(o.v.addr + i * es)}`}>
             <span className="vz-idx">[{i}]</span>
             {was !== undefined && <s className="vz-old">{isStr ? (was.match(/'(.*)'$/)?.[1] ?? was) : was}</s>}
             <b>{shown}</b>
             {isStr && m && <span className="vz-off">{e.split(' ')[0]}</span>}
             <span className="vz-off">{hex(o.v.addr + i * es).slice(-4)}</span>
+            {at(i).map(m => <span key={m.name} className="vz-mark">{m.name}</span>)}
           </div>
         );
       })}
+      {past.length > 0 && oob === undefined && (
+        <div className="vz-cell past" role="listitem" aria-label={`${past.map(m => m.name).join(', ')} = ${past[0].i}: one past the last element`}>
+          <span className="vz-idx">[{past[0].i}]</span><b>·</b><span className="vz-off">end</span>
+          {past.map(m => <span key={m.name} className="vz-mark">{m.name}</span>)}
+        </div>
+      )}
+      {outside.length > 0 && <div className="vz-mark-note">{outside.map(m => `${m.name} = ${m.i}`).join(', ')} (outside the array{outside.some(m => m.i === -1) ? '; -1 usually means “none” or “empty”' : ''})</div>}
       {oob !== undefined && oob >= els.length && (
         <div className="vz-cell oob" ref={anchor(`${o.key}#e${oob}`)} role="listitem" aria-label={`[${oob}] is outside the array, at ${hex(o.v.addr + oob * es)}`}>
           <span className="vz-idx">[{oob}]</span><b>✕</b><span className="vz-off">outside {o.v.name}</span><span className="vz-off">{hex(o.v.addr + oob * es).slice(-4)}</span>

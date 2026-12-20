@@ -86,7 +86,7 @@ export default function Walkthrough({ id, v }: { id: string; v: Visual }) {
         </div>
         <div className="walk-canvas">
           <VisualCanvas scene={scene} pointers={ptrScene} next={nextScene} beginner stepKey={`${id}-${i}`}
-            onNext={i < last ? () => setI(x => x + 1) : undefined} frameNames={cur.frames.length > 1} />
+            onNext={i < last ? () => setI(x => x + 1) : undefined} frameNames={cur.frames.length > 1} trace={{ snaps, idx: i, lines }} />
         </div>
       </div>
     </div>
