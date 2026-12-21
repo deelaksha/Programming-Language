@@ -7,6 +7,7 @@ import {
   Network, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen, Pause, Pencil, Play, Redo2, Repeat, Rewind, RotateCcw,
   Search, Server, Settings, SquareTerminal, Star, StepBack, StepForward, Sun, Target, TerminalSquare, Trash2, WrapText, X,
   Download, Upload, Map as MapIcon, Route, GraduationCap, CircleDot,
+  CircuitBoard, Library, Boxes, Hammer, ArrowLeftRight, Plug, Box, PenLine,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ const ICONS = {
   panelRightClose: PanelRightClose, panelRightOpen: PanelRightOpen, panelBottomClose: PanelBottomClose, panelBottomOpen: PanelBottomOpen,
   // learning paths
   binary: Binary, braces: Braces, os: TerminalSquare, network: Network, server: Server,
+  logic: CircuitBoard, library: Library, boxes: Boxes, hammer: Hammer, swap: ArrowLeftRight, plug: Plug, box: Box, pen: PenLine,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

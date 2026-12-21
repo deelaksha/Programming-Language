@@ -1,15 +1,18 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { MODULES, readyLessons } from '@/content/catalog';
-import { PATHS, pathOfModule } from '@/content/paths';
-import type { CatalogLesson as Lesson, CatalogModule as ModuleDef } from '@/content/catalog';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { readyLessons } from '@/content/catalog';
+import { COURSES, courseOf, courseById, type Course } from '@/content/courses';
 import { update, useProgress } from '@/lib/progress';
 import { setUi, useUi, SB_MIN, SB_MAX } from '@/lib/ui-prefs';
 import { useToasts } from '@/lib/toast';
 import { revealIn } from '@/lib/scroll';
-import Icon, { type IconName } from './ui/Icon';
+import Icon from './ui/Icon';
+
+/** the reference entries the search box looks through: id, name, category, summary and extra words */
+export interface RefLite { id: string; name: string; cat: string; summary: string; aliases?: string[] }
+const RefIndex = createContext<RefLite[]>([]);
 
 export function Ring({ value, size = 18, label }: { value: number; size?: number; label?: string }) {
   const r = (size - 3) / 2, c = 2 * Math.PI * r;
@@ -33,24 +36,24 @@ function useNarrow() {
   return n;
 }
 
-export default function Shell({ children }: { children: React.ReactNode }) {
+const NAV = [
+  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/curriculum' || p === '/map' },
+  { href: '/reference', label: 'Reference', match: (p: string) => p.startsWith('/reference') },
+  { href: '/practice', label: 'Practice', match: (p: string) => p.startsWith('/practice') || p === '/labs' },
+  { href: '/playground', label: 'Playground', match: (p: string) => p === '/playground' },
+  { href: '/my', label: 'My Learning', match: (p: string) => p === '/my' || p === '/review' },
+];
+
+export default function Shell({ children, refIndex }: { children: React.ReactNode; refIndex: RefLite[] }) {
   const path = usePathname() ?? '/';
   const prog = useProgress();
   const ui = useUi();
-  const [drawer, setDrawer] = useState(false);      // phone/tablet: drawer open
   const narrow = useNarrow();
-  const [view, setView] = useState<'all' | 'bookmarks'>('all');
+  const [drawer, setDrawer] = useState(false);
   const activeId = path.startsWith('/learn/') ? path.split('/')[2] : null;
-  const ready = readyLessons();
-  const resumeId = prog.recent[0] ?? ready.find(l => !prog.completed[l.id])?.id;
-  const focusModule = MODULES.find(m => m.lessons.some(l => l.id === (activeId ?? resumeId)))?.n;
-  // expansion state is remembered across visits; the module of the active lesson is always opened
-  const open = ui.sbExpanded;
-  const setOpen = (f: (o: Record<string, boolean>) => Record<string, boolean>) => setUi({ sbExpanded: f(ui.sbExpanded) });
+  const lessonPage = !!activeId && !!courseOf(activeId);
   const due = Object.values(prog.review).filter(r => r.due <= Date.now()).length;
 
-  // only the active module is expanded by default; others open on demand
-  useEffect(() => { if (focusModule && !ui.sbExpanded[focusModule]) setUi({ sbExpanded: { ...ui.sbExpanded, [focusModule]: true } }); }, [focusModule]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDrawer(false); }, [path]);
   useEffect(() => {
     document.documentElement.dataset.theme = prog.settings.theme;
@@ -61,88 +64,35 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [drawer]);
-  // keep the active lesson visible inside the sidebar (never scrolls the page)
-  useEffect(() => { revealIn(document.querySelector('.sb-scroll'), document.querySelector('.sb-lessons a.active')); }, [activeId, open, drawer]);
 
-  const toggleSidebar = () => (narrow ? setDrawer(d => !d) : setUi({ sidebarClosed: !ui.sidebarClosed }));
-  const sbOpen = narrow ? drawer : !ui.sidebarClosed;
-  // a closed drawer (or collapsed sidebar) must not be reachable with Tab
+  // the tutorial sidebar: beside the lesson on wide screens (collapsible), a drawer on narrow ones
+  const sbOpen = narrow ? drawer : lessonPage && !ui.sidebarClosed;
   const sbRef = useRef<HTMLElement>(null);
   useEffect(() => { const el = sbRef.current; if (!el) return; if (sbOpen) el.removeAttribute('inert'); else el.setAttribute('inert', ''); }, [sbOpen]);
-  const activeLesson = activeId ? ready.find(l => l.id === activeId) : undefined;
-  const activeMod = activeLesson ? MODULES.find(m => m.n === activeLesson.module) : undefined;
-  const pageName = path === '/review' ? 'Review' : path === '/playground' ? 'C playground' : path === '/curriculum' ? 'Curriculum overview' : path === '/labs' ? 'Interactive laboratories' : path === '/map' ? 'System map' : 'Dashboard';
   const sbWidth = Math.min(SB_MAX, Math.max(SB_MIN, ui.sbWidth || 288));
+  const toggleSidebar = () => (narrow ? setDrawer(d => !d) : setUi({ sidebarClosed: !ui.sidebarClosed }));
 
   return (
-    <div className={`app ${ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`} style={{ '--sidebar-w': `${sbWidth}px` } as React.CSSProperties}>
-      <a href="#main" className="skip">Skip to content</a>
-      <nav className="sidebar" id="curriculum" aria-label="Curriculum" ref={sbRef}>
-        <div className="sb-inner">
-          <div className="sb-top">
-            <div className="sb-brand-row">
-              <Link href="/" className="brand"><span className="brand-mark" aria-hidden>01</span><span>Binary → Hardware<small>Systems programming lab</small></span></Link>
-              <button className="ghost icon-btn sm sb-close" onClick={toggleSidebar} aria-label="Close curriculum"><Icon name="close" /></button>
-            </div>
-            <div className="sb-nav">
-              <Link href="/" className={path === '/' ? 'on' : ''} aria-current={path === '/' ? 'page' : undefined}><Icon name="dashboard" />Dashboard</Link>
-              <Link href="/review" className={path === '/review' ? 'on' : ''} aria-current={path === '/review' ? 'page' : undefined}><Icon name="repeat" />Review{due > 0 && <span className="count" aria-label={`${due} due`}>{due}</span>}</Link>
-              <Link href="/playground" className={path === '/playground' ? 'on' : ''} aria-current={path === '/playground' ? 'page' : undefined}><Icon name="code" />C playground</Link>
-              <Link href="/labs" className={path === '/labs' ? 'on' : ''} aria-current={path === '/labs' ? 'page' : undefined}><Icon name="flask" />Laboratories</Link>
-              <Link href="/curriculum" className={path === '/curriculum' ? 'on' : ''} aria-current={path === '/curriculum' ? 'page' : undefined}><Icon name="list" />Curriculum overview</Link>
-              <Link href="/map" className={path === '/map' ? 'on' : ''} aria-current={path === '/map' ? 'page' : undefined}><Icon name="map" />System map</Link>
-            </div>
-          </div>
-          <div className="sb-filter">
-            <span className="sb-label" id="curr-label">Curriculum</span>
-            <div className="seg sm" role="group" aria-label="Show lessons">
-              <button className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}>All</button>
-              <button className={view === 'bookmarks' ? 'on' : ''} aria-pressed={view === 'bookmarks'} onClick={() => setView('bookmarks')} aria-label={`Bookmarks (${prog.bookmarks.length})`}>
-                <Icon name="star" size={12} />{prog.bookmarks.length}</button>
-            </div>
-          </div>
-          <div className="sb-scroll" aria-labelledby="curr-label">
-            {view === 'bookmarks' && prog.bookmarks.length === 0 && <p className="empty sb-empty">No bookmarks yet. Use the star on a lesson page.</p>}
-            {PATHS.map(p => {
-              const mods = MODULES.filter(m => p.modules.includes(m.n));
-              const shown = mods.map(m => ({ m, lessons: view === 'all' ? m.lessons : m.lessons.filter(l => prog.bookmarks.includes(l.id)) })).filter(x => x.lessons.length);
-              if (!shown.length) return null;
-              const single = mods.length === 1;
-              return (
-                <section className="sb-path" key={p.id} aria-label={p.title} style={{ '--path': `var(--path-${p.id})` } as React.CSSProperties}>
-                  {!single && <div className="sb-path-title"><Icon name={p.icon} size={15} />{p.title}</div>}
-                  {shown.map(({ m, lessons }) => (
-                    <ModuleRow key={m.n} m={m} lessons={lessons} activeId={activeId} isOpen={view === 'bookmarks' || !!open[m.n]}
-                      onToggle={() => setOpen(o => ({ ...o, [m.n]: !o[m.n] }))} title={single ? p.title : m.title} icon={single ? p.icon : undefined} nested={!single} />
-                  ))}
-                </section>
-              );
-            })}
-          </div>
-        </div>
-        {!narrow && sbOpen && <SidebarResizer width={sbWidth} />}
-      </nav>
-      <div className="backdrop" onClick={() => setDrawer(false)} aria-hidden />
-
-      <div className="main">
-        <header className="topbar">
-          <button className="ghost icon-btn" onClick={toggleSidebar} aria-label={sbOpen ? 'Hide curriculum' : 'Show curriculum'} aria-expanded={sbOpen} aria-controls="curriculum" data-tip="Curriculum" data-tip-pos="right">
-            <Icon name="menu" size={18} /></button>
-          <nav className="crumb" aria-label="Breadcrumb">
-            {activeLesson && activeMod ? (<>
-              <span className="crumb-path" title={pathOfModule(activeMod.n).title}>{pathOfModule(activeMod.n).short}</span><Icon name="chevronRight" size={13} />
-              <span className="crumb-mod" title={activeMod.title}>{activeMod.title}</span><Icon name="chevronRight" size={13} />
-              <b aria-current="page" title={activeLesson.title}>{activeLesson.title}</b>
-            </>) : <b aria-current="page">{pageName}</b>}
+    <RefIndex.Provider value={refIndex}>
+      <div className={`app ${lessonPage ? 'has-sb' : 'no-sb'} ${lessonPage && ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}
+        style={{ '--sidebar-w': `${sbWidth}px` } as React.CSSProperties}>
+        <a href="#main" className="skip">Skip to content</a>
+        <header className="topnav">
+          {(lessonPage || narrow) && (
+            <button className="ghost icon-btn nav-menu" onClick={toggleSidebar} aria-expanded={sbOpen} aria-controls="tutorial-nav"
+              aria-label={narrow ? (drawer ? 'Close menu' : 'Open menu') : sbOpen ? 'Hide lesson list' : 'Show lesson list'} data-tip={narrow ? 'Menu' : 'Lesson list'} data-tip-pos="right">
+              <Icon name="menu" size={18} /></button>
+          )}
+          <Link href="/" className="brand" aria-label="Binary to Hardware, home"><span className="brand-mark" aria-hidden>01</span><span className="brand-name">Binary → Hardware</span></Link>
+          <nav className="primary-nav" aria-label="Main">
+            {NAV.map(n => (
+              <Link key={n.href} href={n.href} className={n.match(path) ? 'on' : ''} aria-current={n.match(path) ? 'page' : undefined}>
+                {n.label}{n.href === '/my' && due > 0 && <span className="count" aria-label={`${due} reviews due`}>{due}</span>}
+              </Link>
+            ))}
           </nav>
-          <div className="tb-right">
-            <Search />
-            <div className="seg mode-seg" role="group" aria-label="Workspace mode">
-              <button className={!prog.settings.advancedPanels ? 'on' : ''} aria-pressed={!prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}
-                data-tip="Essential controls only">Beginner</button>
-              <button className={prog.settings.advancedPanels ? 'on' : ''} aria-pressed={prog.settings.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}
-                data-tip="Full debugger" data-tip-pos="left">Advanced</button>
-            </div>
+          <div className="tn-right">
+            <SearchBox variant="nav" />
             <button className="ghost icon-btn" onClick={() => update(p => { p.settings.theme = p.settings.theme === 'dark' ? 'light' : 'dark'; })}
               aria-label={prog.settings.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} data-tip={prog.settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} data-tip-pos="left">
               <Icon name={prog.settings.theme === 'dark' ? 'sun' : 'moon'} />
@@ -150,70 +100,127 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <SettingsMenu />
           </div>
         </header>
-        <main id="main" tabIndex={-1}>{children}</main>
+
+        <div className="frame">
+          {(lessonPage || narrow) && (
+            <nav className="sidebar" id="tutorial-nav" aria-label={lessonPage ? 'Course lessons' : 'Menu'} ref={sbRef}>
+              {narrow && (
+                <div className="drawer-nav">
+                  {NAV.map(n => <Link key={n.href} href={n.href} className={n.match(path) ? 'on' : ''} aria-current={n.match(path) ? 'page' : undefined}>{n.label}</Link>)}
+                </div>
+              )}
+              {lessonPage && <TutorialNav activeId={activeId!} onHide={toggleSidebar} narrow={narrow} />}
+              {!narrow && lessonPage && <SidebarResizer width={sbWidth} />}
+            </nav>
+          )}
+          <div className="backdrop" onClick={() => setDrawer(false)} aria-hidden />
+          <main id="main" tabIndex={-1}>{children}</main>
+        </div>
+        <Toaster />
       </div>
-      <Toaster />
+    </RefIndex.Provider>
+  );
+}
+
+/** One course's lessons in topic groups, with a course switcher and a filter. */
+function TutorialNav({ activeId, onHide, narrow }: { activeId: string; onHide: () => void; narrow: boolean }) {
+  const prog = useProgress();
+  const ui = useUi();
+  const own = courseOf(activeId)!;
+  const [courseId, setCourseId] = useState(own.id);
+  const [q, setQ] = useState('');
+  useEffect(() => { setCourseId(own.id); setQ(''); }, [own.id]);
+  const course = courseById(courseId) ?? own;
+  const collapsed = ui.sbExpanded;    // here: group key → collapsed
+  const t = q.trim().toLowerCase();
+  const done = course.lessons.filter(l => prog.completed[l.id]).length;
+  // keep the current lesson visible inside the list (never scrolls the page)
+  useEffect(() => { revealIn(document.querySelector('.tn-scroll'), document.querySelector('.tn-lessons a.active')); }, [activeId, courseId]);
+
+  return (
+    <div className="tn">
+      <div className="tn-head">
+        <CourseSwitcher course={course} onPick={c => { setCourseId(c.id); setQ(''); }} />
+        {!narrow && <button className="ghost icon-btn sm" onClick={onHide} aria-label="Hide lesson list" data-tip="Hide" data-tip-pos="left"><Icon name="panelRightOpen" size={16} /></button>}
+      </div>
+      <div className="tn-meta">
+        <span>{done} of {course.lessons.length} lessons done</span>
+        <div className="bar" aria-hidden><div style={{ width: `${(done / course.lessons.length) * 100}%` }} /></div>
+      </div>
+      <div className="tn-filter">
+        <Icon name="search" size={14} />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter lessons" aria-label={`Filter the lessons of ${course.title}`} />
+        {q && <button className="ghost icon-btn sm" onClick={() => setQ('')} aria-label="Clear filter"><Icon name="close" size={13} /></button>}
+      </div>
+      <div className="tn-scroll">
+        {course.groups.map(g => {
+          const lessons = t ? g.lessons.filter(l => l.title.toLowerCase().includes(t)) : g.lessons;
+          if (!lessons.length) return null;
+          const key = `${course.id}:${g.title}`;
+          const isOpen = !!t || !collapsed[key];
+          const gd = g.lessons.filter(l => prog.completed[l.id]).length;
+          return (
+            <section key={key} className="tn-group">
+              <button className="tn-group-h" aria-expanded={isOpen} onClick={() => setUi({ sbExpanded: { ...collapsed, [key]: isOpen } })}>
+                <Icon name="chevronRight" size={13} className="chev" /><span>{g.title}</span><small>{gd}/{g.lessons.length}</small>
+              </button>
+              {isOpen && (
+                <ul className="tn-lessons">
+                  {lessons.map(l => {
+                    const d = !!prog.completed[l.id], active = l.id === activeId;
+                    return (
+                      <li key={l.id}>
+                        <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${d ? 'done' : ''}`} aria-current={active ? 'page' : undefined}>
+                          <span className="tn-title">{l.title}</span>
+                          {d && <Icon name="check" size={13} className="tn-done" label="completed" />}
+                          {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+        {t && !course.lessons.some(l => l.title.toLowerCase().includes(t)) && <p className="tn-empty">No lesson in this course matches “{q}”.</p>}
+      </div>
+      <div className="tn-foot"><Link href="/learn">All courses</Link><Link href="/curriculum">Curriculum overview</Link></div>
     </div>
   );
 }
 
-function ModuleRow({ m, lessons, activeId, isOpen, onToggle, title, icon, nested }: {
-  m: ModuleDef; lessons: Lesson[]; activeId: string | null; isOpen: boolean; onToggle: () => void; title: string; icon?: IconName; nested: boolean;
-}) {
+function CourseSwitcher({ course, onPick }: { course: Course; onPick: (c: Course) => void }) {
   const prog = useProgress();
-  const r = m.lessons.filter(l => l.status === 'ready');
-  const d = r.filter(l => prog.completed[l.id]).length;
-  const planned = r.length === 0;
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('mousedown', close); window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
+  }, [open]);
   return (
-    <div className={`sb-mod ${planned ? 'planned' : ''} ${nested ? 'nested' : ''}`}>
-      <button onClick={onToggle} aria-expanded={isOpen} aria-controls={`mod-${m.n}`} title={`Module ${m.n}: ${m.title}`}>
-        {icon && <Icon name={icon} size={15} className="mod-icon" />}
-        <span className="mtitle">{title}</span>
-        {planned
-          ? <span className="mstage"><Icon name="lock" size={11} />Stage {m.stage}</span>
-          : <span className="mprog"><span className="mcount">{d}/{r.length}</span><Ring value={d / r.length} size={16} label={`${d} of ${r.length} lessons completed`} /></span>}
-        <Icon name="chevronRight" size={14} className="chev" />
+    <div className="course-sw" ref={ref}>
+      <button className="course-sw-btn" aria-expanded={open} aria-controls={listId} aria-haspopup="true" onClick={() => setOpen(o => !o)}>
+        <Icon name={course.icon} size={16} /><span><small>Course</small>{course.title}</span><Icon name="chevronDown" size={14} className="chev" />
       </button>
-      {isOpen && <LessonList id={`mod-${m.n}`} lessons={lessons} activeId={activeId} />}
-    </div>
-  );
-}
-
-function LessonList({ id, lessons, activeId }: { id: string; lessons: Lesson[]; activeId: string | null }) {
-  const prog = useProgress();
-  const [allPlanned, setAllPlanned] = useState(false);
-  const readyL = lessons.filter(l => l.status === 'ready');
-  const plannedL = lessons.filter(l => l.status !== 'ready');
-  const plannedShown = allPlanned ? plannedL : plannedL.slice(0, readyL.length ? 2 : 5);
-  return (
-    <ul className="sb-lessons" id={id}>
-      {readyL.map(l => {
-        const done = !!prog.completed[l.id];
-        const started = !done && !!prog.started?.[l.id];
-        const active = l.id === activeId;
-        return (
-          <li key={l.id}>
-            <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${done ? 'done-l' : ''}`} aria-current={active ? 'page' : undefined} title={l.title}>
-              <span className={`lst ${done ? 'done' : ''}`} aria-hidden>{done ? <Icon name="check" size={13} /> : <span className={`lst-dot ${started ? 'half' : ''}`} />}</span>
-              <span className="lt">{l.title}</span>
-              {done && <span className="sr-only">(completed)</span>}{started && <span className="sr-only">(in progress)</span>}
-              {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
-            </Link>
-          </li>
-        );
-      })}
-      {plannedShown.length > 0 && readyL.length > 0 && <li className="sb-sub" aria-hidden>Planned</li>}
-      {plannedShown.map(l => (
-        <li key={l.id}>
-          <span className="planned" title={`${l.title} — planned for stage ${l.plannedStage}`}>
-            <span className="lst" aria-hidden><span className="lst-dot dashed" /></span><span className="lt">{l.title}</span><span className="sr-only">(planned)</span>
-          </span>
-        </li>
-      ))}
-      {plannedL.length > plannedShown.length && (
-        <li className="more"><button className="ghost small" onClick={() => setAllPlanned(true)}>Show {plannedL.length - plannedShown.length} more planned</button></li>
+      {open && (
+        <ul className="popover course-list" id={listId} aria-label="Courses">
+          {COURSES.map(c => {
+            const d = c.lessons.filter(l => prog.completed[l.id]).length;
+            return (
+              <li key={c.id}>
+                <button className={c.id === course.id ? 'on' : ''} aria-current={c.id === course.id ? 'true' : undefined} onClick={() => { onPick(c); setOpen(false); }}>
+                  <Icon name={c.icon} size={15} /><span>{c.title}</span><small>{d ? `${d}/${c.lessons.length}` : c.lessons.length}</small>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </ul>
+    </div>
   );
 }
 
@@ -230,21 +237,27 @@ function SettingsMenu() {
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
   }, [open]);
   const s = prog.settings;
+  const guided = (s.lessonMode ?? 'full') === 'guided';
   return (
     <div ref={ref} className="menu-anchor">
       <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)} data-tip="Settings" data-tip-pos="left"><Icon name="gear" /></button>
       {open && (
         <div className="popover settings-pop" role="dialog" aria-label="Settings">
-          <div className="set-row"><span className="sb-label">Workspace</span>
-            <div className="seg" role="group" aria-label="Workspace mode">
-              <button className={!s.advancedPanels ? 'on' : ''} aria-pressed={!s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Beginner</button>
-              <button className={s.advancedPanels ? 'on' : ''} aria-pressed={s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Advanced</button>
-            </div>
-            <p className="tiny muted">Beginner: run, previous/next, play. Advanced: the full debugger.</p></div>
           <div className="set-row"><span className="sb-label">Theme</span>
             <div className="seg" role="group" aria-label="Theme">
-              <button className={s.theme === 'dark' ? 'on' : ''} aria-pressed={s.theme === 'dark'} onClick={() => update(p => { p.settings.theme = 'dark'; })}><Icon name="moon" size={13} />Dark</button>
               <button className={s.theme === 'light' ? 'on' : ''} aria-pressed={s.theme === 'light'} onClick={() => update(p => { p.settings.theme = 'light'; })}><Icon name="sun" size={13} />Light</button>
+              <button className={s.theme === 'dark' ? 'on' : ''} aria-pressed={s.theme === 'dark'} onClick={() => update(p => { p.settings.theme = 'dark'; })}><Icon name="moon" size={13} />Dark</button>
+            </div></div>
+          <div className="set-row"><span className="sb-label">Code workspace</span>
+            <div className="seg" role="group" aria-label="Code workspace mode">
+              <button className={!s.advancedPanels ? 'on' : ''} aria-pressed={!s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = false; })}>Learn</button>
+              <button className={s.advancedPanels ? 'on' : ''} aria-pressed={s.advancedPanels} onClick={() => update(p => { p.settings.advancedPanels = true; })}>Debug</button>
+            </div>
+            <p className="tiny muted">Learn: run, previous/next and the visual explanation. Debug: breakpoints, step over/out, watchpoints, registers and memory.</p></div>
+          <div className="set-row"><span className="sb-label">Lesson layout</span>
+            <div className="seg" role="group" aria-label="Lesson layout">
+              <button className={!guided ? 'on' : ''} aria-pressed={!guided} onClick={() => update(p => { p.settings.lessonMode = 'full'; })}>One page</button>
+              <button className={guided ? 'on' : ''} aria-pressed={guided} onClick={() => update(p => { p.settings.lessonMode = 'guided'; })}>One section at a time</button>
             </div></div>
           <div className="set-row"><span className="sb-label">Animations</span>
             <div className="seg" role="group" aria-label="Animations">
@@ -269,59 +282,71 @@ function Toaster() {
   );
 }
 
-function Search() {
+const CAT_NAME: Record<string, string> = { keyword: 'Keyword', operator: 'Operator', type: 'Data type', format: 'Format specifier', function: 'Function', syscall: 'System call' };
+
+/** Search over lessons and reference entries. `nav`: compact, in the top bar (Ctrl K / "/" focus it); `hero`: large, on the home page. */
+export function SearchBox({ variant }: { variant: 'nav' | 'hero' }) {
   const router = useRouter();
+  const refs = useContext(RefIndex);
   const [q, setQ] = useState('');
   const [openPop, setOpenPop] = useState(false);
   const [sel, setSel] = useState(0);
-  const [expanded, setExpanded] = useState(false);   // compact header: the search field opens over the header
+  const [expanded, setExpanded] = useState(false);   // narrow top bar: the field opens over the bar
   const ref = useRef<HTMLInputElement>(null);
+  const uid = useId();
   const openSearch = () => { setExpanded(true); requestAnimationFrame(() => ref.current?.focus()); };
   const results = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return [];
-    return readyLessons().map(l => {
-      const m = MODULES.find(x => x.n === l.module)!;
-      const hay = `${l.title} ${l.summary} ${m.title} ${l.terms.join(' ')}`.toLowerCase();
-      const score = l.title.toLowerCase().includes(t) ? 2 : hay.includes(t) ? 1 : 0;
-      return { l, m, score };
-    }).filter(x => x.score).sort((a, b) => b.score - a.score).slice(0, 8);
-  }, [q]);
+    const lessons = readyLessons().map(l => {
+      const hay = `${l.title} ${l.summary} ${l.terms.join(' ')}`.toLowerCase();
+      const score = l.title.toLowerCase().startsWith(t) ? 3 : l.title.toLowerCase().includes(t) ? 2 : hay.includes(t) ? 1 : 0;
+      return { href: `/learn/${l.id}`, title: l.title, sub: `Lesson · ${courseOf(l.id)?.title ?? ''}`, score };
+    });
+    const entries = refs.map(r => {
+      const name = r.name.toLowerCase();
+      const score = name === t ? 5 : name.startsWith(t) ? 4 : (r.aliases ?? []).some(a => a.toLowerCase().includes(t)) ? 2 : `${r.summary}`.toLowerCase().includes(t) ? 1 : 0;
+      return { href: `/reference/${r.id}`, title: r.name, sub: `${CAT_NAME[r.cat] ?? 'Reference'} · ${r.summary}`, score };
+    });
+    return [...entries, ...lessons].filter(x => x.score).sort((a, b) => b.score - a.score).slice(0, variant === 'hero' ? 10 : 8);
+  }, [q, refs, variant]);
   useEffect(() => {
+    if (variant !== 'nav') return;
     const k = (e: KeyboardEvent) => {
-      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName);
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName) || (e.target as HTMLElement).isContentEditable;
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, []);
-  const go = (id: string) => { router.push(`/learn/${id}`); setQ(''); setOpenPop(false); setExpanded(false); ref.current?.blur(); };
+  }, [variant]);
+  const go = (href: string) => { router.push(href); setQ(''); setOpenPop(false); setExpanded(false); ref.current?.blur(); };
   const showPop = openPop && !!q.trim();
   return (
     <>
-    <button className="ghost icon-btn search-trigger" onClick={openSearch} aria-label="Search lessons (Ctrl K)" data-tip="Search (Ctrl K)" aria-expanded={expanded}><Icon name="search" /></button>
-    <div className={`search ${expanded ? 'open' : ''}`} role="search">
-      <Icon name="search" />
-      <input ref={ref} value={q} placeholder="Search lessons and terms" aria-label="Search lessons" role="combobox" aria-expanded={showPop} aria-controls="search-results"
-        aria-activedescendant={showPop && results[sel] ? `sr-${results[sel].l.id}` : undefined} aria-autocomplete="list"
-        onChange={e => { setQ(e.target.value); setSel(0); setOpenPop(true); }} onFocus={() => setOpenPop(true)} onBlur={() => setTimeout(() => { setOpenPop(false); setExpanded(false); }, 150)}
-        onKeyDown={e => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(results.length - 1, s + 1)); }
-          if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)); }
-          if (e.key === 'Enter' && results[sel]) go(results[sel].l.id);
-          if (e.key === 'Escape') { setQ(''); setExpanded(false); ref.current?.blur(); }
-        }} />
-      <kbd aria-hidden>Ctrl K</kbd>
-      {showPop && (
-        <div className="popover search-pop" id="search-results" role="listbox" aria-label="Search results">
-          {results.length ? results.map((r, i) => (
-            <a key={r.l.id} id={`sr-${r.l.id}`} href={`/learn/${r.l.id}`} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''}
-              onMouseDown={e => { e.preventDefault(); go(r.l.id); }} onMouseEnter={() => setSel(i)}>
-              <span>{r.l.title}</span><small>{pathOfModule(r.m.n).title} · {r.m.title}</small>
-            </a>
-          )) : <div className="none">No lesson matches “{q}”.</div>}
-        </div>
-      )}
-    </div>
+      {variant === 'nav' && <button className="ghost icon-btn search-trigger" onClick={openSearch} aria-label="Search (Ctrl K)" data-tip="Search (Ctrl K)" aria-expanded={expanded}><Icon name="search" /></button>}
+      <div className={`search ${variant} ${expanded ? 'open' : ''}`} role="search">
+        <Icon name="search" size={variant === 'hero' ? 20 : 16} />
+        <input ref={ref} value={q} placeholder={variant === 'hero' ? 'Search tutorials and the reference: pointers, printf, malloc, fork…' : 'Search'}
+          aria-label="Search lessons and the reference" role="combobox" aria-expanded={showPop} aria-controls={`${uid}-results`}
+          aria-activedescendant={showPop && results[sel] ? `${uid}-r${sel}` : undefined} aria-autocomplete="list"
+          onChange={e => { setQ(e.target.value); setSel(0); setOpenPop(true); }} onFocus={() => setOpenPop(true)} onBlur={() => setTimeout(() => { setOpenPop(false); setExpanded(false); }, 150)}
+          onKeyDown={e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(results.length - 1, s + 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)); }
+            if (e.key === 'Enter' && results[sel]) go(results[sel].href);
+            if (e.key === 'Escape') { setQ(''); setExpanded(false); ref.current?.blur(); }
+          }} />
+        {variant === 'nav' && <kbd aria-hidden>Ctrl K</kbd>}
+        {showPop && (
+          <div className="popover search-pop" id={`${uid}-results`} role="listbox" aria-label="Search results">
+            {results.length ? results.map((r, i) => (
+              <a key={r.href} id={`${uid}-r${i}`} href={r.href} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''}
+                onMouseDown={e => { e.preventDefault(); go(r.href); }} onMouseEnter={() => setSel(i)}>
+                <span>{r.title}</span><small>{r.sub}</small>
+              </a>
+            )) : <div className="none">Nothing matches “{q}”.</div>}
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -338,7 +363,7 @@ function SidebarResizer({ width }: { width: number }) {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
   return (
-    <div className="sb-resize" role="separator" aria-orientation="vertical" aria-label="Resize curriculum sidebar" tabIndex={0}
+    <div className="sb-resize" role="separator" aria-orientation="vertical" aria-label="Resize lesson list" tabIndex={0}
       aria-valuemin={SB_MIN} aria-valuemax={SB_MAX} aria-valuenow={width} onPointerDown={down} onDoubleClick={() => set(288)}
       onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); set(width - 16); } if (e.key === 'ArrowRight') { e.preventDefault(); set(width + 16); } }} />
   );

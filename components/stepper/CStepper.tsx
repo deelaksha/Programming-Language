@@ -37,6 +37,8 @@ interface Props {
   recordingId?: string;
   /** size the workspace so the whole of it, terminal included, fits in the window (the playground) */
   fitViewport?: boolean;
+  /** initialCode came from a link ("Open in the playground"): use it instead of the saved code, and save it */
+  fromUrl?: boolean;
 }
 export interface Example {
   id: string; title: string; code: string; mode: ExecMode; stdin?: string; about: string;
@@ -59,7 +61,7 @@ function flatVars(s: Snapshot): Map<string, VarView> {
   return m;
 }
 
-export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples, recordingId, fitViewport }: Props) {
+export default function CStepper({ initialCode, storageKey, note, startInRun = true, exec = 'sim', realOnly = false, stdin: stdin0 = '', examples, recordingId, fitViewport, fromUrl }: Props) {
   const prog = useProgress();
   const saved = storageKey ? prog.code[storageKey] : undefined;
   const [code, setCode] = useState(initialCode);
@@ -114,6 +116,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
 
   // restore a saved experiment once progress has loaded — unless the learner already typed or loaded an example
   useEffect(() => {
+    if (fromUrl) { if (!loadedSaved) { setLoadedSaved(true); save(initialCode); compile(initialCode, 'sim'); } return; }
     if (!loadedSaved && saved !== undefined) { setCode(saved); setLoadedSaved(true); if (startInRun && execMode === 'sim') compile(saved); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
@@ -503,10 +506,16 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           </div>
           <button className="ghost icon-btn" onClick={() => { setUi(WORKSPACE_DEFAULTS); setSplit(WORKSPACE_DEFAULTS.split!); setTermMax(false); toast('Workspace layout restored'); }} data-tip="Restore default layout" data-tip-pos="left" aria-label="Restore default layout"><Icon name="layers" /></button>
           {fs && typeof document !== 'undefined' && document.fullscreenEnabled && <button className="ghost icon-btn" onClick={toggleBrowserFs} data-tip="Browser full screen" data-tip-pos="left" aria-label="Browser full screen"><Icon name="expand" /></button>}
-          <button className={`ghost ${fs ? 'on' : ''}`} onClick={() => setFocus(!fs)} aria-pressed={fs} data-tip={fs ? 'Back to the lesson (Esc)' : 'Focus mode: a screen-filling workspace'} data-tip-pos="left"><Icon name={fs ? 'shrink' : 'expand'} size={14} /><span className="lbl">{fs ? 'Exit focus' : 'Focus'}</span></button>
+          <div className="seg ws-mode" role="group" aria-label="Workspace mode">
+            <button className={!fs && !advanced ? 'on' : ''} aria-pressed={!fs && !advanced} onClick={() => { update(p => { p.settings.advancedPanels = false; }); if (fs) setFocus(false); }}
+              data-tip="Learn: next/previous step with the visual explanation" data-tip-pos="left">Learn</button>
+            <button className={!fs && advanced ? 'on' : ''} aria-pressed={!fs && advanced} onClick={() => { update(p => { p.settings.advancedPanels = true; }); if (fs) setFocus(false); }}
+              data-tip="Debug: breakpoints, step over/out, watchpoints, variables, memory and the call stack" data-tip-pos="left">Debug</button>
+            <button className={fs ? 'on' : ''} aria-pressed={fs} onClick={() => setFocus(!fs)} data-tip={fs ? 'Leave focus mode (Esc)' : 'Focus: a distraction-free, screen-filling workspace'} data-tip-pos="left"><Icon name={fs ? 'shrink' : 'expand'} size={13} />Focus</button>
+          </div>
         </div>
       </div>
-      {(execMode === 'real' || (advanced && running) || wantsStdin) && (
+      {(execMode === 'real' || running || wantsStdin) && (
         <div className="st-sub">
           <ExecStatus mode={execMode} health={health} recorded={recorded} canReplay={canReplay} />
           {execMode === 'real' && <>
@@ -514,8 +523,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             <label title="Build a second copy with AddressSanitizer and UndefinedBehaviorSanitizer; reports appear in Build & run"><input type="checkbox" checked={sanitize} onChange={e => setSanitize(e.target.checked)} />ASan + UBSan</label>
           </>}
           {(execMode === 'real' || wantsStdin) && <label>stdin<input className="small" style={{ width: 160 }} placeholder="input text (\n = newline)" value={stdinText.replace(/\n/g, '\\n')} onChange={e => setStdinText(e.target.value.replace(/\\n/g, '\n'))} title="Text given to the program's standard input (scanf, getchar…). Type \n for a newline." /></label>}
+          {running && <label>Speed<input type="range" min={100} max={1500} step={100} value={1600 - speed} onChange={e => setSpeed(1600 - +e.target.value)} style={{ width: 90 }} aria-label="Autoplay speed" /></label>}
           {advanced && running && <>
-            <label>Speed<input type="range" min={100} max={1500} step={100} value={1600 - speed} onChange={e => setSpeed(1600 - +e.target.value)} style={{ width: 90 }} aria-label="Autoplay speed" /></label>
             <label title="Watchpoints: Continue and Play stop when one of these variables changes">Watch<input className="small" style={{ width: 130 }} placeholder="sum, i" value={watch} onChange={e => setWatch(e.target.value)} aria-label="Watch variables" /></label>
             {bps.size > 0 && <span className="faint">{bps.size} breakpoint{bps.size > 1 ? 's' : ''} · <button className="ghost small" onClick={() => setBps(new Set())}>clear</button></span>}
           </>}

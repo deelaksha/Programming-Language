@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import Shell from '@/components/Shell';
+import { REFERENCE } from '@/content/reference';
 
 // Self-hosted at build time by next/font: no request to Google from the learner's browser.
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -13,17 +14,17 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   width: 'device-width', initialScale: 1,
-  themeColor: [{ media: '(prefers-color-scheme: dark)', color: '#0B1120' }, { media: '(prefers-color-scheme: light)', color: '#F6F8FB' }],
+  themeColor: [{ media: '(prefers-color-scheme: dark)', color: '#0B1120' }, { media: '(prefers-color-scheme: light)', color: '#FFFFFF' }],
 };
 
 // Applies the saved theme before first paint to avoid a flash.
-const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1')||'{}').settings||{};document.documentElement.dataset.theme=p.theme||'dark';document.documentElement.dataset.motion=p.motion||'full';}catch(e){}`;
+const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1')||'{}').settings||{};document.documentElement.dataset.theme=p.theme||'light';document.documentElement.dataset.motion=p.motion||'full';}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${inter.variable} ${mono.variable}`}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={`${inter.variable} ${mono.variable}`}>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body><Shell>{children}</Shell></body>
+      <body><Shell refIndex={REFERENCE.map(({ id, name, cat, summary, aliases }) => ({ id, name, cat, summary, aliases }))}>{children}</Shell></body>
     </html>
   );
 }

@@ -13,7 +13,7 @@ const EXEC_LABEL = { real: 'Real gcc + gdb', sim: 'Simulated', none: 'No program
 const PAGE = 24;
 
 /** Every interactive lab, searchable and filterable; each card opens the lab inside its lesson. */
-export default function LabsView() {
+export default function LabsView({ embedded = false }: { embedded?: boolean }) {
   const prog = useProgress();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<LabCategory | ''>('');
@@ -48,9 +48,9 @@ export default function LabsView() {
   const done = ALL.filter(l => prog.completed[l.id]).length;
 
   return (
-    <div className="page labs-page">
+    <div className={embedded ? 'labs-page' : 'page labs-page'}>
       <div className="page-head">
-        <h1>Interactive laboratories</h1>
+        {embedded ? <h2>Interactive laboratories</h2> : <h1>Interactive laboratories</h1>}
         <p>{ALL.length} labs across {LAB_CATEGORIES.length} topics. Each one opens inside its lesson, next to the explanation it belongs to. {done > 0 && `You have completed the lessons of ${done}.`}</p>
       </div>
 

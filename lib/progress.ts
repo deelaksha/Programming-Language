@@ -34,7 +34,7 @@ export const REVIEW_INTERVALS = [1, 3, 7, 16, 35]; // days per Leitner box
 const empty = (): Progress => ({
   completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [], labBookmarks: [], recentLabs: [],
   started: {}, hints: {}, practicalTries: {}, dailyMinutes: 30,
-  settings: { theme: 'dark', motion: 'full', advancedPanels: false },
+  settings: { theme: 'light', motion: 'full', advancedPanels: false },
 });
 
 let state: Progress = empty();
