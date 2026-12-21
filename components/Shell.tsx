@@ -101,7 +101,7 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
           </div>
         </header>
 
-        <div className="frame">
+        <div className="app-frame">
           {(lessonPage || narrow) && (
             <nav className="sidebar" id="tutorial-nav" aria-label={lessonPage ? 'Course lessons' : 'Menu'} ref={sbRef}>
               {narrow && (
