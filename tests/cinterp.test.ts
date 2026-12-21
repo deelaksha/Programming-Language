@@ -96,3 +96,11 @@ test('a runtime error or the step limit inside a call made from a loop is report
   const spin = runC('#include <stdio.h>\nint f(int n) {\n    int s = 0;\n    for (int i = 0; i < n; i++) s += i;\n    return s;\n}\nint main(void) {\n    long t = 0;\n    for (int i = 0; i < 100000; i++) t += f(50);\n    printf("%ld\\n", t);\n    return 0;\n}\n');
   assert.match(String(spin.snapshots.at(-1)?.error), /step/i);
 });
+
+test('int main(int argc, char **argv) runs as "./prog" with no arguments, like gcc', () => {
+  const src = '#include <stdio.h>\n#include <string.h>\nint main(int argc, char **argv) {\n    printf("argc=%d argv0=%s last=%s len=%zu\\n", argc, argv[0], argv[argc] == NULL ? "NULL" : "set", strlen(argv[0]));\n    argv[0][0] = \'_\';\n    printf("%s\\n", argv[0]);\n    return 0;\n}\n';
+  const r = runC(src);
+  assert.equal(r.compileError, undefined);
+  assert.equal(r.output, 'argc=1 argv0=./prog last=NULL len=6\n_/prog\n');
+  assert.deepEqual([...new Set(r.snapshots.flatMap(s => s.warnings ?? []))], []);
+});

@@ -1411,7 +1411,20 @@ export class Interpreter {
       this.snap('start', 0, `Program loaded (simulated). ${g ? 'Globals and static variables already exist before main() runs: initialized ones in .data, zero/uninitialized ones in .bss (filled with 0). ' : ''}String literals will live in read-only .rodata. Next: the C runtime calls main().`);
       let code: bigint;
       try {
-        const ret = this.invoke(this.prog.funcs.get('main')!, [], null);
+        const main = this.prog.funcs.get('main')!;
+        // int main(int argc, char **argv): the program is run with no arguments, as "./prog"
+        const args: Val[] = [];
+        if (main.params.length >= 1) args.push({ t: T.int, v: 1n });
+        if (main.params.length >= 2) {
+          const name = './prog';
+          const str = this.allocObj('argv[0] text', { k: 'arr', of: T.char, len: name.length + 1 }, 'stack', 'local');
+          for (let i = 0; i <= name.length; i++) this.mem.set(str.addr + i, i < name.length ? name.charCodeAt(i) : 0);
+          const av = this.allocObj('argv', { k: 'arr', of: CHARP, len: 2 }, 'stack', 'local');
+          this.rawWrite(av.addr, CHARP, BigInt(str.addr)); this.rawWrite(av.addr + 8, CHARP, 0n);
+          str.init = av.init = true;
+          args.push({ t: P(CHARP), v: BigInt(av.addr) });
+        }
+        const ret = this.invoke(main, args, null);
         code = ret ? big(ret.v) : 0n;
       } catch (x) {
         if (!(x instanceof Exit)) throw x;

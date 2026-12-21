@@ -13,6 +13,16 @@ import { m1SignalsParts as p_m1_signals } from './m1-signals';
 import { parts as p_m1_signed } from './m1-signed';
 import { m1TextParts as p_m1_text } from './m1-text';
 import { parts as p_m1_twos } from './m1-twos';
+import { parts as p_m10_coredump } from './m10-coredump';
+import { parts as p_m10_ebpf } from './m10-ebpf';
+import { parts as p_m10_gdb_regs } from './m10-gdb-regs';
+import { parts as p_m10_gdb } from './m10-gdb';
+import { parts as p_m10_perf } from './m10-perf';
+import { parts as p_m10_profiling } from './m10-profiling';
+import { parts as p_m10_sanitizers } from './m10-sanitizers';
+import { parts as p_m10_strace } from './m10-strace';
+import { parts as p_m10_valgrind } from './m10-valgrind';
+import { parts as p_m10_warnings } from './m10-warnings';
 import { m2AddersParts as p_m2_adders } from './m2-adders';
 import { parts as p_m2_asm } from './m2-asm';
 import { parts as p_m2_buses } from './m2-buses';
@@ -58,6 +68,16 @@ import { parts as p_m3_ub } from './m3-ub';
 import { parts as p_m3_union } from './m3-union';
 import { m3VarsParts as p_m3_vars } from './m3-vars';
 import { parts as p_m3_while } from './m3-while';
+import { m4AbiParts as p_m4_abi } from './m4-abi';
+import { parts as p_m4_elfsec } from './m4-elfsec';
+import { parts as p_m4_gotplt } from './m4-gotplt';
+import { parts as p_m4_libs } from './m4-libs';
+import { parts as p_m4_linking } from './m4-linking';
+import { m4MakeParts as p_m4_make } from './m4-make';
+import { parts as p_m4_preproc } from './m4-preproc';
+import { parts as p_m4_reloc } from './m4-reloc';
+import { m4StartParts as p_m4_start } from './m4-start';
+import { parts as p_m4_tools } from './m4-tools';
 import { parts as p_m5_addrof } from './m5-addrof';
 import { parts as p_m5_align } from './m5-align';
 import { parts as p_m5_allocator } from './m5-allocator';
@@ -120,6 +140,33 @@ import { parts as p_m7_topo } from './m7-topo';
 import { parts as p_m7_trie } from './m7-trie';
 import { parts as p_m7_unionfind } from './m7-unionfind';
 import { parts as p_m7_variadic } from './m7-variadic';
+import { parts as p_m8_cow } from './m8-cow';
+import { parts as p_m8_devfiles } from './m8-devfiles';
+import { parts as p_m8_firmware } from './m8-firmware';
+import { parts as p_m8_linux_boot } from './m8-linux-boot';
+import { parts as p_m8_namespaces } from './m8-namespaces';
+import { parts as p_m8_paging } from './m8-paging';
+import { parts as p_m8_perms } from './m8-perms';
+import { parts as p_m8_process } from './m8-process';
+import { parts as p_m8_sched } from './m8-sched';
+import { parts as p_m8_syscall } from './m8-syscall';
+import { parts as p_m8_vfs } from './m8-vfs';
+import { parts as p_m9_atomics } from './m9-atomics';
+import { parts as p_m9_dup } from './m9-dup';
+import { parts as p_m9_epoll } from './m9-epoll';
+import { parts as p_m9_fileio } from './m9-fileio';
+import { parts as p_m9_fork } from './m9-fork';
+import { parts as p_m9_ioctl_fcntl } from './m9-ioctl-fcntl';
+import { parts as p_m9_mmap } from './m9-mmap';
+import { parts as p_m9_netlink_dbus } from './m9-netlink-dbus';
+import { parts as p_m9_nonblock } from './m9-nonblock';
+import { parts as p_m9_ordering } from './m9-ordering';
+import { parts as p_m9_pipes } from './m9-pipes';
+import { parts as p_m9_pthreads } from './m9-pthreads';
+import { parts as p_m9_races } from './m9-races';
+import { parts as p_m9_shm_mq } from './m9-shm-mq';
+import { parts as p_m9_signals } from './m9-signals';
+import { parts as p_m9_sync } from './m9-sync';
 
 // Lessons split into short parts (CURRICULUM_RESTRUCTURING.md, section 9): parent lesson id -> its parts, in order.
 // The parent stays as the overview; the curriculum places the parts straight after it.
@@ -137,6 +184,16 @@ export const PARTS: Record<string, Lesson[]> = {
   'm1-signed': p_m1_signed,
   'm1-text': p_m1_text,
   'm1-twos': p_m1_twos,
+  'm10-coredump': p_m10_coredump,
+  'm10-ebpf': p_m10_ebpf,
+  'm10-gdb-regs': p_m10_gdb_regs,
+  'm10-gdb': p_m10_gdb,
+  'm10-perf': p_m10_perf,
+  'm10-profiling': p_m10_profiling,
+  'm10-sanitizers': p_m10_sanitizers,
+  'm10-strace': p_m10_strace,
+  'm10-valgrind': p_m10_valgrind,
+  'm10-warnings': p_m10_warnings,
   'm2-adders': p_m2_adders,
   'm2-asm': p_m2_asm,
   'm2-buses': p_m2_buses,
@@ -182,6 +239,16 @@ export const PARTS: Record<string, Lesson[]> = {
   'm3-union': p_m3_union,
   'm3-vars': p_m3_vars,
   'm3-while': p_m3_while,
+  'm4-abi': p_m4_abi,
+  'm4-elfsec': p_m4_elfsec,
+  'm4-gotplt': p_m4_gotplt,
+  'm4-libs': p_m4_libs,
+  'm4-linking': p_m4_linking,
+  'm4-make': p_m4_make,
+  'm4-preproc': p_m4_preproc,
+  'm4-reloc': p_m4_reloc,
+  'm4-start': p_m4_start,
+  'm4-tools': p_m4_tools,
   'm5-addrof': p_m5_addrof,
   'm5-align': p_m5_align,
   'm5-allocator': p_m5_allocator,
@@ -244,4 +311,31 @@ export const PARTS: Record<string, Lesson[]> = {
   'm7-trie': p_m7_trie,
   'm7-unionfind': p_m7_unionfind,
   'm7-variadic': p_m7_variadic,
+  'm8-cow': p_m8_cow,
+  'm8-devfiles': p_m8_devfiles,
+  'm8-firmware': p_m8_firmware,
+  'm8-linux-boot': p_m8_linux_boot,
+  'm8-namespaces': p_m8_namespaces,
+  'm8-paging': p_m8_paging,
+  'm8-perms': p_m8_perms,
+  'm8-process': p_m8_process,
+  'm8-sched': p_m8_sched,
+  'm8-syscall': p_m8_syscall,
+  'm8-vfs': p_m8_vfs,
+  'm9-atomics': p_m9_atomics,
+  'm9-dup': p_m9_dup,
+  'm9-epoll': p_m9_epoll,
+  'm9-fileio': p_m9_fileio,
+  'm9-fork': p_m9_fork,
+  'm9-ioctl-fcntl': p_m9_ioctl_fcntl,
+  'm9-mmap': p_m9_mmap,
+  'm9-netlink-dbus': p_m9_netlink_dbus,
+  'm9-nonblock': p_m9_nonblock,
+  'm9-ordering': p_m9_ordering,
+  'm9-pipes': p_m9_pipes,
+  'm9-pthreads': p_m9_pthreads,
+  'm9-races': p_m9_races,
+  'm9-shm-mq': p_m9_shm_mq,
+  'm9-signals': p_m9_signals,
+  'm9-sync': p_m9_sync,
 };
