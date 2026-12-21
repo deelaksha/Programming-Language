@@ -134,6 +134,128 @@ printf("%d %s\\n", n, b);`, options: ['7 1234567', '7 12345', '5 12345', '6 1234
   }),
 
   L({
+    id: 'm6-format', title: 'printf and scanf format specifiers: the complete reference',
+    summary: 'Every printf and scanf conversion, flag, width and precision form and length modifier, and how glibc carries them out: va_arg and the x86-64 registers, digit generation, exact rounding of floating values, %a, %n, and scanf\'s one-character pushback.',
+    prerequisites: ['m6-stdio'],
+    intro: [
+      'A **conversion specification** is everything from a `%` to its conversion letter. Its parts always come in this order: `%[n$][flags][width][.precision][length]conversion`. Only the `%` and the conversion are required. `%-08.3lf` reads as: flags `-` and `0`, width 8, precision 3, length modifier `l`, conversion `f`. Each part changes one stage of the work, and printf has no other information: it does not know the types of its arguments, only what the format claims they are.',
+      '**Conversions** (the letter) say what to print. `d`/`i` print a signed int in decimal. `u`, `o`, `x`, `X` print an unsigned int in decimal, octal and hexadecimal. `c` prints one character, `s` a string up to its `\'\\0\'`. `p` prints an address. `f`/`F` print a double in decimal with 6 digits after the point by default. `e`/`E` use scientific notation `d.dddddde±dd`. `g`/`G` choose between the two. `a`/`A` print the exact binary value in hexadecimal. `n` prints nothing and stores the count of characters printed so far. `%%` prints a percent sign.',
+      '**Flags** come right after the `%`, in any order. `-` left-justifies within the width. `+` always prints a sign. A **space** puts a space where a `+` would go. `#` selects the alternate form: a `0` prefix for `%o`, `0x` for `%x`, a decimal point that is always printed for `%f`/`%e`, and trailing zeros that are kept for `%g`. `0` pads with zeros instead of spaces. That is ignored together with `-`, and also for an integer conversion that has a precision.',
+      'The **width** is a minimum number of characters. Shorter output is padded; longer output is **never** cut. The **precision** means something different for each conversion: the minimum number of digits for integers (`%.3d` prints `007`), the digits after the point for `%f`/`%e`, the significant digits for `%g`, and the maximum number of bytes for `%s` (`%.3s`). Either can be `*`: the value then comes from an `int` argument placed before the value itself. A negative `*` width means `-`, and a negative `*` precision means none.',
+      'The **length modifier** names the size of the argument. `hh` is char, `h` short, `l` long, `ll` long long, `j` intmax_t, `z` size_t, `t` ptrdiff_t, and `L` long double. Getting it wrong is undefined behaviour, not a formatting choice: `%d` with a `long`, `%ld` with an `int`, `%f` with an `int` and `%d` with a `double` all make printf read the wrong bytes, or even the wrong register. Use `%zu` for `sizeof` and `strlen`, and the `<inttypes.h>` macros for fixed-width types: `printf("%" PRIu64 "\\n", x)`.',
+      '**scanf** reads the same notation the other way round, with different rules. Every argument is a **pointer**. `%f` stores a float and `%lf` a double. Conversions skip leading whitespace except `%c`, `%[` and `%n`. The width is a **maximum**: `%15s` protects a 16-byte array. `%*d` reads a value and discards it. `%[a-z]` reads a set of characters. The return value counts the items **assigned**, or is `EOF` if the input ended first. The lab steps printf and scanf through any format you type. Its reference tab lists every specifier, with outputs computed by the same engine the Simulated playground uses, which is checked against real glibc.',
+    ],
+    terms: [
+      { term: 'Conversion specification', meaning: 'A % directive: %[n$][flags][width][.precision][length]conversion.' },
+      { term: 'Flag', meaning: 'One of - + space # 0 right after the %: justification, sign, alternate form, zero padding.' },
+      { term: 'Field width', meaning: 'The minimum number of characters a conversion produces; shorter output is padded, longer output is not cut.' },
+      { term: 'Precision', meaning: 'After a dot: minimum digits (integers), digits after the point (%f %e), significant digits (%g), maximum bytes (%s).' },
+      { term: 'Length modifier', meaning: 'hh h l ll j z t L: the size of the argument the conversion reads.' },
+      { term: 'Default argument promotions', meaning: 'What happens to arguments passed through ...: char and short become int, float becomes double.' },
+      { term: 'va_list', meaning: 'The cursor a variadic function uses to fetch its arguments one at a time with va_arg, in order, by type.' },
+      { term: 'Register save area', meaning: 'Where a variadic function\'s prologue stores the argument registers on x86-64, so va_arg can read them from memory.' },
+      { term: 'Ties to even', meaning: 'The rounding rule: a value exactly halfway between two candidates rounds to the one whose last digit is even.' },
+      { term: 'Hexadecimal floating constant', meaning: 'A value written as 0x1.8p+1 (1.5 × 2¹): what %a prints, exact because it shows the binary digits.' },
+      { term: 'Scanset', meaning: 'scanf\'s %[...] conversion: read the longest run of characters in (or, with ^, not in) a set.' },
+      { term: 'Matching failure / input failure', meaning: 'scanf stops because the input does not fit the format / because the input ended. Only the second can return EOF.' },
+      { term: 'Format string vulnerability', meaning: 'Passing user text as the format: %x then reads values from the registers and stack, and %n writes to memory.' },
+    ],
+    lab: { id: 'm6-format', props: {}, caption: 'Four views of one engine. Step through printf: type a format and C-constant arguments, then follow each piece. Literal text is copied; each specification fetches its argument (the table shows the register or stack slot it travels in), applies the length modifier, generates digits by repeated division or rounds the exact stored value, then assembles the sign, prefix, zeros and digits and pads them to the width. Build a specification: switch the parts on and off and watch the output change. Reference: every conversion, flag, width/precision form and length modifier, with examples you can click to step through. Step through scanf: watch the input cursor, the whitespace each directive skips, what each conversion stores, and where a failure stops it.' },
+    program: { code: `#include <stdio.h>
+#include <inttypes.h>
+#include <string.h>
+
+// One interface's counters, printed and parsed with every family of conversion.
+struct port { char name[12]; unsigned char mac[6]; uint64_t rx_bytes; double util; };
+
+int main(void) {
+    // 1. integers: width, flags, precision and base
+    int vlan = 42, delta = -7;
+    printf("[%5d] [%-5d] [%05d] [%+d] [% d]\\n", vlan, vlan, delta, vlan, vlan);
+    printf("hex %x %X %#x, octal %o %#o, at least 4 digits %.4d\\n", 255, 255, 255, 8, 8, vlan);
+
+    // 2. the length modifier names the argument's type
+    unsigned char hh = 200;
+    short h = -2;
+    long l = 9000000000L;
+    size_t z = sizeof(struct port);
+    printf("%hhu %hd %ld %zu\\n", hh, h, l, z);
+
+    // 3. floating point: one rounding of the exact stored value
+    double util = 0.6789, price = 2.675;
+    printf("%.1f%% %.2f %e %g %g %a\\n", util * 100, price, 12345.678, 0.0001, 1e6, 0.1);
+
+    // 4. strings and characters, with a * width and a .* precision
+    const char *ifname = "Ethernet12";
+    int w = 12;
+    printf("[%-*s] [%.*s] [%c%c]\\n", w, ifname, 3, ifname, 'u', 'p');
+
+    // 5. parsing with sscanf: the return value says how many items were assigned
+    struct port p;
+    int got = sscanf("Eth1/3 aa:bb:0c:dd:ee:ff 18446744073709551615 0.25",
+                     "%11s %hhx:%hhx:%hhx:%hhx:%hhx:%hhx %" SCNu64 " %lf",
+                     p.name, &p.mac[0], &p.mac[1], &p.mac[2], &p.mac[3], &p.mac[4], &p.mac[5],
+                     &p.rx_bytes, &p.util);
+    printf("sscanf assigned %d items: %s %02x:%02x:%02x:%02x:%02x:%02x rx=%" PRIu64 " util=%.0f%%\\n",
+           got, p.name, p.mac[0], p.mac[1], p.mac[2], p.mac[3], p.mac[4], p.mac[5], p.rx_bytes, p.util * 100);
+
+    // 6. snprintf never overflows; its return value tells you whether it truncated
+    char buf[8];
+    int need = snprintf(buf, sizeof buf, "%s:%d", ifname, vlan);
+    printf("snprintf needed %d, kept \\"%s\\"%s\\n", need, buf, need >= (int)sizeof buf ? " (truncated)" : "");
+
+    // 7. %n stores how many characters have been printed so far
+    int col = 0;
+    printf("%s%n is up\\n", ifname, &col);
+    printf("%*s^ column %d\\n", col, "", col);
+    return 0;
+}
+`, note: 'Runs in the Simulated mode, whose output matches gcc + glibc line by line. On any printf or sscanf line, the playground\'s printf / scanf view shows the same diagram as the lab, for the real call: each argument, the register it arrived in, and how its characters were made. Line 3 prints 2.675 as 2.67: the double nearest 2.675 is 2.67499999999999982236431605997495353221893310546875. The %n line stores 10, the length of "Ethernet12", which the next line uses as a width.' },
+    internals: [
+      '**Parsing.** glibc\'s `vfprintf` makes one pass over the format. It finds the next `%` and copies the literal run before it in one block. It then reads the specification with a table-driven state machine: each character is looked up in a jump table for the current state (flags, width, precision, length, conversion), and the entry jumps to the code that handles it. A format that uses positional arguments (`%2$s`) takes a slower path, because `va_arg` can only move forward. That path first scans the whole format to learn the type of every argument, fetches all of them in order, and only then formats. Mixing numbered and unnumbered conversions is undefined.',
+      '**Fetching arguments on x86-64.** The caller puts the first six integer or pointer arguments in rdi, rsi, rdx, rcx, r8 and r9, the first eight doubles in xmm0–xmm7, and the rest on the stack; a `long double` always goes on the stack, 16-byte aligned. Because printf is variadic, the caller also sets `al` to the number of xmm registers used. printf\'s prologue stores the six integer registers, and the xmm registers if `al` is not 0, into a **register save area**. `va_list` is a structure with `gp_offset`, `fp_offset`, `overflow_arg_area` and `reg_save_area`. `va_arg(ap, int)` reads at `gp_offset` and adds 8; once all six are used, it reads `overflow_arg_area` and advances it. `va_arg(ap, double)` uses `fp_offset` and adds 16. Nothing checks the type. So `printf("%d", 2.5)` reads an integer register the caller never set (the 2.5 is in xmm0), and `printf("%f", 3)` reads xmm0, which holds whatever was there before. The default argument promotions explain two rules: `%f` serves both float and double, because a float arrives as a double, and `%hhd` converts an int that arrived in a full register back to a char.',
+      '**Integers.** `_itoa_word` produces digits from the right. It divides by the base, writes the remainder\'s digit (from the table "0123456789abcdef", or its upper-case version) at the end of a buffer, and repeats with the quotient. For base 10 the compiler replaces the division with a multiplication by a reciprocal; for bases 8 and 16 it is a shift and a mask. Then the precision adds leading zeros, `#` adds `0x` (for a non-zero value) or a leading `0`, the sign or space is chosen, and the width decides how many padding characters to write and where: blanks on the left, blanks on the right with `-`, or zeros between the sign or prefix and the digits with `0`. The lab\'s division table is that loop, step by step.',
+      '**Floating point.** A double holds an exact binary fraction, m × 2ᵉ. `__printf_fp` converts that exact value to decimal using multi-precision integer arithmetic (the low-level `mpn` functions from GMP), with no floating-point arithmetic, so every digit it produces is exact. It then rounds once, at the requested precision, using the current rounding mode: to nearest, ties to even. That is why `%.2f` of 2.675 gives 2.67 (the value stored is slightly below 2.675), why `%.0f` gives 0 for 0.5 and 2 for 1.5 and 2.5, and why printf never shows "accumulated" error that is not in the stored value. `%e` finds the decimal exponent of the leading digit. `%g` with precision P and that exponent X uses `%f` style when P > X ≥ −4 and `%e` style otherwise, then removes trailing zeros unless `#` is given. `%a` (`__printf_fphex`) prints the significand\'s bits 4 at a time with no decimal conversion at all, so it is the one floating format that is always exact and reads back unchanged with `strtod`. For an x87 `long double`, glibc shows the 64-bit significand as one leading hex digit and 15 more: `printf("%La", 1.0L)` prints `0x8p-3`.',
+      '**Output and %n.** All of this text goes into the stream\'s buffer (see stdio.h earlier in this module). `sprintf` and `snprintf` use a stream whose buffer is your array: `snprintf` stops storing at size − 1 bytes, adds the `\'\\0\'`, and keeps counting, so it can return the length it needed. printf returns the number of bytes it produced. `%n` writes the running count through an `int *` (or `signed char *`, `long *`, …, given by its length modifier). Together with `%x`, which reads the next argument slot even when the caller passed nothing, that is the **format string vulnerability**. In `printf(user_text)`, an attacker can read the stack with `%x` and write memory with `%n`. Never pass outside text as the format: write `printf("%s", user_text)`. gcc\'s `-Wformat-security` warns about non-literal formats, and with `-D_FORTIFY_SOURCE=2` glibc aborts on `%n` in a writable format.',
+      '**scanf.** `__vfscanf_internal` reads one character at a time from the stream and can push back exactly **one** (`ungetc`). When an item turns out to be invalid partway through, the characters already read are gone. With input "1e+x", `%lf` consumes "1e+", sees "x", and pushes back only the "x". glibc then converts the valid prefix "1" and reports success, while ISO C calls this a matching failure; "0x" with no hex digit after it reads as 0 the same way. Numbers are converted by the same code as `strtol`/`strtod`, with their overflow rule (saturate to LONG_MAX and set ERANGE). The result is then stored with the size the length modifier names, so `%d` on "99999999999" stores its low 32 bits: out-of-range input is undefined behaviour. Every conversion except `%c`, `%[` and `%n` first skips whitespace (`isspace`), and a whitespace character in the format skips any amount. The return value counts assignments. It is how you know which variables were actually written.',
+      '**Compile-time checking.** gcc\'s `-Wformat` (part of `-Wall`) parses a **literal** format string at compile time with these same rules and checks each argument\'s type against it. Your own wrappers get the same check with `__attribute__((format(printf, 1, 2)))` on a function like `void log_msg(const char *fmt, ...)`. When the format is not a literal, no check is possible: one more reason to keep formats as string literals.',
+    ],
+    experiments: [
+      'In the lab, open "Build a specification". Choose conversion f, precision 2, and try the values 2.675, 2.625 and 2.635. Before each one, predict the result from the exact stored value the diagram prints, then check which rounding case it was: below, above, or exactly half.',
+      'Step through the preset "a mistake" (%d with 2.5). Open the table of how the arguments reach printf: the 2.5 is in xmm0, but %d reads the integer register rsi. Then change %d to %f.',
+      'In "Step through scanf", run the preset labelled %c vs " %c". Change the format to "%d %c" and watch the space in the format skip the blank before x.',
+      'In the program, change %11s to %3s and predict what sscanf returns and what p.name holds. (The rest of "Eth1/3" no longer matches the space that follows %3s.)',
+      'In the program, make buf 16 bytes. snprintf still returns 13, which is now less than the size, so nothing was truncated.',
+      'In the playground, run a program that calls scanf("%d %d", &a, &b) and type "12 abc" in the stdin box. The printf / scanf view shows the matching failure and the unread "abc"; check scanf\'s return value.',
+    ],
+    debug: {
+      brief: 'This program should read a body temperature. sscanf reports 1 item read, yet it prints 0.0. Why?',
+      code: `#include <stdio.h>
+
+int main(void) {
+    double celsius = 0;
+    int n = sscanf("36.6", "%f", &celsius);   // BUG?
+    printf("read %d item: %.1f degrees\\n", n, celsius);
+    return 0;
+}
+`,
+      hint: 'What does %f store in scanf, and what is celsius?',
+      rootCause: 'In scanf, %f stores a float (4 bytes), and %lf stores a double. sscanf wrote the float 36.6 (bytes 66 66 12 42) into the low 4 bytes of the 8-byte double. The high 4 bytes stayed 0, so the double holds the bit pattern 0x0000000042126666, a tiny subnormal number about 5.5 × 10⁻³¹⁵, which %.1f prints as 0.0. The return value 1 is correct: one item was converted and stored.',
+      fix: 'Use %lf for a double in scanf: sscanf("36.6", "%lf", &celsius). In printf, %f and %lf both mean double, because a float argument is promoted to double; in scanf they differ, because scanf receives pointers, and pointers are not promoted.',
+    },
+    quiz: [
+      { q: 'What does this print?', code: 'printf("[%-6.2f]", 3.14159);', options: ['[3.14  ]', '[  3.14]', '[3.1415]', '[3.14]'], answer: 0, explain: 'Precision .2 rounds to 3.14 (4 characters); width 6 pads to 6; the - flag puts the 2 spaces on the right.' },
+      { q: 'What does this print?', code: 'printf("%.0f %.0f %.0f", 0.5, 1.5, 2.5);', options: ['1 2 3', '0 2 2', '0 1 2', '1 2 2'], answer: 1, explain: 'All three are exactly halfway, and exactly representable. Ties go to the even neighbour: 0.5 → 0, 1.5 → 2, 2.5 → 2.' },
+      { q: 'What does this print?', code: 'printf("[%5.3d]", 7);', options: ['[    7]', '[00007]', '[  007]', '[007  ]'], answer: 2, explain: 'The precision .3 asks for at least 3 digits (007); the width 5 pads that with 2 spaces on the left.' },
+      { q: 'Why does printf("%.2f", 2.675) print 2.67?', options: ['printf truncates instead of rounding', 'The double nearest 2.675 is 2.67499999999999982236…, which rounds to 2.67', 'Ties round to even, and 2.675 is a tie', 'A float is used internally'], answer: 1, explain: '2.675 has no exact binary representation. The stored value is slightly below it, so it is not a tie: it is below half, and printf rounds the exact stored value correctly, down.' },
+      { q: 'The input is "5 x". What does `char c; int n; sscanf(input, "%d%c", &n, &c);` store in c?', options: ["'x'", "' ' (the space)", "'5'", 'Nothing: it returns 1'], answer: 1, explain: '%c is the one conversion (with %[ and %n) that does not skip whitespace, so it reads the space after the 5. Write " %c" to skip it.' },
+      { q: 'What does printf("%x %u", -1, -1) print on x86-64?', options: ['-1 -1', 'ffffffff 4294967295', 'ffffffffffffffff 18446744073709551615', 'undefined: it may crash'], answer: 1, explain: 'An int -1 is passed; %x and %u read it as an unsigned int with the same 32 bits, all ones. (The standard only guarantees this for values representable in both types; every mainstream ABI does it.)' },
+      { q: 'Which call can overflow the 16-byte array name?', options: ['scanf("%15s", name)', 'snprintf(name, sizeof name, "%s", s)', 'scanf("%s", name)', 'fgets(name, sizeof name, stdin)'], answer: 2, explain: '%s without a width reads any number of non-space characters. %15s stops after 15, leaving room for the \\0; snprintf and fgets are given the size.' },
+    ],
+    practical: { task: 'What exactly does printf("[%08.3f]", -3.14159) print? Type it with the brackets.', accept: ['[-003.142]'], hint: 'Round to 3 decimals first, then pad to 8 characters with zeros placed after the sign.', explain: 'Rounded to 3 decimals the value is -3.142 (6 characters). Width 8 with the 0 flag adds 2 zeros between the sign and the digits: -003.142.' },
+  }),
+
+  L({
     id: 'm6-stdlib', title: 'stdlib.h: conversion, memory, process control and utilities', level: 'beginner',
     summary: 'strtol vs atoi, malloc/calloc/realloc/free and their failure contracts, exit/atexit/abort, getenv, abs/div, rand, and where qsort/bsearch fit.',
     prerequisites: ['m6-stdio'],

@@ -6,7 +6,7 @@ export class CompileError extends Error {
 }
 
 type TokKind = 'num' | 'fnum' | 'char' | 'str' | 'id' | 'kw' | 'p' | 'eof';
-export interface Tok { k: TokKind; v: string; num?: number; big?: bigint; t?: CType; fval?: number; fsize?: 4 | 8; line: number; pos: number; end: number }
+export interface Tok { k: TokKind; v: string; num?: number; big?: bigint; t?: CType; fval?: number; fsize?: 4 | 8 | 16; line: number; pos: number; end: number }
 
 const KEYWORDS = new Set([
   'int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'const', 'static', 'volatile',
@@ -53,8 +53,17 @@ const HEADER_MACROS: Record<string, Record<string, string>> = {
   'string.h': { NULL: '((void *)0)' },
   'math.h': { M_PI: '3.14159265358979323846' },
   'float.h': { FLT_DIG: '6', DBL_DIG: '15', FLT_MANT_DIG: '24', DBL_MANT_DIG: '53', FLT_MAX: '3.40282346638528859812e+38F', DBL_MAX: '1.79769313486231570815e+308',
-    FLT_MIN: '1.17549435082228750797e-38F', DBL_MIN: '2.22507385850720138309e-308', FLT_EPSILON: '1.1920928955078125e-07F', DBL_EPSILON: '2.22044604925031308085e-16' },
+    FLT_MIN: '1.17549435082228750797e-38F', DBL_MIN: '2.22507385850720138309e-308', FLT_EPSILON: '1.1920928955078125e-07F', DBL_EPSILON: '2.22044604925031308085e-16',
+    LDBL_DIG: '18', LDBL_MANT_DIG: '64', LDBL_MAX: '1.18973149535723176502e+4932L', LDBL_MIN: '3.36210314311209350626e-4932L', LDBL_EPSILON: '1.08420217248550443401e-19L' },
 };
+// <inttypes.h> includes <stdint.h>; its PRI (printf) and SCN (scanf) macros are the length modifier plus
+// conversion for each fixed-width type, as glibc defines them on x86-64 (LP64: 64-bit types are long)
+HEADER_MACROS['inttypes.h'] = { ...HEADER_MACROS['stdint.h'] };
+for (const [bits, pri, scn] of [['8', '', 'hh'], ['16', '', 'h'], ['32', '', ''], ['64', 'l', 'l'], ['MAX', 'l', 'l'], ['PTR', 'l', 'l']] as const)
+  for (const c of 'diouxX') {
+    HEADER_MACROS['inttypes.h'][`PRI${c}${bits}`] = `"${pri}${c}"`;
+    if (c !== 'X') HEADER_MACROS['inttypes.h'][`SCN${c}${bits}`] = `"${scn}${c}"`;
+  }
 
 const PUNCT = [
   '<<=', '>>=', '...', '->', '++', '--', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||',
@@ -249,10 +258,10 @@ export function lex(src: string, predefined: Map<string, Macro> = new Map()): Le
       }
       let suf = ''; while (i < n && /\w/.test(src[i])) suf += src[i++];
       if (isFloat) {
-        if (/^[lL]$/.test(suf)) throw new CompileError(line, 'long double is not modelled by the simulator (on x86-64 it is the 80-bit x87 format stored in 16 bytes); use double, or Real gcc');
-        if (suf && !/^[fF]$/.test(suf)) throw new CompileError(line, `invalid suffix "${suf}" on floating constant`);
+        if (suf && !/^[fFlL]$/.test(suf)) throw new CompileError(line, `invalid suffix "${suf}" on floating constant`);
         const d = parseFloat(s);
-        raw.push({ k: 'fnum', v: src.slice(start, i), fval: suf ? Math.fround(d) : d, fsize: suf ? 4 : 8, line, pos: start, end: i });
+        // the L suffix makes a long double: the text is kept and rounded exactly to 64 bits when evaluated
+        raw.push({ k: 'fnum', v: src.slice(start, i), fval: /[fF]/.test(suf) ? Math.fround(d) : d, fsize: /[fF]/.test(suf) ? 4 : /[lL]/.test(suf) ? 16 : 8, line, pos: start, end: i });
         continue;
       }
       const decimal = !(s.length > 1 && s[0] === '0');
@@ -350,7 +359,7 @@ export function lex(src: string, predefined: Map<string, Macro> = new Map()): Le
 // ---------------- AST ----------------
 export type Expr = { line: number; src: string } & (
   | { e: 'num'; v: bigint; t: CType }
-  | { e: 'fnum'; v: number; t: CType }
+  | { e: 'fnum'; v: number; t: CType; text?: string }
   | { e: 'str'; v: string }
   | { e: 'id'; name: string }
   | { e: 'bin'; op: string; a: Expr; b: Expr }
@@ -484,8 +493,7 @@ export function parse(src: string): Program {
     else if (base === 'float') { if (unsigned !== null || longs) bad(`${unsigned ? 'unsigned' : longs ? 'long' : 'signed'} float`); ty = T.float; }
     else if (base === 'double') {
       if (unsigned !== null || longs > 1) bad('signed/unsigned double');
-      if (longs) throw new CompileError(line, 'long double is not modelled by the simulator (on x86-64 it is the 80-bit x87 format stored in 16 bytes); use double, or Real gcc');
-      ty = T.double;
+      ty = longs ? T.ldouble : T.double;
     }
     else if (base === '_Bool') { if (unsigned !== null || longs) bad('signed/unsigned _Bool'); ty = T.bool; }
     else if (base === 'char') { if (longs) bad('long char'); ty = unsigned ? T.uchar : unsigned === false ? T.schar : T.char; }
@@ -739,6 +747,13 @@ export function parse(src: string): Program {
       const a = parseUnary();
       return mk(s, { e: 'sizeofE', a });
     }
+    if (t.k === 'kw' && t.v === '_Alignof') {
+      // C11 _Alignof(type): an integer constant of type size_t
+      next();
+      if (!(is('(') && isTypeStart(1))) throw new CompileError(t.line, "_Alignof needs a type name in parentheses, such as _Alignof(double)");
+      next(); const spec = parseSpec(); const d = parseDeclarator(spec.t, true); expect(')');
+      return mk(s, { e: 'num', v: BigInt(alignOf(d.t)), t: T.ulong });
+    }
     if (is('(') && isTypeStart(1)) {
       next(); const spec = parseSpec(); const d = parseDeclarator(spec.t, true); expect(')');
       const a = parseUnary();
@@ -770,7 +785,7 @@ export function parse(src: string): Program {
     const s = p; const t = next();
     switch (t.k) {
       case 'num': return mk(s, { e: 'num', v: t.big, t: t.t });
-      case 'fnum': return mk(s, { e: 'fnum', v: t.fval, t: t.fsize === 4 ? T.float : T.double });
+      case 'fnum': return mk(s, t.fsize === 16 ? { e: 'fnum', v: t.fval!, t: T.ldouble, text: t.v.replace(/[lL]$/, '') } : { e: 'fnum', v: t.fval!, t: t.fsize === 4 ? T.float : T.double });
       case 'char': return mk(s, { e: 'num', v: BigInt(t.num! > 127 ? t.num! - 256 : t.num!), t: T.int }); // character constants have type int (char is signed on x86-64)
       case 'str': return mk(s, { e: 'str', v: t.v });
       case 'id': {

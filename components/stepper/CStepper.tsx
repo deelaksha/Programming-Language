@@ -69,6 +69,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const [resultRaw, setResult] = useState<RunResult | null>(null);
   // the exact source the shown result belongs to: after an edit, the old trace is stale and is not shown
   const [ranCode, setRanCode] = useState<string | null>(null);
+  /** the stdin text the current Simulated result was computed with */
+  const [ranStdin, setRanStdin] = useState('');
   const [idx, setIdx] = useState(0);
   const [bps, setBps] = useState<Set<number>>(new Set());
   const [watch, setWatch] = useState('');
@@ -120,7 +122,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     setRanCode(src);
     setIdx(0); setPlaying(false); setStopReason(''); setRunError(''); setClearedAt(0);
     if (how === 'sim') {
-      const r = runC(src);
+      const r = runC(src, { stdin: stdinText }); setRanStdin(stdinText);
       setReal(null); setResult(r); setMode('run');
       if (r.compileError) setTab('explain');
       return;
@@ -172,16 +174,22 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
 
   // Simulated mode compiles and runs in the background while the learner edits: a short pause after typing
   // updates the output and the diagram. Real gcc runs use the sandbox, so they still wait for Run.
+  // A change to the stdin text re-runs it too, in edit or run mode.
   useEffect(() => {
-    if (mode !== 'edit' || execMode !== 'sim' || code === ranCode) return;
+    if (execMode !== 'sim') return;
+    const codeChanged = mode === 'edit' && code !== ranCode;
+    const stdinChanged = ranCode === code && stdinText !== ranStdin;
+    if (!codeChanged && !stdinChanged) return;
     const t = setTimeout(() => {
       // show the edited program's complete result: the last step, with all its output
-      const r = runC(code);
-      setRanCode(code); setIdx(Math.max(0, r.snapshots.length - 1)); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(r);
+      const r = runC(code, { stdin: stdinText });
+      setRanCode(code); setRanStdin(stdinText); setIdx(Math.max(0, r.snapshots.length - 1)); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(r);
     }, 700);
     return () => clearTimeout(t);
-  }, [code, mode, execMode, ranCode]);
+  }, [code, mode, execMode, ranCode, stdinText, ranStdin]);
 
+  /** the program reads standard input: offer the stdin box in Simulated mode too */
+  const wantsStdin = /\b(scanf|getchar|fgets|gets|getc|fgetc|fscanf)\s*\(/.test(code);
   const snaps = result?.snapshots ?? [];
   const cur = snaps[idx];
   const prev = idx > 0 ? snaps[idx - 1] : undefined;
@@ -498,14 +506,14 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           <button className={`ghost ${fs ? 'on' : ''}`} onClick={() => setFocus(!fs)} aria-pressed={fs} data-tip={fs ? 'Back to the lesson (Esc)' : 'Focus mode: a screen-filling workspace'} data-tip-pos="left"><Icon name={fs ? 'shrink' : 'expand'} size={14} /><span className="lbl">{fs ? 'Exit focus' : 'Focus'}</span></button>
         </div>
       </div>
-      {(execMode === 'real' || (advanced && running)) && (
+      {(execMode === 'real' || (advanced && running) || wantsStdin) && (
         <div className="st-sub">
           <ExecStatus mode={execMode} health={health} recorded={recorded} canReplay={canReplay} />
           {execMode === 'real' && <>
             <label>Standard<select className="small" value={std} onChange={e => setStd(e.target.value as typeof std)} aria-label="C standard">{['c99', 'c11', 'c17', 'c2x'].map(x => <option key={x}>{x}</option>)}</select></label>
             <label title="Build a second copy with AddressSanitizer and UndefinedBehaviorSanitizer; reports appear in Build & run"><input type="checkbox" checked={sanitize} onChange={e => setSanitize(e.target.checked)} />ASan + UBSan</label>
-            <label>stdin<input className="small" style={{ width: 120 }} placeholder="input text" value={stdinText} onChange={e => setStdinText(e.target.value)} title="Text given to the program's standard input (scanf, getchar…)" /></label>
           </>}
+          {(execMode === 'real' || wantsStdin) && <label>stdin<input className="small" style={{ width: 160 }} placeholder="input text (\n = newline)" value={stdinText.replace(/\n/g, '\\n')} onChange={e => setStdinText(e.target.value.replace(/\\n/g, '\n'))} title="Text given to the program's standard input (scanf, getchar…). Type \n for a newline." /></label>}
           {advanced && running && <>
             <label>Speed<input type="range" min={100} max={1500} step={100} value={1600 - speed} onChange={e => setSpeed(1600 - +e.target.value)} style={{ width: 90 }} aria-label="Autoplay speed" /></label>
             <label title="Watchpoints: Continue and Play stop when one of these variables changes">Watch<input className="small" style={{ width: 130 }} placeholder="sum, i" value={watch} onChange={e => setWatch(e.target.value)} aria-label="Watch variables" /></label>

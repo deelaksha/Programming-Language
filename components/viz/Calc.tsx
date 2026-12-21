@@ -5,6 +5,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { EvalNode, Snapshot, VarView } from '@/lib/cinterp/types';
 import { exactDecimal } from '@/lib/cinterp/float';
+import { xfExact } from '@/lib/cinterp/format';
+import { ldFromX87 } from '@/lib/cinterp/ldouble';
 
 const OPS = new Set(['bin', 'un', 'post', 'assign', 'init', 'cast', 'cond', 'call', 'index', 'sizeof']);
 const BITWISE = new Set(['&', '|', '^']);
@@ -22,7 +24,7 @@ const OP_NAME: Record<string, string> = {
 const opName = (n: EvalNode) => n.kind === 'un' && (n.op === '*' || n.op === '&') ? OP_NAME[n.op + 'u'] : n.kind === 'cast' ? `cast to ${n.type}` : n.kind === 'call' ? `call ${n.op}()` : n.kind === 'init' ? 'initialization' : OP_NAME[n.op] ?? n.op;
 
 /** C type facts for the LP64 x86-64 model */
-interface TypeFacts { size: number; signed: boolean; min: string; max: string; align: number; float?: { mant: number; exp: number } }
+interface TypeFacts { size: number; signed: boolean; min: string; max: string; align: number; float?: { mant: number; exp: number; x87?: boolean } }
 function facts(type: string): TypeFacts | null {
   if (type.endsWith('*')) return { size: 8, signed: false, min: '0', max: '0xffffffffffffffff', align: 8 };
   const I = (size: number, signed: boolean): TypeFacts => {
@@ -41,6 +43,8 @@ function facts(type: string): TypeFacts | null {
     case 'unsigned long': case 'unsigned long long': case 'uint64_t': case 'size_t': case 'uintptr_t': return I(8, false);
     case 'float': return { size: 4, signed: true, min: '-3.40282347e+38', max: '3.40282347e+38', align: 4, float: { mant: 23, exp: 8 } };
     case 'double': return { size: 8, signed: true, min: '-1.7976931348623157e+308', max: '1.7976931348623157e+308', align: 8, float: { mant: 52, exp: 11 } };
+    // x87 extended: 80 bits used of 16 bytes; the integer bit is stored, not hidden
+    case 'long double': return { size: 16, signed: true, min: '-1.18973149535723176502e+4932', max: '1.18973149535723176502e+4932', align: 16, float: { mant: 63, exp: 15, x87: true } };
   }
   return null;
 }
@@ -303,21 +307,27 @@ function Ieee({ n }: { n: EvalNode }) {
   const f = facts(n.type)?.float;
   const bits = bitsOf(n);
   if (!f || !bits) return null;
-  const s = bits[0], e = bits.slice(1, 1 + f.exp), m = bits.slice(1 + f.exp);
+  const x87 = !!f.x87;
+  const s = bits[0], e = bits.slice(1, 1 + f.exp), ib = x87 ? bits[1 + f.exp] : '', m = bits.slice(1 + f.exp + (x87 ? 1 : 0));
   const bias = (1 << (f.exp - 1)) - 1; const ev = parseInt(e, 2);
-  const special = ev === (1 << f.exp) - 1 ? (/[1]/.test(m) ? 'NaN (all exponent bits 1, fraction not 0)' : 'infinity (all exponent bits 1, fraction 0)') : ev === 0 ? (/[1]/.test(m) ? 'subnormal: no hidden 1, exponent fixed at ' + (1 - bias) : 'zero') : null;
-  const x = n.type === 'float' ? new DataView(new Uint32Array([parseInt(n.pattern!, 16)]).buffer).getFloat32(0, true) : (() => { const dv = new DataView(new ArrayBuffer(8)); dv.setBigUint64(0, BigInt('0x' + n.pattern)); return dv.getFloat64(0); })();
+  const special = ev === (1 << f.exp) - 1 ? (/[1]/.test(m) ? 'NaN (all exponent bits 1, fraction not 0)' : 'infinity (all exponent bits 1, fraction 0)') : ev === 0 ? (/[1]/.test(m) ? `subnormal: ${x87 ? 'integer bit 0' : 'no hidden 1'}, exponent fixed at ${1 - bias}` : 'zero') : null;
+  const exact = x87 ? xfExact(ldFromX87(BigInt('0x' + n.pattern))) : (() => {
+    const x = n.type === 'float' ? new DataView(new Uint32Array([parseInt(n.pattern!, 16)]).buffer).getFloat32(0, true) : (() => { const dv = new DataView(new ArrayBuffer(8)); dv.setBigUint64(0, BigInt('0x' + n.pattern)); return dv.getFloat64(0); })();
+    return Number.isFinite(x) ? exactDecimal(x) : null;
+  })();
   return (
     <div className="ieee">
-      <div className="ieee-fields" role="img" aria-label={`IEEE 754 ${n.type}: sign ${s}, exponent ${e}, fraction ${m}`}>
+      <div className="ieee-fields" role="img" aria-label={`${x87 ? 'x87 extended' : 'IEEE 754'} ${n.type}: sign ${s}, exponent ${e}${x87 ? `, integer bit ${ib}` : ''}, fraction ${m}`}>
         <span className="f sign" title="sign"><b>sign</b>{s}</span>
         <span className="f exp" title="exponent"><b>exponent ({f.exp} bits)</b><span className="mono">{e}</span></span>
+        {x87 && <span className="f int" title="the integer bit: stored explicitly in the x87 format"><b>integer bit</b><span className="mono">{ib}</span></span>}
         <span className="f mant" title="fraction"><b>fraction ({f.mant} bits)</b><span className="mono">{m}</span></span>
       </div>
       <p className="small mono">
-        {special ? special : <>(−1)<sup>{s}</sup> × 1.{m.replace(/0+$/, '') || '0'}₂ × 2<sup>{ev} − {bias} = {ev - bias}</sup></>}
+        {special ? special : <>(−1)<sup>{s}</sup> × {x87 ? ib : 1}.{m.replace(/0+$/, '') || '0'}₂ × 2<sup>{ev} − {bias} = {ev - bias}</sup></>}
       </p>
-      {Number.isFinite(x) && <p className="small">Value actually stored: <code className="mono">{exactDecimal(x)}</code>{exactDecimal(x).replace(/\.0$/, '') !== n.value.replace(/\.0$/, '') ? ' — the printed value is the shortest decimal that reads back as the same bits.' : ''}</p>}
+      {x87 && <p className="small">long double on x86-64 is the x87 <b>80-bit extended</b> format: unlike float and double, the leading 1 (the integer bit) is stored, so the significand has 64 bits. The object takes 16 bytes; the last 6 are padding that only keeps it 16-byte aligned.</p>}
+      {exact && !special?.startsWith('NaN') && !special?.startsWith('inf') && <p className="small">Value actually stored: <code className="mono">{exact}</code>{exact.replace(/\.0$/, '') !== n.value.replace(/\.0$/, '') ? ' — the printed value is the shortest decimal that reads back as the same bits.' : ''}</p>}
     </div>
   );
 }

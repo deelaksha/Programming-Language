@@ -12,7 +12,7 @@ for (const ex of PLAYGROUND_EXAMPLES) {
   test(`playground example ${ex.id} builds and runs`, () => {
     assert.equal(new Set(PLAYGROUND_EXAMPLES.map(x => x.id)).size, PLAYGROUND_EXAMPLES.length);
     if (ex.mode === 'sim') {
-      const r = runC(ex.code);
+      const r = runC(ex.code, { stdin: ex.stdin });
       if (ex.id === 'invalid') { assert.match(r.snapshots.at(-1)?.error ?? '', /NULL/); assert.equal(r.output, 'a[0] = 1\n'); }
       else assert.ok(r.ok, r.compileError?.message ?? r.snapshots.at(-1)?.error);
       if (EXPECT[ex.id] ?? ex.expect) assert.equal(r.output, EXPECT[ex.id] ?? ex.expect);

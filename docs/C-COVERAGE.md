@@ -53,7 +53,7 @@ points to Real gcc) · — not applicable.
 | `short`, `int`, `long`, `long long` (+ `unsigned`) | ✅ | ✅ | ✅ exact (BigInt) | ✅ | ✅ | ✅ signed overflow | cdiff random ×6 seeds | — |
 | `_Bool` / `bool` | ✅ | ✅ | ✅ (any non-zero → 1) | ✅ | ✅ | — | cdiff random | — |
 | `float`, `double` | ✅ | ✅ | ✅ IEEE 754 | ✅ sign/exponent/fraction, exact stored value | ✅ | ✅ out-of-range float→int | cdiff random, printf formats | `float` from a double-precision intermediate can double-round in rare cases |
-| `long double` | ✗ | — | — | — | — | clear message | probe | not modelled (x87 80-bit); use Real gcc |
+| `long double` | ✅ | ✅ | ✅ x87 80-bit (64-bit significand), exact arithmetic rounded once; 16 bytes, align 16 | ✅ sign/exponent/explicit integer bit/fraction | ✅ | ✅ out-of-range conversions | ld.c vs gcc, `%La`/`%Lf` vs glibc | math functions compute in double; the sign of NaNs made by double arithmetic is not tracked |
 | `<stdint.h>` fixed-width, `size_t`, `intptr_t` | ✅ | ✅ | ✅ | ✅ | ✅ | — | preprocessor test | as typedef names built into the simulator |
 | Integer literals: decimal/octal/hex/binary, suffixes | ✅ C17 6.4.4.1 types | ✅ | ✅ | — | — | ✅ invalid suffix / digit, too large | literal-type test vs gcc (sizeof) | `0b` is a GNU/C23 extension |
 | Floating literals, `f` suffix, exponents | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | cdiff | hexadecimal floats ✗ |
@@ -65,7 +65,7 @@ points to Real gcc) · — not applicable.
 | Comparisons | ✅ | ✅ | ✅ usual conversions | ✅ | — | ✅ mixed signedness note | cdiff | — |
 | Assignment and all compound assignments | ✅ | ✅ | ✅ | ✅ old value, operation, stored value | ✅ | ✅ | cdiff random compound | — |
 | `++`/`--` prefix and postfix | ✅ | ✅ lvalue check | ✅ | ✅ old/new value | ✅ | ✅ unsequenced modification (two writes) | cdiff | unsequenced *read* + write is not detected |
-| `?:`, comma, casts, `sizeof` | ✅ | ✅ | ✅ (`sizeof` does not evaluate) | ✅ (skipped branch shown) | — | ✅ | cdiff | `_Alignof` ✗ |
+| `?:`, comma, casts, `sizeof` | ✅ | ✅ | ✅ (`sizeof` does not evaluate) | ✅ (skipped branch shown) | — | ✅ | cdiff | — |
 | Expression tree, precedence, evaluation order | ✅ | — | — | ✅ tree, operation-by-operation stepping | — | — | §26 unit + e2e | shows the order this run used; notes that C leaves it unspecified |
 | Integer promotions, usual arithmetic conversions | — | ✅ | ✅ | ✅ each conversion with its rule | — | — | cdiff random (14 types) | — |
 | `const`, `volatile`, `restrict` | ✅ | ◐ | ✅ | — | — | ✅ write to const (at run time) | probe, cinterp | const violations are reported when executed, not at compile time |
@@ -87,8 +87,10 @@ points to Real gcc) · — not applicable.
 | `<stdlib.h>`: abs labs llabs atoi atol exit | ✅ | ✅ | ✅ | — | — | ✅ | vs gcc | `strtol`, `qsort`, `bsearch` ✗ |
 | `<math.h>`: sqrt pow fabs floor ceil round fmod | ✅ | ✅ | ✅ (JavaScript Math) | ✅ | — | — | probe | results of `pow` may differ from glibc in the last bit |
 | `<ctype.h>` classification, toupper/tolower | ✅ | ✅ | ✅ | — | — | — | vs gcc | returns 1 rather than glibc's bit mask |
-| `printf` (`d i u x X o c s p f F e E g G`, flags, width, precision, length) | ✅ | ✅ | ✅ exact glibc-style rounding | — | — | ✅ type mismatches | printf vs glibc test | `%a`, `%n`, `%Lf` ✗ |
-| `scanf`, files (`fopen` …), processes, signals, threads, sockets | ✗ | — | — | — | — | implicit-declaration error | probe | Real gcc mode runs them in the sandbox (network disabled) |
+| `printf`, `sprintf`, `snprintf` (every C17 conversion incl. `%a %A %n %p`, flags, `*` width/precision, all length modifiers incl. `L`, `%n$` positional) | ✅ | ✅ | ✅ exact glibc rounding and glibc's `(nil)`/`(null)` forms | ✅ printf / scanf view: argument registers, digit generation, rounding, padding | — | ✅ type mismatches, `%n` note, snprintf truncation | format.test.ts vs glibc (31 cases), lesson and examples vs gcc | wide characters (`%lc %ls`), `%m` ✗ |
+| `scanf`, `sscanf`, `getchar`, stdin (playground stdin box) | ✅ | ✅ | ✅ glibc rules incl. one-character pushback, scansets, `%*`, widths, EOF | ✅ input cursor and stored values | ✅ | ✅ `%f` into a double, missing `&` | format.test.ts vs glibc sscanf (35 cases), io.c vs gcc | `fgets`, `getc` ✗ |
+| `<inttypes.h>` `PRI*`/`SCN*`, `<float.h>` `LDBL_*` | ✅ | ✅ | ✅ | — | — | — | vs gcc | — |
+| files (`fopen` …), processes, signals, threads, sockets | ✗ | — | — | — | — | implicit-declaration error | probe | Real gcc mode runs them in the sandbox (network disabled) |
 | Preprocessor: object-/function-like macros, conditionals, header constants | ✅ | — | — | — | — | ✅ `#error`, unterminated `#if`, wrong macro arity | preprocessor test vs gcc | `#`/`##`, variadic macros ✗; one source file (no user headers) |
 | Multi-file projects, linking | ✗ | — | — | — | — | — | — | not in the simulator |
 
@@ -114,9 +116,9 @@ points to Real gcc) · — not applicable.
 ## Remaining limitations (simulated mode)
 
 * No bit-fields, anonymous struct/union members, function pointers, `goto`, VLAs, designated
-  initializers, variadic function definitions, `long double`, `_Alignof`, `#`/`##` in macros, or multiple
+  initializers, variadic function definitions, `#`/`##` in macros, or multiple
   source files. Each one produces a compile message that points to Real gcc.
-* Library coverage is the list above. Input, files, processes, signals, threads and sockets exist only in
+* Library coverage is the list above. Files, processes, signals, threads and sockets exist only in
   Real gcc mode and in labelled educational lesson models.
 * Unsequenced modification is detected for two writes to the same object. A read unsequenced with a write
   (`a[i] = i++`) is not detected.

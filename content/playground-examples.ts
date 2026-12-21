@@ -273,6 +273,79 @@ int main(void) {
 `,
   },
   {
+    id: 'printftour', title: 'printf: every kind of conversion', mode: 'sim', level: 'intermediate', lesson: 'm6-format',
+    about: 'a report table built with widths, precisions, flags, * and %n: open the printf / scanf view on each line to see how every field was made',
+    expect: 'port         rx(MB)   util  flags\n' + 'eth0         12.500  +7.5%  0x1f\n' + 'eth12       980.000  -2.2%  0x2\n' + 'total: 992.5 MB = 9.925000e+02 = 0x1.f04p+9\n' + 'header was 33 characters wide\n',
+    challenge: 'Why is -2.25 printed as -2.2 and not -2.3? (2.25 is exact in binary: look at the rounding stage.) Then change %-10s to %10s and predict where the spaces move.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    const char *names[] = { "eth0", "eth12" };
+    double rx[] = { 12.5, 980.0 };
+    double util[] = { 7.5, -2.25 };
+    unsigned flags[] = { 31, 2 };
+    int width = 0;
+    printf("%-10s %8s %6s  %s\\n%n", "port", "rx(MB)", "util", "flags", &width);
+    for (int i = 0; i < 2; i++)
+        printf("%-10s %8.3f %+5.1f%%  %#x\\n", names[i], rx[i], util[i], flags[i]);
+    double total = rx[0] + rx[1];
+    printf("total: %g MB = %e = %a\\n", total, total, total);
+    printf("header was %d characters wide\\n", width - 1);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'scancheck', title: 'scanf: return values and failures', mode: 'sim', level: 'intermediate', lesson: 'm6-format', stdin: '12 34\n5 x\n',
+    about: 'scanf in a loop, checking what it returns: the second line has a letter where a number should be, so scanf stops there',
+    expect: 'pair 1: 12 + 34 = 46\nstopped: scanf returned 1 (the next character is \'x\')\n',
+    challenge: 'Change the stdin text to "12 34\\n5 6" (no letter). How many pairs are read, and what does the last scanf return?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int a, b, r, pairs = 0;
+    while ((r = scanf("%d %d", &a, &b)) == 2) {
+        pairs++;
+        printf("pair %d: %d + %d = %d\\n", pairs, a, b, a + b);
+    }
+    if (r == EOF) {
+        printf("end of input after %d pair(s)\\n", pairs);
+    } else {
+        int c = getchar();      // the character that did not match is still unread
+        printf("stopped: scanf returned %d (the next character is '%c')\\n", r, c);
+    }
+    return 0;
+}
+`,
+  },
+  {
+    id: 'ldouble', title: 'float, double and long double side by side', mode: 'sim', level: 'advanced', lesson: 'm6-format',
+    about: 'the same 1/3 and 0.1 in all three floating types: long double is the x87 80-bit format with a 64-bit significand, stored in 16 bytes',
+    expect: 'sizes 4 8 16\n' + 'float       0.333333343267440795898\n' + 'double      0.333333333333333314830\n' + 'long double 0.333333333333333333342\n' + '0.1 summed ten times: double 0.99999999999999988898, long double 1.00000000000000000011\n' + '%a: 0x1.555556p-2  0x1.5555555555555p-2  0xa.aaaaaaaaaaaaaabp-5\n',
+    challenge: 'Step to the long double line and open the Calculation view: find the explicit integer bit that float and double do not store.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    float f = 1.0f / 3;
+    double d = 1.0 / 3;
+    long double ld = 1.0L / 3;
+    printf("sizes %zu %zu %zu\\n", sizeof f, sizeof d, sizeof ld);
+    printf("float       %.21f\\n", f);
+    printf("double      %.21f\\n", d);
+    printf("long double %.21Lf\\n", ld);
+    double sd = 0;
+    long double sl = 0;
+    for (int i = 0; i < 10; i++) {
+        sd += 0.1;
+        sl += 0.1L;
+    }
+    printf("0.1 summed ten times: double %.20f, long double %.20Lf\\n", sd, sl);
+    printf("%%a: %a  %a  %La\\n", f, d, ld);
+    return 0;
+}
+`,
+  },
+  {
     id: 'countdown', title: 'Recursion: printing on the way back', mode: 'sim', level: 'beginner', lesson: 'm7-rec-model',
     about: 'each call waits on the stack until the one above it finishes; the numbers are printed while the stack unwinds, so they come out 1 to 5',
     expect: '1\n2\n3\n4\n5\n',
@@ -753,7 +826,7 @@ int main(void) {
 `,
   },
   {
-    id: 'stdin', title: 'Reading input (scanf)', mode: 'real', stdin: '5 7',
+    id: 'stdin', title: 'Reading input (scanf)', mode: 'sim', stdin: '5 7',
     about: 'the stdin box in the toolbar is the program’s input',
     code: `#include <stdio.h>
 

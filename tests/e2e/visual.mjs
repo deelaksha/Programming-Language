@@ -285,8 +285,10 @@ check(await p.evaluate(() => { const c = [...document.querySelectorAll('.tab-bod
   'stack: top marks the element just pushed');
 
 await load('tree');
+// step 47 is the printf after the loop: the tree is complete. Objects shows only what one step touches,
+// so the whole structure is in All pointers
 for (let i = 0; i < 47; i++) await step();
-await p.evaluate(() => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === 'Objects')?.click());
+await p.evaluate(() => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === 'All pointers')?.click());
 await settle();
 const bst = await p.evaluate(() => {
   const keyOf = n => n.innerText.match(/\.key\s+(\d+)/)?.[1];

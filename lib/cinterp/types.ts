@@ -7,7 +7,8 @@
 export type CType =
   /** enumerators: an enum type (gcc: unsigned int underneath unless an enumerator is negative) */
   | { k: 'int'; size: 1 | 2 | 4 | 8; signed: boolean; name: string; bool?: boolean; enumerators?: [string, bigint][] }
-  | { k: 'flt'; size: 4 | 8; name: string }
+  /** float, double, and long double: the x87 80-bit format in 16 bytes */
+  | { k: 'flt'; size: 4 | 8 | 16; name: string }
   | { k: 'void' }
   /** one object per struct type (shared by every use, so `struct node *next` refers to the type being defined) */
   | { k: 'struct'; tag: string; fields: StructField[]; size: number; align: number; complete: boolean; union?: boolean }
@@ -32,6 +33,7 @@ export const T = {
   ullong: { k: 'int', size: 8, signed: false, name: 'unsigned long long' } as CType,
   float: { k: 'flt', size: 4, name: 'float' } as CType,
   double: { k: 'flt', size: 8, name: 'double' } as CType,
+  ldouble: { k: 'flt', size: 16, name: 'long double' } as CType,
   void: { k: 'void' } as CType,
 };
 
@@ -48,6 +50,7 @@ export function sizeOf(t: CType): number {
 export function alignOf(t: CType): number {
   if (t.k === 'arr') return alignOf(t.of);
   if (t.k === 'struct') return t.align;
+  if (t.k === 'flt' && t.size === 16) return 16;
   return Math.min(sizeOf(t), 8);
 }
 
@@ -151,6 +154,8 @@ export interface Snapshot {
   error?: string;
   /** Simulated mode: the expressions evaluated during this step, with every intermediate value */
   evals?: EvalNode[];
+  /** Simulated mode: a printf-family or scanf-family call made in this step, piece by piece */
+  fmt?: FmtView[];
   // Present only for Real C execution mode: values read by gdb from the live process.
   real?: { regs: Record<string, string>; pc: number; asmFunc: string | null; signal?: string; interrupted?: boolean;
     /** the process's mappings at this step (/proc/<pid>/maps) */
@@ -168,4 +173,36 @@ export interface RunResult {
   output: string;
   exitCode: number | null;
   allWarnings: { step: number; line: number; message: string }[];
+}
+
+/** one printf- or scanf-family call, as the format diagram draws it (plain strings: snapshots stay plain data) */
+export interface FmtView {
+  fn: string;
+  dir: 'out' | 'in';
+  format: string;
+  pieces: FmtPieceView[];
+  out?: string;                                          // printf family: the characters produced
+  input?: { text: string; from: number; to: number };    // scanf family: the input, and the part this call consumed
+  ret: number; retNote: string;
+  issues: string[];
+  /** the call's arguments in order — the fixed ones (format, buffer, size) then the variadic ones — with
+   *  their x86-64 System V class: gp = integer register / stack, sse = xmm register, mem = always on the stack */
+  args: FmtArgView[]; nFixed: number;
+}
+export interface FmtArgView { src: string; type: string; cls: 'gp' | 'sse' | 'mem' }
+export interface FmtPartsView { padL: string; sign: string; prefix: string; zeros: string; body: string; padR: string }
+export interface FmtPieceView {
+  raw: string;
+  kind: 'lit' | 'spec' | 'bad' | 'ws';
+  text?: string;                                         // printf: what this piece printed
+  conv?: {
+    flags: string; width?: string; prec?: string; len: string; conv: string; pos?: number;
+    wants: string; reg: 'gp' | 'sse' | 'mem'; bytes: number;
+    fetched: string; converted?: string; argIdx: number[];
+    parts: FmtPartsView;
+    int?: { base: number; value: string; steps: [string, string, string][] };   // n ÷ base = q remainder r
+    flt?: { exact: string; digits: string; dropped: string; roundedUp: boolean; exp10?: number; gStyle?: string; gP?: number; hex?: { lead: string; frac: string; exp: number; bits: number } };
+    notes: string[]; ub?: string; stored?: string;
+  };
+  scan?: { skipped: [number, number]; item: [number, number]; ok: boolean; note: string; failure?: string; stored?: string; argIdx?: number; wants: string; suppress: boolean };
 }

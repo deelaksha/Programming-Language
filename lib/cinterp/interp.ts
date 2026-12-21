@@ -4,9 +4,11 @@
 // Integers are exact (BigInt, wrapped to their type's width); float and double are IEEE 754 binary32/64.
 // Every subexpression evaluated is recorded as an EvalNode, so the calculation diagrams show the values the
 // program actually used.
-import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, FieldView, Snapshot, RunResult, EvalNode } from './types';
+import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, FieldView, Snapshot, RunResult, EvalNode, FmtView, FmtArgView } from './types';
 import { parse, CompileError, Expr, Stmt, Decl, Init, FuncDef, Program } from './parser';
-import { fmtE, fmtF, fmtG, shortest, floatBits, bitsToFloat } from './float';
+import { shortest, floatBits, bitsToFloat } from './float';
+import { formatPrintf, scanInput, printfView, scanView, xfFromDouble, xfToDouble, xfFromText, FArg, ScanResult, XF } from './format';
+import { ldAdd, ldSub, ldMul, ldDiv, ldCmp, ldNeg, ldIsZero, ldFromInt, ldFromDouble, ldToDouble, ldToFloat, ldTrunc, ldToX87, ldFromX87, ldShortest } from './ldouble';
 import { check } from './sema';
 
 const RODATA = 0x00402000, DATA = 0x00404000, BSS = 0x00405000, REGION = 0x1000;
@@ -22,8 +24,8 @@ interface Obj {
   /** a malloc block that has not been given an element type yet */
   untyped?: boolean; freedLine?: number;
 }
-/** bigint for integers and pointers, number for float and double */
-type Num = bigint | number;
+/** bigint for integers and pointers, number for float and double, XF (exact) for long double */
+type Num = bigint | number | XF;
 interface Val { t: CType; v: Num }
 interface LVal { addr: number; t: CType; obj?: Obj; name: string }
 interface Frame { id: number; func: string; callLine: number | null; scopes: Map<string, Obj>[]; spAtEntry: number; params: Obj[]; argText: string }
@@ -37,8 +39,11 @@ const isInt = (t: CType) => t.k === 'int';
 const isPtr = (t: CType) => t.k === 'ptr';
 const isFlt = (t: CType) => t.k === 'flt';
 const isArith = (t: CType) => t.k === 'int' || t.k === 'flt';
-const big = (v: Num): bigint => typeof v === 'bigint' ? v : BigInt(Math.trunc(v));
-const dbl = (v: Num): number => typeof v === 'number' ? v : Number(v);
+const big = (v: Num): bigint => typeof v === 'bigint' ? v : typeof v === 'number' ? BigInt(Math.trunc(v)) : ldTrunc(v);
+const dbl = (v: Num): number => typeof v === 'number' ? v : typeof v === 'bigint' ? Number(v) : ldToDouble(v);
+const isLD = (t: CType) => t.k === 'flt' && t.size === 16;
+/** any arithmetic value as an exact long double */
+const ld = (v: Num): XF => typeof v === 'object' ? v : typeof v === 'number' ? ldFromDouble(v) : ldFromInt(v);
 const addrOf = (v: Num): number => Number(BigInt.asUintN(64, big(v)));
 const fround = (x: number, size: number) => size === 4 ? Math.fround(x) : x;
 const target = (t: CType): CType => (t as { to: CType }).to;
@@ -105,7 +110,9 @@ const P = (to: CType): CType => ({ k: 'ptr', to });
 const CHARP = P(T.char), VOIDP = P(T.void);
 /** library functions the simulator implements itself (educational implementations, not glibc's code) */
 const BUILTINS: Record<string, { ret: CType; header: string; params?: CType[] }> = {
-  printf: { ret: T.int, header: 'stdio.h' }, putchar: { ret: T.int, header: 'stdio.h', params: [T.int] }, puts: { ret: T.int, header: 'stdio.h', params: [CHARP] },
+  printf: { ret: T.int, header: 'stdio.h' }, sprintf: { ret: T.int, header: 'stdio.h' }, snprintf: { ret: T.int, header: 'stdio.h' },
+  scanf: { ret: T.int, header: 'stdio.h' }, sscanf: { ret: T.int, header: 'stdio.h' }, getchar: { ret: T.int, header: 'stdio.h', params: [] },
+  putchar: { ret: T.int, header: 'stdio.h', params: [T.int] }, puts: { ret: T.int, header: 'stdio.h', params: [CHARP] },
   strlen: { ret: T.ulong, header: 'string.h', params: [CHARP] }, strcmp: { ret: T.int, header: 'string.h', params: [CHARP, CHARP] },
   strncmp: { ret: T.int, header: 'string.h', params: [CHARP, CHARP, T.ulong] }, strcpy: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP] },
   strncpy: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP, T.ulong] }, strcat: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP] },
@@ -153,7 +160,10 @@ export class Interpreter {
   /** objects modified since the last sequence point (for unsequenced-modification diagnostics) */
   seqWrites = new Map<number, string>();
 
-  constructor(private src: string) {}
+  /** standard input for scanf and getchar, and how much of it has been read */
+  private stdinPos = 0;
+  private fmtViews: FmtView[] = [];
+  constructor(private src: string, private stdin = '') {}
 
   // ---------------- memory ----------------
   private garbage(): number { // deterministic pseudo-random "previous stack contents"
@@ -202,7 +212,8 @@ export class Interpreter {
   }
   private rawWrite(addr: number, t: CType, v: Num) {
     const size = sizeOf(t);
-    let b = t.k === 'flt' ? floatBits(dbl(v), t.size) : BigInt.asUintN(size * 8, big(v));
+    // long double: 10 bytes of x87 format, then 6 bytes of padding (written as zeros here)
+    let b = isLD(t) ? ldToX87(ld(v)) : t.k === 'flt' ? floatBits(dbl(v), t.size as 4 | 8) : BigInt.asUintN(size * 8, big(v));
     for (let i = 0; i < size; i++) { this.mem.set(addr + i, Number(b & 0xffn)); b >>= 8n; }
   }
   /** an object's bytes as one little-endian integer; a struct value is carried this way */
@@ -297,7 +308,8 @@ export class Interpreter {
   formatVal(t: CType, v: Num): string {
     if (t.k === 'struct' || t.k === 'arr') return this.formatAgg(t, big(v));
     if (t.k === 'ptr') return big(v) === 0n ? 'NULL' : hex(big(v));
-    if (t.k === 'flt') return shortest(dbl(v), t.size);
+    if (isLD(t)) return ldShortest(ld(v));
+    if (t.k === 'flt') return shortest(dbl(v), t.size as 4 | 8);
     if (t.k === 'int' && t.size === 1 && !t.bool) { const c = charDesc(v); return c ? `${v} ${c}` : String(v); }
     if (t.k === 'int' && t.enumerators) { const n = t.enumerators.find(([, x]) => x === big(v)); return n ? `${v} (${n[0]})` : String(v); }
     return String(v);
@@ -363,6 +375,7 @@ export class Interpreter {
       depth: this.frames.length, explanation, frames, globals, output: this.out,
       changed: [...this.dirty], warnings: [...this.warnings], error,
       ...(evals.length ? { evals } : {}),
+      ...(this.fmtViews.length ? { fmt: this.fmtViews.splice(0) } : {}),
     });
     this.dirty.clear(); this.warnings = []; this.notes = []; this.reads.clear();
     this.evSeq = 0; this.evCount = 0; this.seqWrites.clear();
@@ -481,15 +494,24 @@ export class Interpreter {
     if (lv.t.k === 'arr') return { t: P(lv.t.of), v: BigInt(lv.addr) };
     return { t: lv.t, v: this.load(lv) };
   }
-  private truth(v: Val) { return isFlt(v.t) ? dbl(v.v) !== 0 : big(v.v) !== 0n; }
+  private truth(v: Val) { return isLD(v.t) ? !ldIsZero(ld(v.v)) : isFlt(v.t) ? dbl(v.v) !== 0 : big(v.v) !== 0n; }
   /** convert a value to type t (C17 6.3); `why` collects what happened, for the diagrams */
   private convert(v: Val, t: CType): Val {
     if (t.k === 'void') return { t, v: 0n };
+    if (isLD(t)) return { t, v: isFlt(v.t) ? ld(v.v) : ldFromInt(big(v.v)) };
+    if (t.k === 'flt' && isLD(v.t)) return { t, v: t.size === 4 ? ldToFloat(ld(v.v)) : ldToDouble(ld(v.v)) };
     if (t.k === 'flt') {
       const x = isFlt(v.t) ? dbl(v.v) : Number(big(v.v));
       return { t, v: fround(x, t.size) };
     }
     if (t.k === 'int' && t.bool) return { t, v: this.truth(v) ? 1n : 0n };
+    if (isLD(v.t)) {
+      const x = ld(v.v);
+      if (x.sp) { this.warn(`Converting ${ldShortest(x)} to ${typeName(t)}: the value cannot be represented, which is undefined behavior (C17 6.3.1.4).`); return { t, v: t.k === 'int' && t.signed ? minOf(t) : 0n }; }
+      const tr = ldTrunc(x);
+      if (t.k === 'int' && (tr < minOf(t) || tr > maxOf(t))) this.warn(`Converting ${ldShortest(x)} to ${typeName(t)}: after dropping the fraction the value ${tr} is out of range, which is undefined behavior (C17 6.3.1.4).`);
+      return { t, v: wrap(tr, t) };
+    }
     if (isFlt(v.t)) {
       const x = dbl(v.v);
       if (!Number.isFinite(x)) { this.warn(`Converting ${shortest(x, 8)} to ${typeName(t)}: the value cannot be represented, which is undefined behavior (C17 6.3.1.4).`); return { t, v: t.k === 'int' && t.signed ? minOf(t) : 0n }; }
@@ -562,9 +584,19 @@ export class Interpreter {
     if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
       if (isInt(ct) && !(ct as { signed: boolean }).signed && ((isInt(a.t) && big(a.v) < 0n) || (isInt(b.t) && big(b.v) < 0n)))
         this.note(`mixed signed/unsigned comparison: the negative operand is converted to ${typeName(ct)} (${big(ca.v) !== big(a.v) ? ca.v : cb.v}) before comparing`);
-      const r = isFlt(ct) ? cmpF(op, dbl(ca.v), dbl(cb.v)) : cmp(op, big(ca.v), big(cb.v));
+      const lc = isLD(ct) ? ldCmp(ld(ca.v), ld(cb.v)) : undefined;
+      const r = isLD(ct) ? (lc === null ? op === '!=' : cmp(op, BigInt(lc!), 0n)) : isFlt(ct) ? cmpF(op, dbl(ca.v), dbl(cb.v)) : cmp(op, big(ca.v), big(cb.v));
       if (isFlt(ct) && (Number.isNaN(dbl(ca.v)) || Number.isNaN(dbl(cb.v)))) this.note('NaN compares unequal to everything, including itself');
       return { t: T.int, v: r ? 1n : 0n };
+    }
+    if (isLD(ct)) {
+      const x = ld(ca.v), y = ld(cb.v);
+      const f = ({ '+': ldAdd, '-': ldSub, '*': ldMul, '/': ldDiv } as Record<string, (a: XF, b: XF) => XF>)[op];
+      if (!f) throw new RuntimeError(e.line, `invalid operands to binary ${op}`);
+      const r = f(x, y);
+      if (op === '/' && ldIsZero(y)) this.note(`floating-point division by zero gives ${ldShortest(r)} under IEEE 754 (Annex F); it does not trap`);
+      this.note('long double arithmetic: the exact result is rounded once to 64 significant bits (the x87 extended format), 11 more than a double keeps');
+      return { t: ct, v: r };
     }
     if (isFlt(ct)) {
       const x = dbl(ca.v), y = dbl(cb.v);
@@ -612,8 +644,8 @@ export class Interpreter {
       const v = this.rvalInner(e);
       node.type = typeName(v.t); node.value = v.t.k === 'void' ? '(void)' : this.formatVal(v.t, v.v);
       if (v.t.k === 'int' || v.t.k === 'ptr' || v.t.k === 'flt') {
-        node.bits = sizeOf(v.t) * 8;
-        node.pattern = (v.t.k === 'flt' ? floatBits(dbl(v.v), v.t.size) : BigInt.asUintN(node.bits, big(v.v))).toString(16);
+        node.bits = isLD(v.t) ? 80 : sizeOf(v.t) * 8;
+        node.pattern = (isLD(v.t) ? ldToX87(ld(v.v)) : v.t.k === 'flt' ? floatBits(dbl(v.v), v.t.size as 4 | 8) : BigInt.asUintN(node.bits, big(v.v))).toString(16);
       }
       ok = true;
       return v;
@@ -631,7 +663,7 @@ export class Interpreter {
   private rvalInner(e: Expr): Val {
     switch (e.e) {
       case 'num': return { t: e.t, v: e.v };
-      case 'fnum': return { t: e.t, v: e.v };
+      case 'fnum': return { t: e.t, v: e.text !== undefined ? xfFromText(e.text, 64)! : e.v };
       case 'str': { const o = this.literal(e.v); return { t: CHARP, v: BigInt(o.addr) }; }
       case 'id': {
         if (!this.isDeclared(e.name)) {
@@ -695,6 +727,7 @@ export class Interpreter {
           case '-': case '+': {
             const a = this.rval(e.a);
             if (!isArith(a.t)) throw new RuntimeError(e.line, `error: wrong type argument to unary ${e.op}`);
+            if (isLD(a.t)) return { t: a.t, v: e.op === '-' ? ldNeg(ld(a.v)) : a.v };
             if (isFlt(a.t)) return { t: a.t, v: e.op === '-' ? -dbl(a.v) : dbl(a.v) };
             const t = promote(a.t); const pa = this.conv(e.a.src, a, t, 'integer promotion');
             if (e.op === '+') return pa;
@@ -814,66 +847,123 @@ export class Interpreter {
     this.out += s;
     if (this.out.length > MAX_OUTPUT) throw new RuntimeError(this.curLine, 'Output limit reached (simulated sandbox limit).');
   }
+  /** a C string of at most max bytes (no terminator needed within max): what %.3s reads */
+  private readCStringMax(addr: number, line: number, max?: number): string {
+    if (max === undefined) return this.readCString(addr, line);
+    let s = '';
+    for (let i = 0; i < max; i++) {
+      this.curLine = line;
+      const b = Number(this.load({ addr: addr + i, t: T.uchar, name: '' }));
+      if (b === 0) break;
+      s += String.fromCharCode(b);
+    }
+    return s;
+  }
+  /** a fixed (named) argument of a printf/scanf-family call, for the register diagram */
+  private fixedArg(e: Expr & { e: 'call' }, i: number, a: Val): FmtArgView {
+    return { src: e.args[i]?.src ?? '', type: typeName(a.t), cls: isFlt(a.t) ? (isLD(a.t) ? 'mem' : 'sse') : 'gp' };
+  }
+  /** an argument after the format, as printf's va_arg sees it (already promoted) */
+  private fmtArg(a: Val, src: string): FArg {
+    const type = typeName(a.t);
+    if (isLD(a.t)) return { src, type, k: 'ldbl', x: ld(a.v) };
+    if (a.t.k === 'flt') return { src, type, k: 'dbl', x: xfFromDouble(dbl(a.v)) };
+    if (a.t.k === 'ptr' || a.t.k === 'arr') return { src, type, k: 'ptr', v: BigInt(addrOf(a.v)), to: a.t.k === 'ptr' ? typeName(a.t.to) : typeName(a.t.of) };
+    if (a.t.k === 'int') return { src, type, k: 'int', v: big(a.v), bits: a.t.size === 8 ? 64 : 32, signed: a.t.signed };
+    throw new RuntimeError(this.curLine, `a ${type} cannot be passed to a variadic function in the simulator`);
+  }
+  /** printf's work for the whole family: the text, its trace, and crashes where real printf would crash */
+  private vformat(e: Expr & { e: 'call' }, fn: string, fmtAddr: number, args: Val[], exprs: Expr[]) {
+    const fmt = this.readCString(fmtAddr, e.line);
+    const fargs = args.map((a, i) => this.fmtArg(a, exprs[i]?.src ?? ''));
+    const r = formatPrintf(fmt, fargs, {
+      readStr: (addr, max) => this.readCStringMax(Number(addr), e.line, max),
+      store: (addr, bytes, count) => this.writeBytes(Number(addr), Array.from({ length: bytes }, (_, i) => Number((BigInt(count) >> BigInt(8 * i)) & 0xffn)), `${fn} %n`),
+    });
+    for (const p of r.pieces) {
+      const c = p.conv;
+      if (!c?.ub) continue;
+      if (c.spec.conv === 's' && c.arg && c.arg.k !== 'ptr') throw new RuntimeError(e.line, `Segmentation fault (simulated): ${c.ub}`);
+      if (c.spec.conv === 'n' && c.arg?.k === 'ptr' && c.arg.v === 0n) throw new RuntimeError(e.line, `Segmentation fault (simulated): ${c.ub}`);
+    }
+    r.issues.forEach(m => this.warn(`${fn}: ${m}`));
+    if (r.pieces.some(p => p.conv?.spec.conv === 'n')) this.note(`${fn}: %n writes to memory. A program that lets user text become the format string can be made to write anywhere with %n — which is why glibc refuses %n in a writable format string when built with -D_FORTIFY_SOURCE=2.`);
+    return { fmt, r, fargs };
+  }
   private printf(e: Expr & { e: 'call' }, args: Val[]): number {
     if (!args.length || !isPtr(args[0].t)) throw new RuntimeError(e.line, 'printf needs a format string as its first argument');
-    const fmt = this.readCString(addrOf(args[0].v), e.line);
-    let ai = 1, out = '';
-    const re = /%([-+ 0#]*)(\d+|\*)?(?:\.(\d+|\*)?)?(hh|h|ll|l|z|j|t|L)?([diuxXcspofFeEgGaA%n])/g;
-    let last = 0, m: RegExpExecArray | null;
-    while ((m = re.exec(fmt))) {
-      out += fmt.slice(last, m.index); last = re.lastIndex;
-      const [, flags, widthS, precS, lenMod, conv] = m;
-      if (conv === '%') { out += '%'; continue; }
-      if (conv === 'n') throw new RuntimeError(e.line, "printf's %n is not supported by the simulator");
-      if (lenMod === 'L') throw new RuntimeError(e.line, 'long double (%Lf) is not modelled by the simulator; use Real gcc');
-      if ('aA'.includes(conv)) throw new RuntimeError(e.line, 'printf %a (hexadecimal floating output) is not supported by the simulator; use Real gcc');
-      const width = widthS === '*' ? Number(big(args[ai++]?.v ?? 0n)) : widthS ? +widthS : 0;
-      const prec = precS === '*' ? Number(big(args[ai++]?.v ?? 0n)) : precS !== undefined ? +precS : m[0].includes('.') ? 0 : undefined;
-      const a = args[ai++];
-      if (!a) { this.warn(`printf: format '%${conv}' has no matching argument (undefined behavior — real printf reads garbage from a register or the stack).`); out += '?'; continue; }
-      const argSrc = e.args[ai - 1]?.src ?? '';
-      let s: string;
-      const floatConv = 'fFeEgG'.includes(conv);
-      if (floatConv && !isFlt(a.t)) { this.warn(`printf: '%${conv}' expects a double but '${argSrc}' is ${typeName(a.t)}: undefined behavior (on x86-64 printf reads an SSE register instead, so real output is unrelated).`); out += '?'; continue; }
-      if (!floatConv && isFlt(a.t) && conv !== 'c') { this.warn(`printf: '%${conv}' expects an integer but '${argSrc}' is a double: undefined behavior (real printf reads a different register).`); out += '?'; continue; }
-      if ('dixXuoc'.includes(conv) && isPtr(a.t)) this.warn(`printf: '%${conv}' expects an integer but the argument '${argSrc}' is a pointer.`);
-      if (conv === 's' && !isPtr(a.t)) throw new RuntimeError(e.line, `printf: '%s' expects a char * but got ${typeName(a.t)} — real programs usually crash here (Segmentation fault).`);
-      const bits = lenMod === 'hh' ? 8 : lenMod === 'h' ? 16 : lenMod ? 64 : 32;
-      const v = floatConv ? 0n : big(a.v);
-      switch (conv) {
-        case 'd': case 'i': s = String(BigInt.asIntN(bits, v)); break;
-        case 'u': s = String(BigInt.asUintN(bits, v)); break;
-        case 'x': case 'X': case 'o': {
-          const u = BigInt.asUintN(bits, v);
-          s = u.toString(conv === 'o' ? 8 : 16); if (conv === 'X') s = s.toUpperCase();
-          if (flags.includes('#') && u !== 0n) s = (conv === 'o' ? '0' : conv === 'x' ? '0x' : '0X') + s;
-          break;
-        }
-        case 'f': case 'F': s = fmtF(dbl(a.v), prec ?? 6, conv === 'F'); break;
-        case 'e': case 'E': s = fmtE(dbl(a.v), prec ?? 6, conv === 'E'); break;
-        case 'g': case 'G': s = fmtG(dbl(a.v), prec ?? 6, conv === 'G', flags.includes('#')); break;
-        case 'c': s = String.fromCharCode(Number(BigInt.asUintN(8, v))); break;
-        case 's': s = this.readCString(addrOf(a.v), e.line); if (prec !== undefined) s = s.slice(0, prec); break;
-        case 'p': s = v === 0n ? '(nil)' : hex(BigInt.asUintN(64, v)); break;
-        default: s = '';
-      }
-      const numeric = 'diuxXo'.includes(conv);
-      if (prec !== undefined && numeric) { const ng = s.startsWith('-'); const d = ng ? s.slice(1) : s; s = (ng ? '-' : '') + (prec === 0 && d === '0' ? '' : d.padStart(prec, '0')); }
-      if ((numeric && 'di'.includes(conv) || floatConv) && !s.startsWith('-')) { if (flags.includes('+')) s = '+' + s; else if (flags.includes(' ')) s = ' ' + s; }
-      if (s.length < width) {
-        if (flags.includes('-')) s = s.padEnd(width);
-        else if (flags.includes('0') && conv !== 's' && conv !== 'c' && conv !== 'p' && (prec === undefined || floatConv) && !/inf|nan/i.test(s)) {
-          const pre = /^[-+ ]/.test(s) ? s[0] : ''; const hx = /^0[xX]/.test(s.slice(pre.length)) ? s.slice(pre.length, pre.length + 2) : '';
-          s = pre + hx + s.slice(pre.length + hx.length).padStart(width - pre.length - hx.length, '0');
-        } else s = s.padStart(width);
-      }
-      out += s;
+    const { fmt, r, fargs } = this.vformat(e, 'printf', addrOf(args[0].v), args.slice(1), e.args.slice(1));
+    this.emit(r.out);
+    this.fmtViews.push(printfView('printf', fmt, r, r.out.length, `printf returns ${r.out.length}: the number of characters it wrote`, fargs, [this.fixedArg(e, 0, args[0])]));
+    this.note(`printf wrote "${cEscape(r.out)}" to standard output (returns ${r.out.length}, the number of characters printed)`);
+    return r.out.length;
+  }
+  /** sprintf(buf, fmt, ...) and snprintf(buf, n, fmt, ...) */
+  private sprintf(e: Expr & { e: 'call' }, args: Val[], bounded: boolean): number {
+    const k = bounded ? 2 : 1;
+    if (args.length <= k || !isPtr(args[k].t)) throw new RuntimeError(e.line, `${e.name} needs a buffer${bounded ? ', a size' : ''} and a format string`);
+    const { fmt, r, fargs } = this.vformat(e, e.name, addrOf(args[k].v), args.slice(k + 1), e.args.slice(k + 1));
+    const bytes = [...r.out].map(c => c.charCodeAt(0));
+    const dst = addrOf(args[0].v);
+    let note: string;
+    if (!bounded) {
+      this.writeBytes(dst, [...bytes, 0], 'sprintf');
+      note = `sprintf wrote ${bytes.length} characters plus '\0' (${bytes.length + 1} bytes) into ${e.args[0].src}, without knowing how big it is — use snprintf`;
+    } else {
+      const n = Number(big(args[1].v));
+      const keep = Math.max(0, Math.min(bytes.length, n - 1));
+      if (n > 0) this.writeBytes(dst, [...bytes.slice(0, keep), 0], 'snprintf');
+      note = n === 0 ? `snprintf with size 0 writes nothing and returns ${bytes.length}, the length the text needs`
+        : keep < bytes.length ? `snprintf kept ${keep} of ${bytes.length} characters plus '\0' (size ${n}); it returns ${bytes.length}, so ret >= size means the text was truncated`
+        : `snprintf wrote all ${bytes.length} characters plus '\0' (size ${n} was enough)`;
     }
-    out += fmt.slice(last);
-    if (ai < args.length) this.warn(`printf: ${args.length - ai} extra argument(s) not used by the format string.`);
-    this.emit(out);
-    this.note(`printf wrote "${cEscape(out)}" to standard output (returns ${out.length}, the number of characters printed)`);
-    return out.length;
+    this.fmtViews.push(printfView(e.name, fmt, r, bytes.length, note, fargs, args.slice(0, k + 1).map((a, i) => this.fixedArg(e, i, a))));
+    this.note(note);
+    return bytes.length;
+  }
+  /** scanf(fmt, ...) reads stdin; sscanf(str, fmt, ...) reads a string. Stores go through the pointers. */
+  private scanf(e: Expr & { e: 'call' }, args: Val[]): number {
+    const fromStr = e.name === 'sscanf';
+    const k = fromStr ? 1 : 0;
+    if (args.length <= k || !isPtr(args[k].t)) throw new RuntimeError(e.line, `${e.name} needs ${fromStr ? 'a string and ' : ''}a format string`);
+    const input = fromStr ? this.readCString(addrOf(args[0].v), e.line) : this.stdin;
+    const from = fromStr ? 0 : this.stdinPos;
+    const fmt = this.readCString(addrOf(args[k].v), e.line);
+    const r: ScanResult = scanInput(fmt, input, from);
+    const ptrs = args.slice(k + 1), srcs = e.args.slice(k + 1);
+    r.issues.forEach(m => this.warn(`${e.name}: ${m}`));
+    for (const st of r.steps) {
+      if (st.argIdx === undefined || !st.store) continue;
+      const p = ptrs[st.argIdx], src = srcs[st.argIdx]?.src ?? '?';
+      const spec = r.toks[st.tok] as { raw: string };
+      if (!p) { this.warn(`${e.name}: ${spec.raw} has no pointer argument to store into: undefined behaviour (it writes through whatever is in that register).`); continue; }
+      if (!isPtr(p.t)) throw new RuntimeError(e.line, `Segmentation fault (simulated): ${e.name}'s ${spec.raw} needs a pointer, but '${src}' is ${typeName(p.t)}. scanf would store to the address ${big(p.v)} — did you forget the '&'? (${e.name}("…", &${src}))`);
+      const addr = addrOf(p.v);
+      const to = p.t.k === 'ptr' ? p.t.to : (p.t as { of: CType }).of;
+      const s = st.store;
+      const le = (v: bigint, n: number) => Array.from({ length: n }, (_, i) => Number((BigInt.asUintN(n * 8, v) >> BigInt(8 * i)) & 0xffn));
+      const what = (n: number, t: string) => `${spec.raw} stores ${n} byte(s) as ${t}`;
+      if (s.k === 'int') {
+        if (to.k !== 'int' || to.size !== s.bytes) this.warn(`${e.name}: ${what(s.bytes, 'an integer')}, but ${src} points to ${typeName(to)} (${sizeOf(to)} bytes): undefined behaviour — the other bytes keep their old contents or a neighbour is overwritten.`);
+        this.writeBytes(addr, le(s.v, s.bytes), e.name);
+      } else if (s.k === 'flt') {
+        if (to.k !== 'flt' || to.size !== s.bytes) this.warn(`${e.name}: ${what(s.bytes, s.bytes === 4 ? 'a float' : 'a double')}, but ${src} points to ${typeName(to)}: undefined behaviour. ${s.bytes === 4 && to.k === 'flt' && to.size === 8 ? 'Use %lf for a double: %f writes a float\'s 4 bytes into the double\'s low half, so the double holds garbage.' : ''}`);
+        // a NaN's sign bit is written directly (a JavaScript NaN does not keep one)
+        const bits = s.bytes === 16 ? ldToX87(s.x) : s.x.sp === 'nan' ? (s.bytes === 4 ? 0x7fc00000n : 0x7ff8000000000000n) | (s.x.neg ? 1n << BigInt(s.bytes * 8 - 1) : 0n) : floatBits(xfToDouble(s.x), s.bytes as 4 | 8);
+        this.writeBytes(addr, le(bits, s.bytes), e.name);   // long double: 10 bytes of x87 format + 6 padding
+      } else if (s.k === 'chars') {
+        if (!(to.k === 'int' && to.size === 1)) this.warn(`${e.name}: ${spec.raw} stores characters, but ${src} points to ${typeName(to)}.`);
+        this.writeBytes(addr, [...s.codes, ...(s.terminate ? [0] : [])], e.name);
+      } else this.writeBytes(addr, le(s.v, 8), e.name);
+    }
+    if (!fromStr) this.stdinPos = r.pos;
+    const consumed = input.slice(from, r.pos);
+    const retNote = r.ret === -1 ? `${e.name} returns EOF (-1): the input ended before the first conversion`
+      : `${e.name} returns ${r.ret}: the number of items assigned${r.ret < r.toks.filter(t => t.kind === 'spec' && !t.suppress && !'n%'.includes(t.conv)).length ? ' (it stopped early: check this value before using the variables)' : ''}`;
+    this.fmtViews.push(scanView(e.name, fmt, input, from, r, retNote, ptrs.map((a, i) => this.fixedArg(e, k + 1 + i, a)), args.slice(0, k + 1).map((a, i) => this.fixedArg(e, i, a))));
+    this.note(`${e.name} consumed "${cEscape(consumed)}"${fromStr ? '' : ' from standard input'}; ${retNote}`);
+    if (!fromStr && from >= input.length && !input.length) this.warn('scanf: standard input is empty. Type the program\'s input in the stdin box.');
+    return r.ret;
   }
 
   private builtin(e: Expr & { e: 'call' }, raw: Val[]): Val | null {
@@ -887,7 +977,18 @@ export class Interpreter {
     const ret = (t: CType, v: Num): Val => ({ t, v });
     const lib = (s: string) => this.note(`${s} (the simulator's own implementation of ${e.name}, not glibc's code)`);
     switch (e.name) {
-      case 'printf': return I(BigInt(this.printf(e, raw.map(a => a.t.k === 'flt' ? this.convert(a, T.double) : isInt(a.t) ? this.convert(a, promote(a.t)) : a))));
+      case 'printf': case 'sprintf': case 'snprintf': {
+        // the default argument promotions: float → double, char/short → int
+        const pr = raw.map(a => a.t.k === 'flt' && a.t.size === 4 ? this.convert(a, T.double) : isInt(a.t) ? this.convert(a, promote(a.t)) : a);
+        return I(BigInt(e.name === 'printf' ? this.printf(e, pr) : this.sprintf(e, pr, e.name === 'snprintf')));
+      }
+      case 'scanf': case 'sscanf': return I(BigInt(this.scanf(e, raw)));
+      case 'getchar': {
+        if (this.stdinPos >= this.stdin.length) { this.note('getchar: standard input is exhausted, so it returns EOF (-1)'); return I(-1n); }
+        const c = this.stdin.charCodeAt(this.stdinPos++) & 0xff;
+        this.note(`getchar read ${charDesc(BigInt(c)) || c} from standard input and returns it as an int`);
+        return I(BigInt(c));
+      }
       case 'putchar': this.emit(String.fromCharCode(Number(BigInt.asUintN(8, N(0))))); this.note(`putchar wrote ${charDesc(N(0)) || N(0)}`); return I(BigInt.asUintN(8, N(0)));
       case 'puts': { const s = this.readCString(A(0), e.line); this.emit(s + '\n'); this.note(`puts wrote "${cEscape(s)}" plus a newline`); return I(BigInt(s.length + 1)); }
       case 'strlen': { const s = this.readCString(A(0), e.line); this.note(`strlen counted ${s.length} characters before the '\\0' terminator`); return ret(T.ulong, BigInt(s.length)); }
@@ -1094,11 +1195,12 @@ export class Interpreter {
       const prev = this.evCur; this.evCur = node;
       const v = this.conv(e.src, rv, t, `initialization converts the value to the declared type ${typeName(t)}`);
       if (t.k === 'int' && rv.t.k === 'int' && big(v.v) !== big(rv.v) && !t.bool) this.note(`${rv.v} does not fit in ${typeName(t)}: ${t.signed ? 'gcc keeps the low bits (implementation-defined)' : `it is reduced modulo 2^${t.size * 8}`}, giving ${v.v}`);
-      if (t.k === 'flt' && isFlt(rv.t) && dbl(v.v) !== dbl(rv.v)) this.note(`the double ${shortest(dbl(rv.v), 8)} is rounded to the nearest float, ${shortest(dbl(v.v), 4)}`);
+      if (t.k === 'flt' && t.size !== 16 && isFlt(rv.t) && !isLD(rv.t) && dbl(v.v) !== dbl(rv.v)) this.note(`the double ${shortest(dbl(rv.v), 8)} is rounded to the nearest float, ${shortest(dbl(v.v), 4)}`);
+      if (t.k === 'flt' && isLD(rv.t) && t.size !== 16) this.note(`the long double ${ldShortest(ld(rv.v))} is rounded to the nearest ${typeName(t)}, ${this.formatVal(t, v.v)}`);
       this.evCur = prev;
       this.rawWrite(addr, t, v.v); this.retype(t, v.v);
       node.value = this.formatVal(t, v.v); node.target!.after = node.value;
-      if (t.k === 'int' || t.k === 'ptr' || t.k === 'flt') { node.bits = sizeOf(t) * 8; node.pattern = (t.k === 'flt' ? floatBits(dbl(v.v), t.size) : BigInt.asUintN(node.bits, big(v.v))).toString(16); }
+      if (t.k === 'int' || t.k === 'ptr' || t.k === 'flt') { node.bits = isLD(t) ? 80 : sizeOf(t) * 8; node.pattern = (isLD(t) ? ldToX87(ld(v.v)) : t.k === 'flt' ? floatBits(dbl(v.v), t.size as 4 | 8) : BigInt.asUintN(node.bits, big(v.v))).toString(16); }
       node.seq = ++this.evSeq;
       roots.push(node);
     };
@@ -1349,7 +1451,8 @@ function opOf(e: Expr): string {
 
 /** decode a value of type t from its bytes, given as one little-endian integer */
 function fromBits(b: bigint, t: CType): Num {
-  if (t.k === 'flt') return bitsToFloat(b, t.size);
+  if (t.k === 'flt' && t.size === 16) return ldFromX87(b & ((1n << 80n) - 1n));
+  if (t.k === 'flt') return bitsToFloat(b, t.size as 4 | 8);
   if (t.k === 'int' && t.bool) return b;      // a _Bool's byte, as stored
   return wrap(b, t);
 }
@@ -1386,6 +1489,6 @@ function cmpF(op: string, a: number, b: number): boolean {
   return false;
 }
 
-export function runC(src: string): RunResult {
-  return new Interpreter(src).run();
+export function runC(src: string, opts: { stdin?: string } = {}): RunResult {
+  return new Interpreter(src, opts.stdin ?? '').run();
 }
