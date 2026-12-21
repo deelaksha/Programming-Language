@@ -128,7 +128,9 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     setLoading(true); setMode('run'); setResult(null); setRecorded(null); setLocalHelp(false);
     const ex0 = examples?.find(x => x.code === src);
     const unchanged = ex0 ? stdinText === (ex0.stdin ?? '') : src === initialCode && stdinText === stdin0;
-    const replay = !available && canReplay && unchanged;
+    // ask directly: right after an example is picked, the canReplay state may not have caught up yet
+    const replayable = canReplay || (!available && !!recId && await hasRecording(recId));
+    const replay = !available && replayable && unchanged;
     const ac = new AbortController(); abortRef.current = ac;
     try {
       let j: RealResponse;
@@ -139,7 +141,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       } else if (!available) {
         setReal(null);
         setRunError(`Real execution is unavailable: ${health?.reason ?? 'the execution service has not answered yet'}.`
-          + (canReplay && !unchanged ? ' A recorded run exists for the original program only: press Reset to restore it, then Run.' : '')
+          + (replayable && !unchanged ? ' A recorded run exists for the original program only: press Reset to restore it, then Run.' : '')
           + (!realOnly ? ' Switch to Simulated to run this program in the browser.' : ''));
         setLocalHelp(true);
         return;

@@ -1,5 +1,5 @@
 // Lexer + recursive-descent parser for the teaching subset of C.
-import { CType, T, sizeOf, typeName } from './types';
+import { CType, T, sizeOf, alignOf, typeName } from './types';
 
 export class CompileError extends Error {
   constructor(public line: number, message: string) { super(message); }
@@ -364,11 +364,13 @@ export type Expr = { line: number; src: string } & (
   | { e: 'sizeofT'; t: CType }
   | { e: 'sizeofE'; a: Expr }
   | { e: 'comma'; a: Expr; b: Expr }
+  | { e: 'member'; a: Expr; name: string; arrow: boolean }
 );
 
-export type Init = { kind: 'expr'; e: Expr } | { kind: 'list'; items: Init[]; line: number };
+/** `field` is a designator: { .x = 1 } */
+export type Init = ({ kind: 'expr'; e: Expr } | { kind: 'list'; items: Init[]; line: number }) & { field?: string };
 
-export type Storage = 'auto' | 'static' | 'extern' | 'register' | 'thread';
+export type Storage = 'auto' | 'static' | 'extern' | 'register' | 'thread' | 'typedef';
 export interface Decl { name: string; t: CType; init?: Init; isStatic: boolean; isConst: boolean; line: number; storage: Storage; isVolatile: boolean }
 
 export type Stmt = { line: number } & (
@@ -395,7 +397,7 @@ export interface Program { funcs: Map<string, FuncDef>; globals: Decl[]; include
 interface Spec { t: CType; isStatic: boolean; isConst: boolean; storage: Storage; isVolatile: boolean }
 
 const TYPE_WORDS = ['int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'float', 'double', '_Bool', 'const', 'static', 'volatile',
-  'register', 'auto', 'extern', 'restrict', 'inline', '_Thread_local', '_Noreturn'];
+  'register', 'auto', 'extern', 'restrict', 'inline', '_Thread_local', '_Noreturn', 'struct', 'union', 'enum', 'typedef'];
 
 export function parse(src: string): Program {
   const { toks, includes, warnings } = lex(src);
@@ -415,16 +417,27 @@ export function parse(src: string): Program {
     return next();
   };
   const srcOf = (a: number, b: number) => src.slice(toks[a].pos, toks[Math.max(a, b - 1)].end);
+  // names declared with typedef, and struct types by tag (one scope for the whole file)
+  const userTypedefs = new Map<string, CType>();
+  const tags = new Map<string, CType & { k: 'struct' }>();
+  const enumTags = new Map<string, CType>();
+  /** struct, union and enum tags share one namespace (C17 6.2.3) */
+  const tagKind = new Map<string, 'struct' | 'union' | 'enum'>();
+  const claimTag = (tag: string, kind: 'struct' | 'union' | 'enum', line: number) => {
+    const k = tagKind.get(tag);
+    if (k && k !== kind) throw new CompileError(line, `'${tag}' defined as wrong kind of tag (it is already a ${k} tag)`);
+    tagKind.set(tag, kind);
+  };
+  /** enumeration constants: names that stand for int values */
+  const enumConsts = new Map<string, bigint>();
+  const isTypedefName = (v: string) => v in TYPEDEFS || userTypedefs.has(v);
 
   const isTypeStart = (o = 0) => {
     const t = peek(o);
     if (t.k === 'kw') {
-      if (['struct', 'union', 'enum', 'typedef'].includes(t.v)) {
-        throw new CompileError(t.line, `'${t.v}' is not supported by the Simulated mode yet: switch to Real gcc, which compiles and runs it, and reads struct layouts with gdb`);
-      }
       return TYPE_WORDS.includes(t.v);
     }
-    return t.k === 'id' && t.v in TYPEDEFS;
+    return t.k === 'id' && isTypedefName(t.v);
   };
 
   const parseSpec = (): Spec => {
@@ -445,6 +458,9 @@ export function parse(src: string): Program {
         case 'static': setStorage('static'); break;
         case 'extern': setStorage('extern'); break;
         case 'register': setStorage('register'); break;
+        case 'typedef': setStorage('typedef'); break;
+        case 'struct': case 'union': if (td || base) throw new CompileError(t.line, 'two or more data types in declaration specifiers'); td = parseStruct(t.line, t.v === 'union'); break;
+        case 'enum': if (td || base) throw new CompileError(t.line, 'two or more data types in declaration specifiers'); td = parseEnum(t.line); break;
         case '_Thread_local': setStorage('thread'); break;
         case 'auto': break;
         case 'const': isConst = true; break;
@@ -458,7 +474,7 @@ export function parse(src: string): Program {
         case 'int': case 'char': case 'short': case 'void': case 'float': case 'double': case '_Bool':
           if (base && !(base === 'short' && t.v === 'int') && !(base === 'int' && t.v === 'short')) throw new CompileError(t.line, `two or more data types in declaration specifiers`);
           if (base !== 'short') base = t.v; break;
-        default: if (td || base) throw new CompileError(t.line, `two or more data types in declaration specifiers`); td = TYPEDEFS[t.v];
+        default: if (td || base) throw new CompileError(t.line, `two or more data types in declaration specifiers`); td = TYPEDEFS[t.v] ?? userTypedefs.get(t.v)!;
       }
     }
     let ty: CType;
@@ -483,7 +499,99 @@ export function parse(src: string): Program {
   function isTypeStartSilent() {
     const t = peek();
     if (t.k === 'kw') return TYPE_WORDS.includes(t.v);
-    return t.k === 'id' && t.v in TYPEDEFS;
+    return t.k === 'id' && isTypedefName(t.v);
+  }
+
+  /** enum tag? { A, B = 5, C }  or  enum tag — the 'enum' keyword has been read */
+  function parseEnum(line: number): CType {
+    const tag = peek().k === 'id' ? next().v : '';
+    if (tag) claimTag(tag, 'enum', line);
+    if (!is('{')) {
+      if (!tag) throw new CompileError(line, "expected '{' or a tag name after 'enum'");
+      const et = enumTags.get(tag);
+      if (!et) throw new CompileError(line, `'enum ${tag}' is used before it is defined (ISO C has no forward declarations of enum types)`);
+      return et;
+    }
+    next();
+    if (tag && enumTags.has(tag)) throw new CompileError(line, `redeclaration of 'enum ${tag}'`);
+    const list: [string, bigint][] = [];
+    let nextVal = 0n;
+    while (!accept('}')) {
+      const nt = next();
+      if (nt.k !== 'id') throw new CompileError(nt.line, `expected an enumerator name before '${nt.v}'`);
+      if (enumConsts.has(nt.v) || userTypedefs.has(nt.v)) throw new CompileError(nt.line, `redeclaration of enumerator '${nt.v}'`);
+      if (accept('=')) nextVal = constEval(parseCond());
+      if (nextVal < -(1n << 31n) || nextVal > (1n << 31n) - 1n) throw new CompileError(nt.line, `enumerator value for '${nt.v}' is not an integer constant expression in the range of int`);
+      list.push([nt.v, nextVal]); enumConsts.set(nt.v, nextVal);
+      nextVal++;
+      if (!accept(',')) { expect('}', 'at end of enumerator list'); break; }
+    }
+    if (!list.length) throw new CompileError(line, 'an enum needs at least one enumerator');
+    // gcc: the underlying type is unsigned int when no enumerator is negative, int otherwise
+    const et: CType = { k: 'int', size: 4, signed: list.some(([, v]) => v < 0n), name: `enum ${tag || '<anonymous>'}`, enumerators: list };
+    if (tag) enumTags.set(tag, et);
+    return et;
+  }
+  /** struct|union tag? { members }  or  struct|union tag — the keyword has been read */
+  function parseStruct(line: number, isUnion = false): CType {
+    const kw = isUnion ? 'union' : 'struct';
+    const tag = peek().k === 'id' ? next().v : '';
+    if (tag) claimTag(tag, kw, line);
+    if (!is('{')) {
+      if (!tag) throw new CompileError(line, `expected '{' or a tag name after '${kw}'`);
+      let st = tags.get(tag);
+      if (!st) { st = { k: 'struct', tag, fields: [], size: 0, align: 1, complete: false, union: isUnion }; tags.set(tag, st); }   // declared now, defined later
+      return st;
+    }
+    next();
+    let st = tag ? tags.get(tag) : undefined;
+    if (st?.complete) throw new CompileError(line, `redefinition of '${kw} ${tag}'`);
+    if (!st) { st = { k: 'struct', tag, fields: [], size: 0, align: 1, complete: false, union: isUnion }; if (tag) tags.set(tag, st); }
+    const fields: { name: string; t: CType; line: number }[] = [];
+    while (!accept('}')) {
+      if (peek().k === 'eof') throw new CompileError(peek().line, "expected '}' at end of struct");
+      if (!isTypeStart()) throw new CompileError(peek().line, `expected a member declaration before '${peek().v}'`);
+      const spec = parseSpec();
+      if (spec.storage !== 'auto') throw new CompileError(peek().line, 'a struct member cannot have a storage class');
+      if (accept(';')) throw new CompileError(peek().line, 'anonymous struct members are not supported by the simulator; give the member a name');
+      do {
+        const d = parseDeclarator(spec.t);
+        if (is(':')) throw new CompileError(d.line, 'bit-fields are not supported by the Simulated mode yet: use Real gcc, which shows the real bit allocation');
+        if (d.unsized) throw new CompileError(d.line, `flexible array member '${d.name}' is not supported by the simulator`);
+        if (d.t.k === 'void') throw new CompileError(d.line, `member '${d.name}' declared void`);
+        if (d.t.k === 'struct' && !d.t.complete) throw new CompileError(d.line, `member '${d.name}' has incomplete type '${typeName(d.t)}'${d.t === st ? ` (a ${kw} cannot contain itself; use a pointer: ${kw} ${tag} *${d.name})` : ''}`);
+        if (fields.some(f => f.name === d.name)) throw new CompileError(d.line, `duplicate member '${d.name}'`);
+        fields.push({ name: d.name, t: d.t, line: d.line });
+      } while (accept(','));
+      expect(';', 'at end of member declaration');
+    }
+    if (!fields.length) throw new CompileError(line, `${kw} has no members (an empty ${kw} is a GNU extension)`);
+    // x86-64 System V layout: each member at the next multiple of its alignment; the size is rounded up to the
+    // largest member alignment so that arrays of the struct keep every element aligned
+    let off = 0, align = 1;
+    // a union's members all start at offset 0 and share the same bytes; its size is the largest member's
+    st.fields = fields.map(f => { const a = alignOf(f.t); align = Math.max(align, a); if (isUnion) { off = Math.max(off, sizeOf(f.t)); return { name: f.name, t: f.t, offset: 0 }; } off = Math.ceil(off / a) * a; const sf = { name: f.name, t: f.t, offset: off }; off += sizeOf(f.t); return sf; });
+    st.size = Math.ceil(off / align) * align; st.align = align; st.complete = true;
+    return st;
+  }
+  /** after the specifiers of a declaration: nothing (struct definition only), typedef names, or objects */
+  function declarations(spec: Spec): Decl[] {
+    if (accept(';')) {
+      if (spec.t.k !== 'struct' && !(spec.t.k === 'int' && spec.t.enumerators)) throw new CompileError(toks[p - 1].line, 'declaration does not declare anything');
+      return [];
+    }
+    if (spec.storage === 'typedef') {
+      do {
+        const d = parseDeclarator(spec.t);
+        if (is('(')) throw new CompileError(d.line, 'typedefs of function types are not supported by the simulator');
+        const old = userTypedefs.get(d.name);
+        if (old && old !== d.t && typeName(old) !== typeName(d.t)) throw new CompileError(d.line, `conflicting types for '${d.name}'`);
+        userTypedefs.set(d.name, d.t);
+      } while (accept(','));
+      expect(';', 'after typedef');
+      return [];
+    }
+    return finishDecls(spec, parseDeclarator(spec.t));
   }
 
   // declarator: '*'* ident ('[' N? ']')*
@@ -516,20 +624,35 @@ export function parse(src: string): Program {
   const constEval = (e: Expr): bigint => {
     switch (e.e) {
       case 'num': return e.v;
-      case 'un': if (e.op === '-') return -constEval(e.a); if (e.op === '+') return constEval(e.a); break;
+      case 'un': if (e.op === '-') return -constEval(e.a); if (e.op === '+') return constEval(e.a); if (e.op === '~') return ~constEval(e.a); if (e.op === '!') return constEval(e.a) ? 0n : 1n; break;
       case 'sizeofT': return BigInt(sizeOf(e.t));
+      case 'cast': if (e.t.k === 'int') return constEval(e.a); break;
+      case 'cond': return constEval(e.c) ? constEval(e.a) : constEval(e.b);
       case 'bin': {
         const a = constEval(e.a), b = constEval(e.b);
-        switch (e.op) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': if (b) return a / b; break; case '<<': return a << b; }
+        const B = (x: boolean) => x ? 1n : 0n;
+        switch (e.op) {
+          case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': if (b) return a / b; break; case '%': if (b) return a % b; break;
+          case '<<': return a << b; case '>>': return a >> b; case '&': return a & b; case '|': return a | b; case '^': return a ^ b;
+          case '==': return B(a === b); case '!=': return B(a !== b); case '<': return B(a < b); case '>': return B(a > b); case '<=': return B(a <= b); case '>=': return B(a >= b);
+          case '&&': return B(!!a && !!b); case '||': return B(!!a || !!b);
+        }
       }
     }
-    throw new CompileError(e.line, 'array size must be an integer constant in this simulator');
+    throw new CompileError(e.line, `'${e.src}' is not an integer constant expression (an array size or enumerator value must be computable by the compiler)`);
   };
 
   const parseInit = (): Init => {
     if (is('{')) {
       const line = next().line; const items: Init[] = [];
-      while (!is('}')) { items.push(parseInit()); if (!accept(',')) break; }
+      while (!is('}')) {
+        if (is('[')) throw new CompileError(peek().line, 'array designators ([i] = …) are not supported by the simulator');
+        if (is('.') && peek(1).k === 'id') {
+          next(); const field = next().v; expect('=', 'after the designator');
+          items.push({ ...parseInit(), field });
+        } else items.push(parseInit());
+        if (!accept(',')) break;
+      }
       expect('}');
       return { kind: 'list', items, line };
     }
@@ -541,6 +664,9 @@ export function parse(src: string): Program {
     let d = first;
     for (;;) {
       if (d.t.k === 'void') throw new CompileError(d.line, `variable '${d.name}' declared void`);
+      if (enumConsts.has(d.name)) throw new CompileError(d.line, `'${d.name}' redeclared as different kind of symbol (it is an enumeration constant)`);
+      const inner = (t: CType): CType => t.k === 'arr' ? inner(t.of) : t;
+      if (inner(d.t).k === 'struct' && !(inner(d.t) as { complete: boolean }).complete && spec.storage !== 'extern') throw new CompileError(d.line, `storage size of '${d.name}' isn't known (${typeName(inner(d.t))} is declared but not defined)`);
       const decl: Decl = { name: d.name, t: d.t, isStatic: spec.isStatic, isConst: d.t.k === 'ptr' ? !!d.ptrConst : spec.isConst, line: d.line, storage: spec.storage, isVolatile: spec.isVolatile };
       if (spec.storage === 'extern' && is('=')) throw new CompileError(d.line, `'${d.name}' is declared extern and initialized: an extern declaration refers to a definition elsewhere`);
       if (accept('=')) decl.init = parseInit();
@@ -633,7 +759,10 @@ export function parse(src: string): Program {
         expect(')');
         e = mk(s, { e: 'call', name: e.name, args });
       } else if (is('.') || is('->')) {
-        throw new CompileError(peek().line, 'structures are taught in a later lesson and are not supported by this simulator stage yet');
+        const arrow = next().v === '->';
+        const nameTok = next();
+        if (nameTok.k !== 'id') throw new CompileError(nameTok.line, `expected a member name after '${arrow ? '->' : '.'}'`);
+        e = mk(s, { e: 'member', a: e, name: nameTok.v, arrow });
       } else return e;
     }
   }
@@ -644,7 +773,12 @@ export function parse(src: string): Program {
       case 'fnum': return mk(s, { e: 'fnum', v: t.fval, t: t.fsize === 4 ? T.float : T.double });
       case 'char': return mk(s, { e: 'num', v: BigInt(t.num! > 127 ? t.num! - 256 : t.num!), t: T.int }); // character constants have type int (char is signed on x86-64)
       case 'str': return mk(s, { e: 'str', v: t.v });
-      case 'id': return mk(s, { e: 'id', name: t.v });
+      case 'id': {
+        const ec = enumConsts.get(t.v);
+        // an enumeration constant is an int constant (C17 6.4.4.3)
+        if (ec !== undefined) return mk(s, { e: 'num', v: ec, t: T.int });
+        return mk(s, { e: 'id', name: t.v });
+      }
       case 'p':
         if (t.v === '(') { const e = parseExpr(); expect(')'); return { ...e, src: srcOf(s, p) }; }
     }
@@ -672,7 +806,7 @@ export function parse(src: string): Program {
           next(); expect('(');
           let init: Stmt | undefined;
           if (accept(';')) init = undefined;
-          else if (isTypeStart()) { const spec = parseSpec(); init = { line, s: 'decl', decls: finishDecls(spec, parseDeclarator(spec.t)) }; }
+          else if (isTypeStart()) { const spec = parseSpec(); init = { line, s: 'decl', decls: declarations(spec) }; }
           else { init = { line, s: 'expr', e: parseExpr() }; expect(';'); }
           const c = is(';') ? undefined : parseExpr(); expect(';');
           const step = is(')') ? undefined : parseExpr(); expect(')');
@@ -689,12 +823,12 @@ export function parse(src: string): Program {
       }
       if (isTypeStart()) {
         const spec = parseSpec();
-        return { line, s: 'decl', decls: finishDecls(spec, parseDeclarator(spec.t)) };
+        return { line, s: 'decl', decls: declarations(spec) };
       }
     }
-    if (t.k === 'id' && t.v in TYPEDEFS) {
+    if (t.k === 'id' && isTypedefName(t.v) && !(peek(1).k === 'p' && ['=', '(', '[', '.', '->', '++', '--', '+=', '-=', ';', ','].includes(peek(1).v))) {
       const spec = parseSpec();
-      return { line, s: 'decl', decls: finishDecls(spec, parseDeclarator(spec.t)) };
+      return { line, s: 'decl', decls: declarations(spec) };
     }
     if (is('{')) return parseBlock();
     if (accept(';')) return { line, s: 'empty' };
@@ -716,6 +850,7 @@ export function parse(src: string): Program {
   while (peek().k !== 'eof') {
     if (!isTypeStart()) throw new CompileError(peek().line, `expected a declaration or function definition before '${peek().v}'`);
     const spec = parseSpec();
+    if (spec.storage === 'typedef' || is(';')) { declarations(spec); continue; }
     const d = parseDeclarator(spec.t);
     if (is('(')) {
       next(); const params: Param[] = [];

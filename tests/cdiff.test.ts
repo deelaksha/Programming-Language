@@ -269,3 +269,118 @@ test('unsequenced modifications are reported; sequenced ones are not', () => {
   const ok = runC(`int main(void) {\n    int i = 0, j = 0;\n    i++, i++;\n    j = (i++ > 0) && (i++ > 0);\n    i = i + 1;\n    j += j;\n    for (int k = 0; k < 3; k++) i++;\n    return i;\n}\n`);
   assert.equal(ok.allWarnings.length, 0, JSON.stringify(ok.allWarnings));
 });
+
+// ---------------- struct and typedef ----------------
+test('structs and typedefs: layout, designated initializers, copies, pass and return by value, a heap list — matches gcc', { skip: !hasGcc }, async () => {
+  const { readFileSync } = await import('node:fs');
+  const prog = readFileSync('tests/programs/structs.c', 'utf8');
+  const gc = gccStrict(prog);
+  assert.ok(gc.ok, gc.diag);
+  const r = runC(prog);
+  assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
+  assert.equal(r.snapshots.at(-1)!.error, undefined);
+  assert.equal(r.output, gc.out);
+  assert.equal(r.allWarnings.length, 0, JSON.stringify(r.allWarnings));
+});
+
+test('struct member offsets and sizes follow the x86-64 ABI (checked with offsetof against gcc)', { skip: !hasGcc }, () => {
+  const decls = `struct a { char c; int i; };
+struct b { char c; double d; char e; };
+struct c { short s; char c[3]; long l; };
+struct d { struct a inner; char tail; };
+struct e { char x; struct b nested[2]; int *p; };`;
+  const q = [['a', 'c'], ['a', 'i'], ['b', 'd'], ['b', 'e'], ['c', 'c'], ['c', 'l'], ['d', 'tail'], ['e', 'nested'], ['e', 'p']];
+  const gccProg = `#include <stdio.h>\n#include <stddef.h>\n${decls}\nint main(void) {\n${'abcde'.split('').map(t => `    printf("%zu %zu\\n", sizeof(struct ${t}), _Alignof(struct ${t}));`).join('\n')}\n${q.map(([t, f]) => `    printf("%zu\\n", offsetof(struct ${t}, ${f}));`).join('\n')}\n    return 0;\n}\n`;
+  const gc = gccStrict(gccProg);
+  assert.ok(gc.ok, gc.diag);
+  // the simulator has no offsetof or _Alignof: read the layout it computed from a run instead
+  const r = runC(`${decls}\nint main(void) {\n    struct a va; struct b vb; struct c vc; struct d vd; struct e ve;\n    return 0;\n}\n`);
+  const vars = r.snapshots.at(-1)!.frames.at(-1)?.vars ?? r.snapshots.at(-2)!.frames.at(-1)!.vars;
+  const v = (t: string) => vars.find(x => x.name === `v${t}`)!;
+  const lines = [...'abcde'.split('').map(t => `${v(t).size} ${t === 'a' || t === 'd' ? 4 : 8}`), ...q.map(([t, f]) => String(v(t).fields!.find(x => x.name === f)!.offset))];
+  assert.equal(lines.join('\n') + '\n', gc.out);
+});
+
+test('struct values in the diagrams: members with offsets, pointer members as arrows, member access in the trace', () => {
+  const r = runC(`#include <stdlib.h>\nstruct node { int value; struct node *next; };\nint main(void) {\n    struct node *a = malloc(sizeof(struct node));\n    struct node *b = malloc(sizeof(struct node));\n    a->value = 1;\n    a->next = b;\n    b->value = 2;\n    b->next = NULL;\n    int v = a->next->value + 40;\n    free(b);\n    free(a);\n    return v;\n}\n`);
+  assert.equal(r.snapshots.at(-1)!.error, undefined);
+  assert.equal(r.exitCode, 42);
+  const s = r.snapshots.find(x => x.line === 10)!;
+  const blocks = s.globals.filter(g => g.region === 'heap');
+  assert.deepEqual(blocks.map(b => b.type), ['struct node', 'struct node']);
+  const [ha, hb] = blocks;
+  assert.deepEqual(ha.fields!.map(f => [f.name, f.offset, f.size]), [['value', 0, 4], ['next', 8, 8]]);
+  assert.equal(ha.fields![1].pointsTo, hb.addr);
+  assert.equal(hb.fields![1].pointsTo, 0);
+  // the trace records each member access
+  const root = s.evals![0];
+  const all: EvalNode[] = []; const walk = (n: EvalNode) => { all.push(n); n.kids.forEach(walk); }; walk(root);
+  const m = all.filter(n => n.kind === 'member').map(n => `${n.src}=${n.value}`);
+  assert.deepEqual(m, ['a->next->value=2', 'a->next=' + '0x' + hb.addr.toString(16)]);
+});
+
+test('struct diagnostics name the mistake', () => {
+  const err = (body: string, pre = 'struct p { int x; };\n') => {
+    const r = runC(`#include <stdio.h>\n${pre}int main(void) {\n${body}\n    return 0;\n}\n`);
+    return r.compileError?.message ?? r.snapshots.at(-1)!.error ?? '';
+  };
+  assert.match(err('    struct p s; struct p *q = &s; q.x = 1;'), /did you mean 'q->x'/);
+  assert.match(err('    struct p s; s->x = 1;'), /use s\.x/);
+  assert.match(err('    struct p s; s.y = 1;'), /has no member named 'y'/);
+  assert.match(err('', 'struct r { int v; struct r inner; };\n'), /a struct cannot contain itself/);
+  assert.match(err('    struct q s;'), /storage size of 's' isn't known/);
+  assert.match(err('    struct p s = {1}; printf("%d", s);'), /is a struct/);
+  assert.match(err('    struct p s = {1}, t = {2}; int e = s == t;'), /invalid operands/);
+  assert.match(err('    struct p *q = NULL; int v = q->x;'), /NULL pointer/);
+  assert.match(err('', 'struct p { int x; };\nstruct p { int y; };\n'), /redefinition of 'struct p'/);
+  assert.match(err('', 'struct f { int b : 3; };\n'), /bit-fields are not supported/);
+});
+
+test('typedef: scalar, pointer and struct aliases', { skip: !hasGcc }, () => {
+  const prog = `#include <stdio.h>\ntypedef unsigned char byte;\ntypedef int *intptr;\ntypedef struct pair { int a, b; } Pair;\nint main(void) {\n    byte x = 300;\n    int n = 5;\n    intptr p = &n;\n    *p += 1;\n    Pair q = { 2, 3 };\n    struct pair *pp = &q;\n    pp->b = sizeof(Pair) + x;\n    printf("%d %d %d %d\\n", x, n, q.a, q.b);\n    return 0;\n}\n`;
+  const gc = gccStrict(prog);
+  const r = runC(prog);
+  assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
+  assert.equal(r.output, gc.out);
+});
+
+// ---------------- union and enum ----------------
+test('unions: members share offset 0, size is the largest member, reading another member reinterprets the bytes — matches gcc', { skip: !hasGcc }, () => {
+  const prog = `#include <stdio.h>\n#include <stdint.h>\nunion u { uint64_t q; uint16_t h[4]; double d; char c; };\nint main(void) {\n    union u x = { .d = -0.5 };\n    printf("%zu %llx %x %x\\n", sizeof x, (unsigned long long)x.q, x.h[3], x.h[0]);\n    x.c = 'A';\n    printf("%llx\\n", (unsigned long long)x.q);\n    return 0;\n}\n`;
+  const gc = gccStrict(prog);
+  assert.ok(gc.ok, gc.diag);
+  const r = runC(prog);
+  assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
+  assert.equal(r.output, gc.out);
+  const s = r.snapshots.find(x => x.line === 6)!;
+  const v = s.frames.at(-1)!.vars.find(x => x.name === 'x')!;
+  assert.equal(v.type, 'union u');
+  assert.deepEqual(v.fields!.map(f => f.offset), [0, 0, 0, 0]);
+});
+
+test('enums: constant values, an unsigned underlying type when no value is negative (as gcc), names in the display', { skip: !hasGcc }, () => {
+  const prog = `#include <stdio.h>\nenum e { A, B = 10, C };\nenum s { NEG = -2, Z };\nint main(void) {\n    enum e x = C;\n    enum s y = NEG;\n    printf("%d %d %d %d\\n", x, (x - 12) > 0, y < 0, (int)sizeof(enum e));\n    return 0;\n}\n`;
+  const gc = gccStrict(prog);
+  const r = runC(prog);
+  assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
+  assert.equal(r.output, gc.out);
+  assert.equal(r.output, '11 1 1 4\n');   // x - 12 is unsigned arithmetic: it wraps to a huge value, so > 0
+  const s = r.snapshots.find(x => x.line === 7)!;
+  const vars = s.frames.at(-1)!.vars;
+  assert.equal(vars.find(v => v.name === 'x')!.display, '11 (C)');
+  assert.equal(vars.find(v => v.name === 'y')!.display, '-2 (NEG)');
+});
+
+test('union and enum diagnostics', () => {
+  const err = (pre: string, body = '') => {
+    const r = runC(`${pre}int main(void) {\n${body}\n    return 0;\n}\n`);
+    return r.compileError?.message ?? r.snapshots.at(-1)!.error ?? '';
+  };
+  assert.match(err('struct t { int a; };\nunion t { int b; };\n'), /wrong kind of tag/);
+  assert.match(err('enum a { X };\nenum b { X };\n'), /redeclaration of enumerator 'X'/);
+  assert.match(err('enum a { X };\n', '    int X = 2;'), /enumeration constant/);
+  assert.match(err('', '    enum later v;'), /before it is defined/);
+  assert.match(err('int n = 3;\nenum a { X = n };\n'), /not an integer constant expression/);
+  const r = runC('union u { int i; char c; };\nint main(void) {\n    union u v = { 1, 2 };\n    return v.i;\n}\n');
+  assert.match(r.allWarnings.map(w => w.message).join(' '), /excess elements in union initializer/);
+});

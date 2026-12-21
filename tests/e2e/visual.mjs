@@ -36,6 +36,7 @@ const PROGRAMS = [
   ['queue', 'queue as a ring buffer', ['call', 'array']],
   ['minheap', 'binary heap', ['array', 'branch']],
   ['dfs', 'depth-first search', ['call', 'array']],
+  ['simstruct', 'struct, typedef and a heap linked list (simulated)', ['deref-write', 'malloc', 'free']],
 ];
 
 /** in the page: arrow ends must touch a registered node; visible nodes must not overlap */
@@ -183,13 +184,15 @@ check(await p.evaluate(() => document.querySelectorAll('.tab-body .vz-arrow').le
 
 // §26 acceptance: each declaration of the operators example is explained by its calculation, in the browser
 await load('operators');
-const calcAt = async line => {
+const pickView = async label => { await p.evaluate(l => [...document.querySelectorAll('.vz-views button')].find(b => b.textContent === l)?.click(), label); await settle(); };
+const calcAt = async (line, pick) => {
   // step until the declaration on `line` has run
   for (let k = 0; k < 40; k++) {
     if (await p.evaluate(l => new RegExp(`line ${l}:`).test(document.querySelector('.tab-body .vz-src')?.textContent ?? ''), line)) break;
     await step();
   }
   await settle();
+  if (pick) await pickView(pick);
   return p.evaluate(() => {
     const row = label => [...document.querySelectorAll('.calc .bc-row')].find(r => r.querySelector('.bc-label')?.textContent === label);
     return {
@@ -220,8 +223,10 @@ const cf = await calcAt(9);
 check(JSON.stringify(cf.tree) === JSON.stringify(['18', '18', '20', '10', '7', '3', '2', '2', '8', '4']), '§26 f = (7 + 3) * 2 - 8 / 4: expression tree with every intermediate value', JSON.stringify(cf.tree));
 const cg = await calcAt(10);
 check(/Remainder/.test(cg.head) && /17\s*=\s*5\s*×\s*3\s*\+\s*2/.test(await p.$eval('.calc .eq', e => e.textContent)), '§26 g = 17 % 5: quotient and remainder', JSON.stringify(cg));
-const ch = await calcAt(11);
-check(ch.bytes === '01 00 00 00 00 00 20 00', '§26 h = 9007199254740993ULL: exact 64-bit value in memory', JSON.stringify(ch));
+// a plain store has no operation, so Automatic shows Objects; the learner opens Calculation for the bytes
+const ch = await calcAt(11, 'Calculation');
+check(ch.bytes === '01 00 00 00 00 00 20 00', '§26 h = 9007199254740993ULL: exact 64-bit value in memory (Calculation view)', JSON.stringify(ch));
+await pickView('Automatic');
 const ci = await calcAt(12);
 check(/Division/.test(ci.head) && ci.ieee.startsWith('0|10000000000|0100'), '§26 i = 5.0 / 2.0: IEEE 754 sign, exponent and fraction of 2.5', JSON.stringify(ci));
 const cj = await calcAt(13);

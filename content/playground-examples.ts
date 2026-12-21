@@ -216,6 +216,63 @@ int main(void) {
 `,
   },
   {
+    id: 'simstruct', title: 'struct, typedef and a linked list', mode: 'sim', level: 'intermediate', lesson: 'm3-struct',
+    about: 'a struct with padding, a typedef, -> through a pointer, and three list nodes on the heap: the Objects view draws each member and the next arrows',
+    expect: 'size 16, x at 4\nlist: 30 20 10\n',
+    challenge: 'Move char tag after int x. Predict sizeof(struct point) before running, then check the member offsets in the Objects view.',
+    code: `#include <stdio.h>
+#include <stdlib.h>
+
+struct point { char tag; int x; double y; };
+typedef struct node { int value; struct node *next; } Node;
+
+int main(void) {
+    struct point pt = { 'A', 3, 2.5 };
+    struct point *pp = &pt;
+    pp->x = pp->x * 2;
+    printf("size %zu, x at %d\\n", sizeof(struct point), (int)((char *)&pt.x - (char *)&pt));
+    Node *head = NULL;
+    for (int i = 1; i <= 3; i++) {
+        Node *n = malloc(sizeof(Node));
+        n->value = i * 10;
+        n->next = head;
+        head = n;
+    }
+    printf("list:");
+    for (Node *p = head; p != NULL; p = p->next) printf(" %d", p->value);
+    printf("\\n");
+    while (head != NULL) {
+        Node *next = head->next;
+        free(head);
+        head = next;
+    }
+    return 0;
+}
+`,
+  },
+  {
+    id: 'simunion', title: 'union and enum: one set of bytes, many views', mode: 'sim', level: 'intermediate', lesson: 'm3-struct',
+    about: 'an enum names the kinds of value; a union stores a float and reads the same 4 bytes back as an integer and as single bytes',
+    expect: 'kind 1, sizeof 4\nbits 0x3fc00000\nbytes 00 00 c0 3f\n',
+    challenge: 'Store -1.5f instead. Which byte changes, and which bit of it is the sign?',
+    code: `#include <stdio.h>
+#include <stdint.h>
+
+enum kind { AS_INT, AS_FLOAT };
+union cell { float f; uint32_t u; uint8_t b[4]; };
+
+int main(void) {
+    enum kind k = AS_FLOAT;
+    union cell c;
+    c.f = 1.5f;
+    printf("kind %d, sizeof %zu\\n", k, sizeof c);
+    printf("bits 0x%08x\\n", c.u);
+    printf("bytes %02x %02x %02x %02x\\n", c.b[0], c.b[1], c.b[2], c.b[3]);
+    return 0;
+}
+`,
+  },
+  {
     id: 'countdown', title: 'Recursion: printing on the way back', mode: 'sim', level: 'beginner', lesson: 'm7-rec-model',
     about: 'each call waits on the stack until the one above it finishes; the numbers are printed while the stack unwinds, so they come out 1 to 5',
     expect: '1\n2\n3\n4\n5\n',

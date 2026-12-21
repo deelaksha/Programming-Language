@@ -70,7 +70,12 @@ points to Real gcc) · — not applicable.
 | Integer promotions, usual arithmetic conversions | — | ✅ | ✅ | ✅ each conversion with its rule | — | — | cdiff random (14 types) | — |
 | `const`, `volatile`, `restrict` | ✅ | ◐ | ✅ | — | — | ✅ write to const (at run time) | probe, cinterp | const violations are reported when executed, not at compile time |
 | `static`, `extern`, `register`, `auto`, `_Thread_local` | ✅ | ✅ | ✅ | — | ✅ region shown | ✅ `&register`, undefined extern | cdiff storage test | one translation unit; `_Thread_local` behaves as static (one thread) |
-| `typedef`, `enum`, `struct`, `union`, bit-fields | ✗ | — | — | — | — | clear message | probe | use Real gcc (gdb reads real layouts) |
+| `struct`: definitions, tags, nested structs, arrays of structs, self-referential pointers | ✅ | ✅ member checks with gcc's wording | ✅ x86-64 layout with padding; copy, pass and return by value | ✅ member access in the trace, offset note | ✅ members with offsets, pointer members drawn as arrows, heap nodes typed by their pointer | ✅ `.` vs `->` mix-ups, unknown member, incomplete type, NULL `->`, struct in printf/comparison | structs.c vs gcc, offsetof vs gcc, diagram data | anonymous members, flexible array members ✗ |
+| Struct initializers, including designated `.member =` | ✅ | ✅ | ✅ (unnamed members zeroed) | ✅ | ✅ | ✅ unknown member, excess elements | structs.c vs gcc | array designators `[i] =` ✗; brace elision for nested aggregates ✗ |
+| `typedef` (scalars, pointers, structs, anonymous structs) | ✅ | ✅ | ✅ | — | — | ✅ conflicting types | typedef test vs gcc | the alias name is not kept: diagrams show the underlying type; typedefs of function types ✗ |
+| `union`: definitions, tags, typedefs, designated initializer, unions inside structs | ✅ | ✅ same member checks as struct | ✅ every member at offset 0, size = largest member rounded to the strictest alignment; reading another member reinterprets the same bytes (type punning) | ✅ note says the members share the bytes | ✅ members all at +0 over the same bytes | ✅ excess initializer elements, tag-kind clash | unions_enums.c vs gcc, union test vs gcc | anonymous union members ✗ |
+| `enum`: constants (implicit and `=` values, constant expressions), tags, typedefs, anonymous enums as named constants, `switch` on an enum | ✅ | ✅ redeclared enumerator, enumerator used as a variable name, out-of-range value | ✅ 4 bytes; `unsigned int` underneath unless a value is negative, as gcc | ✅ constants are `int` literals in the trace | ✅ value shown with its name: `11 (C)` | ✅ | unions_enums.c vs gcc, enum test vs gcc | forward-declared `enum` tags ✗ (not ISO C) |
+| Bit-fields | ✗ | — | — | — | — | clear message | probe | use Real gcc (gdb reads real layouts) |
 | 1-D and multi-dimensional arrays, initializers | ✅ | ✅ | ✅ | ✅ index | ✅ cells, markers | ✅ out of bounds | lessons, examples | designated initializers ✗; VLAs ✗ |
 | Strings, literals in `.rodata`, `\0` | ✅ | ✅ | ✅ | — | ✅ | ✅ missing terminator, write to literal | cinterp | — |
 | Pointers: `&`, `*`, arithmetic, compare, subtract, `void *`, `**` | ✅ | ✅ | ✅ | ✅ pointer arithmetic note | ✅ arrows | ✅ NULL deref, out-of-object arithmetic, cross-object compare/subtract, dangling | lessons, examples | — |
@@ -108,7 +113,7 @@ points to Real gcc) · — not applicable.
 
 ## Remaining limitations (simulated mode)
 
-* No `struct`, `union`, `enum`, `typedef`, bit-fields, function pointers, `goto`, VLAs, designated
+* No bit-fields, anonymous struct/union members, function pointers, `goto`, VLAs, designated
   initializers, variadic function definitions, `long double`, `_Alignof`, `#`/`##` in macros, or multiple
   source files. Each one produces a compile message that points to Real gcc.
 * Library coverage is the list above. Input, files, processes, signals, threads and sockets exist only in

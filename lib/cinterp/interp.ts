@@ -4,7 +4,7 @@
 // Integers are exact (BigInt, wrapped to their type's width); float and double are IEEE 754 binary32/64.
 // Every subexpression evaluated is recorded as an EvalNode, so the calculation diagrams show the values the
 // program actually used.
-import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, Snapshot, RunResult, EvalNode } from './types';
+import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, FieldView, Snapshot, RunResult, EvalNode } from './types';
 import { parse, CompileError, Expr, Stmt, Decl, Init, FuncDef, Program } from './parser';
 import { fmtE, fmtF, fmtG, shortest, floatBits, bitsToFloat } from './float';
 import { check } from './sema';
@@ -63,6 +63,7 @@ function rank(t: CType & { k: 'int' }): number {
 /** integer promotions: _Bool, char and short become int */
 function promote(t: CType): CType {
   if (t.k === 'int' && (t.size < 4 || t.bool)) return T.int;
+  if (t.k === 'int' && t.enumerators) return t.signed ? T.int : T.uint;   // an enum acts as its underlying type
   return t;
 }
 function unsignedOf(t: CType & { k: 'int' }): CType {
@@ -204,13 +205,12 @@ export class Interpreter {
     let b = t.k === 'flt' ? floatBits(dbl(v), t.size) : BigInt.asUintN(size * 8, big(v));
     for (let i = 0; i < size; i++) { this.mem.set(addr + i, Number(b & 0xffn)); b >>= 8n; }
   }
+  /** an object's bytes as one little-endian integer; a struct value is carried this way */
   private rawRead(addr: number, t: CType): Num {
     const size = sizeOf(t);
     let b = 0n;
     for (let i = size - 1; i >= 0; i--) b = (b << 8n) | BigInt(this.mem.get(addr + i) ?? 0);
-    if (t.k === 'flt') return bitsToFloat(b, t.size);
-    if (t.k === 'int' && t.bool) return b;      // a _Bool's byte, as stored
-    return wrap(b, t);
+    return fromBits(b, t);
   }
   private store(lv: LVal, v: Num) {
     if (lv.obj?.isConst && lv.obj.init) throw new RuntimeError(this.curLine, `error: assignment of read-only variable '${lv.obj.name}' (it is declared const). gcc rejects this at compile time.`);
@@ -224,7 +224,8 @@ export class Interpreter {
     if (t.k !== 'ptr' || target(t).k === 'void') return;
     const h = this.objs.find(x => x.untyped && x.live && x.addr === addrOf(v));
     const et = target(t); const es = sizeOf(et);
-    if (h && et.k !== 'arr' && h.size % es === 0) { h.t = { k: 'arr', of: et, len: h.size / es }; h.untyped = false; }
+    if (h && et.k === 'struct' && h.size === es) { h.t = et; h.untyped = false; }
+    else if (h && et.k !== 'arr' && es > 0 && h.size % es === 0) { h.t = { k: 'arr', of: et, len: h.size / es }; h.untyped = false; }
   }
   private load(lv: LVal): Num {
     const o = this.checkAccess(lv.addr, sizeOf(lv.t), false);
@@ -289,17 +290,39 @@ export class Interpreter {
     if (!o) return 'not a known object';
     const off = addr - o.addr;
     const dead = o.live ? '' : o.region === 'heap' ? ' — DANGLING: that block was freed' : ' — DANGLING: that object no longer exists';
-    if (o.t.k === 'arr') {
-      const es = sizeOf(o.t.of);
-      if (off % es === 0) return `&${o.name}[${off / es}]${dead}`;
-    }
-    return off ? `${o.name} + ${off} bytes${dead}` : `&${o.name}${dead}`;
+    const path = pathAt(o.t, off);
+    if (path !== null) return `&${o.name}${path}${dead}`;
+    return `${o.name} + ${off} bytes${dead}`;
   }
   formatVal(t: CType, v: Num): string {
+    if (t.k === 'struct' || t.k === 'arr') return this.formatAgg(t, big(v));
     if (t.k === 'ptr') return big(v) === 0n ? 'NULL' : hex(big(v));
     if (t.k === 'flt') return shortest(dbl(v), t.size);
     if (t.k === 'int' && t.size === 1 && !t.bool) { const c = charDesc(v); return c ? `${v} ${c}` : String(v); }
+    if (t.k === 'int' && t.enumerators) { const n = t.enumerators.find(([, x]) => x === big(v)); return n ? `${v} (${n[0]})` : String(v); }
     return String(v);
+  }
+  /** a struct or array value from its bytes, as gdb prints it: {x = 1, y = 2} */
+  private formatAgg(t: CType, b: bigint): string {
+    const part = (off: number, ft: CType) => fromBits((b >> BigInt(off * 8)) & ((1n << BigInt(sizeOf(ft) * 8)) - 1n), ft);
+    if (t.k === 'struct') return `{${t.fields.map(f => `${f.name} = ${this.formatVal(f.t, part(f.offset, f.t))}`).join(', ')}}`;
+    if (t.k === 'arr') {
+      if (t.of.k === 'int' && t.of.size === 1 && !t.of.bool) {
+        let s = ''; for (let i = 0; i < t.len; i++) { const c = Number(BigInt.asUintN(8, big(part(i, t.of)))); if (c === 0) break; s += c >= 32 && c < 127 ? String.fromCharCode(c) : `\\x${c.toString(16)}`; }
+        return `"${s}"`;
+      }
+      return `{${Array.from({ length: t.len }, (_, i) => this.formatVal(t.of, part(i * sizeOf(t.of), t.of))).join(', ')}}`;
+    }
+    return this.formatVal(t, fromBits(b, t));
+  }
+  /** struct members for the diagrams, in the same shape gdb's members have in Real mode */
+  private fieldsOf(addr: number, t: CType & { k: 'struct' }): FieldView[] {
+    return t.fields.map(f => {
+      const v = this.rawRead(addr + f.offset, f.t);
+      const fv: FieldView = { name: f.name, type: typeName(f.t), offset: f.offset, size: sizeOf(f.t), display: this.formatVal(f.t, v) };
+      if (f.t.k === 'ptr') fv.pointsTo = addrOf(v);
+      return fv;
+    });
   }
   private view(o: Obj): VarView {
     const bytes: number[] = [];
@@ -322,7 +345,8 @@ export class Interpreter {
       if (o.t.k === 'ptr') { pointsTo = addrOf(v); pointsToDesc = this.describeAddr(pointsTo); }
     }
     if (!o.init) display = `? (uninitialized: ${display})`;
-    return { name: o.name, type: typeName(o.t), addr: o.addr, size: o.size, bytes, display, region: o.region, initialized: o.init, isPointer: o.t.k === 'ptr', pointsTo, pointsToDesc, elements, kind: o.kind };
+    const fields = o.t.k === 'struct' ? this.fieldsOf(o.addr, o.t) : undefined;
+    return { name: o.name, type: typeName(o.t), addr: o.addr, size: o.size, bytes, display, region: o.region, initialized: o.init, isPointer: o.t.k === 'ptr', pointsTo, pointsToDesc, elements, kind: o.kind, ...(fields ? { fields } : {}) };
   }
   private snap(kind: Snapshot['kind'], line: number, explanation: string, error?: string) {
     if (this.snaps.length >= MAX_STEPS) throw new StepLimit();
@@ -402,7 +426,15 @@ export class Interpreter {
       case 'sizeofT': case 'sizeofE': return T.ulong;
       case 'comma': return decay(this.typeOf(e.b));
       case 'call': return this.prog.funcs.get(e.name)?.ret ?? BUILTINS[e.name]?.ret ?? T.int;
+      case 'member': { const a = this.typeOf(e.a); const st = e.arrow ? (a.k === 'ptr' ? a.to : a) : a; return st.k === 'struct' ? st.fields.find(f => f.name === e.name)?.t ?? T.int : T.int; }
     }
+  }
+  /** the member named by e in struct type st (the semantic pass has checked it exists) */
+  private member(st: CType, e: Expr & { e: 'member' }) {
+    if (st.k !== 'struct') throw new RuntimeError(e.line, `request for member '${e.name}' in something not a structure`);
+    const f = st.fields.find(x => x.name === e.name);
+    if (!f) throw new RuntimeError(e.line, `'${typeName(st)}' has no member named '${e.name}'`);
+    return f;
   }
 
   // ---------------- expressions ----------------
@@ -429,6 +461,19 @@ export class Interpreter {
           if (target(p.t).k === 'void') throw new RuntimeError(e.line, `dereferencing a 'void *' pointer: cast it to a pointer to a real type first`);
           return { addr: addrOf(p.v), t: target(p.t), name: `*${e.a.src}` };
         }
+    }
+    if (e.e === 'member' && (e.arrow || isLvalue(e.a))) {
+      let base: number, st: CType;
+      if (e.arrow) {
+        const p = this.rval(e.a);
+        st = target(p.t); base = addrOf(p.v);
+        if (base === 0) throw new RuntimeError(e.line, `Segmentation fault (simulated): '${e.src}' follows a NULL pointer. ${e.a.src} is NULL, so ${e.a.src}->${e.name} reads address 0 + ${this.member(st, e).offset}, which is never mapped; the kernel sends SIGSEGV.`);
+      } else { const lv = this.lval(e.a); st = lv.t; base = lv.addr; }
+      const f = this.member(st, e);
+      this.note((st as { union?: boolean }).union
+        ? `${e.src}: every member of ${typeName(st)} starts at offset 0 and shares the same ${sizeOf(st)} bytes, so '${f.name}' reads or writes the bytes at ${hex(base)} as ${typeName(f.t)}`
+        : `${e.src}: member '${f.name}' is at offset ${f.offset} in ${typeName(st)}, so its address is ${hex(base)} + ${f.offset} = ${hex(base + f.offset)}`);
+      return { addr: base + f.offset, t: f.t, name: e.src };
     }
     throw new RuntimeError(e.line, `lvalue required: '${e.src}' is not something you can assign to or take the address of`);
   }
@@ -708,6 +753,14 @@ export class Interpreter {
         return nv;
       }
       case 'call': return this.call(e) ?? { t: T.void, v: 0n };
+      case 'member': {
+        if (e.arrow || isLvalue(e.a)) { const lv = this.lval(e); const v = this.decay(lv); this.reads.set(lv.name, this.formatVal(lv.t, v.v)); return v; }
+        // a member of a struct value that is not stored in an object (a function's return value): take its bytes
+        const s = this.rval(e.a); const f = this.member(s.t, e);
+        const bits = (big(s.v) >> BigInt(f.offset * 8)) & ((1n << BigInt(sizeOf(f.t) * 8)) - 1n);
+        if (f.t.k === 'arr') throw new RuntimeError(e.line, `the array member '${e.src}' of a returned struct value is not supported by the simulator`);
+        return { t: f.t, v: fromBits(bits, f.t) };
+      }
     }
     throw new RuntimeError(e.line, `cannot evaluate '${e.src}'`);
   }
@@ -1015,6 +1068,21 @@ export class Interpreter {
         ini.items.slice(0, t.len).forEach((it, i) => writeAt(addr + i * es, t.of, it, `${label}[${i}]`));
         return;
       }
+      if (t.k === 'struct' && ini.kind === 'list') {
+        // members not named in the list are zero
+        for (let i = 0; i < t.size; i++) this.mem.set(addr + i, 0);
+        let k = 0;
+        // a union initializer sets one member: the first, or the one named by a designator
+        if (t.union && ini.items.length > 1) this.warn(`excess elements in union initializer for '${label}': only one member of a union can be initialized.`);
+        for (const it of t.union ? ini.items.slice(0, 1) : ini.items) {
+          if (it.field !== undefined) { k = t.fields.findIndex(f => f.name === it.field); if (k < 0) throw new RuntimeError(line, `'${typeName(t)}' has no member named '${it.field}'`); }
+          const f = t.fields[k++];
+          if (!f) { this.warn(`excess elements in struct initializer for '${label}'.`); break; }
+          writeAt(addr + f.offset, f.t, it, `${label}.${f.name}`);
+        }
+        return;
+      }
+      if (ini.kind === 'list' && ini.items[0]?.kind === 'list') throw new RuntimeError(line, `braces around scalar initializer for '${label}'`);
       const e = ini.kind === 'expr' ? ini.e : (ini.items[0] as { kind: 'expr'; e: Expr } | undefined)?.e;
       if (!e) throw new RuntimeError(line, 'empty scalar initializer');
       const rv = this.rval(e);
@@ -1262,7 +1330,7 @@ export class Interpreter {
 
 const KIND: Record<Expr['e'], string> = {
   num: 'lit', fnum: 'lit', str: 'str', id: 'var', bin: 'bin', un: 'un', post: 'post', assign: 'assign', cond: 'cond',
-  call: 'call', index: 'index', cast: 'cast', sizeofT: 'sizeof', sizeofE: 'sizeof', comma: 'comma',
+  call: 'call', index: 'index', cast: 'cast', sizeofT: 'sizeof', sizeofE: 'sizeof', comma: 'comma', member: 'member',
 };
 function opOf(e: Expr): string {
   switch (e.e) {
@@ -1273,9 +1341,34 @@ function opOf(e: Expr): string {
     case 'index': return '[]';
     case 'cast': return `(${typeName(e.t)})`;
     case 'comma': return ',';
+    case 'member': return e.arrow ? '->' : '.';
     case 'sizeofT': case 'sizeofE': return 'sizeof';
     default: return e.src;
   }
+}
+
+/** decode a value of type t from its bytes, given as one little-endian integer */
+function fromBits(b: bigint, t: CType): Num {
+  if (t.k === 'flt') return bitsToFloat(b, t.size);
+  if (t.k === 'int' && t.bool) return b;      // a _Bool's byte, as stored
+  return wrap(b, t);
+}
+/** an expression that designates an object (so e.a.member is an lvalue too) */
+function isLvalue(e: Expr): boolean {
+  return e.e === 'id' || e.e === 'index' || (e.e === 'un' && e.op === '*') || (e.e === 'member' && (e.arrow || isLvalue(e.a)));
+}
+/** the C expression for the byte offset `off` inside an object of type t: [2].next, .x … (null if it is not the start of a member or element) */
+function pathAt(t: CType, off: number): string | null {
+  if (off === 0 && t.k !== 'arr' && t.k !== 'struct') return '';
+  if (t.k === 'arr') { const es = sizeOf(t.of); if (!es) return null; const i = Math.floor(off / es); if (i > t.len) return null; const rest = i === t.len ? (off % es ? null : '') : pathAt(t.of, off - i * es); return rest === null ? null : `[${i}]${rest}`; }
+  if (t.k === 'struct') {
+    if (off === 0) return '';
+    const f = [...t.fields].reverse().find(x => x.offset <= off);
+    if (!f || off >= f.offset + sizeOf(f.t)) return null;
+    const rest = pathAt(f.t, off - f.offset);
+    return rest === null ? null : `.${f.name}${rest}`;
+  }
+  return off === 0 ? '' : null;
 }
 
 function cmp(op: string, a: bigint, b: bigint): boolean {

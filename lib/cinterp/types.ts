@@ -5,11 +5,17 @@
 // Addresses it produces are ILLUSTRATIVE (deterministic), not real process addresses.
 
 export type CType =
-  | { k: 'int'; size: 1 | 2 | 4 | 8; signed: boolean; name: string; bool?: boolean }
+  /** enumerators: an enum type (gcc: unsigned int underneath unless an enumerator is negative) */
+  | { k: 'int'; size: 1 | 2 | 4 | 8; signed: boolean; name: string; bool?: boolean; enumerators?: [string, bigint][] }
   | { k: 'flt'; size: 4 | 8; name: string }
   | { k: 'void' }
+  /** one object per struct type (shared by every use, so `struct node *next` refers to the type being defined) */
+  | { k: 'struct'; tag: string; fields: StructField[]; size: number; align: number; complete: boolean; union?: boolean }
   | { k: 'ptr'; to: CType }
   | { k: 'arr'; of: CType; len: number };
+
+/** a member, at its byte offset (x86-64 System V layout: each member aligned to its own alignment) */
+export interface StructField { name: string; t: CType; offset: number }
 
 export const T = {
   char: { k: 'int', size: 1, signed: true, name: 'char' } as CType,
@@ -32,6 +38,7 @@ export const T = {
 export function sizeOf(t: CType): number {
   switch (t.k) {
     case 'int': case 'flt': return t.size;
+    case 'struct': return t.size;
     case 'void': return 1;
     case 'ptr': return 8;
     case 'arr': return t.len * sizeOf(t.of);
@@ -40,12 +47,14 @@ export function sizeOf(t: CType): number {
 
 export function alignOf(t: CType): number {
   if (t.k === 'arr') return alignOf(t.of);
+  if (t.k === 'struct') return t.align;
   return Math.min(sizeOf(t), 8);
 }
 
 export function typeName(t: CType): string {
   switch (t.k) {
     case 'int': case 'flt': return t.name;
+    case 'struct': return `${t.union ? 'union' : 'struct'} ${t.tag || '<anonymous>'}`;
     case 'void': return 'void';
     case 'ptr': return typeName(t.to) + ' *';
     case 'arr': {

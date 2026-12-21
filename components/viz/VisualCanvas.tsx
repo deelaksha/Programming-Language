@@ -147,7 +147,7 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
     return <ObjectNode key={k} o={o} selected={sel === k} onSelect={x => setSel(sel === x ? null : x)} beginner={beginner}
       showBits={showBits && (o.changed || o.isNew) && !o.v.isPointer} highlightIndex={scene.index?.key === k && !scene.index.oob ? scene.index.i : scene.arrows.find(a => a.to === k)?.toIndex}
       outOfBounds={scene.index?.key === k && scene.index.oob ? scene.index.i : undefined}
-      frameLabel={frameNames && o.frame ? `${o.frame}()` : o.frame === null && !o.heap ? 'global' : null} />;
+      frameLabel={frameNames && o.frame ? `${o.frame}()` : o.frame === null && !o.heap && o.v.region !== 'heap' ? 'global' : null} />;
   };
   // a binary tree (or any node type with two or more pointer members): draw it as a tree, root on top
   const shownKeys = new Set(cols.flat());
@@ -196,7 +196,7 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
                 return <ObjectNode key={k} o={o} selected={sel === k} onSelect={x => setSel(sel === x ? null : x)} beginner={beginner}
                   showBits={showBits && (o.changed || o.isNew) && !o.v.isPointer} highlightIndex={scene.index?.key === k && !scene.index.oob ? scene.index.i : scene.arrows.find(a => a.to === k)?.toIndex}
                   outOfBounds={scene.index?.key === k && scene.index.oob ? scene.index.i : undefined}
-                  frameLabel={frameNames && o.frame ? `${o.frame}()` : o.frame === null && !o.heap ? 'global' : null} />;
+                  frameLabel={frameNames && o.frame ? `${o.frame}()` : o.frame === null && !o.heap && o.v.region !== 'heap' ? 'global' : null} />;
               })}
             </div>
           ))}
@@ -209,7 +209,7 @@ function ObjectsDiagram({ scene, beginner, sel, setSel, stepKey, all, frameNames
               <b>{byKey.get(a.from)?.v.name}{a.field ? `.${a.field}` : ''}</b> {a.dangling === 'null' ? 'is NULL: it points to no object, so *' + byKey.get(a.from)?.v.name + ' would be invalid.'
                 : a.dangling === 'freed' ? 'still holds the address of a block that was released by free(): it is a dangling pointer; using it is undefined behaviour.'
                 : scene.real ? `holds ${byKey.get(a.from)?.v.display}: ${byKey.get(a.from)?.v.pointsToDesc ?? 'memory'} that is not one of the variables traced here (for example a string literal or memory inside the C library).`
-                : `holds ${byKey.get(a.from)?.v.display}, which is not the address of any object shown in this step.`}
+                : `holds ${a.field ? byKey.get(a.from)?.v.fields?.find(f => f.name === a.field)?.display : byKey.get(a.from)?.v.display}, which is not the address of any object shown in this step${a.field && byKey.get(a.from)?.v.region === 'heap' ? ' (if this member has not been given a value yet, it holds leftover bytes: malloc does not clear memory)' : ''}.`}
             </li>
           ))}
         </ul>

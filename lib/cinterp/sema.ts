@@ -10,7 +10,7 @@ const isInt = (t: CType) => t.k === 'int';
 const isArith = (t: CType) => t.k === 'int' || t.k === 'flt';
 const isScalar = (t: CType) => isArith(t) || t.k === 'ptr';
 
-function promote(t: CType): CType { return t.k === 'int' && (t.size < 4 || t.bool) ? T.int : t; }
+function promote(t: CType): CType { return t.k === 'int' && (t.size < 4 || t.bool) ? T.int : t.k === 'int' && t.enumerators ? (t.signed ? T.int : T.uint) : t; }
 function common(a: CType, b: CType): CType {
   if (a.k === 'flt' || b.k === 'flt') return (a.k === 'flt' ? a.size : 0) >= (b.k === 'flt' ? b.size : 0) ? a : b;
   const pa = promote(a), pb = promote(b);
@@ -38,7 +38,7 @@ export function check(prog: Program, builtins: Builtins) {
     throw new CompileError(e.line, `invalid operand${b ? 's' : ''} to ${b ? 'binary' : 'unary'} ${op} (have '${typeName(a)}'${b ? ` and '${typeName(b)}'` : ''})`);
   };
   const lvalue = (e: Expr, what: string) => {
-    if (e.e === 'id' || e.e === 'index' || (e.e === 'un' && e.op === '*')) return;
+    if (e.e === 'id' || e.e === 'index' || (e.e === 'un' && e.op === '*') || e.e === 'member') return;
     throw new CompileError(e.line, `lvalue required as ${what}`);
   };
   const ty = (e: Expr): CType => {
@@ -70,6 +70,10 @@ export function check(prog: Program, builtins: Builtins) {
         lvalue(e.a, 'left operand of assignment');
         const a = ty(e.a), b = decay(ty(e.b));
         if (a.k === 'arr') throw new CompileError(e.line, `assignment to expression with array type`);
+        if (a.k === 'struct' || b.k === 'struct') {
+          if (e.op !== '=' || a !== b) throw new CompileError(e.line, `incompatible types when assigning to type '${typeName(a)}' from type '${typeName(b)}'`);
+          return a;
+        }
         if (e.op !== '=') binType(e, e.op.slice(0, -1), a, b);
         else if ((a.k === 'ptr' && b.k === 'flt') || (a.k === 'flt' && b.k === 'ptr')) throw new CompileError(e.line, `incompatible types when assigning to type '${typeName(a)}' from type '${typeName(b)}'`);
         return a;
@@ -81,12 +85,31 @@ export function check(prog: Program, builtins: Builtins) {
       }
       case 'cast': {
         const a = decay(ty(e.a));
+        if (e.t.k === 'struct' || a.k === 'struct') throw new CompileError(e.line, `conversion to or from a struct type is not allowed (casts work on scalar types only)`);
         if ((e.t.k === 'flt' && a.k === 'ptr') || (a.k === 'flt' && e.t.k === 'ptr')) throw new CompileError(e.line, `cannot convert between a pointer and a floating type`);
         return e.t;
       }
       case 'sizeofT': return T.ulong;
       case 'sizeofE': ty(e.a); return T.ulong;
       case 'comma': ty(e.a); return decay(ty(e.b));
+      case 'member': {
+        const a = ty(e.a);
+        let st: CType;
+        if (e.arrow) {
+          const d = decay(a);
+          if (d.k !== 'ptr') throw new CompileError(e.line, `invalid type argument of '->' (have '${typeName(a)}')${a.k === 'struct' ? `: ${e.a.src} is a struct, not a pointer, so use ${e.a.src}.${e.name}` : ''}`);
+          st = d.to;
+          if (st.k !== 'struct') throw new CompileError(e.line, `request for member '${e.name}' in something not a structure (have '${typeName(st)}')`);
+          if (!st.complete) throw new CompileError(e.line, `invalid use of incomplete type '${typeName(st)}'`);
+        } else {
+          st = a;
+          if (st.k === 'ptr' && st.to.k === 'struct') throw new CompileError(e.line, `'${e.a.src}' is a pointer to ${typeName(st.to)}; did you mean '${e.a.src}->${e.name}'? ('.' needs the struct itself)`);
+          if (st.k !== 'struct') throw new CompileError(e.line, `request for member '${e.name}' in something not a structure (have '${typeName(st)}')`);
+        }
+        const f = st.fields.find(x => x.name === e.name);
+        if (!f) throw new CompileError(e.line, `'${typeName(st)}' has no member named '${e.name}' (members: ${st.fields.map(x => x.name).join(', ')})`);
+        return f.t;
+      }
       case 'call': {
         e.args.forEach(ty);
         const f = prog.funcs.get(e.name);
@@ -96,6 +119,7 @@ export function check(prog: Program, builtins: Builtins) {
         }
         const b = builtins[e.name];
         if (!b) throw new CompileError(e.line, `implicit declaration of function '${e.name}' (the simulator provides ${Object.keys(builtins).join(', ')})`);
+        e.args.forEach((x, i) => { if (ty(x).k === 'struct') throw new CompileError(x.line, `argument ${i + 1} of '${e.name}' is a struct (${typeName(ty(x))}); pass a member or a pointer instead`); });
         if (b.params && e.name !== 'printf' && b.params.length !== e.args.length) throw new CompileError(e.line, `too ${e.args.length < b.params.length ? 'few' : 'many'} arguments to function '${e.name}'`);
         return b.ret;
       }

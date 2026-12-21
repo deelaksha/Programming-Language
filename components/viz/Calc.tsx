@@ -115,7 +115,7 @@ export default function CalcView({ snap, stepKey }: { snap: Snapshot; stepKey: s
 function TreeNode({ n, focus, onPick, done, order }: { n: EvalNode; focus: EvalNode; onPick: (n: EvalNode) => void; done: (n: EvalNode) => boolean; order: Map<EvalNode, number> }) {
   // operands are read before their operator; an operator not reached yet shows '?'
   const ready = n.kind !== 'skipped' && (!isOp(n) || done(n));
-  const label = n.kind === 'init' ? `${n.target?.name} =` : n.kind === 'assign' ? `${n.target?.name ?? ''} ${n.op}` : n.kind === 'lit' ? '' : n.kind === 'var' || n.kind === 'str' ? n.src
+  const label = n.kind === 'init' ? `${n.target?.name} =` : n.kind === 'assign' ? `${n.target?.name ?? ''} ${n.op}` : n.kind === 'lit' ? (/^[-\d'.]/.test(n.src) ? '' : n.src) : n.kind === 'var' || n.kind === 'str' || n.kind === 'member' ? n.src
     : n.kind === 'un' || n.kind === 'post' ? n.op.replace('pre', '') : n.kind === 'call' ? `${n.op}()` : n.kind === 'skipped' ? n.src : n.op;
   return (
     <li>
