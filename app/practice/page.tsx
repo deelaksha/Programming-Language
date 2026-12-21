@@ -4,6 +4,7 @@ import { COURSES } from '@/content/courses';
 import { exercisesOf, KIND_BLURB, KIND_LABEL, type PracticeKind } from '@/lib/practice';
 import PracticeCards from '@/components/PracticeCards';
 import LabsView from '@/components/LabsView';
+import PracticeHistory from '@/components/PracticeHistory';
 
 export const metadata = { title: 'Practice — Binary to Hardware' };
 const ALL = exercisesOf(allLessons().filter(l => l.status === 'ready'));
@@ -32,7 +33,8 @@ export default function Practice({ searchParams }: { searchParams: SP }) {
     <div className="page practice">
       <div className="page-head">
         <h1>Practice</h1>
-        <p>{ALL.length.toLocaleString('en')} exercises from the lessons, by kind, course and difficulty — plus every interactive laboratory. Answers here do not change your lesson progress.</p>
+        <p>{ALL.length.toLocaleString('en')} exercises from the lessons, by kind, course and difficulty — plus every interactive laboratory. Your answers are recorded here, apart from lesson completion: retrying never takes credit away.</p>
+        <PracticeHistory />
       </div>
       <nav className="px-kinds" aria-label="Kind of exercise">
         {KINDS.map(k => {

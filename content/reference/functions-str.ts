@@ -61,6 +61,25 @@ int main(void) {
         output: '[eth0] len=4\n',
         note: 'Checking n > 0 before s[n - 1] avoids reading before the buffer when the string is empty or all spaces.',
       },
+      {
+        title: 'Embedded zeros and the unsigned length',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char data[] = "ab\\0cd";
+    const char *empty = "";
+    printf("sizeof data    = %zu\\n", sizeof data);
+    printf("strlen(data)   = %zu\\n", strlen(data));
+    size_t last = strlen(empty) - 1;
+    printf("strlen(\\"\\") - 1 = %zu\\n", last);
+    printf("safe check     : %s\\n", strlen(empty) > 0 ? "has a last char" : "empty");
+    return 0;
+}
+`,
+        output: 'sizeof data    = 6\nstrlen(data)   = 2\nstrlen("") - 1 = 18446744073709551615\nsafe check     : empty\n',
+        note: 'strlen stops at the first \'\\0\', even inside the array. Its result is unsigned, so strlen("") - 1 wraps to SIZE_MAX instead of -1.',
+      },
     ],
     behavior: [
       'Returns the count of bytes before the first \'\\0\'; never fails and has no error value.',
@@ -115,6 +134,41 @@ int main(void) {
         output: 'too long for strcpy\nname=Etherne need=9 truncated=yes\nname=Eth8 need=4 truncated=no\n',
         note: 'snprintf wrote 7 characters plus the terminator and returned 9, the length it wanted to write.',
       },
+      {
+        title: 'Copy into a buffer that is big enough',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char dst[16];
+    const char *src = "Vlan100";
+    char *r = strcpy(dst, src);
+    printf("dst = %s\\n", dst);
+    printf("bytes written = %zu\\n", strlen(src) + 1);
+    printf("returns dest  = %s\\n", r == dst ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'dst = Vlan100\nbytes written = 8\nreturns dest  = yes\n',
+        note: 'strcpy copies the terminator too and returns dest, so 8 bytes were written for the 7-character string.',
+      },
+      {
+        title: 'Overlapping copy: strip leading spaces with memmove',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char s[] = "    indented";
+    size_t skip = strspn(s, " ");
+    /* strcpy(s, s + skip) would be undefined: the two ranges overlap */
+    memmove(s, s + skip, strlen(s + skip) + 1);
+    printf("[%s] len=%zu\\n", s, strlen(s));
+    return 0;
+}
+`,
+        output: '[indented] len=8\n',
+        note: 'strcpy(s, s + skip) looks natural but the source and destination overlap, which is undefined for strcpy. memmove with strlen + 1 moves the terminator too.',
+      },
     ],
     behavior: [
       'Returns `dest` (rarely useful; it does not tell you how many bytes were written).',
@@ -166,6 +220,55 @@ int main(void) {
         output: '97 98 0 0 0 0 0 0 \nVlan1\n',
         note: 'All 8 bytes were written. The second copy would have left name without a terminator if the last line were missing.',
       },
+      {
+        title: 'Fixed-width record fields',
+        code: `#include <stdio.h>
+#include <string.h>
+
+struct rec {
+    char tag[4] __attribute__((nonstring));   /* fixed-width, not a C string */
+    int id;
+};
+
+int main(void) {
+    struct rec r[2] = { { .id = 1 }, { .id = 2 } };
+    strncpy(r[0].tag, "ab", sizeof r[0].tag);      /* "ab\\0\\0" */
+    strncpy(r[1].tag, "WXYZ", sizeof r[1].tag);    /* all 4 bytes, no '\\0' */
+    for (int i = 0; i < 2; i++)
+        printf("%d [%.*s]\\n", r[i].id, (int)sizeof r[i].tag, r[i].tag);
+    return 0;
+}
+`,
+        output: '1 [ab]\n2 [WXYZ]\n',
+        note: 'A field that is filled completely has no \'\\0\', so print it with %.*s and an explicit width rather than %s. The GCC nonstring attribute documents this and silences -Wstringop-truncation.',
+      },
+      {
+        title: 'Detect truncation by checking the last byte',
+        code: `#include <stdio.h>
+#include <string.h>
+
+static int copy_name(char *dst, size_t size, const char *src) {
+    strncpy(dst, src, size);
+    if (dst[size - 1] != '\\0') {        /* source filled the whole buffer */
+        dst[size - 1] = '\\0';
+        return -1;
+    }
+    return 0;
+}
+
+int main(void) {
+    char name[8];
+    const char *in[] = { "Eth0", "Ethernet48" };
+    for (int i = 0; i < 2; i++) {
+        int rc = copy_name(name, sizeof name, in[i]);
+        printf("%-10s -> %-7s %s\\n", in[i], name, rc ? "truncated" : "ok");
+    }
+    return 0;
+}
+`,
+        output: 'Eth0       -> Eth0    ok\nEthernet48 -> Etherne truncated\n',
+        note: 'strncpy never reports truncation. If the last byte of the buffer is not \'\\0\' after the copy, the source did not fit.',
+      },
     ],
     behavior: [
       'Always writes exactly `n` bytes to `dest`.',
@@ -210,6 +313,48 @@ int main(void) {
 `,
         output: '/sys/class/net (14)\n/sys/class/net/ (15)\n',
         note: 'Only one byte was left before the terminator, so strncat appended just "/" and stopped.',
+      },
+      {
+        title: 'Append to an initialized buffer',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char greeting[32] = "hello";
+    strcat(greeting, ", ");
+    strcat(greeting, "world");
+    printf("%s\\n", greeting);
+    printf("used %zu of %zu bytes\\n", strlen(greeting) + 1, sizeof greeting);
+    return 0;
+}
+`,
+        output: 'hello, world\nused 13 of 32 bytes\n',
+        note: 'strcat looks for the existing \'\\0\' in dest first, so dest must already hold a string (even an empty one).',
+      },
+      {
+        title: 'Join a list without rescanning, and stop when full',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *parts[] = { "Ethernet0", "Ethernet4", "Ethernet8" };
+    char buf[24] = "";
+    size_t len = 0;
+    for (int i = 0; i < 3; i++) {
+        int n = snprintf(buf + len, sizeof buf - len, "%s%s", i ? "," : "", parts[i]);
+        if (n < 0 || (size_t)n >= sizeof buf - len) {
+            buf[len] = '\\0';                     /* drop the partial piece */
+            printf("no room for %s\\n", parts[i]);
+            break;
+        }
+        len += (size_t)n;
+    }
+    printf("%s (%zu)\\n", buf, len);
+    return 0;
+}
+`,
+        output: 'no room for Ethernet8\nEthernet0,Ethernet4 (19)\n',
+        note: 'Each strcat call walks dest from the start, so joining n pieces is O(n²). Keeping the length yourself and using snprintf at the end is linear and catches truncation.',
       },
     ],
     behavior: [
@@ -277,6 +422,24 @@ int main(void) {
 `,
         output: 'acl bgp lldp vlan \n',
       },
+      {
+        title: 'fgets keeps the newline',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char line[16];
+    if (!fgets(line, sizeof line, stdin)) return 1;
+    printf("before strip: %s\\n", strcmp(line, "yes") == 0 ? "match" : "no match");
+    line[strcspn(line, "\\n")] = '\\0';
+    printf("after strip : %s\\n", strcmp(line, "yes") == 0 ? "match" : "no match");
+    return 0;
+}
+`,
+        output: 'before strip: no match\nafter strip : match\n',
+        stdin: 'yes\n',
+        note: 'The line read by fgets is "yes\\n", so it does not equal "yes" until the newline is removed with strcspn.',
+      },
     ],
     behavior: [
       'Returns < 0 if `s1` sorts before `s2`, 0 if equal, > 0 if after. The magnitude is unspecified.',
@@ -320,6 +483,45 @@ int main(void) {
 `,
         output: 'Ethernet0    yes\nPortChannel1 no\nEthernet4    yes\nEth          no\n',
         note: '"Eth" stops at its terminator, which differs from \'e\', so it is not a match.',
+      },
+      {
+        title: 'Compare only the first n characters',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *a = "Ethernet0", *b = "Ethernet4";
+    printf("n=8: %d\\n", strncmp(a, b, 8));
+    printf("n=9: %s\\n", strncmp(a, b, 9) < 0 ? "<0" : ">=0");
+    printf("n=0: %d\\n", strncmp(a, "xyz", 0));
+    return 0;
+}
+`,
+        output: 'n=8: 0\nn=9: <0\nn=0: 0\n',
+        note: 'With n = 8 only "Ethernet" is compared, so the two names are equal; with n = 9 the \'0\' and \'4\' are compared too.',
+      },
+      {
+        title: 'Command abbreviations and the empty-prefix trap',
+        code: `#include <stdio.h>
+#include <string.h>
+
+static int naive(const char *typed, const char *cmd) {
+    return strncmp(typed, cmd, strlen(typed)) == 0;
+}
+
+static int safe(const char *typed, const char *cmd) {
+    return typed[0] != '\\0' && naive(typed, cmd);
+}
+
+int main(void) {
+    const char *in[] = { "sh", "show", "shown", "" };
+    for (int i = 0; i < 4; i++)
+        printf("%-7s naive=%d safe=%d\\n", in[i], naive(in[i], "show"), safe(in[i], "show"));
+    return 0;
+}
+`,
+        output: 'sh      naive=1 safe=1\nshow    naive=1 safe=1\nshown   naive=0 safe=0\n        naive=1 safe=0\n',
+        note: 'With n = strlen(typed), an empty input compares zero characters and matches every command. Require at least one character.',
       },
     ],
     behavior: [
@@ -367,6 +569,44 @@ int main(void) {
 `,
         output: 'key=mtu value=9100 index=3\nbasename=libc.so.6\nhas \'#\': no\n',
       },
+      {
+        title: 'Find a character and its index',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *s = "Ethernet0:up";
+    const char *p = strchr(s, ':');
+    if (p)
+        printf("':' at index %td, rest \\"%s\\"\\n", p - s, p + 1);
+    if (strchr(s, '/') == NULL)
+        printf("'/' not found\\n");
+    return 0;
+}
+`,
+        output: '\':\' at index 9, rest "up"\n\'/\' not found\n',
+        note: 'Subtracting the start pointer from the result gives the index. Always check for NULL before using the pointer.',
+      },
+      {
+        title: 'Every match, the last match, and \'\\0\'',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *s = "10.0.0.1";
+    int dots = 0;
+    for (const char *p = strchr(s, '.'); p; p = strchr(p + 1, '.'))
+        dots++;
+    printf("dots: %d\\n", dots);
+    printf("last octet: %s\\n", strrchr(s, '.') + 1);
+    const char *end = strchr(s, '\\0');
+    printf("strchr(s, '\\\\0') - s = %td, strlen = %zu\\n", end - s, strlen(s));
+    return 0;
+}
+`,
+        output: 'dots: 3\nlast octet: 1\nstrchr(s, \'\\0\') - s = 8, strlen = 8\n',
+        note: 'Searching for \'\\0\' finds the terminator itself, so strchr(s, \'\\0\') is a pointer to the end of the string, never NULL.',
+      },
     ],
     behavior: [
       'Returns a pointer to the matching byte, or NULL if absent.',
@@ -412,6 +652,47 @@ int main(void) {
 }
 `,
         output: '"up" at offset 16\n"down" appears 2 times\n"flap": not found\n',
+      },
+      {
+        title: 'Does a string contain a word?',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char *log = "link error on Ethernet8";
+    printf("has \\"error\\": %s\\n", strstr(log, "error") ? "yes" : "no");
+    printf("has \\"Error\\": %s\\n", strstr(log, "Error") ? "yes" : "no");
+    const char *p = strstr(log, "Ethernet");
+    if (p) printf("port: %s\\n", p);
+    return 0;
+}
+`,
+        output: 'has "error": yes\nhas "Error": no\nport: Ethernet8\n',
+        note: 'strstr returns NULL when the needle is absent; it is case-sensitive, so "Error" does not match "error".',
+      },
+      {
+        title: 'Overlapping matches and the empty needle',
+        code: `#include <stdio.h>
+#include <string.h>
+
+static int count(const char *hay, const char *needle, int overlap) {
+    int n = 0;
+    size_t step = overlap ? 1 : strlen(needle);
+    for (const char *p = strstr(hay, needle); p; p = strstr(p + step, needle))
+        n++;
+    return n;
+}
+
+int main(void) {
+    printf("\\"aa\\" in \\"aaaa\\": overlapping=%d, separate=%d\\n",
+           count("aaaa", "aa", 1), count("aaaa", "aa", 0));
+    const char *s = "abc";
+    printf("strstr(s, \\"\\") == s: %s\\n", strstr(s, "") == s ? "yes" : "no");
+    return 0;
+}
+`,
+        output: '"aa" in "aaaa": overlapping=3, separate=2\nstrstr(s, "") == s: yes\n',
+        note: 'Restarting at p + 1 counts overlapping matches, p + strlen(needle) does not. An empty needle matches at the very start.',
       },
     ],
     behavior: [
@@ -481,6 +762,22 @@ int main(void) {
         output: '[a][b][c]\na0,b0 c0\n',
         note: 'The second line shows the buffer afterwards: only the one delimiter right after each token became \'\\0\' (shown as 0); the skipped delimiters are untouched.',
       },
+      {
+        title: 'Split a command into words',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char line[] = "show interface status";
+    int n = 0;
+    for (char *t = strtok(line, " "); t; t = strtok(NULL, " "))
+        printf("word %d: %s\\n", ++n, t);
+    return 0;
+}
+`,
+        output: 'word 1: show\nword 2: interface\nword 3: status\n',
+        note: 'The first call passes the string, later calls pass NULL to continue where the previous one stopped.',
+      },
     ],
     behavior: [
       'Returns a pointer to the next token, or NULL when there are no more.',
@@ -530,6 +827,47 @@ int main(void) {
 `,
         output: 'bgp isis 4\n',
       },
+      {
+        title: 'Make an editable copy of a string literal',
+        code: `#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    const char *def = "eth0";
+    char *name = strdup(def);
+    if (!name) return 1;
+    name[0] = 'E';
+    printf("%s -> %s\\n", def, name);
+    free(name);
+    return 0;
+}
+`,
+        output: 'eth0 -> Eth0\n',
+        note: 'String literals are read-only; strdup gives a heap copy you can change. Every strdup needs a free.',
+      },
+      {
+        title: 'Copying the pointer is not copying the string',
+        code: `#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    char buf[16] = "up";
+    char *alias = buf;            /* same memory */
+    char *copy = strdup(buf);     /* new memory */
+    if (!copy) return 1;
+    strcpy(buf, "down");
+    printf("buf=%s alias=%s copy=%s\\n", buf, alias, copy);
+    free(copy);
+    return 0;
+}
+`,
+        output: 'buf=down alias=down copy=up\n',
+        note: 'alias points at the same bytes as buf, so it sees the change; only the strdup copy keeps the old text.',
+      },
     ],
     behavior: [
       'Returns a malloc\'d copy, or NULL with `errno = ENOMEM`.',
@@ -576,6 +914,51 @@ int main(void) {
 }
 `,
         output: '1 2 3 4\n1.0f = 0x3F800000\n',
+      },
+      {
+        title: 'Pack a header into bytes and read it back',
+        code: `#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    unsigned char buf[7];
+    uint8_t type = 3;
+    uint16_t len = 0x0102;
+    uint32_t seq = 0x0A0B0C0D;
+    memcpy(buf, &type, 1);
+    memcpy(buf + 1, &len, 2);           /* offset 1: not 2-byte aligned */
+    memcpy(buf + 3, &seq, 4);
+    for (size_t i = 0; i < sizeof buf; i++) printf("%02x ", buf[i]);
+    uint32_t back;
+    memcpy(&back, buf + 3, 4);
+    printf("\\nseq back = 0x%08X\\n", (unsigned)back);
+    return 0;
+}
+`,
+        output: '03 02 01 0d 0c 0b 0a \nseq back = 0x0A0B0C0D\n',
+        note: 'memcpy to and from a byte buffer works at any offset, where casting buf + 1 to uint16_t * would be a misaligned access. Bytes appear in host (little-endian) order.',
+      },
+      {
+        title: 'Why overlapping copies need memmove',
+        code: `#include <stdio.h>
+#include <string.h>
+
+static void forward_copy(char *d, const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+}
+
+int main(void) {
+    char a[] = "abcdef", b[] = "abcdef";
+    forward_copy(a + 2, a, 4);       /* shift right by 2, front to back */
+    memmove(b + 2, b, 4);
+    printf("forward loop: %s\\n", a);
+    printf("memmove     : %s\\n", b);
+    return 0;
+}
+`,
+        output: 'forward loop: ababab\nmemmove     : ababcd\n',
+        note: 'A forward byte loop, which is what memcpy is allowed to be, reads bytes it has already overwritten. memmove gives the intended result; memcpy on overlapping ranges is undefined, so it is not called here.',
       },
     ],
     behavior: [
@@ -630,6 +1013,40 @@ int main(void) {
 `,
         output: '10 30 40 50 \n99 10 30 40 50 \n',
       },
+      {
+        title: 'Shift bytes inside one buffer',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char s[] = "abcdef";
+    memmove(s + 2, s, 4);          /* right by 2 */
+    printf("%s\\n", s);
+    memmove(s, s + 2, 4);          /* back left by 2 */
+    printf("%s\\n", s);
+    return 0;
+}
+`,
+        output: 'ababcd\nabcdcd\n',
+        note: 'Source [0..4) and destination [2..6) overlap; memmove copies as if through a temporary buffer. Shifting back does not restore the original, because the last two bytes were never overwritten.',
+      },
+      {
+        title: 'Delete part of a string: remember the terminator',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char a[] = "ab--cd", b[] = "ab--cd";
+    memmove(a + 2, a + 4, strlen(a + 4));        /* forgot the '\\0' */
+    memmove(b + 2, b + 4, strlen(b + 4) + 1);    /* includes the '\\0' */
+    printf("without +1: %s\\n", a);
+    printf("with +1   : %s\\n", b);
+    return 0;
+}
+`,
+        output: 'without +1: abcdcd\nwith +1   : abcd\n',
+        note: 'Moving strlen bytes leaves the old terminator in place and the tail appears twice; strlen + 1 moves the \'\\0\' too.',
+      },
     ],
     behavior: [
       'Returns `dest`.',
@@ -676,6 +1093,47 @@ int main(void) {
 }
 `,
         output: '0 0 0\n-1 -1 -1\n16843009 0x01010101\n[##########]\n',
+      },
+      {
+        title: 'Zero a struct before filling it in',
+        code: `#include <stdio.h>
+#include <string.h>
+
+struct port { char name[16]; int mtu; int up; };
+
+int main(void) {
+    struct port p;
+    memset(&p, 0, sizeof p);
+    strcpy(p.name, "Ethernet0");
+    p.mtu = 9100;
+    printf("%s mtu=%d up=%d\\n", p.name, p.mtu, p.up);
+    return 0;
+}
+`,
+        output: 'Ethernet0 mtu=9100 up=0\n',
+        note: 'memset with sizeof the object clears every member and the padding, so nothing is left uninitialized.',
+      },
+      {
+        title: 'The value is converted to unsigned char',
+        code: `#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char s[4];
+    memset(s, 0x141, 3);           /* low byte 0x41 = 'A' */
+    s[3] = '\\0';
+    printf("%s\\n", s);
+    double d[2];
+    memset(d, 0, sizeof d);
+    printf("zero bytes: %.1f %.1f\\n", d[0], d[1]);
+    memset(d, 0xFF, sizeof d);
+    printf("0xFF bytes: isnan=%d\\n", isnan(d[0]) != 0);
+    return 0;
+}
+`,
+        output: 'AAA\nzero bytes: 0.0 0.0\n0xFF bytes: isnan=1\n',
+        note: 'Only the low byte of the int value is used. All-zero bytes are 0.0 for doubles, but all-0xFF bytes form a NaN.',
       },
     ],
     behavior: [
@@ -727,6 +1185,44 @@ int main(void) {
         output: 'ELF: yes\nm1 < m2\nstrcmp=0 memcmp!=0: 1\n',
         note: 'strcmp stops at the first zero and calls the arrays equal; memcmp keeps going and sees the difference.',
       },
+      {
+        title: 'Compare two arrays',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    int a[] = { 1, 2, 3 }, b[] = { 1, 2, 3 }, c[] = { 1, 2, 4 };
+    printf("a vs b: %s\\n", memcmp(a, b, sizeof a) == 0 ? "equal" : "different");
+    printf("a vs c: %s\\n", memcmp(a, c, sizeof a) == 0 ? "equal" : "different");
+    unsigned char x[] = { 0x01, 0x80 }, y[] = { 0x01, 0x7F };
+    printf("x vs y: %s\\n", memcmp(x, y, 2) > 0 ? ">0" : "<=0");
+    return 0;
+}
+`,
+        output: 'a vs b: equal\na vs c: different\nx vs y: >0\n',
+        note: 'memcmp compares bytes, so equality is exact; the sign is only meaningful for byte sequences such as unsigned char arrays.',
+      },
+      {
+        title: 'Structs with padding: equal members, different bytes',
+        code: `#include <stdio.h>
+#include <string.h>
+
+struct s { char c; int i; };            /* 3 padding bytes after c */
+
+int main(void) {
+    struct s a, b;
+    memset(&a, 0x00, sizeof a);
+    memset(&b, 0xAA, sizeof b);
+    a.c = b.c = 'x';
+    a.i = b.i = 7;
+    printf("members equal: %d\\n", a.c == b.c && a.i == b.i);
+    printf("memcmp equal : %d\\n", memcmp(&a, &b, sizeof a) == 0);
+    return 0;
+}
+`,
+        output: 'members equal: 1\nmemcmp equal : 0\n',
+        note: 'Both structs hold c=\'x\' and i=7, but the 3 padding bytes after c come from the earlier memset. Compare structs member by member.',
+      },
     ],
     behavior: [
       'Returns < 0, 0 or > 0; compares bytes as `unsigned char`.',
@@ -769,6 +1265,39 @@ int main(void) {
 }
 `,
         output: 'line has 7 bytes\nterminated: no\n',
+      },
+      {
+        title: 'Find a byte and its index',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const unsigned char pkt[] = { 0x45, 0x00, 0x7e, 0x11, 0x7e };
+    const unsigned char *p = memchr(pkt, 0x7e, sizeof pkt);
+    if (p) printf("first 0x7e at index %td\\n", p - pkt);
+    if (!memchr(pkt, 0xff, sizeof pkt)) printf("0xff not found\\n");
+    return 0;
+}
+`,
+        output: 'first 0x7e at index 2\n0xff not found\n',
+        note: 'The result points into the buffer; subtract the start to get the index. NULL means the byte is not in the first n bytes.',
+      },
+      {
+        title: 'Binary data with zero bytes: strchr stops early',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    const char data[] = { 'a', 'b', '\\0', 'c', 'd', '\\n' };
+    const char *s = strchr(data, '\\n');            /* data[2] terminates it */
+    const char *m = memchr(data, '\\n', sizeof data);
+    printf("strchr: %s\\n", s ? "found" : "not found");
+    if (m) printf("memchr: found at %td\\n", m - data);
+    return 0;
+}
+`,
+        output: 'strchr: not found\nmemchr: found at 5\n',
+        note: 'strchr stops at the \'\\0\' at index 2 and never sees the newline; memchr searches all n bytes regardless of zeros.',
       },
     ],
     behavior: [
@@ -813,6 +1342,44 @@ int main(void) {
 `,
         output: 'open failed: No such file or directory (errno 2)\nEACCES: Permission denied\nEINVAL: Invalid argument\n',
         note: 'Message text is from glibc; other C libraries may word them differently.',
+      },
+      {
+        title: 'errno 0 and unknown numbers',
+        code: `#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    printf("0     : %s\\n", strerror(0));
+    printf("ENOENT: %s\\n", strerror(ENOENT));
+    printf("9999  : %s\\n", strerror(9999));
+    return 0;
+}
+`,
+        output: '0     : Success\nENOENT: No such file or directory\n9999  : Unknown error 9999\n',
+        note: 'glibc formats numbers it does not know as "Unknown error N" instead of returning NULL.',
+      },
+      {
+        title: 'Save errno before calling anything else',
+        code: `#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    FILE *f = fopen("no/such/file", "r");
+    if (f) return 1;
+    int saved = errno;
+    long v = strtol("99999999999999999999", NULL, 10);   /* sets ERANGE */
+    printf("saved errno: %s\\n", strerror(saved));
+    printf("errno now  : %s\\n", strerror(errno));
+    printf("v == LONG_MAX: %d\\n", v == LONG_MAX);
+    return 0;
+}
+`,
+        output: 'saved errno: No such file or directory\nerrno now  : Numerical result out of range\nv == LONG_MAX: 1\n',
+        note: 'Any later call that fails, here strtol overflowing, overwrites errno. Copy it into a local right after the failure.',
       },
     ],
     behavior: [
@@ -876,6 +1443,23 @@ int main(void) {
 `,
         output: 'value=4096 rest=" bytes"\n',
       },
+      {
+        title: 'Why the unsigned char cast matters',
+        code: `#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    const char s[] = "caf\\xe9";             /* Latin-1 e-acute */
+    char c = s[3];
+    printf("as char         : %d\\n", c);
+    printf("as unsigned char: %d\\n", (unsigned char)c);
+    printf("isalpha (C locale): %d\\n", isalpha((unsigned char)c) != 0);
+    return 0;
+}
+`,
+        output: 'as char         : -23\nas unsigned char: 233\nisalpha (C locale): 0\n',
+        note: 'char is signed on x86-64, so byte 0xE9 is -23. Passing a negative value other than EOF to isalpha is undefined; the cast turns it into 233.',
+      },
     ],
     behavior: [
       'Return nonzero (any value) for true, 0 for false.',
@@ -923,6 +1507,48 @@ int main(void) {
 }
 `,
         output: 'ADMIN-UP 100G\n1 0\n',
+      },
+      {
+        title: 'One character at a time',
+        code: `#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    const char in[] = "a1Q-z";
+    for (int i = 0; in[i]; i++) {
+        unsigned char c = (unsigned char)in[i];
+        printf("%c -> %c %c\\n", c, toupper(c), tolower(c));
+    }
+    return 0;
+}
+`,
+        output: 'a -> A a\n1 -> 1 1\nQ -> Q q\n- -> - -\nz -> Z z\n',
+        note: 'Characters that are not letters come back unchanged, and the result is an int, so cast it when storing into a char.',
+      },
+      {
+        title: 'toupper returns the result, it does not change the string',
+        code: `#include <ctype.h>
+#include <stdio.h>
+
+static void title_case(char *s) {
+    int start = 1;
+    for (; *s; s++) {
+        if (start)
+            *s = (char)toupper((unsigned char)*s);
+        start = isspace((unsigned char)*s) != 0;
+    }
+}
+
+int main(void) {
+    char a[] = "hello world", b[] = "hello world";
+    int r = toupper((unsigned char)a[0]);    /* a itself is unchanged */
+    title_case(b);
+    printf("r=%c a=%s\\nb=%s\\n", r, a, b);
+    return 0;
+}
+`,
+        output: 'r=H a=hello world\nb=Hello World\n',
+        note: 'toupper takes a value and returns a new one; the string changes only when you assign the result back. Title case combines it with isspace.',
       },
     ],
     behavior: [
@@ -976,6 +1602,47 @@ int main(void) {
         output: '5.0\n1.414214\n1000\n-nan\n',
         note: 'sqrt of a negative number is NaN; glibc prints this particular NaN as "-nan" because its sign bit is set.',
       },
+      {
+        title: 'Roots of a quadratic equation',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+static void solve(double a, double b, double c) {
+    double d = b * b - 4 * a * c;
+    if (d < 0) { printf("no real roots\\n"); return; }
+    double r = sqrt(d);
+    printf("x = %g, %g\\n", (-b + r) / (2 * a), (-b - r) / (2 * a));
+}
+
+int main(void) {
+    solve(1, -3, 2);     /* (x-1)(x-2) */
+    solve(1, 2, 5);
+    return 0;
+}
+`,
+        output: 'x = 2, 1\nno real roots\n',
+        note: 'Check the discriminant before calling sqrt; a negative one means there are no real roots.',
+      },
+      {
+        title: 'Integer square root of a large number',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    long long n = 999999999999999999LL;
+    long long r = (long long)sqrt((double)n);
+    printf("from sqrt: %lld (r*r <= n: %s)\\n", r, r * r <= n ? "yes" : "no");
+    while (r * r > n) r--;
+    while ((r + 1) * (r + 1) <= n) r++;
+    printf("corrected: %lld\\n", r);
+    return 0;
+}
+`,
+        output: 'from sqrt: 1000000000 (r*r <= n: no)\ncorrected: 999999999\n',
+        note: '999999999999999999 is not representable as a double, so sqrt sees 1e18 and returns exactly 1e9, one too many. Correct the estimate with integer arithmetic.',
+      },
     ],
     behavior: [
       'Returns √x, correctly rounded.',
@@ -1022,6 +1689,43 @@ int main(void) {
         output: '2^10 = 1024\n2^-1 = 0.5\n9^0.5 = 3\n0.1^2 = 0.010000000000000002\n1000 at 5% for 10 years = 1628.89\n(-8)^(1/3) = -nan, cbrt = -2\nrounded int: 1000\n',
         note: '0.1 is not exactly representable, so its square is not exactly 0.01.',
       },
+      {
+        title: 'Decibels to a power ratio and back',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double db[] = { 3, 10, -20 };
+    for (int i = 0; i < 3; i++) {
+        double ratio = pow(10.0, db[i] / 10.0);
+        printf("%5.1f dB = x%.3f (back: %.1f dB)\\n", db[i], ratio, 10 * log10(ratio));
+    }
+    return 0;
+}
+`,
+        output: '  3.0 dB = x1.995 (back: 3.0 dB)\n 10.0 dB = x10.000 (back: 10.0 dB)\n-20.0 dB = x0.010 (back: -20.0 dB)\n',
+        note: 'A ratio of 10^(dB/10); log10 undoes it. Both come from <math.h> and need -lm.',
+      },
+      {
+        title: 'Large integer powers lose precision',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    long long exact = 1;
+    for (int i = 0; i < 39; i++) exact *= 3;
+    long long viapow = (long long)pow(3, 39);
+    printf("loop: %lld\\n", exact);
+    printf("pow : %lld\\n", viapow);
+    printf("1 << 10 = %d, pow(2, 10) = %.0f\\n", 1 << 10, pow(2, 10));
+    return 0;
+}
+`,
+        output: 'loop: 4052555153018976267\npow : 4052555153018976256\n1 << 10 = 1024, pow(2, 10) = 1024\n',
+        note: '3^39 needs 62 bits but a double has 53, so pow returns a rounded value. Multiply in an integer type when you need every digit.',
+      },
     ],
     behavior: [
       'Returns a double; `pow(x, 0)` is 1 for any x, even NaN.',
@@ -1064,6 +1768,45 @@ int main(void) {
 }
 `,
         output: 'a == b: 0\nclose : 1\nfabs(-2.5) = 2.5\nfabs(-0.0) = 0.0\n',
+      },
+      {
+        title: 'How far off is a measurement?',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double expected = 20.0;
+    double readings[] = { 19.6, 20.3, 18.9 };
+    for (int i = 0; i < 3; i++) {
+        double err = fabs(readings[i] - expected);
+        printf("%.1f off by %.1f%s\\n", readings[i], err, err > 1.0 ? " (too far)" : "");
+    }
+    return 0;
+}
+`,
+        output: '19.6 off by 0.4\n20.3 off by 0.3\n18.9 off by 1.1 (too far)\n',
+        note: 'fabs of the difference is the distance between two values, whichever is larger.',
+      },
+      {
+        title: 'INT_MIN has no positive int',
+        flags: LM,
+        code: `#include <limits.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    int v = INT_MIN;
+    printf("INT_MIN       = %d\\n", v);
+    printf("INT_MAX       = %d\\n", INT_MAX);
+    printf("fabs(INT_MIN) = %.0f\\n", fabs((double)v));
+    long long safe = -(long long)v;       /* widen before negating */
+    printf("as long long  = %lld\\n", safe);
+    return 0;
+}
+`,
+        output: 'INT_MIN       = -2147483648\nINT_MAX       = 2147483647\nfabs(INT_MIN) = 2147483648\nas long long  = 2147483648\n',
+        note: 'abs(INT_MIN) would overflow (undefined), so it is not called. Converting to double first makes the magnitude representable.',
       },
     ],
     behavior: [
@@ -1112,6 +1855,44 @@ int main(void) {
 `,
         output: '  2.5 floor=  2 ceil=  3 round=  3 trunc=  2 int=2\n -2.5 floor= -3 ceil= -2 round= -3 trunc= -2 int=-2\n  2.7 floor=  2 ceil=  3 round=  3 trunc=  2 int=2\n -2.2 floor= -3 ceil= -2 round= -2 trunc= -2 int=-2\ntotal 59.97\npages for 101 items, 20 per page: 6\n',
       },
+      {
+        title: 'Buckets and page counts',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double latency[] = { 3.2, 17.9, 20.0, 29.99 };
+    for (int i = 0; i < 4; i++)
+        printf("%5.2f ms -> bucket %2.0f-%2.0f\\n", latency[i],
+               floor(latency[i] / 10) * 10, floor(latency[i] / 10) * 10 + 10);
+    double items = 25, per_page = 10;
+    printf("pages: %.0f\\n", ceil(items / per_page));
+    return 0;
+}
+`,
+        output: ' 3.20 ms -> bucket  0-10\n17.90 ms -> bucket 10-20\n20.00 ms -> bucket 20-30\n29.99 ms -> bucket 20-30\npages: 3\n',
+        note: 'floor maps a value to the start of its bucket; ceil counts the pages needed for the last partial page.',
+      },
+      {
+        title: 'Integer division happens first',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    int items = 25, per_page = 10;
+    printf("ceil(25 / 10)       = %.0f\\n", ceil(items / per_page));
+    printf("ceil(25 / 10.0)     = %.0f\\n", ceil(items / (double)per_page));
+    printf("integer (a+b-1)/b   = %d\\n", (items + per_page - 1) / per_page);
+    double x = (0.7 + 0.1) * 10;
+    printf("floor(%.17g) = %.0f\\n", x, floor(x));
+    return 0;
+}
+`,
+        output: 'ceil(25 / 10)       = 2\nceil(25 / 10.0)     = 3\ninteger (a+b-1)/b   = 3\nfloor(7.9999999999999991) = 7\n',
+        note: '25 / 10 is integer division and already gives 2 before ceil sees it. Also, (0.7 + 0.1) * 10 is just below 8, so floor gives 7.',
+      },
     ],
     behavior: [
       'All return a double; values already integral (and NaN/infinity) are returned unchanged.',
@@ -1159,6 +1940,43 @@ int main(void) {
 `,
         output: '1 -1 1 1.5\nint: 1 -1\nwrap: 10 270 0\nfmod(1, 0.1) = 0.09999999999999995\n',
       },
+      {
+        title: 'Split a duration into minutes and seconds',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double t = 125.75;                       /* seconds */
+    double minutes = floor(t / 60);
+    double seconds = fmod(t, 60);
+    printf("%.2f s = %.0f min %.2f s\\n", t, minutes, seconds);
+    printf("fmod(7.5, 2) = %g\\n", fmod(7.5, 2));
+    return 0;
+}
+`,
+        output: '125.75 s = 2 min 5.75 s\nfmod(7.5, 2) = 1.5\n',
+        note: 'fmod works on fractional values where % only accepts integers.',
+      },
+      {
+        title: 'fmod versus remainder, and a zero divisor',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    printf("fmod(7, 4)      = %g\\n", fmod(7, 4));
+    printf("remainder(7, 4) = %g\\n", remainder(7, 4));
+    printf("fmod(5, 4)      = %g\\n", fmod(5, 4));
+    printf("remainder(5, 4) = %g\\n", remainder(5, 4));
+    double zero = 0.0;
+    printf("isnan(fmod(5, 0)) = %d\\n", isnan(fmod(5, zero)) != 0);
+    return 0;
+}
+`,
+        output: 'fmod(7, 4)      = 3\nremainder(7, 4) = -1\nfmod(5, 4)      = 1\nremainder(5, 4) = 1\nisnan(fmod(5, 0)) = 1\n',
+        note: 'fmod truncates the quotient, remainder rounds it to nearest, so remainder(7, 4) is -1. A zero divisor gives NaN, not a crash.',
+      },
     ],
     behavior: [
       'Returns x − trunc(x/y)·y, exact, with the sign of x.',
@@ -1203,6 +2021,50 @@ int main(void) {
 }
 `,
         output: 'inf -inf inf\nisinf=1 isnan=1\nNAN == NAN: 0, x != x: 1\nisnan(inf - inf) = 1\nisfinite(1e308 * 10) = 0\n',
+      },
+      {
+        title: 'Skip missing samples marked as NaN',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double v[] = { 1.5, NAN, 2.5, NAN, 5.0 };
+    double sum = 0, naive = 0;
+    int n = 0;
+    for (int i = 0; i < 5; i++) {
+        naive += v[i];
+        if (isnan(v[i])) continue;
+        sum += v[i];
+        n++;
+    }
+    printf("naive sum: %f\\n", naive);
+    printf("average of %d: %.2f\\n", n, sum / n);
+    return 0;
+}
+`,
+        output: 'naive sum: nan\naverage of 3: 3.00\n',
+        note: 'One NaN in a sum makes the whole sum NaN, so filter with isnan before adding.',
+      },
+      {
+        title: 'NaN poisons comparisons: a > b ? a : b vs fmax',
+        flags: LM,
+        code: `#include <math.h>
+#include <stdio.h>
+
+static double max2(double a, double b) { return a > b ? a : b; }
+
+int main(void) {
+    double n = NAN;
+    printf("max2(NaN, 3) = %g\\n", max2(n, 3));
+    printf("max2(3, NaN) = %g\\n", max2(3, n));
+    printf("fmax(NaN, 3) = %g\\n", fmax(n, 3));
+    printf("NaN < 3: %d, NaN >= 3: %d\\n", n < 3, n >= 3);
+    return 0;
+}
+`,
+        output: 'max2(NaN, 3) = 3\nmax2(3, NaN) = nan\nfmax(NaN, 3) = 3\nNaN < 3: 0, NaN >= 3: 0\n',
+        note: 'Every comparison with NaN is false, so the result of the ternary depends on argument order. fmax ignores a NaN argument.',
       },
     ],
     behavior: [
@@ -1272,6 +2134,25 @@ int main(void) {
 }
 `,
         output: 'calls = 0\n',
+      },
+      {
+        title: 'A failed assert aborts without flushing stdout',
+        code: `#include <assert.h>
+#include <stdio.h>
+
+static int count = 0;
+
+int main(void) {
+    printf("checking...\\n");
+    fflush(stdout);                 /* without this the line is lost */
+    printf("this line is never flushed\\n");
+    assert(count > 0);
+    printf("not reached\\n");
+    return 0;
+}
+`,
+        output: 'checking...\n',
+        note: 'The message "Assertion `n > 0\' failed" goes to stderr and abort() skips stdio flushing, so only output flushed before the assert reaches the pipe.',
       },
     ],
     behavior: [
@@ -1348,6 +2229,32 @@ int main(void) {
 `,
         output: '2 Ethernet4\n1 Ethernet0\n',
       },
+      {
+        title: 'Table-driven field access',
+        code: `#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+struct port { char name[12]; int mtu; int speed; };
+
+static const struct { const char *key; size_t off; } fields[] = {
+    { "mtu", offsetof(struct port, mtu) },
+    { "speed", offsetof(struct port, speed) },
+};
+
+int main(void) {
+    struct port p = { "Ethernet0", 9100, 100000 };
+    for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
+        int v;
+        memcpy(&v, (char *)&p + fields[i].off, sizeof v);
+        printf("%-5s @%zu = %d\\n", fields[i].key, fields[i].off, v);
+    }
+    return 0;
+}
+`,
+        output: 'mtu   @12 = 9100\nspeed @16 = 100000\n',
+        note: 'Storing offsetof values in a table lets one loop print any int field without naming it in code, the way config parsers map keys to struct members.',
+      },
     ],
     behavior: [
       'Expands to an integer constant expression of type `size_t`.',
@@ -1422,6 +2329,24 @@ int main(void) {
 `,
         output: 'missing file (ENOENT = 2)\n',
       },
+      {
+        title: 'Successful calls do not clear errno',
+        code: `#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    FILE *f = fopen("missing.txt", "r");
+    if (f) return 1;
+    printf("after failed fopen     : errno=%d\\n", errno);
+    long v = strtol("42", NULL, 10);
+    printf("after strtol(\\"42\\")=%ld : errno=%d (stale)\\n", v, errno);
+    return 0;
+}
+`,
+        output: 'after failed fopen     : errno=2\nafter strtol("42")=42 : errno=2 (stale)\n',
+        note: 'No library function sets errno to 0, so after a success errno can still hold an old value. Only read it after a call reports failure.',
+      },
     ],
     behavior: [
       'Set to a positive value on failure by functions documented to do so; never set to 0 by any library function.',
@@ -1491,6 +2416,28 @@ int main(void) {
 }
 `,
         output: '1970-01-01 00:00:00 UTC\n2023-11-14 22:13:20 UTC\n',
+      },
+      {
+        title: 'mktime normalizes out-of-range fields',
+        code: `#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+int main(void) {
+    if (setenv("TZ", "UTC", 1) != 0) return 1;
+    tzset();
+    struct tm t = { .tm_year = 2024 - 1900, .tm_mon = 0, .tm_mday = 32, .tm_hour = 12 };
+    time_t when = mktime(&t);
+    if (when == (time_t)-1) return 1;
+    char buf[32];
+    strftime(buf, sizeof buf, "%Y-%m-%d %A", &t);
+    printf("%s, epoch %lld\\n", buf, (long long)when);
+    return 0;
+}
+`,
+        output: '2024-02-01 Thursday, epoch 1706788800\n',
+        note: 'January 32 becomes February 1 and tm_wday is filled in. TZ is set to UTC so local time cannot change the result.',
       },
     ],
     behavior: [

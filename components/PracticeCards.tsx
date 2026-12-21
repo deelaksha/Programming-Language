@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { QuizQuestion, Rich } from './LessonView';
 import type { Exercise } from '@/lib/practice';
+import { recordPractice } from '@/lib/progress';
 import { KIND_LABEL } from '@/lib/practice';
 import Icon from './ui/Icon';
 
@@ -38,14 +39,15 @@ function PracticalCard({ x }: { x: Exercise }) {
   const [a, setA] = useState('');
   const [res, setRes] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [hint, setHint] = useState(false);
+  const check = () => { const ok = p.accept.some(v => norm(v) === norm(a)); setRes(ok ? 'right' : 'wrong'); recordPractice(x.key, ok); };
   return (
     <article className="px-card">
       <Source x={x} />
       <p className="px-q"><Rich text={p.task} /></p>
       <div className="answer">
-        <input value={a} onChange={e => { setA(e.target.value); setRes('idle'); }} onKeyDown={e => e.key === 'Enter' && a.trim() && setRes(p.accept.some(v => norm(v) === norm(a)) ? 'right' : 'wrong')}
+        <input value={a} onChange={e => { setA(e.target.value); setRes('idle'); }} onKeyDown={e => e.key === 'Enter' && a.trim() && check()}
           placeholder="Your answer" aria-label="Your answer" aria-invalid={res === 'wrong'} />
-        <button className="primary small" disabled={!a.trim()} onClick={() => setRes(p.accept.some(v => norm(v) === norm(a)) ? 'right' : 'wrong')}>Check</button>
+        <button className="primary small" disabled={!a.trim()} onClick={() => check()}>Check</button>
         <button className="ghost small" onClick={() => setHint(true)} disabled={hint}><Icon name="bulb" size={14} />Hint</button>
       </div>
       <div aria-live="polite">
@@ -61,7 +63,7 @@ export default function PracticeCards({ items }: { items: Exercise[] }) {
   return (
     <div className="px-list">
       {items.map(x => x.quiz ? (
-        <article key={x.key} className="px-card quiz"><Source x={x} /><QuizQuestion q={x.quiz} /></article>
+        <article key={x.key} className="px-card quiz"><Source x={x} /><QuizQuestion q={x.quiz} onAnswer={ok => recordPractice(x.key, ok)} /></article>
       ) : x.debug ? <BugCard key={x.key} x={x} /> : <PracticalCard key={x.key} x={x} />)}
     </div>
   );

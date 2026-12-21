@@ -2112,3 +2112,19 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .cur-legacy td, .cur-legacy th { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
 .pg-intro { max-width: 760px; }
 .m15-trace summary { min-height: 0; }
+.px-hist { margin-top: var(--s2); }
+.home-hero .search.hero { margin-top: var(--s3); }
+.first-steps { max-width: 70ch; }
+.band { margin-top: var(--s5); }
+.band-h { font-size: 18px; margin: 0 0 var(--s3); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.band-h small { font-weight: 400; color: var(--text-2); font-size: 14px; }
+.greet .greet-name { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.greet .greet-name input { font-size: 16px; max-width: 260px; }
+.greet-src, .greet-out { margin: 0; padding: 12px 14px; border-radius: var(--r); font-size: 15px; overflow-x: auto; max-width: 100%; }
+.greet-src { background: var(--code-bg); border: 1px solid var(--border); }
+.greet-out { background: var(--term-bg); color: var(--term-text); min-height: 48px; }
+.greet-run { display: flex; flex-direction: column; gap: var(--s2); align-items: flex-start; min-width: 0; }
+.more-ex > summary { cursor: pointer; list-style: revert; }
+.more-ex > summary h2 { display: inline; font-size: 22px; }
+/* prose never pushes the page sideways: an unbreakable token (a long number, path or identifier) wraps as a last resort */
+p, li, dd, td, th, figcaption, summary, blockquote, .lsec-lead { overflow-wrap: break-word; }

@@ -44,6 +44,21 @@ int main(void) {
         output: '3 items: 8 31 10\n',
         note: '%i treats a leading 0 as octal and 0x as hex; %d reads 010 as ten.',
       },
+      {
+        title: 'Print an int',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int ports = 48;
+    int vlan = -1;
+    printf("ports: %d\\n", ports);
+    printf("vlan: %d\\n", vlan);
+    printf("%d + %d = %d\\n", ports, 4, ports + 4);
+    return 0;
+}
+`,
+        output: 'ports: 48\nvlan: -1\n48 + 4 = 52\n',
+      },
     ],
     behavior: [
       'Argument type: `int` (after promotion of char and short). With `l`, `ll`, `j`, `z`, `t`, `h`, `hh` the type changes; see the length modifier entry.',
@@ -88,6 +103,39 @@ int main(void) {
 `,
         output: '4294967295\n4000000000\n40 bytes\n[     255]\n',
       },
+      {
+        title: 'Interface counters in columns',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *ifname[] = {"eth0", "eth1", "lo"};
+    unsigned rx[] = {4000000000u, 1532u, 87u};
+    unsigned drops[] = {12u, 0u, 0u};
+    printf("%-5s %10s %6s\\n", "IF", "RX", "DROPS");
+    for (int i = 0; i < 3; i++)
+        printf("%-5s %10u %6u\\n", ifname[i], rx[i], drops[i]);
+    return 0;
+}
+`,
+        output: 'IF            RX  DROPS\neth0  4000000000     12\neth1        1532      0\nlo            87      0\n',
+        note: '4000000000 does not fit in an `int`; as `unsigned` it does, and `%u` prints it correctly.',
+      },
+      {
+        title: 'A counter delta across wraparound',
+        code: `#include <stdio.h>
+
+int main(void) {
+    unsigned before = 4294967290u;      /* 32-bit counter near its limit */
+    unsigned after = before + 10u;      /* wraps past 4294967295 to 4 */
+    printf("before=%u after=%u\\n", before, after);
+    printf("delta=%u\\n", after - before);
+    printf("as %%d: %d\\n", (int)before);
+    return 0;
+}
+`,
+        output: 'before=4294967290 after=4\ndelta=10\nas %d: -6\n',
+        note: 'Unsigned arithmetic wraps modulo 2³², so `after - before` is still 10. Converting 4294967290 to `int` gives -6 (implementation-defined; glibc on x86-64 Linux).',
+      },
     ],
     behavior: [
       'Argument type: `unsigned int`; `%hhu` and `%hu` convert the promoted int back to unsigned char/short before printing.',
@@ -124,6 +172,36 @@ int main(void) {
 }
 `,
         output: '644 0644 0004\n755 0755 0005\n600 0600 0000\n10 0\n',
+      },
+      {
+        title: 'One number in three bases',
+        code: `#include <stdio.h>
+
+int main(void) {
+    unsigned n = 64;
+    printf("decimal %u\\n", n);
+    printf("octal   %o\\n", n);
+    printf("hex     %x\\n", n);
+    return 0;
+}
+`,
+        output: 'decimal 64\noctal   100\nhex     40\n',
+      },
+      {
+        title: 'Decimal 755 is not mode 0755',
+        code: `#include <stdio.h>
+
+int main(void) {
+    unsigned wrong = 755, right = 0755, parsed;
+    printf("wrong: %o\\n", wrong);
+    printf("right: %o (decimal %u)\\n", right, right);
+    if (sscanf("644", "%o", &parsed) == 1)
+        printf("parsed \\"644\\" with %%o: %u decimal, %o octal\\n", parsed, parsed);
+    return 0;
+}
+`,
+        output: 'wrong: 1363\nright: 755 (decimal 493)\nparsed "644" with %o: 420 decimal, 644 octal\n',
+        note: 'Without the leading 0 the constant is decimal, and `%o` exposes the mistake. scanf `%o` reads the digits as octal even without a leading 0.',
       },
     ],
     behavior: [
@@ -180,6 +258,20 @@ int main(void) {
 `,
         output: '6 fields\n00-1A-2B-3C-4D-5E\n',
         note: 'scanf hex input is case-insensitive; the output case is chosen by x or X.',
+      },
+      {
+        title: 'Print a value in hex',
+        code: `#include <stdio.h>
+
+int main(void) {
+    unsigned flags = 0x2a;
+    printf("%x\\n", flags);
+    printf("%X\\n", 48879u);
+    printf("0x%04x\\n", flags);
+    return 0;
+}
+`,
+        output: '2a\nBEEF\n0x002a\n',
       },
     ],
     behavior: [
@@ -244,6 +336,20 @@ int main(void) {
 `,
         output: 'item         amount\nwidget       59.97\nas float      59.97\n',
       },
+      {
+        title: 'Default precision is six digits',
+        code: `#include <stdio.h>
+
+int main(void) {
+    double temp = 21.5;
+    printf("%f\\n", temp);
+    printf("%.1f C\\n", temp);
+    printf("%8.2f|\\n", temp);
+    return 0;
+}
+`,
+        output: '21.500000\n21.5 C\n   21.50|\n',
+      },
     ],
     behavior: [
       'Argument type: `double` (float is promoted); `long double` with `%Lf`.',
@@ -286,6 +392,36 @@ int main(void) {
 `,
         output: '1.234568e+04\n1.23e-04\n6.022141E+23\n0.000000e+00\n5e+00 5.e+00\n1.000000e-300\n',
       },
+      {
+        title: 'Link rates in scientific notation',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *link[] = {"serial", "fast-eth", "10G", "400G"};
+    double bps[] = {9600, 1e8, 1e10, 4e11};
+    for (int i = 0; i < 4; i++)
+        printf("%-9s %.2e bit/s\\n", link[i], bps[i]);
+    return 0;
+}
+`,
+        output: 'serial    9.60e+03 bit/s\nfast-eth  1.00e+08 bit/s\n10G       1.00e+10 bit/s\n400G      4.00e+11 bit/s\n',
+        note: 'Every value takes the same width, which keeps very different magnitudes aligned.',
+      },
+      {
+        title: 'Rounding can carry into the exponent',
+        code: `#include <stdio.h>
+
+int main(void) {
+    printf("%.2e\\n", 9.994);
+    printf("%.2e\\n", 9.996);
+    printf("%e\\n", 1e100);
+    printf("%e\\n", 0.0);
+    return 0;
+}
+`,
+        output: '9.99e+00\n1.00e+01\n1.000000e+100\n0.000000e+00\n',
+        note: '9.996 rounds to 10.0, so the mantissa becomes 1.00 and the exponent goes up by one. The exponent has at least two digits and grows to three when needed.',
+      },
     ],
     behavior: [
       'Argument type: `double`; `long double` with `%Le`.',
@@ -323,6 +459,35 @@ int main(void) {
 }
 `,
         output: '100000\n1e+06\n0.0001\n1e-05\n3.14159\n2.5\n2.50000 1.23e+03 1E-10\n0.10000000000000001\n',
+      },
+      {
+        title: '%g drops trailing zeros',
+        code: `#include <stdio.h>
+
+int main(void) {
+    printf("%g\\n", 2.5);
+    printf("%g\\n", 100.0);
+    printf("%g\\n", 0.125);
+    printf("%f\\n", 2.5);
+    return 0;
+}
+`,
+        output: '2.5\n100\n0.125\n2.500000\n',
+      },
+      {
+        title: 'Compact sensor log with %.4g',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *name[] = {"temp", "volts", "leak_A", "count"};
+    double v[] = {41.25, 3.3, 0.0000123, 1234567.0};
+    for (int i = 0; i < 4; i++)
+        printf("%s=%.4g\\n", name[i], v[i]);
+    return 0;
+}
+`,
+        output: 'temp=41.25\nvolts=3.3\nleak_A=1.23e-05\ncount=1.235e+06\n',
+        note: '%.4g keeps four significant digits and picks the shorter style for each value.',
       },
     ],
     behavior: [
@@ -364,6 +529,42 @@ int main(void) {
         output: '0x1.999999999999ap-4\n0x1p+0 0x1p-1\n0X1.FEP+7\n0x1.555p-2\n0x1.3333333333334p-2\n0x1.3333333333333p-2\n',
         note: '0.1 + 0.2 and 0.3 differ in the last bit of the mantissa.',
       },
+      {
+        title: 'Round-trip a double exactly through text',
+        code: `#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    double x = 1.0 / 3;
+    char buf[64];
+    snprintf(buf, sizeof buf, "%a", x);
+    double y = strtod(buf, NULL);
+    printf("text: %s\\n", buf);
+    printf("exact: %s\\n", x == y ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'text: 0x1.5555555555555p-2\nexact: yes\n',
+        note: 'Hex float text holds every bit of the mantissa, so strtod gets the same double back. The text form is glibc on x86-64 Linux.',
+      },
+      {
+        title: 'Why 0.1 summed ten times is not 1.0',
+        code: `#include <stdio.h>
+
+int main(void) {
+    double sum = 0.0;
+    for (int i = 0; i < 10; i++)
+        sum += 0.1;
+    printf("%%.1f: %.1f\\n", sum);
+    printf("%%a:   %a\\n", sum);
+    printf("1.0:  %a\\n", 1.0);
+    printf("equal: %s\\n", sum == 1.0 ? "yes" : "no");
+    return 0;
+}
+`,
+        output: '%.1f: 1.0\n%a:   0x1.fffffffffffffp-1\n1.0:  0x1p+0\nequal: no\n',
+        note: '%.1f hides the error; %a shows the mantissa one step below 1.0. Hex digit layout is glibc on x86-64 Linux.',
+      },
     ],
     behavior: [
       'Argument type: `double`; `long double` with `%La` (on x86-64 glibc prints the 80-bit format with a leading hex digit other than 1: `%La` of 0.1L is `0xc.ccccccccccccccdp-7`).',
@@ -403,6 +604,37 @@ int main(void) {
 }
 `,
         output: '[A][  B][C  ]\nHi!\nabcde\n',
+      },
+      {
+        title: 'Printable bytes, dots for the rest',
+        code: `#include <stdio.h>
+#include <ctype.h>
+
+int main(void) {
+    unsigned char pkt[] = {'G', 'E', 'T', ' ', '/', 0x0d, 0x0a, 0x00, 0x7f, 'o', 'k'};
+    for (size_t i = 0; i < sizeof pkt; i++)
+        printf("%c", isprint(pkt[i]) ? pkt[i] : '.');
+    printf("\\n");
+    return 0;
+}
+`,
+        output: 'GET /....ok\n',
+        note: 'This is the right-hand column of every hex dump: control bytes become `.` so they cannot disturb the terminal.',
+      },
+      {
+        title: '%c prints one byte of its int',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int big = 0x141;          /* 321: does not fit in a byte */
+    printf("[%c]\\n", big);
+    printf("[%c]\\n", 'A' + 25);
+    printf("[%d]\\n", 'A');
+    return 0;
+}
+`,
+        output: '[A]\n[Z]\n[65]\n',
+        note: 'The int argument is converted to `unsigned char`, so 0x141 prints as 0x41, `A`. `%d` on a character shows its code instead.',
       },
     ],
     behavior: [
@@ -523,6 +755,42 @@ int main(void) {
 `,
         output: '0x1000\n0x1000\n(nil)\n[      0x1000]\n0x1000\n',
       },
+      {
+        title: 'A register map at fixed addresses',
+        code: `#include <stdio.h>
+#include <stdint.h>
+
+int main(void) {
+    uintptr_t base = 0x40021000;
+    const char *reg[] = {"CTRL", "STATUS", "DATA"};
+    for (int i = 0; i < 3; i++) {
+        void *addr = (void *)(base + 4u * (uintptr_t)i);
+        printf("%-6s %p\\n", reg[i], addr);
+    }
+    return 0;
+}
+`,
+        output: 'CTRL   0x40021000\nSTATUS 0x40021004\nDATA   0x40021008\n',
+        note: 'Turning an integer into a pointer is implementation-defined; glibc on x86-64 Linux prints it as lowercase hex with 0x. Addresses of real objects change between runs, so they are not printed here.',
+      },
+      {
+        title: 'Read a pointer back with scanf %p',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int x = 5;
+    char buf[32];
+    void *back = NULL;
+    snprintf(buf, sizeof buf, "%p", (void *)&x);
+    int n = sscanf(buf, "%p", &back);
+    printf("prefix: %.2s\\n", buf);
+    printf("items: %d, same pointer: %s\\n", n, back == (void *)&x ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'prefix: 0x\nitems: 1, same pointer: yes\n',
+        note: 'The address itself differs on every run (ASLR), so only facts that do not change are printed. scanf `%p` takes a `void **`.',
+      },
     ],
     behavior: [
       'Argument type: `void *`.',
@@ -580,6 +848,23 @@ int main(void) {
         output: 'n=1 v=123 used=3 rest=abc\n',
         note: 'The return value is 1: %n does not count as an assigned item.',
       },
+      {
+        title: 'Underline a heading of any length',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *host = "switch-07";
+    int ports = 48, len = 0;
+    printf("%s: %d ports%n\\n", host, ports, &len);
+    for (int i = 0; i < len; i++)
+        putchar('=');
+    putchar('\\n');
+    return 0;
+}
+`,
+        output: 'switch-07: 48 ports\n===================\n',
+        note: '%n stores how many characters this printf call has produced so far; it prints nothing itself.',
+      },
     ],
     behavior: [
       'Argument type: `int *` (or the pointer type selected by the length modifier).',
@@ -618,6 +903,36 @@ int main(void) {
 }
 `,
         output: 'Progress: 75%\n[ 99.5%]\n1 42\n',
+      },
+      {
+        title: 'A literal percent sign',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int used = 37;
+    printf("disk used: %d%%\\n", used);
+    printf("100%%\\n");
+    return 0;
+}
+`,
+        output: 'disk used: 37%\n100%\n',
+      },
+      {
+        title: 'Build a format with %%',
+        code: `#include <stdio.h>
+
+int main(void) {
+    char fmt[32];
+    int width = 8;
+    snprintf(fmt, sizeof fmt, "[%%-%ds] %%d%%%%\\n", width);
+    printf("format is: %s", fmt);
+    printf(fmt, "cpu", 93);
+    printf(fmt, "memory", 41);
+    return 0;
+}
+`,
+        output: 'format is: [%-8s] %d%%\n[cpu     ] 93%\n[memory  ] 41%\n',
+        note: 'Each layer of formatting turns `%%` into `%`, so a percent that must survive two printf calls is written `%%%%`.',
       },
     ],
     behavior: [
@@ -660,6 +975,39 @@ int main(void) {
 `,
         output: '[42    ][    42]\n[+42][-42][ 42][-42]\n[010][0xff][0XFF]\n[000042][-00042][0x000f]\n[3.][3][3.00000]\n',
         note: 'Zero padding goes after the sign and after the 0x prefix.',
+      },
+      {
+        title: 'Temperature changes with a forced sign',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *room[] = {"lab", "server", "office"};
+    double delta[] = {1.5, -0.25, 0.0};
+    for (int i = 0; i < 3; i++)
+        printf("%-7s %+6.2f C\\n", room[i], delta[i]);
+    return 0;
+}
+`,
+        output: 'lab      +1.50 C\nserver   -0.25 C\noffice   +0.00 C\n',
+        note: '`+` shows the sign even on positive values and zero, so the column reads as a change.',
+      },
+      {
+        title: 'When flags are ignored',
+        code: `#include <stdio.h>
+
+int main(void) {
+    /* formats kept in a table, as a program might choose them at run time */
+    const char *fmt[] = {"[%#x]", "[%06.3d]", "[%-06d]", "[%+u]"};
+    for (int i = 0; i < 4; i++) {
+        printf("%-9s -> ", fmt[i]);
+        printf(fmt[i], i == 0 ? 0 : 7);
+        printf("\\n");
+    }
+    return 0;
+}
+`,
+        output: '[%#x]     -> [0]\n[%06.3d]  -> [   007]\n[%-06d]   -> [7     ]\n[%+u]     -> [7]\n',
+        note: '`#` adds no 0x to zero; `0` is ignored when a precision or `-` is present; `+` does nothing for unsigned conversions. gcc warns about these combinations when the format is a literal.',
       },
     ],
     behavior: [
@@ -720,6 +1068,21 @@ int main(void) {
 `,
         output: 'cpu    :    93\nmemory :  4096\ndisk   :   512\n',
       },
+      {
+        title: 'Width never truncates',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *name[] = {"ge", "Ethernet48", "lo"};
+    for (int i = 0; i < 3; i++)
+        printf("[%6s] [%.6s]\\n", name[i], name[i]);
+    printf("[%2d]\\n", 2024);
+    return 0;
+}
+`,
+        output: '[    ge] [ge]\n[Ethernet48] [Ethern]\n[    lo] [lo]\n[2024]\n',
+        note: 'A width is a minimum; a longer value breaks the column. To cut a string, add a precision as in `%.6s`.',
+      },
     ],
     behavior: [
       'Width is counted in bytes, including sign, `0x` prefix and decimal point.',
@@ -779,6 +1142,20 @@ int main(void) {
 `,
         output: 'method=GET\npath=/index.html\nversion=HTTP/1.1\n',
       },
+      {
+        title: 'Two decimal places',
+        code: `#include <stdio.h>
+
+int main(void) {
+    double price = 4.5;
+    printf("%.2f\\n", price);
+    printf("%.2f\\n", 19.999);
+    printf("%.0f\\n", 2.7);
+    return 0;
+}
+`,
+        output: '4.50\n20.00\n3\n',
+      },
     ],
     behavior: [
       'For integers, a precision turns off the `0` flag; `%.0d` of 0 prints no digits at all.',
@@ -825,6 +1202,39 @@ int main(void) {
         output: '-1 -2 -3 -4 -5 6 -7 8.500000\n34 2345\n40 5\n',
         note: 'hh and h convert the promoted int back to char or short before printing, so only the low byte or half is shown.',
       },
+      {
+        title: 'Traffic totals past 32 bits',
+        code: `#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    unsigned long long packets = 3000000, bytes = packets * 1500;
+    const char *name = "Ethernet12";
+    size_t len = strlen(name);
+    printf("%s (%zu chars)\\n", name, len);
+    printf("packets=%llu bytes=%llu\\n", packets, bytes);
+    printf("as unsigned int: %u\\n", (unsigned)bytes);
+    return 0;
+}
+`,
+        output: 'Ethernet12 (10 chars)\npackets=3000000 bytes=4500000000\nas unsigned int: 205032704\n',
+        note: 'Cast to 32 bits, 4500000000 wraps modulo 2³²; `%llu` needs an `unsigned long long` argument to print the whole value.',
+      },
+      {
+        title: 'scanf needs the exact size: %hhu',
+        code: `#include <stdio.h>
+
+int main(void) {
+    unsigned char ttl = 0, hops = 0;
+    int n = sscanf("64 17", "%hhu %hhu", &ttl, &hops);
+    printf("%d items: ttl=%u hops=%u\\n", n, ttl, hops);
+    printf("%hhd\\n", 200);
+    return 0;
+}
+`,
+        output: '2 items: ttl=64 hops=17\n-56\n',
+        note: 'With plain `%u` scanf would write 4 bytes into each 1-byte variable and overwrite its neighbour. In printf, `%hhd` converts the int 200 to signed char: -56 (glibc on x86-64 Linux).',
+      },
     ],
     behavior: [
       'On x86-64 Linux: `long` and `size_t` are 64 bits, `int` is 32, `long double` is the 80-bit x87 format padded to 16 bytes.',
@@ -864,6 +1274,41 @@ int main(void) {
 }
 `,
         output: 'hello world\n255 in hex is ff, octal 377\n[    42]\n',
+      },
+      {
+        title: 'One argument list, three date orders',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int y = 2024, m = 3, d = 15;
+    const char *iso = "%1$04d-%2$02d-%3$02d\\n";
+    const char *us = "%2$02d/%3$02d/%1$04d\\n";
+    const char *eu = "%3$02d.%2$02d.%1$04d\\n";
+    printf(iso, y, m, d);
+    printf(us, y, m, d);
+    printf(eu, y, m, d);
+    return 0;
+}
+`,
+        output: '2024-03-15\n03/15/2024\n15.03.2024\n',
+        note: 'Translations use this: the code passes the arguments in one order and each language\'s format string picks them in its own order.',
+      },
+      {
+        title: 'Reuse a value for width and text',
+        code: `#include <stdio.h>
+
+int main(void) {
+    const char *col[] = {"name", "port", "status"};
+    int w = 8;
+    for (int i = 0; i < 3; i++)
+        printf("|%1$-*2$s", col[i], w);
+    printf("|\\n");
+    printf("%1$s is %2$d characters wide, %1$s\\n", "column", w);
+    return 0;
+}
+`,
+        output: '|name    |port    |status  |\ncolumn is 8 characters wide, column\n',
+        note: 'Once one conversion uses `n$`, every conversion in that format must, including the `*` width (`*2$`).',
       },
     ],
     behavior: [
@@ -923,6 +1368,22 @@ int main(void) {
 }
 `,
         output: '4: C0A801FE\n',
+      },
+      {
+        title: 'Packet header fields',
+        code: `#include <stdio.h>
+#include <inttypes.h>
+
+int main(void) {
+    uint16_t sport = 49152, dport = 443;
+    uint32_t seq = 3000000000u;
+    uint8_t flags = 0x12;
+    printf("%" PRIu16 " -> %" PRIu16 "\\n", sport, dport);
+    printf("seq=%" PRIu32 " flags=0x%02" PRIx8 "\\n", seq, flags);
+    return 0;
+}
+`,
+        output: '49152 -> 443\nseq=3000000000 flags=0x12\n',
       },
     ],
     behavior: [
@@ -1066,6 +1527,22 @@ int main(void) {
         output: '3: Ada|London|36\n1 dead\n0\n0\n',
         note: 'A scanset that matches zero characters is a failure, not an empty string.',
       },
+      {
+        title: 'An empty field stops %[^,]',
+        code: `#include <stdio.h>
+
+int main(void) {
+    char a[16] = "", b[16] = "", c[16] = "";
+    int n = sscanf("alice,,admin", "%15[^,],%15[^,],%15s", a, b, c);
+    printf("%d fields: a=\\"%s\\" b=\\"%s\\" c=\\"%s\\"\\n", n, a, b, c);
+    n = sscanf("alice,staff,admin", "%15[^,],%15[^,],%15s", a, b, c);
+    printf("%d fields: a=\\"%s\\" b=\\"%s\\" c=\\"%s\\"\\n", n, a, b, c);
+    return 0;
+}
+`,
+        output: '1 fields: a="alice" b="" c=""\n3 fields: a="alice" b="staff" c="admin"\n',
+        note: 'A scanset must match at least one character, so the empty middle field ends the scan with 1. Use strchr or strsep when fields can be empty.',
+      },
     ],
     behavior: [
       'Argument type: `char *` pointing to an array big enough for width + 1 bytes.',
@@ -1128,6 +1605,25 @@ int main(void) {
         stdin: '5\ny\n',
         output: 'n=5, %c read code 10\n" %c" read \'y\'\n',
       },
+      {
+        title: 'A calculator line: number, operator, number',
+        code: `#include <stdio.h>
+
+int main(void) {
+    int a, b;
+    char op;
+    while (scanf("%d %c %d", &a, &op, &b) == 3) {
+        if (op == '+') printf("%d\\n", a + b);
+        else if (op == '*') printf("%d\\n", a * b);
+        else printf("unknown operator '%c'\\n", op);
+    }
+    return 0;
+}
+`,
+        output: '19\n42\nunknown operator \'?\'\n',
+        stdin: '12 + 7\n6*7\n3 ? 4\n',
+        note: 'The space before `%c` skips blanks, so `6*7` and `12 + 7` both parse.',
+      },
     ],
     behavior: [
       'Argument type: `char *`; with width N it must point to at least N chars.',
@@ -1185,6 +1681,21 @@ int main(void) {
 `,
         output: '41 09 42 0a 5c 22 7f 41 00 \n',
         note: 'Each escape is one byte; sizeof includes the final terminator.',
+      },
+      {
+        title: 'Tab-separated and quoted CSV output',
+        code: `#include <stdio.h>
+
+int main(void) {
+    printf("port\\tspeed\\tdesc\\n");
+    printf("eth0\\t10G\\tuplink\\n");
+    printf("\\"eth1\\",\\"1G\\",\\"say \\"\\"hi\\"\\"\\"\\n");
+    printf("C:\\\\temp\\\\log.txt\\n");
+    return 0;
+}
+`,
+        output: 'port\tspeed\tdesc\neth0\t10G\tuplink\n"eth1","1G","say ""hi"""\nC:\\temp\\log.txt\n',
+        note: '`\\t` is a single tab byte, `\\"` puts a double quote inside the string and `\\\\` a single backslash. CSV escapes a quote inside a field by doubling it.',
       },
     ],
     behavior: [

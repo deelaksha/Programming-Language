@@ -33,6 +33,37 @@ int main(void) {
         output: '[   42|42   |00042]\nthat line was 20 characters\n3.14 ff 10 A text\n%d prints a percent sign first\n',
         note: 'The returned count includes the newline. `%%` prints a single percent sign.',
       },
+      {
+        title: 'Print text and variables',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *host = "leaf-1";
+    int uptime_days = 12;
+    double load = 0.75;
+    printf("host %s up %d days, load %.2f\n", host, uptime_days, load);
+    return 0;
+}
+`,
+        output: 'host leaf-1 up 12 days, load 0.75\n',
+      },
+      {
+        title: 'An aligned port status table',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *port[] = {"Ethernet0", "Ethernet4", "Ethernet120"};
+    const char *state[] = {"up", "down", "up"};
+    int speed[] = {100000, 40000, 25000};
+    printf("%-12s %-5s %8s\n", "PORT", "OPER", "SPEED");
+    for (int i = 0; i < 3; i++)
+        printf("%-12s %-5s %7dM\n", port[i], state[i], speed[i]);
+    return 0;
+}
+`,
+        output: 'PORT         OPER     SPEED\nEthernet0    up     100000M\nEthernet4    down    40000M\nEthernet120  up      25000M\n',
+        note: 'The same widths in the header and in the rows keep the columns lined up; `-` left-justifies the text columns.',
+      },
     ],
     behavior: [
       'Returns the number of characters written (not counting a terminating NUL, since none is written), or a negative value on error with `errno` set.',
@@ -100,6 +131,26 @@ int main(void) {
 `,
         output: 'line 1: 1 squared is 1\nline 2: 2 squared is 4\nline 3: 3 squared is 9\n',
       },
+      {
+        title: 'Writing to a read-only stream fails',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("ro.txt", "w");
+    if (!f) return 1;
+    fclose(f);
+    f = fopen("ro.txt", "r");
+    if (!f) return 1;
+    int n = fprintf(f, "data %d\n", 1);
+    printf("fprintf returned %d, ferror=%d\n", n, ferror(f) != 0);
+    fclose(f);
+    remove("ro.txt");
+    return 0;
+}
+`,
+        output: 'fprintf returned -1, ferror=1\n',
+        note: 'A negative return value is the only sign of failure, and `ferror` stays set on the stream. Here the buffered write fails at once (glibc on x86-64 Linux).',
+      },
     ],
     behavior: [
       'Returns the number of characters written, or a negative value on error.',
@@ -140,6 +191,38 @@ int main(void) {
 `,
         output: 'log_001.txt (11 chars)\nlog_002.txt (11 chars)\nlog_003.txt (11 chars)\n',
         note: 'Here the longest possible result (`log_` + up to 11 digits + `.txt`) fits in 32 bytes, so `sprintf` is safe.',
+      },
+      {
+        title: 'Turn a number into a string',
+        code: C`#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char buf[16];
+    int vlan = 100;
+    int n = sprintf(buf, "Vlan%d", vlan);
+    printf("%s (%d chars, strlen %zu)\n", buf, n, strlen(buf));
+    return 0;
+}
+`,
+        output: 'Vlan100 (7 chars, strlen 7)\n',
+      },
+      {
+        title: 'Append with the returned count',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    unsigned char mac[6] = {0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e};
+    char text[18];          /* 6 * "xx:" = 18, the last ':' becomes the NUL */
+    char *p = text;
+    for (int i = 0; i < 6; i++)
+        p += sprintf(p, i < 5 ? "%02x:" : "%02x", mac[i]);
+    printf("%s (%d chars)\n", text, (int)(p - text));
+    return 0;
+}
+`,
+        output: '00:1a:2b:3c:4d:5e (17 chars)\n',
+        note: 'Each call returns how many characters it wrote, so `p` always points at the terminating NUL. The buffer size has to be worked out by hand; snprintf is safer.',
       },
     ],
     behavior: [
@@ -204,6 +287,20 @@ int main(void) {
 `,
         output: 'user=ada id=1815 (16)\n',
       },
+      {
+        title: 'Format into a fixed buffer',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    char line[64];
+    int port = 8080;
+    snprintf(line, sizeof line, "listen 0.0.0.0:%d", port);
+    puts(line);
+    return 0;
+}
+`,
+        output: 'listen 0.0.0.0:8080\n',
+      },
     ],
     behavior: [
       'Never writes more than `n` bytes; if `n > 0` the result is always NUL-terminated.',
@@ -243,6 +340,40 @@ int main(void) {
 `,
         output: 'first line\n100% literal, no formatting\n\nlast\n',
         note: '`puts("")` prints an empty line.',
+      },
+      {
+        title: 'A usage message',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    puts("usage: portctl [options] PORT");
+    puts("");
+    puts("  -s SPEED   set the port speed");
+    puts("  -d         shut the port down");
+    puts("  -h         show this help");
+    return 0;
+}
+`,
+        output: 'usage: portctl [options] PORT\n\n  -s SPEED   set the port speed\n  -d         shut the port down\n  -h         show this help\n',
+        note: '`puts("")` prints just the newline, giving an empty line.',
+      },
+      {
+        title: 'puts, fputs and printf side by side',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *msg = "50% done";
+    puts(msg);
+    fputs(msg, stdout);
+    fputs("|\n", stdout);
+    printf("%s|\n", msg);
+    int r = puts("ok");
+    printf("puts returned a %s value\n", r >= 0 ? "non-negative" : "negative");
+    return 0;
+}
+`,
+        output: '50% done\n50% done|\n50% done|\nok\nputs returned a non-negative value\n',
+        note: 'Only `puts` adds a newline. None of them treats `%` specially when the text is passed as data.',
       },
     ],
     behavior: [
@@ -285,6 +416,43 @@ int main(void) {
 `,
         output: '*\n**\n***\n****\nABCDE\n',
       },
+      {
+        title: 'Print a word character by character',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *w = "switch";
+    for (int i = 0; w[i] != '\0'; i++) {
+        putchar(w[i]);
+        putchar(' ');
+    }
+    putchar('\n');
+    return 0;
+}
+`,
+        output: 's w i t c h \n',
+      },
+      {
+        title: 'Print a number without printf',
+        code: C`#include <stdio.h>
+
+static void put_uint(unsigned n) {
+    if (n >= 10)
+        put_uint(n / 10);
+    putchar('0' + (int)(n % 10));
+}
+
+int main(void) {
+    put_uint(0);
+    putchar('\n');
+    put_uint(4294967295u);
+    putchar('\n');
+    return 0;
+}
+`,
+        output: '0\n4294967295\n',
+        note: 'The recursion prints the high digits first; `\'0\' + d` works because the digit characters are consecutive.',
+      },
     ],
     behavior: [
       'Returns the character written, or `EOF` on error.',
@@ -326,6 +494,34 @@ int main(void) {
 `,
         stdin: 'hello\n50% done\n',
         output: '> hello\n> 50% done\n2 lines\n',
+      },
+      {
+        title: 'Write a string with no newline added',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    fputs("loading", stdout);
+    fputs("...", stdout);
+    fputs(" done\n", stdout);
+    return 0;
+}
+`,
+        output: 'loading... done\n',
+      },
+      {
+        title: 'Text with % is safe in fputs',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *user = "disk 90% full, 100%d sure";
+    fputs(user, stdout);
+    fputs("\n", stdout);
+    printf("%s\n", user);
+    return 0;
+}
+`,
+        output: 'disk 90% full, 100%d sure\ndisk 90% full, 100%d sure\n',
+        note: 'Passing `user` as a printf format would treat `%d` and `% f` as conversions with no arguments (undefined behavior). fputs copies the bytes as they are.',
       },
     ],
     behavior: [
@@ -395,6 +591,24 @@ int main(void) {
         stdin: '30\nY\n',
         output: 'age=30, next char is a newline\nwith " %c": \'Y\'\n',
       },
+      {
+        title: 'Sum numbers until input ends',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    int x, sum = 0, count = 0;
+    while (scanf("%d", &x) == 1) {
+        sum += x;
+        count++;
+    }
+    printf("%d numbers, sum %d\n", count, sum);
+    return 0;
+}
+`,
+        output: '5 numbers, sum 20\n',
+        stdin: '3 4 5\n10\n-2\n',
+        note: 'scanf skips spaces and newlines before `%d`, so the layout of the input does not matter.',
+      },
     ],
     behavior: [
       'Returns the number of input items assigned (0 is possible), or `EOF` if input failure occurs before the first conversion.',
@@ -458,6 +672,19 @@ int main(void) {
 `,
         output: '12:30 -> 750 minutes\n12:30pm -> invalid\n7 -> invalid\n',
       },
+      {
+        title: 'Pull numbers out of a date',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    int y, m, d;
+    if (sscanf("2024-03-15", "%d-%d-%d", &y, &m, &d) == 3)
+        printf("year %d, month %d, day %d\n", y, m, d);
+    return 0;
+}
+`,
+        output: 'year 2024, month 3, day 15\n',
+      },
     ],
     behavior: [
       'Returns the number of items assigned, or `EOF` if the string ends before the first conversion.',
@@ -502,6 +729,39 @@ int main(void) {
 `,
         stdin: 'the quick brown\nfox jumps\n',
         output: '2 lines, 5 words, 26 chars\n',
+      },
+      {
+        title: 'Echo input in uppercase',
+        code: C`#include <stdio.h>
+#include <ctype.h>
+
+int main(void) {
+    int c;
+    while ((c = getchar()) != EOF)
+        putchar(toupper(c));
+    return 0;
+}
+`,
+        output: 'SHOW VLAN BRIEF\n',
+        stdin: 'show vlan brief\n',
+      },
+      {
+        title: 'Discard the rest of a line after scanf',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    int n, c;
+    while (scanf("%d", &n) == 1) {
+        printf("got %d\n", n);
+        while ((c = getchar()) != '\n' && c != EOF)
+            ;                               /* drop the comment */
+    }
+    return 0;
+}
+`,
+        output: 'got 10\ngot 20\ngot 30\n',
+        stdin: '10 # ten\n20 trailing words\n30\n',
+        note: 'Without the inner loop, scanf would stop at `#` forever. `c` must be an `int` so it can hold EOF as well as every byte.',
       },
     ],
     behavior: [
@@ -571,6 +831,22 @@ int main(void) {
         output: '[short]\n[much lo] (continues)\n[nger li] (continues)\n[ne]\n',
         note: 'With an 8-byte buffer `fgets` stores at most 7 characters per call.',
       },
+      {
+        title: 'Read and number lines',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    char line[128];
+    int n = 0;
+    while (fgets(line, sizeof line, stdin))
+        printf("%3d: %s", ++n, line);
+    return 0;
+}
+`,
+        output: '  1: interface Ethernet0\n  2:  mtu 9100\n  3:  no shutdown\n',
+        stdin: 'interface Ethernet0\n mtu 9100\n no shutdown\n',
+        note: 'fgets keeps the newline, so the printf format does not add one.',
+      },
     ],
     behavior: [
       'Returns `s` on success; `NULL` on end of file with nothing read, or on error (use `feof`/`ferror` to tell them apart).',
@@ -627,6 +903,54 @@ int main(void) {
 `,
         output: 'read: first\nread: second\nmissing.txt: fopen returned NULL\n',
       },
+      {
+        title: 'Check for NULL and say why',
+        code: C`#include <stdio.h>
+#include <string.h>
+#include <errno.h>
+
+int main(void) {
+    FILE *f = fopen("config.ini", "r");
+    if (f == NULL) {
+        printf("cannot open config.ini: %s\n", strerror(errno));
+        return 0;
+    }
+    fclose(f);
+    return 0;
+}
+`,
+        output: 'cannot open config.ini: No such file or directory\n',
+        note: 'Every fopen can fail; the reason is in `errno`. The message text is glibc on x86-64 Linux.',
+      },
+      {
+        title: '"w" truncates, "r+" does not',
+        code: C`#include <stdio.h>
+
+static void show(const char *path) {
+    char buf[32] = "";
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    if (!fgets(buf, sizeof buf, f)) buf[0] = '\0';
+    printf("[%s]\n", buf);
+    fclose(f);
+}
+
+int main(void) {
+    FILE *f = fopen("t.txt", "w");  if (!f) return 1;
+    fputs("hello world", f);  fclose(f);
+    f = fopen("t.txt", "r+");  if (!f) return 1;
+    fputs("HELLO", f);  fclose(f);
+    show("t.txt");
+    f = fopen("t.txt", "w");  if (!f) return 1;
+    fclose(f);
+    show("t.txt");
+    remove("t.txt");
+    return 0;
+}
+`,
+        output: '[HELLO world]\n[]\n',
+        note: 'Opening with "w" empties the file even if nothing is written. "r+" keeps the content and overwrites from the start.',
+      },
     ],
     behavior: [
       'Returns a `FILE *` on success, `NULL` on failure with `errno` set.',
@@ -672,6 +996,58 @@ int main(void) {
 }
 `,
         output: 'file written and closed\n',
+      },
+      {
+        title: 'Close the file on every path',
+        code: C`#include <stdio.h>
+
+static int first_char(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    int c = fgetc(f);
+    fclose(f);              /* closed before every return below */
+    return c;
+}
+
+int main(void) {
+    FILE *f = fopen("a.txt", "w");
+    if (!f) return 1;
+    fputs("abc", f);
+    fclose(f);
+    printf("%c\n", first_char("a.txt"));
+    printf("%d\n", first_char("missing.txt"));
+    remove("a.txt");
+    return 0;
+}
+`,
+        output: 'a\n-1\n',
+      },
+      {
+        title: 'Nothing reaches the file until the flush',
+        code: C`#include <stdio.h>
+
+static long size_of(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fclose(f);
+    return n;
+}
+
+int main(void) {
+    FILE *f = fopen("log.txt", "w");
+    if (!f) return 1;
+    fprintf(f, "boot ok\n");
+    printf("before fclose: %ld bytes\n", size_of("log.txt"));
+    if (fclose(f) != 0) return 1;
+    printf("after fclose: %ld bytes\n", size_of("log.txt"));
+    remove("log.txt");
+    return 0;
+}
+`,
+        output: 'before fclose: 0 bytes\nafter fclose: 8 bytes\n',
+        note: 'The 8 bytes wait in the FILE buffer; fclose flushes them with write() and then closes the descriptor.',
       },
     ],
     behavior: [
@@ -749,6 +1125,33 @@ int main(void) {
 `,
         output: 'got 4 bytes, first is 0\ngot 4 bytes, first is 4\ngot 2 bytes, first is 8\neof=1 error=0\n',
       },
+      {
+        title: 'Read a file in chunks',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("blob.bin", "wb");
+    if (!f) return 1;
+    for (int i = 0; i < 1000; i++) fputc(i % 256, f);
+    fclose(f);
+
+    unsigned char buf[256];
+    size_t n, total = 0, chunks = 0;
+    f = fopen("blob.bin", "rb");
+    if (!f) return 1;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        total += n;
+        chunks++;
+    }
+    printf("%zu bytes in %zu chunks, last chunk %zu\n", total, chunks, total % sizeof buf);
+    fclose(f);
+    remove("blob.bin");
+    return 0;
+}
+`,
+        output: '1000 bytes in 4 chunks, last chunk 232\n',
+        note: 'With size 1, the return value is a byte count, so a short final chunk (232 bytes) is counted exactly.',
+      },
     ],
     behavior: [
       'Returns the number of complete items read; a short count means end of file or error.',
@@ -799,6 +1202,41 @@ int main(void) {
 `,
         output: 'sizeof(struct rec) = 16, file is 32 bytes\n',
         note: 'Each record is 4 bytes of `int`, 4 bytes of padding and 8 bytes of `double` on x86-64.',
+      },
+      {
+        title: 'Write raw bytes to stdout',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char msg[] = "hello\n";
+    size_t n = fwrite(msg, 1, sizeof msg - 1, stdout);
+    printf("wrote %zu bytes\n", n);
+    return 0;
+}
+`,
+        output: 'hello\nwrote 6 bytes\n',
+        note: '`sizeof msg - 1` leaves out the terminating NUL, which fwrite would otherwise copy like any other byte.',
+      },
+      {
+        title: 'The return value counts items, not bytes',
+        code: C`#include <stdio.h>
+#include <stdint.h>
+
+int main(void) {
+    uint32_t words[3] = {1, 2, 3};
+    FILE *f = fopen("w.bin", "wb");
+    if (!f) return 1;
+    size_t a = fwrite(words, sizeof words[0], 3, f);
+    size_t b = fwrite(words, 1, sizeof words, f);
+    printf("items: %zu, bytes: %zu\n", a, b);
+    printf("file position: %ld\n", ftell(f));
+    fclose(f);
+    remove("w.bin");
+    return 0;
+}
+`,
+        output: 'items: 3, bytes: 12\nfile position: 24\n',
+        note: 'Both calls write 12 bytes, but the first reports 3 items of 4 bytes. Compare the result with the count you asked for.',
       },
     ],
     behavior: [
@@ -851,6 +1289,51 @@ int main(void) {
 `,
         output: 'size: 10\nat 3: D\n2 before end: I\nafter rewind: A at 0\n',
       },
+      {
+        title: 'Skip a fixed-size header',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    FILE *f = fopen("pkt.txt", "w+");
+    if (!f) return 1;
+    fputs("HDR:payload", f);
+    if (fseek(f, 4, SEEK_SET) != 0) return 1;
+    char body[16];
+    if (fgets(body, sizeof body, f))
+        printf("body: %s\n", body);
+    fclose(f);
+    remove("pkt.txt");
+    return 0;
+}
+`,
+        output: 'body: payload\n',
+      },
+      {
+        title: 'Update one record in place',
+        code: C`#include <stdio.h>
+
+struct rec { int id; int count; };
+
+int main(void) {
+    struct rec r[3] = {{1, 10}, {2, 20}, {3, 30}}, x;
+    FILE *f = fopen("db.bin", "w+b");
+    if (!f || fwrite(r, sizeof r[0], 3, f) != 3) return 1;
+    fseek(f, 1 * (long)sizeof x, SEEK_SET);         /* record 1 */
+    if (fread(&x, sizeof x, 1, f) != 1) return 1;
+    x.count++;
+    fseek(f, -(long)sizeof x, SEEK_CUR);             /* back over it */
+    fwrite(&x, sizeof x, 1, f);
+    rewind(f);
+    while (fread(&x, sizeof x, 1, f) == 1)
+        printf("id %d count %d\n", x.id, x.count);
+    fclose(f);
+    remove("db.bin");
+    return 0;
+}
+`,
+        output: 'id 1 count 10\nid 2 count 21\nid 3 count 30\n',
+        note: 'An update stream needs an fseek (or fflush) between a read and a following write; the seek back here provides it.',
+      },
     ],
     behavior: [
       '`fseek` returns 0 on success, nonzero on error; `ftell` returns the position or `-1L`.',
@@ -897,6 +1380,42 @@ int main(void) {
         stdin: 'abc',
         output: 'before reading: eof=0\nread 3 bytes\nstopped: end of file\nafter clearerr: eof=0\n',
       },
+      {
+        title: 'feof is false until a read fails',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    char buf[8];
+    size_t n = fread(buf, 1, 3, stdin);
+    printf("read %zu, eof=%d\n", n, feof(stdin) != 0);
+    int c = getchar();
+    printf("next getchar=%s, eof=%d\n", c == EOF ? "EOF" : "a byte", feof(stdin) != 0);
+    return 0;
+}
+`,
+        output: 'read 3, eof=0\nnext getchar=EOF, eof=1\n',
+        stdin: 'abc',
+        note: 'Reading exactly the last byte does not set the end-of-file flag; only the next, failed, read does.',
+      },
+      {
+        title: 'while (!feof(f)) repeats the last line',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    char line[32] = "";
+    int n = 0;
+    while (!feof(stdin)) {            /* wrong: tests before reading */
+        if (!fgets(line, sizeof line, stdin) && n == 2)
+            printf("fgets failed, but the loop body still runs:\n");
+        printf("%d: %s", ++n, line);
+    }
+    return 0;
+}
+`,
+        output: '1: one\n2: two\nfgets failed, but the loop body still runs:\n3: two\n',
+        stdin: 'one\ntwo\n',
+        note: 'The third pass starts because EOF has not been seen yet; fgets fails and the old line is used again. Loop on the read itself: `while (fgets(...))`.',
+      },
     ],
     behavior: [
       'Both return nonzero if the indicator is set, 0 otherwise; they never fail.',
@@ -940,6 +1459,45 @@ int main(void) {
         stdin: 'Ada\n',
         output: 'Name: Hello, Ada\n',
         note: 'The typed input is not part of stdout, so "Name: " and the greeting appear on one line here.',
+      },
+      {
+        title: 'A second reader sees data only after fflush',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    char got[32];
+    FILE *w = fopen("events.log", "w");
+    if (!w) return 1;
+    fputs("link up\n", w);
+    FILE *r = fopen("events.log", "r");
+    if (!r) return 1;
+    printf("before fflush: %s", fgets(got, sizeof got, r) ? got : "(nothing)\n");
+    clearerr(r);
+    fflush(w);
+    printf("after fflush:  %s", fgets(got, sizeof got, r) ? got : "(nothing)\n");
+    fclose(r);
+    fclose(w);
+    remove("events.log");
+    return 0;
+}
+`,
+        output: 'before fflush: (nothing)\nafter fflush:  link up\n',
+        note: 'The line sits in the writer\'s buffer until fflush hands it to the kernel. A log that must survive a crash, or be read by `tail -f`, needs this.',
+      },
+      {
+        title: 'fflush saves output from _Exit',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    printf("flushed line\n");
+    fflush(stdout);
+    printf("buffered line\n");
+    _Exit(0);
+}
+`,
+        output: 'flushed line\n',
+        note: 'stdout is a pipe here, so it is fully buffered. Only what was flushed before `_Exit` reaches the output.',
       },
     ],
     behavior: [
@@ -987,6 +1545,49 @@ int main(void) {
         output: 'errno is ENOENT\nmessage: No such file or directory\n',
         note: 'The perror line goes to stderr and is not shown; `strerror` returns the same text as a string.',
       },
+      {
+        title: 'perror prints prefix: message',
+        code: C`#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    dup2(STDOUT_FILENO, STDERR_FILENO);   /* show stderr in this output */
+    FILE *f = fopen("ports.cfg", "r");
+    if (f == NULL) {
+        perror("ports.cfg");
+        return 1;
+    }
+    fclose(f);
+    return 0;
+}
+`,
+        output: 'ports.cfg: No such file or directory\n',
+        note: 'stderr is redirected to stdout only so the message is visible here. The message text is glibc on x86-64 Linux.',
+      },
+      {
+        title: 'Call perror before errno changes',
+        code: C`#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <errno.h>
+#include <unistd.h>
+
+int main(void) {
+    dup2(STDOUT_FILENO, STDERR_FILENO);   /* show stderr in this output */
+    FILE *f = fopen(".", "w");            /* a directory: fails with EISDIR */
+    if (f == NULL) {
+        int saved = errno;
+        remove("partial.tmp");            /* cleanup fails too: ENOENT */
+        perror("too late");
+        errno = saved;
+        perror("saved");
+    }
+    return 0;
+}
+`,
+        output: 'too late: No such file or directory\nsaved: Is a directory\n',
+        note: 'Any library call in between may overwrite errno, so the first message names the wrong error. Save errno or call perror first. Messages are glibc on x86-64 Linux.',
+      },
     ],
     behavior: [
       'Writes `s`, `": "`, the message for `errno` and a newline to `stderr`; if `s` is `NULL` or empty only the message is printed.',
@@ -1028,6 +1629,50 @@ int main(void) {
 }
 `,
         output: 'first remove: ok\nsecond remove: failed\nfile is gone\n',
+      },
+      {
+        title: 'Clean up temporary files',
+        code: C`#include <stdio.h>
+
+int main(void) {
+    const char *tmp[] = {"a.tmp", "b.tmp", "c.tmp"};
+    for (int i = 0; i < 3; i += 2) {            /* create a.tmp and c.tmp only */
+        FILE *f = fopen(tmp[i], "w");
+        if (f) fclose(f);
+    }
+    int failed = 0;
+    for (int i = 0; i < 3; i++)
+        if (remove(tmp[i]) != 0) {
+            printf("could not remove %s\n", tmp[i]);
+            failed++;
+        }
+    printf("%d of 3 removed\n", 3 - failed);
+    return 0;
+}
+`,
+        output: 'could not remove b.tmp\n2 of 3 removed\n',
+      },
+      {
+        title: 'remove also deletes empty directories',
+        code: C`#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
+
+int main(void) {
+    if (mkdir("d", 0755) != 0) return 1;
+    FILE *f = fopen("d/x", "w");
+    if (f) fclose(f);
+    if (remove("d") != 0)
+        printf("remove d: %s\n", strerror(errno));
+    remove("d/x");
+    printf("after emptying: %s\n", remove("d") == 0 ? "removed" : "failed");
+    return 0;
+}
+`,
+        output: 'remove d: Directory not empty\nafter emptying: removed\n',
+        note: 'On POSIX systems remove calls unlink for files and rmdir for directories, and rmdir refuses a directory that is not empty. Message text is glibc on x86-64 Linux.',
       },
     ],
     behavior: [
@@ -1110,6 +1755,30 @@ int main(void) {
         output: 'Grace is 85\n',
         note: 'Free inner allocations before the struct that points to them; `+ 1` makes room for the NUL.',
       },
+      {
+        title: 'A 2D grid in one allocation',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    size_t rows = 3, cols = 4;
+    int *grid = malloc(rows * cols * sizeof *grid);
+    if (!grid) return 1;
+    for (size_t r = 0; r < rows; r++)
+        for (size_t c = 0; c < cols; c++)
+            grid[r * cols + c] = (int)(r * 10 + c);   /* initialize every cell */
+    for (size_t r = 0; r < rows; r++) {
+        for (size_t c = 0; c < cols; c++)
+            printf("%3d", grid[r * cols + c]);
+        printf("\n");
+    }
+    free(grid);
+    return 0;
+}
+`,
+        output: '  0  1  2  3\n 10 11 12 13\n 20 21 22 23\n',
+        note: 'One block, indexed as `r * cols + c`, needs one malloc, one check and one free. malloc does not clear memory, so every cell is written before it is read.',
+      },
     ],
     behavior: [
       'Returns a pointer aligned to 16 bytes (x86-64 glibc) or `NULL` with `errno = ENOMEM`.',
@@ -1176,6 +1845,27 @@ int main(void) {
 `,
         output: 'calloc(SIZE_MAX/2, 4) returned NULL\n',
         note: 'The product does not fit in `size_t`; `malloc(n * 4)` would have wrapped around to a small size.',
+      },
+      {
+        title: 'Structs start zeroed',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+struct port { int id; unsigned errors; const char *desc; };
+
+int main(void) {
+    size_t n = 4;
+    struct port *p = calloc(n, sizeof *p);
+    if (!p) return 1;
+    p[2].errors = 5;
+    for (size_t i = 0; i < n; i++)
+        printf("port %zu: errors=%u desc=%s\n", i, p[i].errors, p[i].desc ? p[i].desc : "(none)");
+    free(p);
+    return 0;
+}
+`,
+        output: 'port 0: errors=0 desc=(none)\nport 1: errors=0 desc=(none)\nport 2: errors=5 desc=(none)\nport 3: errors=0 desc=(none)\n',
+        note: 'All-bits-zero gives 0 for integers and a null pointer on x86-64 Linux, so counters and pointers start in a known state.',
       },
     ],
     behavior: [
@@ -1256,6 +1946,27 @@ int main(void) {
         stdin: 'one line of input\nand another\n',
         output: '30 bytes, capacity 32\none line of input\nand another\n',
       },
+      {
+        title: 'realloc(NULL, n) and shrinking keep the contents',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int *a = realloc(NULL, 8 * sizeof *a);      /* same as malloc */
+    if (!a) return 1;
+    for (int i = 0; i < 8; i++) a[i] = i * i;
+    int *t = realloc(a, 3 * sizeof *a);         /* shrink to 3 */
+    if (!t) { free(a); return 1; }
+    a = t;
+    for (int i = 0; i < 3; i++) printf("%d ", a[i]);
+    printf("\n");
+    free(a);
+    return 0;
+}
+`,
+        output: '0 1 4 \n',
+        note: 'The first elements survive any resize, up to the smaller of the old and new sizes. Always assign through a temporary so the old block is not lost on failure.',
+      },
     ],
     behavior: [
       'Returns the (possibly moved) block, or `NULL` on failure, in which case the original block is unchanged.',
@@ -1305,6 +2016,65 @@ int main(void) {
         output: 'total 7.0\nfree(NULL) is a no-op\nv no longer points to the block\n',
         note: 'Setting the pointer to `NULL` turns an accidental second `free` into a harmless no-op and makes use after free crash predictably.',
       },
+      {
+        title: 'Free a linked list',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+struct node { int vlan; struct node *next; };
+
+int main(void) {
+    struct node *head = NULL;
+    for (int v = 30; v >= 10; v -= 10) {
+        struct node *n = malloc(sizeof *n);
+        if (!n) break;
+        n->vlan = v; n->next = head; head = n;
+    }
+    int freed = 0;
+    while (head) {
+        struct node *next = head->next;   /* read before freeing */
+        printf("freeing vlan %d\n", head->vlan);
+        free(head);
+        head = next;
+        freed++;
+    }
+    printf("%d nodes freed\n", freed);
+    return 0;
+}
+`,
+        output: 'freeing vlan 10\nfreeing vlan 20\nfreeing vlan 30\n3 nodes freed\n',
+        note: '`head->next` must be saved first: after `free(head)` the node may not be read.',
+      },
+      {
+        title: 'One cleanup path for several allocations',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int build(int fail_second) {
+    int rc = -1;
+    char *name = NULL, *data = NULL;
+    name = malloc(16);
+    if (!name) goto out;
+    data = fail_second ? NULL : malloc(64);    /* simulate a failure */
+    if (!data) goto out;
+    strcpy(name, "ok");
+    printf("built %s\n", name);
+    rc = 0;
+out:
+    free(data);        /* free(NULL) does nothing, so no checks needed */
+    free(name);
+    return rc;
+}
+
+int main(void) {
+    printf("rc=%d\n", build(0));
+    printf("rc=%d\n", build(1));
+    return 0;
+}
+`,
+        output: 'built ok\nrc=0\nrc=-1\n',
+      },
     ],
     behavior: [
       '`free(NULL)` is allowed and does nothing.',
@@ -1344,6 +2114,44 @@ int main(void) {
 `,
         output: 'atoi("42") = 42\natoi("  -17") = -17\natoi("123abc") = 123\natoi("abc") = 0\natoi("0") = 0\natoi("+8") = 8\n',
         note: '"abc" and "0" both give 0: there is no way to tell an error from a real zero.',
+      },
+      {
+        title: 'Numbers from a config line',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    char line[] = "Ethernet8 mtu=9100 speed=100000";
+    char *mtu = strstr(line, "mtu=");
+    char *speed = strstr(line, "speed=");
+    if (!mtu || !speed) return 1;
+    printf("mtu %d\n", atoi(mtu + 4));
+    printf("speed %d\n", atoi(speed + 6));
+    return 0;
+}
+`,
+        output: 'mtu 9100\nspeed 100000\n',
+        note: 'atoi stops at the first character that is not a digit, so it reads `9100` and ignores the rest of the line.',
+      },
+      {
+        title: 'atoi cannot report errors; strtol can',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    const char *in[] = {"0", "abc", "12ms"};
+    for (int i = 0; i < 3; i++) {
+        char *end;
+        long v = strtol(in[i], &end, 10);
+        printf("%-5s atoi=%d strtol=%ld %s\n", in[i], atoi(in[i]), v,
+               end == in[i] ? "no digits" : *end ? "trailing junk" : "ok");
+    }
+    return 0;
+}
+`,
+        output: '0     atoi=0 strtol=0 ok\nabc   atoi=0 strtol=0 no digits\n12ms  atoi=12 strtol=12 trailing junk\n',
+        note: 'atoi gives 0 for both "0" and "abc". The end pointer from strtol tells them apart. atoi on a number too large for int is undefined behavior, which strtol also avoids.',
       },
     ],
     behavior: [
@@ -1420,6 +2228,21 @@ int main(void) {
 `,
         output: '255 26 493 11\nsum 60\nstrtoul("-1") = 18446744073709551615\n',
       },
+      {
+        title: 'Convert a decimal string',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    long vlan = strtol("100", NULL, 10);
+    long neg = strtol("  -42", NULL, 10);
+    printf("%ld %ld\n", vlan, neg);
+    return 0;
+}
+`,
+        output: '100 -42\n',
+        note: 'Passing NULL for the end pointer is allowed when you do not need to check the input; a real parser should check it.',
+      },
     ],
     behavior: [
       'Returns the converted value; 0 if no conversion was possible (then `*endptr == nptr`).',
@@ -1467,6 +2290,43 @@ int main(void) {
 }
 `,
         output: '3.14\n-2500\n16\nstopped at " oops"\n',
+      },
+      {
+        title: 'Parse one double',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    double v = strtod("3.75", NULL);
+    double e = strtod("2.5e3", NULL);
+    printf("%.2f %.1f\n", v, e);
+    return 0;
+}
+`,
+        output: '3.75 2500.0\n',
+      },
+      {
+        title: 'Detect bad input and overflow',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+
+int main(void) {
+    const char *in[] = {"12.5", "volts", "3.3V", "1e999"};
+    for (int i = 0; i < 4; i++) {
+        char *end;
+        errno = 0;
+        double v = strtod(in[i], &end);
+        if (end == in[i]) printf("%-6s no number\n", in[i]);
+        else if (errno == ERANGE) printf("%-6s out of range (got %g)\n", in[i], v);
+        else if (*end) printf("%-6s %g then \"%s\"\n", in[i], v, end);
+        else printf("%-6s ok %g\n", in[i], v);
+    }
+    return 0;
+}
+`,
+        output: '12.5   ok 12.5\nvolts  no number\n3.3V   3.3 then "V"\n1e999  out of range (got inf)\n',
+        note: 'On overflow strtod returns HUGE_VAL (printed as inf) and sets errno to ERANGE, so errno must be cleared before the call.',
       },
     ],
     behavior: [
@@ -1541,6 +2401,27 @@ int main(void) {
         output: '-2147483648\n-3\n0\n5\n2147483647\n',
         note: 'With `return x - y;` the comparison of `INT_MAX` and `-3` overflows and the result is not a valid order.',
       },
+      {
+        title: 'Sort an int array',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+static int cmp_int(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int main(void) {
+    int v[] = {42, 7, 19, 3, 25};
+    size_t n = sizeof v / sizeof v[0];
+    qsort(v, n, sizeof v[0], cmp_int);
+    for (size_t i = 0; i < n; i++) printf("%d ", v[i]);
+    printf("\n");
+    return 0;
+}
+`,
+        output: '3 7 19 25 42 \n',
+      },
     ],
     behavior: [
       'Returns nothing; sorts the array in place.',
@@ -1614,6 +2495,33 @@ int main(void) {
         output: 'https -> 443\n',
         note: 'The key here is a plain string, not a struct; the comparator knows its first argument is the key.',
       },
+      {
+        title: 'Duplicates: find the whole run',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+static int cmp_int(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+int main(void) {
+    int vlan[] = {10, 20, 30, 30, 30, 40};
+    size_t n = sizeof vlan / sizeof vlan[0];
+    int key = 30;
+    int *p = bsearch(&key, vlan, n, sizeof vlan[0], cmp_int);
+    if (!p) { printf("not found\n"); return 0; }
+    int *first = p, *last = p;
+    while (first > vlan && first[-1] == key) first--;
+    while (last < vlan + n - 1 && last[1] == key) last++;
+    printf("%d appears at %d..%d (%d times)\n", key, (int)(first - vlan),
+           (int)(last - vlan), (int)(last - first) + 1);
+    return 0;
+}
+`,
+        output: '30 appears at 2..4 (3 times)\n',
+        note: 'When several elements compare equal, bsearch may return any of them. Step outwards from the hit to find the whole run.',
+      },
     ],
     behavior: [
       'Returns a pointer to a matching element or `NULL`.',
@@ -1680,6 +2588,23 @@ int main(void) {
         output: '',
         note: 'stdout is a pipe here, so it is fully buffered and the line is never written. On a terminal the newline would have flushed it.',
       },
+      {
+        title: 'EXIT_SUCCESS and EXIT_FAILURE',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    printf("EXIT_SUCCESS=%d EXIT_FAILURE=%d\n", EXIT_SUCCESS, EXIT_FAILURE);
+    int config_ok = 1;
+    if (!config_ok)
+        exit(EXIT_FAILURE);
+    printf("config ok\n");
+    exit(EXIT_SUCCESS);
+}
+`,
+        output: 'EXIT_SUCCESS=0 EXIT_FAILURE=1\nconfig ok\n',
+        note: 'The shell sees the status in `$?`. The values 0 and 1 are glibc on x86-64 Linux; use the macros rather than the numbers.',
+      },
     ],
     behavior: [
       'Never returns.',
@@ -1724,6 +2649,47 @@ int main(void) {
 `,
         output: 'main returns\nregistered second, runs first\nregistered first, runs last\n',
       },
+      {
+        title: 'Print a summary however the program ends',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+static int processed, errors;
+
+static void summary(void) {
+    printf("summary: %d processed, %d errors\n", processed, errors);
+}
+
+int main(void) {
+    if (atexit(summary) != 0) return 1;
+    int input[] = {4, 8, -1, 15};
+    for (int i = 0; i < 4; i++) {
+        if (input[i] < 0) { errors++; printf("bad record, giving up\n"); exit(EXIT_FAILURE); }
+        processed++;
+    }
+    return 0;
+}
+`,
+        output: 'bad record, giving up\nsummary: 2 processed, 1 errors\n',
+        note: 'The handler runs whether main returns or exit is called deep inside the program, so the summary is never forgotten.',
+      },
+      {
+        title: '_Exit and crashes skip the handlers',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+static void bye(void) { printf("handler ran\n"); }
+
+int main(void) {
+    if (atexit(bye) != 0) return 1;
+    printf("calling _Exit\n");
+    fflush(stdout);
+    _Exit(0);
+}
+`,
+        output: 'calling _Exit\n',
+        note: 'Only `exit` and returning from main run atexit handlers. `_Exit`, `abort` and signals end the process without them.',
+      },
     ],
     behavior: [
       'Returns 0 on success, nonzero if the function could not be registered.',
@@ -1764,6 +2730,44 @@ int main(void) {
 }
 `,
         output: 'abs(-7) = 7\ndistance between -7 and 12 = 19\nlabs(-5000000000) = 5000000000\n',
+      },
+      {
+        title: 'Flag readings far from the target',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int target = 1500;
+    int mtu[] = {1500, 1492, 9000, 1508};
+    for (int i = 0; i < 4; i++) {
+        int off = abs(mtu[i] - target);
+        printf("%5d off by %4d %s\n", mtu[i], off, off > 10 ? "CHECK" : "ok");
+    }
+    return 0;
+}
+`,
+        output: ' 1500 off by    0 ok\n 1492 off by    8 ok\n 9000 off by 7500 CHECK\n 1508 off by    8 ok\n',
+      },
+      {
+        title: 'abs(INT_MIN) does not fit in an int',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
+
+int main(void) {
+    int vals[] = {-5, INT_MAX, INT_MIN};
+    for (int i = 0; i < 3; i++) {
+        long long wide = llabs((long long)vals[i]);
+        if (vals[i] == INT_MIN)
+            printf("%d: abs() would overflow, llabs gives %lld\n", vals[i], wide);
+        else
+            printf("%d: abs=%d\n", vals[i], abs(vals[i]));
+    }
+    return 0;
+}
+`,
+        output: '-5: abs=5\n2147483647: abs=2147483647\n-2147483648: abs() would overflow, llabs gives 2147483648\n',
+        note: '|INT_MIN| is INT_MAX + 1, so `abs(INT_MIN)` is undefined behavior. Widen to long long first, or check for INT_MIN.',
       },
     ],
     behavior: [
@@ -1831,6 +2835,29 @@ int main(void) {
 `,
         output: 'out of range: 0, every face seen: yes\n',
       },
+      {
+        title: 'Shuffle with Fisher-Yates',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int deck[10], seen[10] = {0};
+    for (int i = 0; i < 10; i++) deck[i] = i;
+    srand(1);
+    for (int i = 9; i > 0; i--) {
+        int j = rand() % (i + 1);
+        int t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+    }
+    int ok = 1;
+    for (int i = 0; i < 10; i++)
+        if (seen[deck[i]]++) ok = 0;
+    printf("still a permutation of 0..9: %s\n", ok ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'still a permutation of 0..9: yes\n',
+        note: 'The order itself depends on the C library\'s generator, so it is not printed; swapping only ever moves values, so the check holds everywhere.',
+      },
     ],
     behavior: [
       '`rand` returns an `int` in `[0, RAND_MAX]`; `RAND_MAX` is at least 32767 (2147483647 in glibc).',
@@ -1876,6 +2903,48 @@ int main(void) {
 }
 `,
         output: 'mode: normal\nmode: debug\n',
+      },
+      {
+        title: 'A variable that is not set',
+        code: C`#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    const char *v = getenv("B2H_NO_SUCH_VARIABLE");
+    if (v == NULL)
+        printf("not set\n");
+    else
+        printf("value: %s\n", v);
+    return 0;
+}
+`,
+        output: 'not set\n',
+        note: 'getenv returns NULL for a missing variable; check before using the pointer.',
+      },
+      {
+        title: 'Unset, empty and set are different',
+        code: C`#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+
+static void show(const char *name) {
+    const char *v = getenv(name);
+    printf("%s\n", v == NULL ? "NULL (unset)" : *v ? v : "\"\" (empty)");
+}
+
+int main(void) {
+    const char *k = "B2H_DEMO_LEVEL";
+    if (unsetenv(k) != 0) return 1;
+    show(k);
+    if (setenv(k, "", 1) != 0) return 1;
+    show(k);
+    if (setenv(k, "3", 1) != 0) return 1;
+    show(k);
+    return 0;
+}
+`,
+        output: 'NULL (unset)\n"" (empty)\n3\n',
+        note: '`LEVEL=` in the shell sets an empty value, which is not the same as no variable. The pointer from getenv may be invalidated by a later setenv, so copy the string if you need it for long.',
       },
     ],
     behavior: [

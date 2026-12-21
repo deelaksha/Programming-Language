@@ -51,6 +51,28 @@ int main(void) {
         output: '66 B\n400\n',
         note: '`u + u` is 400, not 144: both operands become `int` before the addition.',
       },
+      {
+        title: 'Internet checksum: add with end-around carry',
+        code: String.raw`#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    uint16_t w[] = {0x4500, 0x0073, 0x0000, 0x4000, 0x4011,
+                    0x0000, 0xc0a8, 0x0001, 0xc0a8, 0x00c7};
+    uint32_t sum = 0;
+    for (size_t i = 0; i < sizeof w / sizeof w[0]; i++)
+        sum += w[i];
+    printf("raw sum   = 0x%05X\n", (unsigned)sum);
+    while (sum >> 16)
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    printf("folded    = 0x%04X\n", (unsigned)sum);
+    printf("checksum  = 0x%04X\n", (unsigned)(~sum & 0xFFFF));
+    return 0;
+}
+`,
+        output: 'raw sum   = 0x2479C\nfolded    = 0x479E\nchecksum  = 0xB861\n',
+        note: 'The ten 16-bit words of an IPv4 header are summed in a 32-bit accumulator so no carry is lost, then the carries are added back in. 0xB861 is the value the header carries.',
+      },
     ],
     behavior: [
       'Arithmetic operands undergo integer promotion and the usual arithmetic conversions; the result has the common type.',
@@ -113,6 +135,24 @@ int main(void) {
 `,
         output: '4294967294\n2\n',
       },
+      {
+        title: 'Elapsed ticks across counter wraparound',
+        code: String.raw`#include <inttypes.h>
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    uint32_t start = 4294967290u;
+    uint32_t now = 6;
+    uint32_t elapsed = now - start;
+    printf("elapsed = %" PRIu32 " ticks\n", elapsed);
+    printf("timeout(10)? %s\n", elapsed >= 10 ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'elapsed = 12 ticks\ntimeout(10)? yes\n',
+        note: 'The counter wrapped from 4294967295 to 0 between the two readings. Unsigned subtraction wraps too, so `now - start` is still the true distance, 12.',
+      },
     ],
     behavior: [
       'Number - number: usual arithmetic conversions; result has the common type.',
@@ -159,6 +199,45 @@ int main(void) {
 `,
         output: '60\n4.50\n10000000000\n',
         note: '`big * big` in `int` would overflow (undefined behavior); the cast makes the multiplication 64-bit.',
+      },
+      {
+        title: 'Size a buffer, checking for overflow first',
+        code: String.raw`#include <stdint.h>
+#include <stdio.h>
+
+static int buf_size(size_t count, size_t elem, size_t *out) {
+    if (elem != 0 && count > SIZE_MAX / elem)
+        return -1;
+    *out = count * elem;
+    return 0;
+}
+
+int main(void) {
+    size_t n;
+    if (buf_size(1500, sizeof(uint32_t), &n) == 0)
+        printf("1500 words: %zu bytes\n", n);
+    if (buf_size(SIZE_MAX / 2, sizeof(uint32_t), &n) != 0)
+        printf("SIZE_MAX/2 words: rejected\n");
+    return 0;
+}
+`,
+        output: '1500 words: 6000 bytes\nSIZE_MAX/2 words: rejected\n',
+        note: 'Unsigned multiplication silently wraps, so test `count > SIZE_MAX / elem` before multiplying, as `calloc` and `reallocarray` do internally.',
+      },
+      {
+        title: 'Multiply before dividing with integers',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int link_mbps = 1250;
+    printf("%d\n", link_mbps * 75 / 100);
+    printf("%d\n", link_mbps / 100 * 75);
+    printf("%d\n", 75 / 100 * link_mbps);
+    return 0;
+}
+`,
+        output: '937\n900\n0\n',
+        note: '75% of 1250 is 937.5. Multiplying first keeps the precision (937); dividing first truncates to 12 and gives 900; `75 / 100` is 0. Multiplying first needs enough range for the intermediate product.',
       },
     ],
     behavior: [
@@ -218,6 +297,24 @@ int main(void) {
 `,
         output: 'inf\n-inf\n',
         note: 'Defined for `double` by IEEE 754. The same with `int` would crash.',
+      },
+      {
+        title: 'Round up: packets needed for a payload',
+        code: String.raw`#include <stdio.h>
+
+static unsigned packets(unsigned len, unsigned mtu) {
+    return (len + mtu - 1) / mtu;
+}
+
+int main(void) {
+    unsigned sizes[] = {0, 1, 1500, 1501, 4000};
+    for (int i = 0; i < 5; i++)
+        printf("%u bytes -> %u packets\n", sizes[i], packets(sizes[i], 1500));
+    return 0;
+}
+`,
+        output: '0 bytes -> 0 packets\n1 bytes -> 1 packets\n1500 bytes -> 1 packets\n1501 bytes -> 2 packets\n4000 bytes -> 3 packets\n',
+        note: 'Integer `/` rounds down, so add `mtu - 1` first to round up. The sum must not overflow, which holds for realistic lengths.',
       },
     ],
     behavior: [
@@ -282,6 +379,26 @@ int main(void) {
 `,
         output: '0 1 2 3 0 1 \n4 3 2 1 \n',
       },
+      {
+        title: 'A remainder that is never negative',
+        code: String.raw`#include <stdio.h>
+
+static int wrap(int i, int n) {
+    return ((i % n) + n) % n;
+}
+
+int main(void) {
+    int n = 8;
+    printf("%d %d\n", -3 % n, wrap(-3, n));
+    printf("%d %d\n", -8 % n, wrap(-8, n));
+    for (int step = 0; step > -4; step--)
+        printf("slot %d\n", wrap(2 + step * 3, n));
+    return 0;
+}
+`,
+        output: '-3 5\n0 0\nslot 2\nslot 7\nslot 4\nslot 1\n',
+        note: 'C `%` takes the sign of the left operand, so `-3 % 8` is -3, not a valid index. Adding `n` and taking `%` again maps every value into 0..n-1, which is what a ring buffer stepping backwards needs.',
+      },
     ],
     behavior: [
       'Both operands must have integer type; the usual arithmetic conversions apply.',
@@ -329,6 +446,41 @@ int main(void) {
 `,
         output: '-5 5\n-200\n4294967295\n5\n',
         note: '`-c` is computed in `int`, so it is -200, not a wrapped byte.',
+      },
+      {
+        title: 'Absolute difference of readings',
+        code: String.raw`#include <stdio.h>
+
+static int absdiff(int a, int b) {
+    int d = a - b;
+    return d < 0 ? -d : d;
+}
+
+int main(void) {
+    int temps[] = {41, 47, 44, 44, 39};
+    for (int i = 1; i < 5; i++)
+        printf("%d -> %d: change %d\n", temps[i - 1], temps[i], absdiff(temps[i], temps[i - 1]));
+    return 0;
+}
+`,
+        output: '41 -> 47: change 6\n47 -> 44: change 3\n44 -> 44: change 0\n44 -> 39: change 5\n',
+        note: 'Negating a negative difference gives its magnitude. `-d` is only a problem for `INT_MIN`, whose negation does not fit in `int` (undefined behavior).',
+      },
+      {
+        title: 'Lowest set bit with x & -x',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    unsigned masks[] = {0x58u, 0x80u, 0x1u, 0x0u};
+    for (int i = 0; i < 4; i++) {
+        unsigned x = masks[i];
+        printf("0x%02X -> lowest bit 0x%02X\n", x, x & -x);
+    }
+    return 0;
+}
+`,
+        output: '0x58 -> lowest bit 0x08\n0x80 -> lowest bit 0x80\n0x01 -> lowest bit 0x01\n0x00 -> lowest bit 0x00\n',
+        note: 'For unsigned `x`, `-x` is 2^32 - x, which is `~x + 1`: every bit above the lowest set bit is flipped, so ANDing leaves only that bit. Use it on unsigned types; for signed `int` the trick breaks on `INT_MIN`.',
       },
     ],
     behavior: [
@@ -470,6 +622,26 @@ int main(void) {
 `,
         output: '4 3 2 1 \n',
       },
+      {
+        title: 'Pop from a stack with prefix --',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int stack[8];
+    int top = 0;
+    stack[top++] = 10;
+    stack[top++] = 20;
+    stack[top++] = 30;
+    while (top > 0) {
+        int v = stack[--top];
+        printf("pop %d (left %d)\n", v, top);
+    }
+    return 0;
+}
+`,
+        output: 'pop 30 (left 2)\npop 20 (left 1)\npop 10 (left 0)\n',
+        note: 'Push uses `top++` (store, then advance); pop uses `--top` (step back, then read). Pop into a variable first: reading `top` again in the same `printf` call as `--top` is undefined.',
+      },
     ],
     behavior: [
       'Operand must be a modifiable lvalue of arithmetic or pointer type.',
@@ -519,6 +691,53 @@ int main(void) {
         output: '1 0\n0\n1\n1\n',
         note: '`a == b` here would compare two different arrays\' addresses and be 0; `strcmp` compares the characters.',
       },
+      {
+        title: 'Look up a protocol number',
+        code: String.raw`#include <stdio.h>
+
+struct proto { int num; const char *name; };
+
+static const char *proto_name(int num) {
+    static const struct proto tab[] = {{1, "ICMP"}, {6, "TCP"}, {17, "UDP"}};
+    for (int i = 0; i < 3; i++)
+        if (tab[i].num == num)
+            return tab[i].name;
+    return "unknown";
+}
+
+int main(void) {
+    int seen[] = {6, 17, 47, 1};
+    for (int i = 0; i < 4; i++)
+        printf("%d: %s\n", seen[i], proto_name(seen[i]));
+    return 0;
+}
+`,
+        output: '6: TCP\n17: UDP\n47: unknown\n1: ICMP\n',
+      },
+      {
+        title: 'Structs and arrays have no ==',
+        code: String.raw`#include <stdio.h>
+#include <string.h>
+
+struct mac { unsigned char b[6]; };
+
+static int mac_eq(const struct mac *x, const struct mac *y) {
+    return memcmp(x->b, y->b, sizeof x->b) == 0;
+}
+
+int main(void) {
+    struct mac a = {{0x00, 0x1b, 0x21, 0x3c, 0x4d, 0x5e}};
+    struct mac b = a;
+    struct mac c = {{0x00, 0x1b, 0x21, 0x3c, 0x4d, 0x5f}};
+    printf("a vs b: %d\n", mac_eq(&a, &b));
+    printf("a vs c: %d\n", mac_eq(&a, &c));
+    printf("same object: %d\n", &a == &b);
+    return 0;
+}
+`,
+        output: 'a vs b: 1\na vs c: 0\nsame object: 0\n',
+        note: '`a == b` on structs does not compile. `memcmp` is safe here because the struct is just an array of bytes; for structs with padding, compare member by member instead.',
+      },
     ],
     behavior: [
       'Result type is `int`, value 0 or 1.',
@@ -564,6 +783,38 @@ int main(void) {
         stdin: 'hi there\n',
         output: '8\n',
         note: '`c` is an `int`, not a `char`, so it can hold every byte value and also `EOF` (-1).',
+      },
+      {
+        title: 'Values are equal or not: the result is 0 or 1',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int port = 22;
+    char c = 'y';
+    printf("%d %d\n", port != 22, port != 80);
+    printf("%d\n", c != 'n');
+    printf("%d\n", (port != 0) + (c != 0));
+    return 0;
+}
+`,
+        output: '0 1\n1\n2\n',
+      },
+      {
+        title: 'NaN is the one value that is != itself',
+        code: String.raw`#include <math.h>
+#include <stdio.h>
+
+int main(void) {
+    double vals[] = {1.5, NAN, 0.0};
+    for (int i = 0; i < 3; i++) {
+        double x = vals[i];
+        printf("%g: x != x is %d, isnan is %d\n", x, x != x, isnan(x) != 0);
+    }
+    return 0;
+}
+`,
+        output: '1.5: x != x is 0, isnan is 0\nnan: x != x is 1, isnan is 1\n0: x != x is 0, isnan is 0\n',
+        note: 'Every comparison with NaN is false except `!=`, so `x != x` detects it. `isnan` says the same thing more readably. gcc on x86-64 Linux prints NaN as `nan`.',
       },
     ],
     behavior: [
@@ -623,6 +874,27 @@ int main(void) {
 `,
         output: '0\n1\n',
         note: 'The first line is what `i < u` does implicitly: -1 becomes 4294967295. Convert to a common signed type when values can be negative.',
+      },
+      {
+        title: 'Pointer comparison to stop at the end of a buffer',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    const char pkt[] = "GET /index.html HTTP/1.1";
+    const char *p = pkt;
+    const char *end = pkt + sizeof pkt - 1;
+    while (p < end && *p != ' ')
+        p++;
+    const char *start = ++p;
+    while (p < end && *p != ' ')
+        p++;
+    printf("path: %.*s\n", (int)(p - start), start);
+    printf("bytes left: %td\n", end - p);
+    return 0;
+}
+`,
+        output: 'path: /index.html\nbytes left: 9\n',
+        note: '`p < end` is valid because both pointers point into the same array (or one past its end). Comparing pointers to unrelated objects with `<` is undefined.',
       },
     ],
     behavior: [
@@ -693,6 +965,20 @@ int main(void) {
         output: '4\n',
         note: '`*p` is never evaluated, so the null pointer is never dereferenced.',
       },
+      {
+        title: 'Truth table: any nonzero value is true',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    printf("%d %d %d %d\n", 0 && 0, 0 && 1, 1 && 0, 1 && 1);
+    printf("%d\n", 5 && -3);
+    printf("%d\n", 'a' && 0.0);
+    return 0;
+}
+`,
+        output: '0 0 0 1\n1\n0\n',
+        note: 'Operands are tested against zero, and the result is always the `int` 0 or 1, never the operand value.',
+      },
     ],
     behavior: [
       'Operands are scalars (numbers or pointers); result is `int` 0 or 1.',
@@ -743,6 +1029,58 @@ int main(void) {
 `,
         output: 'check a\nyes\nindex 7 out of range\n',
       },
+      {
+        title: 'Classify whitespace with a chain of ||',
+        code: String.raw`#include <stdio.h>
+
+static int is_space(int c) {
+    return c == ' ' || c == '\t' || c == '\n';
+}
+
+int main(void) {
+    const char *line = "set  vlan\t100 name lab\n";
+    int words = 0, in_word = 0;
+    for (const char *p = line; *p; p++) {
+        if (is_space(*p))
+            in_word = 0;
+        else if (!in_word) {
+            in_word = 1;
+            words++;
+        }
+    }
+    printf("%d words\n", words);
+    return 0;
+}
+`,
+        output: '5 words\n',
+      },
+      {
+        title: '|| skips the right side, | does not',
+        code: String.raw`#include <stdio.h>
+
+static int calls;
+
+static int check(int v) {
+    calls++;
+    return v;
+}
+
+int main(void) {
+    calls = 0;
+    int r1 = check(1) || check(0);
+    printf("||: result %d, calls %d\n", r1, calls);
+    calls = 0;
+    int r2 = check(1) | check(0);
+    printf("| : result %d, calls %d\n", r2, calls);
+    calls = 0;
+    int r3 = check(2) | check(1);
+    printf("| : result %d, calls %d\n", r3, calls);
+    return 0;
+}
+`,
+        output: '||: result 1, calls 1\n| : result 1, calls 2\n| : result 3, calls 2\n',
+        note: 'Bitwise `|` always evaluates both sides and combines bits, so `2 | 1` is 3, not 1. Use `||` for conditions.',
+      },
     ],
     behavior: [
       'Operands are scalars; result is `int` 0 or 1.',
@@ -786,6 +1124,46 @@ int main(void) {
 }
 `,
         output: '1 0 1\np is NULL\n',
+      },
+      {
+        title: 'Check a call that returns NULL on failure',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    FILE *fp = fopen("missing.cfg", "r");
+    if (!fp) {
+        printf("no config, using defaults\n");
+        return 0;
+    }
+    printf("config opened\n");
+    fclose(fp);
+    return 0;
+}
+`,
+        output: 'no config, using defaults\n',
+        note: '`!fp` is the same as `fp == NULL`. The program runs in an empty directory, so `fopen` fails.',
+      },
+      {
+        title: '!! turns any value into 0 or 1',
+        code: String.raw`#include <stdio.h>
+
+#define F_UP   0x01u
+#define F_LINK 0x40u
+#define F_LRO  0x800u
+
+int main(void) {
+    unsigned flags = F_UP | F_LRO;
+    int up = !!(flags & F_UP);
+    int link = !!(flags & F_LINK);
+    int lro = !!(flags & F_LRO);
+    printf("up=%d link=%d lro=%d\n", up, link, lro);
+    printf("flags set: %d\n", up + link + lro);
+    printf("raw lro test: %u\n", flags & F_LRO);
+    return 0;
+}
+`,
+        output: 'up=1 link=0 lro=1\nflags set: 2\nraw lro test: 2048\n',
+        note: '`flags & F_LRO` is 2048, not 1. The double negation normalizes it so flags can be counted or stored in a 1-bit field. Writing `!flags & F_UP` would apply `!` first; parenthesize.',
       },
     ],
     behavior: [
@@ -852,6 +1230,30 @@ int main(void) {
         output: '0x5\n3 odd\n4 even\n5 odd\n6 even\n',
         note: '`~0x2u` is `...11111101`; AND keeps every bit except bit 1.',
       },
+      {
+        title: 'x & (x - 1) clears the lowest set bit',
+        code: String.raw`#include <stdio.h>
+
+static int popcount(unsigned x) {
+    int n = 0;
+    for (; x != 0; x &= x - 1)
+        n++;
+    return n;
+}
+
+int main(void) {
+    unsigned vals[] = {0xF0u, 64u, 96u, 0u};
+    for (int i = 0; i < 4; i++) {
+        unsigned x = vals[i];
+        int pow2 = x != 0 && (x & (x - 1)) == 0;
+        printf("%3u: %d bits set, power of two: %d\n", x, popcount(x), pow2);
+    }
+    return 0;
+}
+`,
+        output: '240: 4 bits set, power of two: 0\n 64: 1 bits set, power of two: 1\n 96: 2 bits set, power of two: 0\n  0: 0 bits set, power of two: 0\n',
+        note: 'Subtracting 1 flips the lowest set bit and every zero below it, so ANDing removes exactly that bit. Note the parentheses around `x & (x - 1)`: `==` binds tighter than `&`.',
+      },
     ],
     behavior: [
       'Operands must be integers; integer promotion and usual arithmetic conversions apply; result has the common type.',
@@ -902,6 +1304,48 @@ int main(void) {
 `,
         output: '14\nflags = 0x41\n0x1234\n',
       },
+      {
+        title: 'Combine open() flags',
+        code: String.raw`#define _POSIX_C_SOURCE 200809L
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int flags = O_WRONLY | O_CREAT | O_TRUNC;
+    printf("flags = 0%o\n", (unsigned)flags);
+    int fd = open("out.log", flags, 0644);
+    if (fd < 0) {
+        perror("open");
+        return 1;
+    }
+    printf("wrote %zd bytes\n", write(fd, "boot ok\n", 8));
+    close(fd);
+    return 0;
+}
+`,
+        output: 'flags = 01101\nwrote 8 bytes\n',
+        note: 'Each `O_` constant is a separate bit, so OR builds the set. The numeric value is gcc on x86-64 Linux (glibc): 01 | 0100 | 01000.',
+      },
+      {
+        title: '| merges bits, || only answers yes or no',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    unsigned a = 0x0C, b = 0x0A;
+    printf("a | b  = 0x%X\n", a | b);
+    printf("a || b = %d\n", a || b);
+    unsigned perms = 0;
+    perms |= 04;
+    perms |= 02;
+    perms |= 04;
+    printf("perms = %o\n", perms);
+    return 0;
+}
+`,
+        output: 'a | b  = 0xE\na || b = 1\nperms = 6\n',
+        note: 'OR-ing the same bit twice changes nothing, so `|=` is safe to repeat. `||` would collapse the value to 1.',
+      },
     ],
     behavior: [
       'Operands must be integers; promotion and usual arithmetic conversions apply.',
@@ -949,6 +1393,45 @@ int main(void) {
 `,
         output: '6\nled 1\nled 0\nled 1\n0xD8CA 0xCAFE\n',
       },
+      {
+        title: 'NMEA sentence checksum',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    const char *s = "GPGLL,4916.45,N,12311.12,W,225444,A";
+    unsigned char sum = 0;
+    for (const char *p = s; *p; p++)
+        sum ^= (unsigned char)*p;
+    printf("$%s*%02X\n", s, sum);
+    return 0;
+}
+`,
+        output: '$GPGLL,4916.45,N,12311.12,W,225444,A*31\n',
+        note: 'GPS receivers append the XOR of all characters between `$` and `*`. XOR is order-independent and cheap, but it cannot detect two equal errors cancelling out.',
+      },
+      {
+        title: 'XOR swap breaks when both sides are the same object',
+        code: String.raw`#include <stdio.h>
+
+static void xor_swap(int *a, int *b) {
+    *a ^= *b;
+    *b ^= *a;
+    *a ^= *b;
+}
+
+int main(void) {
+    int x = 3, y = 9;
+    xor_swap(&x, &y);
+    printf("%d %d\n", x, y);
+    int arr[] = {5, 7};
+    xor_swap(&arr[0], &arr[0]);
+    printf("%d %d\n", arr[0], arr[1]);
+    return 0;
+}
+`,
+        output: '9 3\n0 7\n',
+        note: 'When `a` and `b` alias, the first line computes `v ^ v`, which is 0, and the value is lost. A temporary variable has no such trap and is just as fast.',
+      },
     ],
     behavior: [
       'Operands must be integers; promotion and usual arithmetic conversions apply.',
@@ -992,6 +1475,46 @@ int main(void) {
 }
 `,
         output: '4294967290\n-6\n-16\n0xF0\n0xFFFFFFFF\n',
+      },
+      {
+        title: 'Wildcard mask and broadcast address',
+        code: String.raw`#include <stdint.h>
+#include <stdio.h>
+
+static void show(const char *what, uint32_t a) {
+    printf("%-9s %u.%u.%u.%u\n", what, (unsigned)(a >> 24), (unsigned)(a >> 16 & 0xFF),
+           (unsigned)(a >> 8 & 0xFF), (unsigned)(a & 0xFF));
+}
+
+int main(void) {
+    uint32_t addr = 0xC0A80A37u;
+    uint32_t mask = 0xFFFFFF00u;
+    show("wildcard", ~mask);
+    show("network", addr & mask);
+    show("broadcast", (addr & mask) | ~mask);
+    return 0;
+}
+`,
+        output: 'wildcard  0.0.0.255\nnetwork   192.168.10.0\nbroadcast 192.168.10.255\n',
+        note: '`~mask` turns the netmask 255.255.255.0 into the host bits 0.0.0.255 (the "wildcard mask" in ACLs).',
+      },
+      {
+        title: '~ on a narrow constant clears the high bits',
+        code: String.raw`#include <inttypes.h>
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    uint64_t a = 0xFFFFFFFFFFFFFFFFu, b = a;
+    a &= ~0x1u;
+    b &= ~(uint64_t)0x1;
+    printf("0x%016" PRIX64 "\n", a);
+    printf("0x%016" PRIX64 "\n", b);
+    return 0;
+}
+`,
+        output: '0x00000000FFFFFFFE\n0xFFFFFFFFFFFFFFFE\n',
+        note: '`~0x1u` is a 32-bit `0xFFFFFFFE`; converted to 64 bits it becomes `0x00000000FFFFFFFE`, so the AND also wipes the upper half. Complement a value that already has the destination width.',
       },
     ],
     behavior: [
@@ -1056,6 +1579,20 @@ int main(void) {
         output: '0x49\n1099511627776\n',
         note: 'Bits 0, 3 and 6: `01001001`. `1ULL` makes the 40-bit shift legal.',
       },
+      {
+        title: 'Multiply by powers of two',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    unsigned x = 5;
+    printf("%u %u %u\n", x << 1, x << 3, 1u << 10);
+    printf("page size %u, 4 pages %u\n", 1u << 12, 4u << 12);
+    return 0;
+}
+`,
+        output: '10 40 1024\npage size 4096, 4 pages 16384\n',
+        note: '`x << n` is `x * 2^n` as long as the result fits. Use unsigned operands, and keep `n` below the width of the type: `1u << 32` is undefined.',
+      },
     ],
     behavior: [
       'Both operands are integers and are promoted separately; the result type is the promoted left operand. No usual arithmetic conversions between the two.',
@@ -1119,6 +1656,20 @@ int main(void) {
         output: '-4 -4\n-3\n15\n',
         note: 'gcc copies the sign bit for signed values (implementation-defined); unsigned values get zeros.',
       },
+      {
+        title: 'Divide by powers of two',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    unsigned x = 1000;
+    printf("%u %u %u\n", x >> 1, x >> 3, x >> 10);
+    printf("0x%X\n", 0xF0u >> 4);
+    return 0;
+}
+`,
+        output: '500 125 0\n0xF\n',
+        note: 'For unsigned values `x >> n` is `x / 2^n` rounded down; bits shifted out on the right are lost.',
+      },
     ],
     behavior: [
       'Result type is the promoted left operand; the two operands are not converted to a common type.',
@@ -1174,6 +1725,46 @@ int main(void) {
 `,
         output: '7 7\n3 44\n1 2\n',
         note: '`c = big` compiles without a warning under `-Wall -Wextra`, but 300 is silently reduced to 44 (300 mod 256).',
+      },
+      {
+        title: 'Assign inside a loop condition',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    char buf[4];
+    size_t n, total = 0;
+    int chunks = 0;
+    while ((n = fread(buf, 1, sizeof buf, stdin)) > 0) {
+        total += n;
+        chunks++;
+    }
+    printf("%zu bytes in %d chunks\n", total, chunks);
+    return 0;
+}
+`,
+        output: '13 bytes in 4 chunks\n',
+        stdin: 'interface up\n',
+        note: 'The parentheses around `n = fread(...)` are required: without them `>` binds first and `n` would get 0 or 1.',
+      },
+      {
+        title: 'Arrays cannot be assigned; structs can',
+        code: String.raw`#include <stdio.h>
+#include <string.h>
+
+struct name { char s[16]; };
+
+int main(void) {
+    char a[16] = "eth0", b[16];
+    memcpy(b, a, sizeof a);
+    struct name x = {"eth1"}, y;
+    y = x;
+    x.s[3] = '9';
+    printf("%s %s %s\n", b, x.s, y.s);
+    return 0;
+}
+`,
+        output: 'eth0 eth9 eth1\n',
+        note: '`b = a;` does not compile because an array name is not a modifiable lvalue. Copy with `memcpy`, or wrap the array in a struct, whose assignment copies every byte.',
       },
     ],
     behavior: [
@@ -1248,6 +1839,31 @@ int main(void) {
 `,
         output: 'set:    0x11\nclear:  0x10\ntoggle: 0x90\nshift:  0x120\nbit 5:  1\n',
       },
+      {
+        title: 'The left side is evaluated once, then converted back',
+        code: String.raw`#include <stdint.h>
+#include <stdio.h>
+
+static int calls;
+
+static int next_slot(void) {
+    calls++;
+    return 1;
+}
+
+int main(void) {
+    int hits[3] = {0, 0, 0};
+    hits[next_slot()] += 10;
+    printf("hits[1]=%d, next_slot called %d time(s)\n", hits[1], calls);
+    uint8_t ttl = 250;
+    ttl += 10;
+    printf("ttl=%u\n", ttl);
+    return 0;
+}
+`,
+        output: 'hits[1]=10, next_slot called 1 time(s)\nttl=4\n',
+        note: '`E1 += E2` evaluates `E1` once, unlike `E1 = E1 + E2`. The sum 260 is computed in `int` and then stored into the `uint8_t`, wrapping to 4.',
+      },
     ],
     behavior: [
       '`E1 op= E2` is equivalent to `E1 = E1 op (E2)` except that `E1` is evaluated once.',
@@ -1318,6 +1934,23 @@ int main(void) {
 `,
         output: '1\n16\n4\n',
       },
+      {
+        title: 'Take an address and use it',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int x = 5;
+    int *p = &x;
+    *p = 9;
+    printf("x = %d\n", x);
+    printf("p points to x: %d\n", p == &x);
+    printf("&*p == p: %d\n", &*p == p);
+    return 0;
+}
+`,
+        output: 'x = 9\np points to x: 1\n&*p == p: 1\n',
+        note: 'Addresses themselves change between runs, so the example compares them instead of printing them.',
+      },
     ],
     behavior: [
       'Result type is pointer-to-operand-type; result is not an lvalue.',
@@ -1382,6 +2015,32 @@ int main(void) {
 `,
         output: 'sum=14\n',
       },
+      {
+        title: 'Double pointer: update the caller\'s pointer',
+        code: String.raw`#include <stdio.h>
+
+struct node { int val; struct node *next; };
+
+static void push(struct node **head, struct node *n) {
+    n->next = *head;
+    *head = n;
+}
+
+int main(void) {
+    struct node a = {1, NULL}, b = {2, NULL}, c = {3, NULL};
+    struct node *head = NULL;
+    push(&head, &a);
+    push(&head, &b);
+    push(&head, &c);
+    for (struct node *p = head; p; p = p->next)
+        printf("%d ", (*p).val);
+    printf("\n");
+    return 0;
+}
+`,
+        output: '3 2 1 \n',
+        note: '`*head` is the caller\'s `head` variable itself, so assigning to it changes which node the list starts at.',
+      },
     ],
     behavior: [
       'Operand must be a pointer; result is an lvalue of the pointed-to type (a function designator for a function pointer).',
@@ -1428,6 +2087,40 @@ int main(void) {
 `,
         output: '11 30\n20 40\n6\n',
         note: '`p[0]` is `a[1]`: the index counts from wherever the pointer points.',
+      },
+      {
+        title: 'Count characters with a computed index',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    const char *s = "deadbeef";
+    int count[16] = {0};
+    for (const char *p = s; *p; p++)
+        count[*p - 'a' + 10]++;
+    for (int i = 10; i < 16; i++)
+        if (count[i])
+            printf("%c: %d\n", 'a' + i - 10, count[i]);
+    return 0;
+}
+`,
+        output: 'a: 1\nb: 1\nd: 2\ne: 3\nf: 1\n',
+        note: 'The index is computed from the data, so it must be validated in real code: a character outside `a`..`f` here would write outside `count`.',
+      },
+      {
+        title: 'a[i] is *(a + i), so negative and reversed indexes work',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int a[] = {10, 20, 30, 40};
+    int *mid = &a[2];
+    printf("%d %d\n", a[3], 3[a]);
+    printf("%d %d\n", mid[-1], mid[1]);
+    printf("%d\n", *(a + 3) == a[3]);
+    return 0;
+}
+`,
+        output: '40 40\n20 40\n1\n',
+        note: '`3[a]` is legal because addition commutes, but never write it. `mid[-1]` is fine because it stays inside `a`.',
       },
     ],
     behavior: [
@@ -1476,6 +2169,52 @@ int main(void) {
 }
 `,
         output: '0 1 10 3\narea=20\n',
+      },
+      {
+        title: 'Search an array of structs',
+        code: String.raw`#include <stdio.h>
+#include <string.h>
+
+struct route { const char *prefix; int metric; };
+
+int main(void) {
+    struct route table[] = {
+        {"10.0.0.0/8", 20}, {"10.1.0.0/16", 5}, {"0.0.0.0/0", 100},
+    };
+    int best = 0;
+    for (int i = 1; i < 3; i++)
+        if (table[i].metric < table[best].metric)
+            best = i;
+    printf("best: %s metric %d\n", table[best].prefix, table[best].metric);
+    printf("prefix length chars: %zu\n", strlen(table[best].prefix));
+    return 0;
+}
+`,
+        output: 'best: 10.1.0.0/16 metric 5\nprefix length chars: 11\n',
+      },
+      {
+        title: 'Anonymous union members and a function result',
+        code: String.raw`#include <stdio.h>
+
+struct value {
+    int is_float;
+    union { int i; float f; };
+};
+
+static struct value make_float(float f) {
+    struct value v = {.is_float = 1, .f = f};
+    return v;
+}
+
+int main(void) {
+    struct value v = {.is_float = 0, .i = 42};
+    printf("%d %d\n", v.is_float, v.i);
+    printf("%.2f\n", make_float(2.5f).f);
+    return 0;
+}
+`,
+        output: '0 42\n2.50\n',
+        note: 'C11 anonymous unions let you write `v.i` instead of `v.u.i`. `.` also applies directly to a struct returned by a function.',
       },
     ],
     behavior: [
@@ -1539,6 +2278,25 @@ int main(void) {
 }
 `,
         output: 'id 7: 150\n',
+      },
+      {
+        title: 'Access a struct through a pointer',
+        code: String.raw`#include <stdio.h>
+
+struct point { int x, y; };
+
+int main(void) {
+    struct point pt = {1, 2};
+    struct point *pp = &pt;
+    pp->x = 3;
+    printf("%d %d\n", pp->x, pp->y);
+    (*pp).y = 4;
+    printf("%d %d\n", pt.x, pt.y);
+    return 0;
+}
+`,
+        output: '3 2\n3 4\n',
+        note: '`pp->x` is shorthand for `(*pp).x`; both write into `pt` itself.',
       },
     ],
     behavior: [
@@ -1610,6 +2368,31 @@ int main(void) {
         output: '4 1\n32\n',
         note: '`sizeof *d` takes the size of what `d` points to, so the line stays right if the type of `d` changes.',
       },
+      {
+        title: 'Size allocations and buffers with sizeof',
+        code: String.raw`#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(void) {
+    char line[32];
+    if (!fgets(line, sizeof line, stdin))
+        return 1;
+    line[strcspn(line, "\n")] = '\0';
+    size_t n = 4;
+    long *v = malloc(n * sizeof *v);
+    if (!v)
+        return 1;
+    printf("line \"%s\" fits in %zu bytes\n", line, sizeof line);
+    printf("allocated %zu bytes for %zu longs\n", n * sizeof *v, n);
+    free(v);
+    return 0;
+}
+`,
+        output: 'line "vlan 100" fits in 32 bytes\nallocated 32 bytes for 4 longs\n',
+        stdin: 'vlan 100\n',
+        note: '`sizeof line` works because `line` is an array here; passed to a function it would be a pointer, and `sizeof` would give 8.',
+      },
     ],
     behavior: [
       'Result type `size_t` (unsigned long on x86-64), a compile-time constant except for VLAs.',
@@ -1657,6 +2440,46 @@ int main(void) {
 `,
         output: '1 4 8\n8 16\n16\n',
         note: '`c` is followed by 7 padding bytes so that `d` starts at offset 8.',
+      },
+      {
+        title: 'Round an offset up to an alignment',
+        code: String.raw`#include <stdalign.h>
+#include <stdio.h>
+
+static size_t align_up(size_t off, size_t a) {
+    return (off + a - 1) & ~(a - 1);
+}
+
+int main(void) {
+    size_t off = 0;
+    off += 5;
+    off = align_up(off, alignof(double));
+    printf("double at offset %zu\n", off);
+    off += sizeof(double) + 1;
+    off = align_up(off, alignof(int));
+    printf("int at offset %zu\n", off);
+    return 0;
+}
+`,
+        output: 'double at offset 8\nint at offset 20\n',
+        note: 'This is how an arena allocator or a packet builder places mixed values: 5 rounds up to 8, 17 rounds up to 20. The trick needs a power-of-two alignment, which every alignment is.',
+      },
+      {
+        title: 'Raise alignment with alignas',
+        code: String.raw`#include <stdalign.h>
+#include <stdio.h>
+
+struct counter { alignas(64) long hits; };
+struct pair { struct counter a, b; };
+
+int main(void) {
+    printf("%zu %zu\n", alignof(struct counter), sizeof(struct counter));
+    printf("%zu\n", sizeof(struct pair));
+    return 0;
+}
+`,
+        output: '64 64\n128\n',
+        note: 'Putting each counter on its own 64-byte cache line (gcc on x86-64 Linux) stops two threads updating `a` and `b` from slowing each other down. The struct is padded to a multiple of its alignment.',
       },
     ],
     behavior: [
@@ -1720,6 +2543,23 @@ int main(void) {
         output: '8\n1.0\n',
         note: 'The int 1 is converted to `double` because the other branch is a `double`.',
       },
+      {
+        title: 'Fallback for a missing string',
+        code: String.raw`#include <stdio.h>
+
+static void show(const char *ifname, const char *desc) {
+    printf("%-6s %s\n", ifname, desc ? desc : "(no description)");
+}
+
+int main(void) {
+    show("eth0", "uplink to core");
+    show("eth1", NULL);
+    return 0;
+}
+`,
+        output: 'eth0   uplink to core\neth1   (no description)\n',
+        note: 'Passing NULL to `%s` is undefined; the conditional picks a real string first.',
+      },
     ],
     behavior: [
       'First operand: scalar. Exactly one of the second and third operands is evaluated.',
@@ -1772,6 +2612,40 @@ int main(void) {
 `,
         output: '5 4 3 2 1 \n1 11\n',
         note: '`n++` finishes before `n + 10` is read, so `x` is 11.',
+      },
+      {
+        title: 'Prompt and read in one loop condition',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int v, sum = 0;
+    while (printf("value? "), scanf("%d", &v) == 1)
+        sum += v;
+    printf("\nsum = %d\n", sum);
+    return 0;
+}
+`,
+        output: 'value? value? value? value? \nsum = 60\n',
+        stdin: '10 20 30\n',
+        note: 'The prompt is printed before every read, including the last one that hits end of input; only the right operand decides whether the loop continues.',
+      },
+      {
+        title: 'Commas that are not the comma operator',
+        code: String.raw`#include <stdio.h>
+
+static int pair(int a, int b) {
+    return a * 10 + b;
+}
+
+int main(void) {
+    int x = 1, y = 2;
+    printf("%d\n", pair(x, y));
+    printf("%d\n", pair((x++, x), y));
+    return 0;
+}
+`,
+        output: '12\n22\n',
+        note: 'Commas in declarations and argument lists are separators. Extra parentheses make `(x++, x)` a single argument whose value is 2.',
       },
     ],
     behavior: [
@@ -1840,6 +2714,25 @@ int main(void) {
 `,
         output: 'a=1 b=2\n',
       },
+      {
+        title: 'Recursive calls get their own locals',
+        code: String.raw`#include <stdio.h>
+
+static unsigned long fact(unsigned n, int depth) {
+    printf("%*scall fact(%u)\n", depth * 2, "", n);
+    unsigned long r = n <= 1 ? 1 : n * fact(n - 1, depth + 1);
+    printf("%*sreturn %lu\n", depth * 2, "", r);
+    return r;
+}
+
+int main(void) {
+    fact(3, 0);
+    return 0;
+}
+`,
+        output: 'call fact(3)\n  call fact(2)\n    call fact(1)\n    return 1\n  return 2\nreturn 6\n',
+        note: 'Each call has its own `n` and `r` on the stack, so the inner calls do not disturb the outer ones.',
+      },
     ],
     behavior: [
       'Postfix precedence (highest), left-to-right: `f(x)(y)` calls the function returned by `f(x)`.',
@@ -1904,6 +2797,24 @@ int main(void) {
         output: '44 33 22 11 \n',
         note: 'Little-endian x86-64 stores the low byte first. Reading through `unsigned char *` is always allowed.',
       },
+      {
+        title: 'Cast to unsigned char before <ctype.h>',
+        code: String.raw`#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    char name[] = "eth0/up";
+    for (char *p = name; *p; p++)
+        *p = (char)toupper((unsigned char)*p);
+    printf("%s\n", name);
+    char hi = (char)0xE9;
+    printf("%d %d\n", hi, (unsigned char)hi);
+    return 0;
+}
+`,
+        output: 'ETH0/UP\n-23 233\n',
+        note: 'Plain `char` is signed on gcc x86-64, so byte 0xE9 is -23; passing that to `toupper` is undefined. The cast gives 233, a valid argument.',
+      },
     ],
     behavior: [
       'Unary precedence, right-to-left: `(int)x * y` is `((int)x) * y`.',
@@ -1960,6 +2871,44 @@ int main(void) {
         output: '0 9\n10\n7 0\n',
         note: '`p.x` becomes 0 because unlisted members are zero-initialized.',
       },
+      {
+        title: 'Reset a config to defaults in one statement',
+        code: String.raw`#include <stdio.h>
+
+struct cfg { int port; int timeout; int verbose; };
+
+int main(void) {
+    struct cfg c = {.port = 8080, .timeout = 5, .verbose = 1};
+    c = (struct cfg){.port = 80};
+    printf("port=%d timeout=%d verbose=%d\n", c.port, c.timeout, c.verbose);
+    return 0;
+}
+`,
+        output: 'port=80 timeout=0 verbose=0\n',
+        note: 'Members not named in the literal are zero, so this clears `timeout` and `verbose` too.',
+      },
+      {
+        title: 'A compound literal is a modifiable object',
+        code: String.raw`#include <stdio.h>
+
+static int sum(const int *v, int n) {
+    int s = 0;
+    for (int i = 0; i < n; i++)
+        s += v[i];
+    return s;
+}
+
+int main(void) {
+    int *p = (int[]){1, 2, 3};
+    p[1] = 20;
+    printf("%d %d %d\n", p[0], p[1], p[2]);
+    printf("%d\n", sum((int[]){4, 5, 6}, 3));
+    return 0;
+}
+`,
+        output: '1 20 3\n15\n',
+        note: 'Inside a function it lives until the end of the enclosing block, like a local array, so do not return a pointer to it.',
+      },
     ],
     behavior: [
       'Result is an lvalue of the named type; you can take its address.',
@@ -2013,6 +2962,41 @@ int main(void) {
 `,
         output: '14 20\n3\n5 5\n10 20\n1\n8\n',
         note: '`*p++` reads `arr[0]` and then moves `p`, because postfix `++` binds tighter than unary `*`.',
+      },
+      {
+        title: 'Decode an IPv4 header byte',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    unsigned char hdr[] = {0x45, 0x00, 0x05, 0xDC};
+    unsigned version = hdr[0] >> 4;
+    unsigned ihl = (hdr[0] & 0x0F) * 4;
+    unsigned total = (unsigned)(hdr[2] << 8 | hdr[3]);
+    printf("version %u, header %u bytes, total %u\n", version, ihl, total);
+    printf("options present: %d\n", (hdr[0] & 0x0F) != 5);
+    return 0;
+}
+`,
+        output: 'version 4, header 20 bytes, total 1500\noptions present: 0\n',
+        note: 'Without parentheses `hdr[0] & 0x0F * 4` would multiply first and `hdr[0] & 0x0F != 5` would compare first. Shifts already bind tighter than `|`.',
+      },
+      {
+        title: '&& binds tighter than ||',
+        code: String.raw`#include <stdio.h>
+
+int main(void) {
+    int admin = 1, logged_in = 0, local = 0;
+    int a = admin || (logged_in && local);
+    int b = (admin || logged_in) && local;
+    printf("%d %d\n", a, b);
+    int x;
+    x = admin ? 10 : local ? 20 : 30;
+    printf("%d\n", x);
+    return 0;
+}
+`,
+        output: '1 0\n10\n',
+        note: 'Unparenthesized `admin || logged_in && local` means the first form; gcc -Wall asks for parentheses to make it explicit. `?:` groups right to left, so the chain reads as if/else if/else.',
       },
     ],
     behavior: [

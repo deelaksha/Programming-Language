@@ -194,10 +194,10 @@ int setup(int fail_at) {
     int rc = -1;
     char *a = malloc(16);
     if (!a) goto out;
-    char *b = malloc(16);
-    if (!b || fail_at == 2) goto free_a;
-    char *c = malloc(16);
-    if (!c || fail_at == 3) goto free_b;
+    char *b = fail_at == 2 ? NULL : malloc(16);   // fail_at simulates malloc failing
+    if (!b) goto free_a;
+    char *c = fail_at == 3 ? NULL : malloc(16);
+    if (!c) goto free_b;
     printf("all three allocated\\n");
     rc = 0;
     free(c);

@@ -6,7 +6,7 @@ import type { Progress } from '../lib/progress';
 
 const fresh = (over: Partial<Progress> = {}): Progress => ({
   completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [], labBookmarks: [], recentLabs: [],
-  started: {}, hints: {}, practicalTries: {}, dailyMinutes: 30,
+  started: {}, hints: {}, practicalTries: {}, practice: {}, dailyMinutes: 30,
   settings: { theme: 'dark', motion: 'full', advancedPanels: false }, ...over,
 });
 const lessons = CATALOG.flatMap(m => m.lessons);

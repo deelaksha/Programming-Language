@@ -10,7 +10,7 @@ export const module3: Lesson[] = [
     prerequisites: ['m1-text'],
     intro: [
       'A C program is a text file (for example `hello.c`) that a **compiler** such as gcc translates into machine instructions the CPU can run.',
-      'Execution always starts in a function called `main`. A **function** is a named block of code: `int main(void) { … }` means "a function named main that takes no inputs (void) and gives back an int".',
+      'In a program like this one — an ordinary ("hosted") program started by the operating system — **your** code starts in a function called `main`. A **function** is a named block of code: `int main(void) { … }` means "a function named main that takes no inputs (void) and gives back an int".',
       '`printf` is a library function that prints text. `#include <stdio.h>` makes the compiler aware of printf\'s declaration. `return 0;` ends main and reports success (exit status 0) to whoever started the program.',
     ],
     terms: [
@@ -24,16 +24,16 @@ export const module3: Lesson[] = [
       { term: 'Exit status', meaning: 'The number main returns; the shell shows it with echo $?. 0 means success.' },
     ],
     lab: { id: 'pipeline', caption: 'Before stepping your own program: see what gcc does to a C file — preprocessing, compiling, assembling, linking and loading — with the real output of each stage.' },
-    program: { code: `// hello.c - the smallest useful C program\n#include <stdio.h>      // declares printf\n\nint main(void)          // execution starts here\n{\n    printf("Hello, world!\\n");   // \\n = newline\n    printf("I am learning C\\n");\n    return 0;           // 0 = success\n}\n`, note: 'Press Next to execute one statement at a time. Watch the call stack: main gets a stack frame when the C runtime calls it.' },
+    program: { code: `// hello.c - the smallest useful C program\n#include <stdio.h>      // declares printf\n\nint main(void)          // your code starts here\n{\n    printf("Hello, world!\\n");   // \\n = newline\n    printf("I am learning C\\n");\n    return 0;           // 0 = success\n}\n`, note: 'Press Next to execute one statement at a time. Watch the call stack: main gets a stack frame when the C runtime calls it.' },
     internals: [
       'Real build: `gcc -Wall -o hello hello.c` then `./hello`. The program is preprocessed, compiled to assembly, assembled into an object file and linked with the C library (Module 4 shows each step).',
-      'main is not truly the first code that runs: the C runtime start-up code (_start, then __libc_start_main in glibc) prepares the process and then calls main. When main returns, the runtime calls exit() with main\'s return value.',
+      'Details: main is the first function of YOUR code, not the first code that runs. The C runtime start-up code (_start, then __libc_start_main in glibc) prepares the process and then calls main. When main returns, the runtime calls exit() with main\'s return value.',
       'printf does not talk to the screen directly. It formats text into a buffer inside the C library, which eventually calls the write() system call to ask the kernel to deliver the bytes to the terminal (Module 6 traces this).',
     ],
     experiments: ['Remove the \\n from the first printf. How does the output change?', 'Change return 0 to return 3 and look at the final step\'s explanation.', 'Add a third printf.'],
     debug: { brief: 'This program does not compile. Read the error message and find the line.', code: `#include <stdio.h>\n\nint main(void)\n{\n    printf("Hello\\n")\n    return 0;\n}\n`, hint: 'Every statement ends with something.', rootCause: 'The printf statement on line 5 is missing its semicolon. gcc reports "expected \';\' before \'return\'".', fix: 'Add ; at the end of line 5.' },
     quiz: [
-      { q: 'Which function runs first in YOUR code?', options: ['main', 'printf', 'the first function in the file', 'stdio'], answer: 0, explain: 'The runtime always calls main, wherever it appears in the file.' },
+      { q: 'Which function runs first in YOUR code?', options: ['main', 'printf', 'the first function in the file', 'stdio'], answer: 0, explain: 'The C runtime calls main, wherever it appears in the file. (The runtime\'s own start-up code runs just before it — see What happens inside.)' },
       { q: 'What does this `main` print, and what does `echo $?` show afterwards?', code: `int main(void) {\n    printf("Hi");\n    printf("there\\n");\n    return 3;\n}`, options: ['`Hithere` on one line, then `3`', '`Hi` and `there` on separate lines, then `3`', '`Hithere` on one line, then `0`', '`Hi there` on one line, then `3`'], answer: 0, explain: 'printf prints exactly the characters in its string: it adds no space and no newline of its own, so the two calls run together. The value main returns becomes the exit status, so it is 3, not 0.' },
       { q: 'What does `#include <stdio.h>` give your program?', options: ['The declaration of printf, so the compiler knows its name and parameter types', 'The machine code of printf, pasted into your file', 'Code that runs before main to open the screen', 'Nothing: printf works the same without it'], answer: 0, explain: 'A header holds **declarations**. The actual code of printf lives in the C library and is joined to your program by the linker. Without the declaration, modern gcc reports an implicit-declaration error or warning.' },
     ],

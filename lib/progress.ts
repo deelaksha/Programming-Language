@@ -17,6 +17,8 @@ export interface Progress {
   started: Record<string, number>;              // lessonId -> first opened (in progress until completed)
   hints: Record<string, number>;                // lessonId -> hints used (practical hint, debug solution shown)
   practicalTries: Record<string, number>;       // lessonId -> answers submitted to the practical task
+  /** Practice page answers, kept apart from lesson completion: exercise key -> first result, tries, latest result */
+  practice: Record<string, { first: boolean; tries: number; last: boolean; at: number }>;
   /** learning goal chosen at onboarding (null = skipped); undefined = not asked yet */
   goal?: GoalId | null;
   dailyMinutes: number;                         // study time per day the learner planned
@@ -33,7 +35,7 @@ export const REVIEW_INTERVALS = [1, 3, 7, 16, 35]; // days per Leitner box
 
 const empty = (): Progress => ({
   completed: {}, quiz: {}, bookmarks: [], notes: {}, code: {}, debug: {}, review: {}, recent: [], labBookmarks: [], recentLabs: [],
-  started: {}, hints: {}, practicalTries: {}, dailyMinutes: 30,
+  started: {}, hints: {}, practicalTries: {}, practice: {}, dailyMinutes: 30,
   settings: { theme: 'light', motion: 'full', advancedPanels: false },
 });
 
@@ -48,6 +50,14 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) { const p = JSON.parse(raw); state = { ...empty(), ...p, settings: { ...empty().settings, ...p.settings } }; }
   } catch { /* corrupted storage: start fresh */ }
+}
+
+/** Records a Practice answer. It never changes lesson completion or the lesson's own quiz record. */
+export function recordPractice(key: string, ok: boolean) {
+  update(p => {
+    const r = p.practice[key];
+    p.practice[key] = r ? { first: r.first, tries: r.tries + 1, last: ok, at: Date.now() } : { first: ok, tries: 1, last: ok, at: Date.now() };
+  });
 }
 
 export function update(fn: (p: Progress) => void) {
@@ -164,6 +174,10 @@ export function importProgress(text: string): { lessons: number; notes: number }
         if (typeof v !== 'number') continue;
         p[k][id] = k === 'started' ? Math.min(p[k][id] ?? v, v) : Math.max(p[k][id] ?? 0, v);
       }
+    }
+    for (const [k, r] of Object.entries(isObj(inc.practice) ? inc.practice : {})) {
+      if (!isObj(r) || typeof r.first !== 'boolean' || typeof r.tries !== 'number') continue;
+      if (!p.practice[k]) p.practice[k] = { first: r.first, tries: r.tries, last: r.last === true, at: Number(r.at) || 0 };
     }
     p.bookmarks = [...new Set([...p.bookmarks, ...ids(inc.bookmarks)])];
     p.labBookmarks = [...new Set([...p.labBookmarks, ...ids(inc.labBookmarks)])];

@@ -39,6 +39,47 @@ int main(void) {
         output: "sizeof(char) = 1, CHAR_BIT = 8\n'A' = 65 = 0x41\nCHAR_MIN = -128, CHAR_MAX = 127\nnext: B\n'7' - '0' = 7\nsizeof('A') = 4\n",
         note: "CHAR_MIN is -128 because plain char is signed on x86-64 gcc; on ARM Linux it would print 0 and 255. A character constant has type int in C, hence sizeof('A') = 4.",
       },
+      {
+        title: 'Classify and convert characters',
+        code: c`#include <ctype.h>
+#include <stdio.h>
+
+int main(void) {
+    char line[64];
+    if (!fgets(line, sizeof line, stdin))
+        return 1;
+    int digits = 0, letters = 0;
+    for (char *p = line; *p != '\0' && *p != '\n'; p++) {
+        unsigned char u = (unsigned char)*p;
+        if (isdigit(u))
+            digits++;
+        else if (isalpha(u))
+            letters++;
+        *p = (char)toupper(u);
+    }
+    printf("%d letters, %d digits: %s", letters, digits, line);
+    return 0;
+}
+`,
+        output: "6 letters, 5 digits: ETH0 MTU 9216\n",
+        stdin: "eth0 mtu 9216\n",
+        note: "Convert to `unsigned char` before calling `<ctype.h>` functions; a negative plain `char` would be undefined there.",
+      },
+      {
+        title: 'A plain char cannot tell byte 0xFF from EOF',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    int as_int = 0xFF;
+    char as_char = (char)0xFF;
+    printf("int:  %d, equals EOF: %d\n", as_int, as_int == EOF);
+    printf("char: %d, equals EOF: %d\n", as_char, as_char == EOF);
+    return 0;
+}
+`,
+        output: "int:  255, equals EOF: 0\nchar: -1, equals EOF: 1\n",
+        note: "gcc on x86-64 Linux: plain `char` is signed, so byte 0xFF becomes -1, the value of `EOF`. A loop storing `getchar()` in a `char` would stop at the first 0xFF byte. Keep the result in an `int`.",
+      },
     ],
     behavior: [
       "Size 1 byte, alignment 1. Range -128..127 on x86-64 gcc (plain char is signed); 0..255 on ARM Linux (plain char is unsigned).",
@@ -112,6 +153,26 @@ int main(void) {
         output: "fe ff \nfe ca 00 00 \n",
         note: "Bytes come out least-significant first: x86-64 is little-endian. -2 in 16-bit two's complement is 0xFFFE.",
       },
+      {
+        title: 'Ranges, and reading byte-sized numbers',
+        code: c`#include <limits.h>
+#include <stdio.h>
+
+int main(void) {
+    printf("signed char:   %d..%d\n", SCHAR_MIN, SCHAR_MAX);
+    printf("unsigned char: 0..%d\n", UCHAR_MAX);
+    unsigned char ttl;
+    signed char offset;
+    if (scanf("%hhu %hhd", &ttl, &offset) != 2)
+        return 1;
+    printf("ttl %hhu, offset %hhd, sum %d\n", ttl, offset, ttl + offset);
+    return 0;
+}
+`,
+        output: "signed char:   -128..127\nunsigned char: 0..255\nttl 200, offset -5, sum 195\n",
+        stdin: "200 -5\n",
+        note: "`hh` tells scanf the target is one byte; plain `%u` would write four bytes into `ttl`. The sum is computed in `int`.",
+      },
     ],
     behavior: [
       "Both are 1 byte, alignment 1. `SCHAR_MIN`/`SCHAR_MAX` = -128/127, `UCHAR_MAX` = 255.",
@@ -162,6 +223,38 @@ int main(void) {
 `,
         output: "sizeof(short) = 2\nSHRT_MIN..SHRT_MAX = -32768..32767\nUSHRT_MAX = 65535\ns + 1 = 32768 (computed as int)\n(short)(s + 1) = -32768\nUSHRT_MAX + 1 stored = 0\n",
         note: "The addition happens in int. Storing 32768 into a short is implementation-defined; gcc wraps it to -32768.",
+      },
+      {
+        title: 'A 16-bit port from network bytes',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    unsigned char tcp[] = {0xC3, 0x50, 0x01, 0xBB};
+    unsigned short src = (unsigned short)(tcp[0] << 8 | tcp[1]);
+    unsigned short dst = (unsigned short)(tcp[2] << 8 | tcp[3]);
+    printf("src port %hu, dst port %hu\n", src, dst);
+    printf("sizeof src = %zu\n", sizeof src);
+    return 0;
+}
+`,
+        output: "src port 50000, dst port 443\nsizeof src = 2\n",
+        note: "TCP sends ports big-endian, so the first byte is the high byte. Building the value with shifts works on any host byte order.",
+      },
+      {
+        title: 'unsigned short promotes to signed int',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    unsigned short a = 65535, b = 65535;
+    unsigned long ok = (unsigned long)a * b;
+    printf("%lu\n", ok);
+    unsigned short s = 300;
+    printf("%d\n", s - 400);
+    return 0;
+}
+`,
+        output: "4294836225\n-100\n",
+        note: "`a * b` without the cast is computed in signed `int`, and 4294836225 does not fit: undefined behavior, even though both operands are unsigned. Likewise `s - 400` is the `int` -100, not a wrapped unsigned value.",
       },
     ],
     behavior: [
@@ -235,6 +328,23 @@ int main(void) {
         output: "7 / 2 = 3, -7 / 2 = -3, -7 % 2 = -1\na + b would overflow\nbuiltin: overflow detected\na - b = 2147483646\n",
         note: "Test before adding: computing INT_MAX + 1 and then checking the result is already undefined behavior.",
       },
+      {
+        title: 'Read, compute and print ints',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    int rx, tx;
+    if (scanf("%d %d", &rx, &tx) != 2)
+        return 1;
+    printf("total %d, difference %d\n", rx + tx, rx - tx);
+    printf("average %d\n", (rx + tx) / 2);
+    return 0;
+}
+`,
+        output: "total 1300, difference 1700\naverage 650\n",
+        stdin: "1500 -200\n",
+        note: "`%d` reads and prints an `int`. Integer division truncates toward zero.",
+      },
     ],
     behavior: [
       "Size 4, alignment 4. `INT_MIN` = -2147483648, `INT_MAX` = 2147483647 (`<limits.h>`).",
@@ -300,6 +410,29 @@ int main(void) {
         output: "a[2] = 30\na[1] = 20\na[0] = 10\n",
         note: "`i >= 0` is always true for an unsigned i, so a normal count-down loop never ends; `i-- > 0` tests before decrementing.",
       },
+      {
+        title: 'FNV-1a hash relies on wrapping',
+        code: c`#include <stdio.h>
+
+static unsigned fnv1a(const char *s) {
+    unsigned h = 2166136261u;
+    for (; *s; s++) {
+        h ^= (unsigned char)*s;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+int main(void) {
+    const char *keys[] = {"eth0", "eth1", "vlan100"};
+    for (int i = 0; i < 3; i++)
+        printf("%-8s 0x%08X bucket %u\n", keys[i], fnv1a(keys[i]), fnv1a(keys[i]) % 64);
+    return 0;
+}
+`,
+        output: "eth0     0x67B19724 bucket 36\neth1     0x68B198B7 bucket 55\nvlan100  0x3BE2106F bucket 47\n",
+        note: "The multiply overflows on almost every step; for `unsigned int` that is defined as reduction modulo 2^32, which is exactly what the hash wants. With `int` it would be undefined.",
+      },
     ],
     behavior: [
       "Size 4, alignment 4, range 0..4294967295 (`UINT_MAX`).",
@@ -349,6 +482,49 @@ int main(void) {
         output: "int 4, long 8, pointer 8\nLONG_MIN  = -9223372036854775808\nLONG_MAX  = 9223372036854775807\nULONG_MAX = 18446744073709551615\n(long)a * b = 10000000000\n",
         note: "Widen one operand before multiplying; `long bad = a * b;` would overflow in int (undefined) and only then convert.",
       },
+      {
+        title: 'Parse a number with strtol and check it',
+        code: c`#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static void parse(const char *s) {
+    char *end;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (end == s || *end != '\0')
+        printf("%-22s not a number\n", s);
+    else if (errno == ERANGE)
+        printf("%-22s out of range\n", s);
+    else
+        printf("%-22s %ld\n", s, v);
+}
+
+int main(void) {
+    parse("9216");
+    parse("12abc");
+    parse("99999999999999999999");
+    return 0;
+}
+`,
+        output: "9216                   9216\n12abc                  not a number\n99999999999999999999   out of range\n",
+        note: "`strtol` returns a `long`; `end` shows where parsing stopped and `errno == ERANGE` flags overflow (the value is then `LONG_MAX`).",
+      },
+      {
+        title: 'long meets unsigned int',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    long l = -1;
+    unsigned u = 1;
+    printf("l < u: %d\n", l < u);
+    printf("l + u = %ld\n", l + u);
+    return 0;
+}
+`,
+        output: "l < u: 1\nl + u = 0\n",
+        note: "gcc on x86-64 Linux: `long` is 64 bits and can hold every `unsigned int`, so `u` is converted to `long` and -1 < 1 holds. Where `long` is 32 bits (Windows, 32-bit Linux) both become `unsigned long` and the comparison is false.",
+      },
     ],
     behavior: [
       "x86-64 Linux: size 8, alignment 8, `LONG_MIN`..`LONG_MAX` = -2^63..2^63-1, `ULONG_MAX` = 2^64-1.",
@@ -397,6 +573,47 @@ int main(void) {
 `,
         stdin: "123456789012\n",
         output: "read 123456789012, doubled 246913578024\nLLONG_MAX  = 9223372036854775807\nULLONG_MAX = 18446744073709551615\n1ULL << 40 = 1099511627776\n",
+      },
+      {
+        title: 'Byte counters beyond 4 GiB',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    long long rx = 0;
+    long long pkt = 1500;
+    for (int i = 0; i < 4000000; i++)
+        rx += pkt;
+    printf("rx bytes %lld\n", rx);
+    printf("rx GiB   %.2f\n", rx / (1024.0 * 1024 * 1024));
+    printf("10 GiB = %lld\n", 10LL * 1024 * 1024 * 1024);
+    return 0;
+}
+`,
+        output: "rx bytes 6000000000\nrx GiB   5.59\n10 GiB = 10737418240\n",
+        note: "6000000000 does not fit in 32 bits. `10LL * 1024 * ...` keeps the whole product in `long long`; without the suffix the constant expression would overflow `int`.",
+      },
+      {
+        title: 'strtoll detects out-of-range input',
+        code: c`#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    char buf[64];
+    while (scanf("%63s", buf) == 1) {
+        errno = 0;
+        long long v = strtoll(buf, NULL, 10);
+        if (errno == ERANGE)
+            printf("%s: out of range, got %lld\n", buf, v);
+        else
+            printf("%s: %lld\n", buf, v);
+    }
+    return 0;
+}
+`,
+        output: "9223372036854775807: 9223372036854775807\n9223372036854775808: out of range, got 9223372036854775807\n-9223372036854775809: out of range, got -9223372036854775808\n",
+        stdin: "9223372036854775807 9223372036854775808 -9223372036854775809\n",
+        note: "Unlike `scanf(\"%lld\")`, whose behavior on overflow is undefined, `strtoll` clamps to `LLONG_MAX` or `LLONG_MIN` and sets `errno`.",
       },
     ],
     behavior: [
@@ -464,6 +681,24 @@ int main(void) {
 }
 `,
         output: "0: no\n1: yes\n6: no\n64: yes\n100: no\n1024: yes\n",
+      },
+      {
+        title: 'bool versus a byte for a bit test',
+        code: c`#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    unsigned flags = 0x100;
+    uint8_t as_byte = flags & 0x100;
+    bool as_bool = flags & 0x100;
+    printf("uint8_t: %d\n", as_byte);
+    printf("bool:    %d\n", as_bool);
+    return 0;
+}
+`,
+        output: "uint8_t: 0\nbool:    1\n",
+        note: "The test yields 256. Stored in a `uint8_t` it is reduced modulo 256 to 0, so the set flag reads as false. Conversion to `bool` compares with zero instead, giving 1.",
       },
     ],
     behavior: [
@@ -540,6 +775,23 @@ int main(void) {
         output: "float  sum = 1.00000012\ndouble sum = 0.99999999999999989\n(int)2.99f = 2, (int)-2.99f = -2\n",
         note: "Neither sum is exactly 1. Conversion to int truncates toward zero, it does not round.",
       },
+      {
+        title: 'Declare, compute and print floats',
+        code: c`#include <float.h>
+#include <stdio.h>
+
+int main(void) {
+    float volts = 3.3f;
+    float amps = 0.25f;
+    printf("sizeof(float) = %zu, FLT_DIG = %d\n", sizeof(float), FLT_DIG);
+    printf("power = %.3f W\n", volts * amps);
+    printf("%f %e\n", volts, amps);
+    return 0;
+}
+`,
+        output: "sizeof(float) = 4, FLT_DIG = 6\npower = 0.825 W\n3.300000 2.500000e-01\n",
+        note: "The `f` suffix makes a `float` constant (plain `3.3` is a `double`). `printf` receives floats promoted to `double`, so `%f` is right for both.",
+      },
     ],
     behavior: [
       "Size 4, alignment 4. `FLT_MIN` = 1.17549e-38 (smallest normal), `FLT_MAX` = 3.40282e+38, `FLT_EPSILON` = 2^-23 ≈ 1.19209e-07, `FLT_MANT_DIG` = 24.",
@@ -614,6 +866,23 @@ int main(void) {
         output: "x = 0.1, y = 0.3, x * 3 = 0.30000000000000004\nx * 3 == y: 0, close: 1\n",
         note: "scanf needs %lf for double. Exact equality fails; a tolerance test succeeds.",
       },
+      {
+        title: 'Arithmetic and printf formats',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    double rtt_ms = 12.5, samples = 3;
+    double avg = (rtt_ms + 11.0 + 14.25) / samples;
+    printf("%f\n", avg);
+    printf("%.2f\n", avg);
+    printf("%e\n", avg);
+    printf("%g %g\n", avg, 1e20);
+    return 0;
+}
+`,
+        output: "12.583333\n12.58\n1.258333e+01\n12.5833 1e+20\n",
+        note: "`%f` prints 6 decimals by default, `%.2f` rounds to 2, `%e` uses an exponent, and `%g` picks the shorter of the two.",
+      },
     ],
     behavior: [
       "Size 8, alignment 8. `DBL_MIN` ≈ 2.22507e-308 (smallest normal), `DBL_MAX` ≈ 1.79769e+308, `DBL_EPSILON` = 2^-52 ≈ 2.22045e-16, `DBL_MANT_DIG` = 53.",
@@ -666,6 +935,45 @@ int main(void) {
 `,
         output: "sizeof = 16, align = 16\nLDBL_MANT_DIG = 64, LDBL_DIG = 18\n1.0L bytes: 00 00 00 00 00 00 00 80 ff 3f\n0.1L = 0.1000000000000000000013553\n0.1  = 0.1000000000000000055511151\n",
         note: "The significand 0x8000000000000000 has its integer bit set explicitly; the exponent 0x3FFF is the bias 16383. The remaining 6 bytes are padding and are not printed.",
+      },
+      {
+        title: 'The L suffix and %Lf',
+        code: c`#include <float.h>
+#include <stdio.h>
+
+int main(void) {
+    long double third = 1.0L / 3;
+    double d = 1.0 / 3;
+    printf("double:      %.20f\n", d);
+    printf("long double: %.20Lf\n", third);
+    printf("LDBL_DIG = %d, DBL_DIG = %d\n", LDBL_DIG, DBL_DIG);
+    return 0;
+}
+`,
+        output: "double:      0.33333333333333331483\nlong double: 0.33333333333333333334\nLDBL_DIG = 18, DBL_DIG = 15\n",
+        note: "gcc on x86-64 Linux: `long double` is the 80-bit x87 format with about 18 significant decimal digits. Use the `L` suffix on constants and `%Lf` in printf.",
+      },
+      {
+        title: 'A longer accumulator loses less',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    float f = 0;
+    double d = 0;
+    long double ld = 0;
+    for (int i = 0; i < 100000; i++) {
+        f += 0.1f;
+        d += 0.1;
+        ld += 0.1L;
+    }
+    printf("float       %.10f\n", f);
+    printf("double      %.10f\n", d);
+    printf("long double %.10Lf\n", ld);
+    return 0;
+}
+`,
+        output: "float       9998.5566406250\ndouble      10000.0000000188\nlong double 10000.0000000000\n",
+        note: "The exact answer is 10000. Each addition rounds to the precision of the accumulator, so the error shrinks as the type grows. gcc on x86-64 Linux.",
       },
     ],
     behavior: [
@@ -739,6 +1047,32 @@ int main(void) {
         output: "la - lb wraps to 18446744073709551611\nb is longer by 5\n0hte\n",
         note: "Compare first, then subtract the smaller from the larger.",
       },
+      {
+        title: 'Duplicate a string with size_t lengths',
+        code: c`#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char *dup_str(const char *s) {
+    size_t len = strlen(s);
+    char *copy = malloc(len + 1);
+    if (copy)
+        memcpy(copy, s, len + 1);
+    return copy;
+}
+
+int main(void) {
+    char *name = dup_str("PortChannel0001");
+    if (!name)
+        return 1;
+    printf("%s (%zu chars, %zu bytes allocated)\n", name, strlen(name), strlen(name) + 1);
+    free(name);
+    return 0;
+}
+`,
+        output: "PortChannel0001 (15 chars, 16 bytes allocated)\n",
+        note: "`strlen`, `malloc` and `memcpy` all use `size_t`, so keeping lengths in `size_t` avoids conversions and sign problems.",
+      },
     ],
     behavior: [
       "x86-64 Linux: `unsigned long`, size 8, alignment 8, `SIZE_MAX` = 2^64-1 (from `<stdint.h>`). On 32-bit Linux it is `unsigned int` (32 bits).",
@@ -794,6 +1128,57 @@ int main(void) {
         stdin: "abc",
         output: "first read: 3 bytes\nsecond read: 0 (end of file)\nsizeof(ssize_t) = 8, SSIZE_MAX = 9223372036854775807\n",
       },
+      {
+        title: 'Write everything, even after a partial write',
+        code: c`#define _POSIX_C_SOURCE 200809L
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static int write_all(int fd, const char *buf, size_t len) {
+    while (len > 0) {
+        ssize_t n = write(fd, buf, len);
+        if (n < 0)
+            return -1;
+        buf += n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+int main(void) {
+    int fd = open("state.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0 || write_all(fd, "link up\n", 8) != 0)
+        return 1;
+    printf("file size %lld\n", (long long)lseek(fd, 0, SEEK_END));
+    close(fd);
+    return 0;
+}
+`,
+        output: "file size 8\n",
+        note: "`write` may write fewer bytes than asked (pipes, sockets, signals). The signed `ssize_t` lets it report -1; after that check the count is converted to `size_t` to advance.",
+      },
+      {
+        title: 'Check for -1 before treating the count as a size',
+        code: c`#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(void) {
+    char buf[16];
+    ssize_t n = read(-1, buf, sizeof buf);
+    printf("n = %zd, errno = %s\n", n, strerror(errno));
+    printf("as size_t: %zu\n", (size_t)n);
+    if (n < 0)
+        printf("error handled before use\n");
+    return 0;
+}
+`,
+        output: "n = -1, errno = Bad file descriptor\nas size_t: 18446744073709551615\nerror handled before use\n",
+        note: "Assigning the result straight to a `size_t` turns -1 into 18446744073709551615, which then looks like a huge successful read.",
+      },
     ],
     behavior: [
       "x86-64 Linux: `long`, size 8, alignment 8; `SSIZE_MAX` (from `<limits.h>` with POSIX enabled) = 9223372036854775807.",
@@ -842,6 +1227,58 @@ int main(void) {
 }
 `,
         output: "p - q = 5, q - p = -5\nbytes apart = 20\n':' at index 9, name = Ethernet4\n",
+      },
+      {
+        title: 'Remaining space in an output buffer',
+        code: c`#include <stddef.h>
+#include <stdio.h>
+
+int main(void) {
+    char out[24];
+    char *cur = out, *end = out + sizeof out;
+    const char *names[] = {"eth0", "eth1", "eth2", "eth3", "eth4"};
+    for (int i = 0; i < 5; i++) {
+        ptrdiff_t room = end - cur;
+        int n = snprintf(cur, (size_t)room, "%s,", names[i]);
+        if (n >= room) {
+            *cur = '\0';
+            break;
+        }
+        cur += n;
+    }
+    printf("%s (%td bytes used, %td free)\n", out, cur - out, end - cur);
+    return 0;
+}
+`,
+        output: "eth0,eth1,eth2,eth3, (20 bytes used, 4 free)\n",
+        note: "The distance `end - cur` is the space left; it is cast to `size_t` for `snprintf` only after it is known to be non-negative. The fifth name did not fit.",
+      },
+      {
+        title: 'Binary search midpoint from a pointer difference',
+        code: c`#include <stddef.h>
+#include <stdio.h>
+
+static const int *find(const int *lo, const int *hi, int key) {
+    while (lo < hi) {
+        const int *mid = lo + (hi - lo) / 2;
+        if (*mid < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+int main(void) {
+    int vlans[] = {1, 10, 20, 100, 200, 4094};
+    const int *p = find(vlans, vlans + 6, 100);
+    printf("100 at index %td\n", p - vlans);
+    printf("150 would go at index %td\n", find(vlans, vlans + 6, 150) - vlans);
+    return 0;
+}
+`,
+        output: "100 at index 3\n150 would go at index 4\n",
+        note: "Two pointers cannot be added, so `(lo + hi) / 2` does not compile. `hi - lo` is a `ptrdiff_t`, and adding half of it to `lo` stays inside the array.",
       },
     ],
     behavior: [
@@ -917,6 +1354,27 @@ int main(void) {
         output: "0xC0A80A01 = 3232238081\nnetwork 192.168.10.0/24\n",
         note: "Cast o[0] to uint32_t before shifting by 24: as a promoted int, 192 << 24 would overflow.",
       },
+      {
+        title: 'Widening: sign extension versus zero extension',
+        code: c`#include <inttypes.h>
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    int8_t s = -1;
+    uint8_t u = 0xFF;
+    printf("%" PRIu32 " %" PRIu32 "\n", (uint32_t)s, (uint32_t)u);
+    printf("%" PRId32 " %" PRId32 "\n", (int32_t)s, (int32_t)u);
+    uint8_t ttl;
+    if (scanf("%" SCNu8, &ttl) == 1)
+        printf("ttl %" PRIu8 "\n", ttl);
+    return 0;
+}
+`,
+        output: "4294967295 255\n-1 255\nttl 64\n",
+        stdin: "64\n",
+        note: "The same byte 0xFF widens to 4294967295 or 255 depending on whether its type is signed. `SCNu8` is the scanf counterpart of `PRIu8`.",
+      },
     ],
     behavior: [
       "Sizes are exact: 1, 2, 4, 8 bytes; alignment equals size on x86-64. Ranges: `INT8_MIN`..`INT8_MAX` = -128..127, `UINT16_MAX` = 65535, `INT32_MIN` = -2147483648, `UINT64_MAX` = 18446744073709551615.",
@@ -972,6 +1430,45 @@ int main(void) {
 `,
         output: "buf 16-byte aligned: yes\nround trip equal: yes\nalign_up(0x1003, 16) = 0x1010\nalign_up(0x1010, 16) = 0x1010\nsizeof(uintptr_t) = 8\n",
       },
+      {
+        title: 'A pointer survives a round trip',
+        code: c`#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    int port = 179;
+    uintptr_t bits = (uintptr_t)&port;
+    int *back = (int *)bits;
+    printf("same pointer: %d\n", back == &port);
+    printf("value: %d\n", *back);
+    printf("sizeof(uintptr_t) = %zu\n", sizeof bits);
+    return 0;
+}
+`,
+        output: "same pointer: 1\nvalue: 179\nsizeof(uintptr_t) = 8\n",
+        note: "The address itself changes from run to run, so it is not printed. Converting a `void *`-compatible pointer to `uintptr_t` and back gives an equal pointer.",
+      },
+      {
+        title: 'Hide a flag in the low bit of an aligned pointer',
+        code: c`#include <stdint.h>
+#include <stdio.h>
+
+struct entry { int key; };
+
+int main(void) {
+    struct entry e = {42};
+    uintptr_t raw = (uintptr_t)&e;
+    printf("low bits free: %d\n", (raw & (_Alignof(struct entry) - 1)) == 0);
+    uintptr_t tagged = raw | 1;
+    printf("marked: %d\n", (int)(tagged & 1));
+    struct entry *p = (struct entry *)(tagged & ~(uintptr_t)1);
+    printf("key: %d\n", p->key);
+    return 0;
+}
+`,
+        output: "low bits free: 1\nmarked: 1\nkey: 42\n",
+        note: "A 4-byte-aligned address always ends in two zero bits, so lock-free lists and allocators borrow them as flags. The tag must be masked off before the pointer is used.",
+      },
     ],
     behavior: [
       "x86-64 Linux: `intptr_t` = `long`, `uintptr_t` = `unsigned long`; size 8; `UINTPTR_MAX` = 2^64-1.",
@@ -1021,6 +1518,47 @@ int main(void) {
 }
 `,
         output: "time_t value: 1700000000\nINTMAX_MAX  = 9223372036854775807\nUINTMAX_MAX = 18446744073709551615\nparsed -9000000000, abs 9000000000\nquot -1285714285 rem -5\n",
+      },
+      {
+        title: 'The widest integer type',
+        code: c`#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    intmax_t big = INTMAX_MAX;
+    uintmax_t ubig = UINTMAX_MAX;
+    printf("sizeof(intmax_t) = %zu\n", sizeof big);
+    printf("%jd\n%ju\n", big, ubig);
+    return 0;
+}
+`,
+        output: "sizeof(intmax_t) = 8\n9223372036854775807\n18446744073709551615\n",
+        note: "gcc on x86-64 Linux: `intmax_t` is `long`, 64 bits. `%jd` and `%ju` print it whatever its actual width.",
+      },
+      {
+        title: 'Parse wide, then range-check before narrowing',
+        code: c`#include <errno.h>
+#include <inttypes.h>
+#include <stdint.h>
+#include <stdio.h>
+
+int main(void) {
+    char buf[32];
+    while (scanf("%31s", buf) == 1) {
+        char *end;
+        errno = 0;
+        uintmax_t v = strtoumax(buf, &end, 10);
+        if (*end != '\0' || errno == ERANGE || v == 0 || v > UINT16_MAX)
+            printf("%s: invalid port\n", buf);
+        else
+            printf("%s: port %" PRIu16 "\n", buf, (uint16_t)v);
+    }
+    return 0;
+}
+`,
+        output: "443: port 443\n70000: invalid port\n8o: invalid port\n",
+        stdin: "443 70000 8o\n",
+        note: "Converting 70000 straight to `uint16_t` would silently give 4464. Parsing into the widest type and checking first catches it.",
       },
     ],
     behavior: [
@@ -1077,6 +1615,50 @@ int main(void) {
 `,
         output: "x=2 y=1 d=2.5 e=1.5\nsizeof(void *) = 8\ndone\n",
         note: "int * and double * convert to void * implicitly. (void) in front of printf discards its return value on purpose.",
+      },
+      {
+        title: 'Functions that take or return nothing',
+        code: c`#include <stdio.h>
+
+static int counter;
+
+static void tick(void) {
+    counter++;
+}
+
+int main(void) {
+    tick();
+    tick();
+    (void)printf("ticks: %d\n", counter);
+    return 0;
+}
+`,
+        output: "ticks: 2\n",
+        note: "`void` as the return type means no value; `(void)` as the parameter list means no arguments. An empty list `()` in C17 means \"unspecified arguments\".",
+      },
+      {
+        title: 'Step through a void * by converting to bytes',
+        code: c`#include <stdint.h>
+#include <stdio.h>
+
+static unsigned sum_bytes(const void *data, size_t len) {
+    const unsigned char *b = data;
+    unsigned sum = 0;
+    for (size_t i = 0; i < len; i++)
+        sum += b[i];
+    return sum;
+}
+
+int main(void) {
+    uint16_t words[] = {0x0102, 0x0304};
+    char text[] = "AB";
+    printf("%u\n", sum_bytes(words, sizeof words));
+    printf("%u\n", sum_bytes(text, 2));
+    return 0;
+}
+`,
+        output: "10\n131\n",
+        note: "A `void *` has no element size, so it cannot be dereferenced or indexed (gcc allows `void *` arithmetic only as an extension). Convert it to `const unsigned char *` to walk the bytes.",
       },
     ],
     behavior: [
@@ -1148,6 +1730,25 @@ int main(void) {
 `,
         output: "47 = 5 * 9 + 2\n",
         note: "C passes arguments by value; passing addresses lets the function write into the caller's variables.",
+      },
+      {
+        title: 'Pointer to const versus const pointer',
+        code: c`#include <stdio.h>
+
+int main(void) {
+    int a[] = {1, 2, 3};
+    const int *read_only = a;
+    int *const fixed = a;
+    read_only++;
+    fixed[2] = 30;
+    printf("%d %d\n", *read_only, a[2]);
+    const int *const both = &a[0];
+    printf("%d\n", *both);
+    return 0;
+}
+`,
+        output: "2 30\n1\n",
+        note: "`const int *` may move but not write through (`*read_only = 5` does not compile). `int *const` may write but not move (`fixed++` does not compile). Read `const` right to left from the name.",
       },
     ],
     behavior: [
@@ -1223,6 +1824,28 @@ int main(void) {
 `,
         output: "6 -> tcp\n17 -> udp\n2 -> ?\n1 -> icmp\n",
         note: "Elements without an initializer are zero, i.e. NULL pointers here.",
+      },
+      {
+        title: 'Pass a 2D array with its dimensions',
+        code: c`#include <stdio.h>
+
+static int total(int rows, int cols, const int m[rows][cols]) {
+    int s = 0;
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+            s += m[r][c];
+    return s;
+}
+
+int main(void) {
+    int traffic[2][3] = {{10, 20, 30}, {1, 2, 3}};
+    printf("total %d\n", total(2, 3, traffic));
+    printf("row size %zu bytes\n", sizeof traffic[0]);
+    return 0;
+}
+`,
+        output: "total 66\nrow size 12 bytes\n",
+        note: "A 2D array decays to a pointer to its first row, `int (*)[3]`, so the callee must know the column count. A variably modified parameter lets the caller pass it.",
       },
     ],
     behavior: [
@@ -1304,6 +1927,24 @@ int main(void) {
 `,
         output: "my_strlen(src) = 11\ndst = \"Etherne\" (7 chars)\n",
         note: "The copy stops one byte short of the buffer size so there is always room for the terminator: 7 chars + '\\0' = 8 bytes.",
+      },
+      {
+        title: "Embedded '\\0' and literal concatenation",
+        code: c`#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    char s[] = "ab\0cd";
+    printf("sizeof %zu, strlen %zu, printed \"%s\"\n", sizeof s, strlen(s), s);
+    const char *msg = "interface "
+                      "Ethernet"
+                      "0";
+    printf("%s (%zu chars)\n", msg, strlen(msg));
+    return 0;
+}
+`,
+        output: "sizeof 6, strlen 2, printed \"ab\"\ninterface Ethernet0 (19 chars)\n",
+        note: "Every string function stops at the first `'\\0'`, so the \"cd\" part is invisible to them. Adjacent literals are joined at compile time into one array.",
       },
     ],
     behavior: [
@@ -1489,6 +2130,29 @@ int main(void) {
         output: "int 42\ndouble 2.50\nstring up\nsizeof(struct value) = 16\n",
         note: "4-byte enum + 4 bytes padding + 8-byte union = 16.",
       },
+      {
+        title: 'Members share the same storage',
+        code: c`#include <stdio.h>
+
+union reg {
+    unsigned int word;
+    unsigned char bytes[4];
+};
+
+int main(void) {
+    union reg r;
+    printf("sizeof = %zu\n", sizeof r);
+    r.word = 0;
+    r.bytes[0] = 0x2A;
+    printf("word = %u\n", r.word);
+    r.word = 7;
+    printf("bytes[0] = %u\n", r.bytes[0]);
+    return 0;
+}
+`,
+        output: "sizeof = 4\nword = 42\nbytes[0] = 7\n",
+        note: "Writing one member overwrites the others. The size is that of the largest member. gcc on x86-64 Linux: little-endian, so `bytes[0]` is the low byte of `word`.",
+      },
     ],
     behavior: [
       "All members are at offset 0; `sizeof` = largest member rounded up to the union's alignment (the strictest member alignment).",
@@ -1556,6 +2220,29 @@ int main(void) {
 `,
         output: "flags = 0x9\nup: yes, broadcast: no\n",
         note: "Combinations of flags are not members of the enum, so store them in an unsigned integer.",
+      },
+      {
+        title: 'An enum variable can hold any int',
+        code: c`#include <stdio.h>
+
+enum speed { SPEED_10G, SPEED_25G, SPEED_100G, SPEED_COUNT };
+
+static const char *speed_name(enum speed s) {
+    static const char *names[] = {"10G", "25G", "100G"};
+    if ((unsigned)s >= SPEED_COUNT)
+        return "invalid";
+    return names[s];
+}
+
+int main(void) {
+    enum speed ok = SPEED_25G;
+    enum speed bad = (enum speed)7;
+    printf("%s %s\n", speed_name(ok), speed_name(bad));
+    return 0;
+}
+`,
+        output: "25G invalid\n",
+        note: "C does not check that an enum holds one of its constants, so a value read from a file or the network must be range-checked before indexing a table.",
       },
     ],
     behavior: [
@@ -1631,6 +2318,28 @@ int main(void) {
 `,
         output: "-7 0 3 19 42 \n",
         note: "(x > y) - (x < y) returns -1, 0 or 1 without the overflow risk of x - y.",
+      },
+      {
+        title: 'Declare, assign and call',
+        code: c`#include <stdio.h>
+
+static int twice(int x) { return 2 * x; }
+static int square(int x) { return x * x; }
+
+typedef int (*unary_fn)(int);
+
+int main(void) {
+    int (*f)(int) = twice;
+    printf("%d\n", f(5));
+    unary_fn g = &square;
+    printf("%d\n", (*g)(5));
+    f = g;
+    printf("%d\n", f(6));
+    return 0;
+}
+`,
+        output: "10\n25\n36\n",
+        note: "A function name converts to a pointer by itself, so `twice` and `&square` are equivalent, as are `f(5)` and `(*g)(5)`. A typedef makes the type readable.",
       },
     ],
     behavior: [
