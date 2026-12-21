@@ -1,68 +1,129 @@
 // Tree-walking interpreter that records a snapshot after every meaningful step.
-// Memory is a byte-addressed model with illustrative addresses: .rodata, .data, .bss and a
-// downward-growing stack. Values are stored as little-endian bytes, as on x86-64.
-import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, Snapshot, RunResult } from './types';
+// Memory is a byte-addressed model with illustrative addresses: .rodata, .data, .bss, a heap and a
+// downward-growing stack. Values are stored as little-endian bytes, as on x86-64 (LP64).
+// Integers are exact (BigInt, wrapped to their type's width); float and double are IEEE 754 binary32/64.
+// Every subexpression evaluated is recorded as an EvalNode, so the calculation diagrams show the values the
+// program actually used.
+import { CType, T, sizeOf, alignOf, typeName, VarView, FrameView, Snapshot, RunResult, EvalNode } from './types';
 import { parse, CompileError, Expr, Stmt, Decl, Init, FuncDef, Program } from './parser';
+import { fmtE, fmtF, fmtG, shortest, floatBits, bitsToFloat } from './float';
+import { check } from './sema';
 
 const RODATA = 0x00402000, DATA = 0x00404000, BSS = 0x00405000, REGION = 0x1000;
+const HEAP = 0x00406000, HEAP_SIZE = 0x40000;
 const STACK_TOP = 0x7ffc0000, STACK_SIZE = 0x10000;
-const MAX_STEPS = 3000, MAX_DEPTH = 120, MAX_OUTPUT = 20000;
+const MAX_STEPS = 3000, MAX_DEPTH = 120, MAX_OUTPUT = 20000, MAX_EVAL_NODES = 400;
 
+type Region = 'stack' | 'data' | 'bss' | 'rodata' | 'heap';
 interface Obj {
   id: number; name: string; addr: number; size: number; t: CType;
-  region: 'stack' | 'data' | 'bss' | 'rodata'; live: boolean; init: boolean;
-  kind: VarView['kind']; frameId: number | null; isConst?: boolean;
+  region: Region; live: boolean; init: boolean;
+  kind: VarView['kind']; frameId: number | null; isConst?: boolean; register?: boolean;
+  /** a malloc block that has not been given an element type yet */
+  untyped?: boolean; freedLine?: number;
 }
-interface Val { t: CType; v: number }
+/** bigint for integers and pointers, number for float and double */
+type Num = bigint | number;
+interface Val { t: CType; v: Num }
 interface LVal { addr: number; t: CType; obj?: Obj; name: string }
 interface Frame { id: number; func: string; callLine: number | null; scopes: Map<string, Obj>[]; spAtEntry: number; params: Obj[]; argText: string }
 
 class RuntimeError extends Error { constructor(public line: number, msg: string) { super(msg); } }
 class StepLimit extends Error {}
-/** A 64-bit result outside ±2^53 cannot be held exactly in a JS number: stop instead of printing a wrong value. */
-class PrecisionLimit extends Error { constructor(public exact: bigint, public type: string) { super(String(exact)); } }
+class Exit extends Error { constructor(public code: bigint) { super('exit'); } }
 type Flow = 'normal' | 'break' | 'continue' | { ret: Val | null };
 
 const isInt = (t: CType) => t.k === 'int';
 const isPtr = (t: CType) => t.k === 'ptr';
+const isFlt = (t: CType) => t.k === 'flt';
+const isArith = (t: CType) => t.k === 'int' || t.k === 'flt';
+const big = (v: Num): bigint => typeof v === 'bigint' ? v : BigInt(Math.trunc(v));
+const dbl = (v: Num): number => typeof v === 'number' ? v : Number(v);
+const addrOf = (v: Num): number => Number(BigInt.asUintN(64, big(v)));
+const fround = (x: number, size: number) => size === 4 ? Math.fround(x) : x;
+const target = (t: CType): CType => (t as { to: CType }).to;
 
-function wrap(v: bigint, t: CType): number {
-  if (t.k === 'ptr') return Number(BigInt.asUintN(64, v));
-  if (t.k !== 'int') return Number(v);
+/** the value of v reduced to the width and signedness of t (two's complement, as C17 6.3.1.3 gives for unsigned) */
+function wrap(v: bigint, t: CType): bigint {
+  if (t.k === 'ptr') return BigInt.asUintN(64, v);
+  if (t.k !== 'int') return v;
+  if (t.bool) return v !== 0n ? 1n : 0n;
   const bits = t.size * 8;
-  const r = t.signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(bits, v);
-  if (r > BigInt(Number.MAX_SAFE_INTEGER) || r < BigInt(Number.MIN_SAFE_INTEGER)) throw new PrecisionLimit(r, (t as any).name || `${t.signed ? '' : 'unsigned '}${bits}-bit`);
-  return Number(r);
+  return t.signed ? BigInt.asIntN(bits, v) : BigInt.asUintN(bits, v);
 }
+const minOf = (t: CType & { k: 'int' }) => t.bool ? 0n : t.signed ? -(1n << BigInt(t.size * 8 - 1)) : 0n;
+const maxOf = (t: CType & { k: 'int' }) => t.bool ? 1n : t.signed ? (1n << BigInt(t.size * 8 - 1)) - 1n : (1n << BigInt(t.size * 8)) - 1n;
 
+/** integer conversion rank (C17 6.3.1.1), for the LP64 types the simulator knows */
+function rank(t: CType & { k: 'int' }): number {
+  if (t.bool) return 0;
+  if (t.size < 8) return t.size === 1 ? 1 : t.size === 2 ? 2 : 3;
+  return /long long/.test(t.name) ? 5 : 4;
+}
+/** integer promotions: _Bool, char and short become int */
 function promote(t: CType): CType {
-  if (t.k === 'int' && t.size < 4) return T.int;
+  if (t.k === 'int' && (t.size < 4 || t.bool)) return T.int;
   return t;
 }
+function unsignedOf(t: CType & { k: 'int' }): CType {
+  if (/^int\d+_t$|^intptr_t$/.test(t.name)) return { ...t, signed: false, name: 'u' + t.name };
+  return { ...t, signed: false, name: t.name === 'ssize_t' || t.name === 'ptrdiff_t' ? 'unsigned long' : `unsigned ${t.name}` };
+}
+/** the usual arithmetic conversions (C17 6.3.1.8) */
 function common(a: CType, b: CType): CType {
-  const pa = promote(a), pb = promote(b);
+  if (isFlt(a) || isFlt(b)) {
+    const sa = isFlt(a) ? sizeOf(a) : 0, sb = isFlt(b) ? sizeOf(b) : 0;
+    return sa >= sb ? a : b;
+  }
+  const pa = promote(a) as CType & { k: 'int' }, pb = promote(b) as CType & { k: 'int' };
   if (pa.k !== 'int' || pb.k !== 'int') return T.int;
-  if (pa.size !== pb.size) return pa.size > pb.size ? pa : pb;
-  if (!pa.signed) return pa;
-  if (!pb.signed) return pb;
-  return pa.size === 8 ? T.long : T.int;
+  if (pa.signed === pb.signed) return rank(pa) >= rank(pb) ? pa : pb;
+  const [u, s] = pa.signed ? [pb, pa] : [pa, pb];
+  if (rank(u) >= rank(s)) return u;
+  if (s.size > u.size) return s;
+  return unsignedOf(s);
 }
 
-export function hex(n: number, width = 0): string {
+export function hex(n: number | bigint, width = 0): string {
   return '0x' + n.toString(16).padStart(width, '0');
 }
 
 function cEscape(s: string): string {
-  return s.replace(/[\\"\n\t\r\0]/g, c => ({ '\\': '\\\\', '"': '\\"', '\n': '\\n', '\t': '\\t', '\r': '\\r', '\0': '\\0' } as any)[c]);
+  return s.replace(/[\\"\n\t\r\0]/g, c => ({ '\\': '\\\\', '"': '\\"', '\n': '\\n', '\t': '\\t', '\r': '\\r', '\0': '\\0' } as Record<string, string>)[c]);
 }
-function charDesc(v: number): string {
-  const c = v & 0xff;
+function charDesc(v: Num): string {
+  const c = Number(BigInt.asUintN(8, big(v)));
   if (c === 0) return "'\\0'";
   if (c === 10) return "'\\n'";
   if (c === 9) return "'\\t'";
   if (c >= 32 && c < 127) return `'${String.fromCharCode(c)}'`;
   return '';
 }
+
+const P = (to: CType): CType => ({ k: 'ptr', to });
+const CHARP = P(T.char), VOIDP = P(T.void);
+/** library functions the simulator implements itself (educational implementations, not glibc's code) */
+const BUILTINS: Record<string, { ret: CType; header: string; params?: CType[] }> = {
+  printf: { ret: T.int, header: 'stdio.h' }, putchar: { ret: T.int, header: 'stdio.h', params: [T.int] }, puts: { ret: T.int, header: 'stdio.h', params: [CHARP] },
+  strlen: { ret: T.ulong, header: 'string.h', params: [CHARP] }, strcmp: { ret: T.int, header: 'string.h', params: [CHARP, CHARP] },
+  strncmp: { ret: T.int, header: 'string.h', params: [CHARP, CHARP, T.ulong] }, strcpy: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP] },
+  strncpy: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP, T.ulong] }, strcat: { ret: CHARP, header: 'string.h', params: [CHARP, CHARP] },
+  memset: { ret: VOIDP, header: 'string.h', params: [VOIDP, T.int, T.ulong] }, memcpy: { ret: VOIDP, header: 'string.h', params: [VOIDP, VOIDP, T.ulong] },
+  memmove: { ret: VOIDP, header: 'string.h', params: [VOIDP, VOIDP, T.ulong] }, memcmp: { ret: T.int, header: 'string.h', params: [VOIDP, VOIDP, T.ulong] },
+  abs: { ret: T.int, header: 'stdlib.h', params: [T.int] }, labs: { ret: T.long, header: 'stdlib.h', params: [T.long] }, llabs: { ret: T.llong, header: 'stdlib.h', params: [T.llong] },
+  atoi: { ret: T.int, header: 'stdlib.h', params: [CHARP] }, atol: { ret: T.long, header: 'stdlib.h', params: [CHARP] },
+  malloc: { ret: VOIDP, header: 'stdlib.h', params: [T.ulong] }, calloc: { ret: VOIDP, header: 'stdlib.h', params: [T.ulong, T.ulong] },
+  realloc: { ret: VOIDP, header: 'stdlib.h', params: [VOIDP, T.ulong] }, free: { ret: T.void, header: 'stdlib.h', params: [VOIDP] },
+  exit: { ret: T.void, header: 'stdlib.h', params: [T.int] },
+  sqrt: { ret: T.double, header: 'math.h', params: [T.double] }, pow: { ret: T.double, header: 'math.h', params: [T.double, T.double] },
+  fabs: { ret: T.double, header: 'math.h', params: [T.double] }, floor: { ret: T.double, header: 'math.h', params: [T.double] },
+  ceil: { ret: T.double, header: 'math.h', params: [T.double] }, fmod: { ret: T.double, header: 'math.h', params: [T.double, T.double] },
+  round: { ret: T.double, header: 'math.h', params: [T.double] },
+  toupper: { ret: T.int, header: 'ctype.h', params: [T.int] }, tolower: { ret: T.int, header: 'ctype.h', params: [T.int] },
+  isdigit: { ret: T.int, header: 'ctype.h', params: [T.int] }, isalpha: { ret: T.int, header: 'ctype.h', params: [T.int] },
+  isalnum: { ret: T.int, header: 'ctype.h', params: [T.int] }, isspace: { ret: T.int, header: 'ctype.h', params: [T.int] },
+  isupper: { ret: T.int, header: 'ctype.h', params: [T.int] }, islower: { ret: T.int, header: 'ctype.h', params: [T.int] },
+};
 
 export class Interpreter {
   prog!: Program;
@@ -73,8 +134,8 @@ export class Interpreter {
   statics = new Map<string, Obj>(); // key func::name
   literals = new Map<string, Obj>();
   sp = STACK_TOP;
-  dataTop = DATA; bssTop = BSS; roTop = RODATA;
-  nextId = 1; nextFrameId = 1;
+  dataTop = DATA; bssTop = BSS; roTop = RODATA; heapTop = HEAP;
+  nextId = 1; nextFrameId = 1; heapBlocks = 0;
   out = '';
   snaps: Snapshot[] = [];
   dirty = new Set<number>();
@@ -84,6 +145,12 @@ export class Interpreter {
   reads = new Map<string, string>();
   curLine = 0;
   rng = 0x2545f491;
+  // expression trace: evStack[0] collects the full expressions of the current step
+  evStack: EvalNode[][] = [[]];
+  evCur: EvalNode | null = null;
+  evSeq = 0; evCount = 0;
+  /** objects modified since the last sequence point (for unsequenced-modification diagnostics) */
+  seqWrites = new Map<number, string>();
 
   constructor(private src: string) {}
 
@@ -92,10 +159,11 @@ export class Interpreter {
     this.rng ^= this.rng << 13; this.rng ^= this.rng >>> 17; this.rng ^= this.rng << 5;
     return (this.rng >>> 0) & 0xff;
   }
-  private regionOf(addr: number): Obj['region'] | null {
+  private regionOf(addr: number): Region | null {
     if (addr >= RODATA && addr < RODATA + REGION) return 'rodata';
     if (addr >= DATA && addr < DATA + REGION) return 'data';
     if (addr >= BSS && addr < BSS + REGION) return 'bss';
+    if (addr >= HEAP && addr < HEAP + HEAP_SIZE) return 'heap';
     if (addr >= STACK_TOP - STACK_SIZE && addr < STACK_TOP) return 'stack';
     return null;
   }
@@ -106,6 +174,11 @@ export class Interpreter {
     }
     return undefined;
   }
+  /** the object (live or not) whose bytes include addr */
+  private objNear(addr: number): Obj | undefined {
+    for (let i = this.objs.length - 1; i >= 0; i--) { const o = this.objs[i]; if (addr >= o.addr && addr < o.addr + Math.max(1, o.size)) return o; }
+    return undefined;
+  }
   private checkAccess(addr: number, size: number, write: boolean) {
     const reg = this.regionOf(addr);
     if (addr === 0) throw new RuntimeError(this.curLine, 'Segmentation fault (simulated): dereferenced a NULL pointer. Address 0 is never mapped, so the CPU raises a page fault and the kernel sends SIGSEGV.');
@@ -113,41 +186,57 @@ export class Interpreter {
     if (write && reg === 'rodata') throw new RuntimeError(this.curLine, `Segmentation fault (simulated): attempted to write to read-only memory at ${hex(addr)} (.rodata holds string literals and is mapped read-only).`);
     const o = this.objAt(addr, size);
     if (!o) {
-      const near = this.objs.find(x => addr >= x.addr && addr < x.addr + x.size);
-      this.warn(near && !near.live
-        ? `${write ? 'Write to' : 'Read from'} ${hex(addr)} which belonged to '${near.name}', whose lifetime has ended (undefined behavior).`
-        : `${write ? 'Write to' : 'Read from'} ${hex(addr)} is outside every live variable — undefined behavior. Real programs may silently corrupt data here.`);
+      const near = this.objNear(addr);
+      if (near && !near.live && near.region === 'heap') {
+        this.warn(`Use after free: ${write ? 'write to' : 'read from'} ${hex(addr)} inside ${near.name}, which was freed at line ${near.freedLine}. This is undefined behavior; AddressSanitizer reports it as heap-use-after-free.`);
+      } else if (near && !near.live) {
+        this.warn(`${write ? 'Write to' : 'Read from'} ${hex(addr)} which belonged to '${near.name}', whose lifetime has ended (undefined behavior).`);
+      } else if (near && addr + size > near.addr + near.size) {
+        this.warn(`${write ? 'Write' : 'Read'} of ${size} byte(s) at ${hex(addr)} runs past the end of '${near.name}' (${near.size} bytes): out-of-bounds access, undefined behavior.`);
+      } else {
+        this.warn(`${write ? 'Write to' : 'Read from'} ${hex(addr)} is outside every live object — undefined behavior. Real programs may silently corrupt data here.`);
+      }
     }
     return o;
   }
-  private rawWrite(addr: number, t: CType, v: number) {
+  private rawWrite(addr: number, t: CType, v: Num) {
     const size = sizeOf(t);
-    let big = BigInt.asUintN(size * 8, BigInt(Math.trunc(v)));
-    for (let i = 0; i < size; i++) { this.mem.set(addr + i, Number(big & 0xffn)); big >>= 8n; }
+    let b = t.k === 'flt' ? floatBits(dbl(v), t.size) : BigInt.asUintN(size * 8, big(v));
+    for (let i = 0; i < size; i++) { this.mem.set(addr + i, Number(b & 0xffn)); b >>= 8n; }
   }
-  /** exact = false: for display only (e.g. leftover bytes of an uninitialized variable), never stops the run. */
-  private rawRead(addr: number, t: CType, exact = true): number {
+  private rawRead(addr: number, t: CType): Num {
     const size = sizeOf(t);
-    let big = 0n;
-    for (let i = size - 1; i >= 0; i--) big = (big << 8n) | BigInt(this.mem.get(addr + i) ?? 0);
-    if (!exact && t.k === 'int') return Number(t.signed ? BigInt.asIntN(size * 8, big) : big);
-    return wrap(big, t);
+    let b = 0n;
+    for (let i = size - 1; i >= 0; i--) b = (b << 8n) | BigInt(this.mem.get(addr + i) ?? 0);
+    if (t.k === 'flt') return bitsToFloat(b, t.size);
+    if (t.k === 'int' && t.bool) return b;      // a _Bool's byte, as stored
+    return wrap(b, t);
   }
-  private store(lv: LVal, v: number) {
+  private store(lv: LVal, v: Num) {
     if (lv.obj?.isConst && lv.obj.init) throw new RuntimeError(this.curLine, `error: assignment of read-only variable '${lv.obj.name}' (it is declared const). gcc rejects this at compile time.`);
     const o = this.checkAccess(lv.addr, sizeOf(lv.t), true);
     this.rawWrite(lv.addr, lv.t, v);
     if (o) { o.init = true; this.dirty.add(o.addr); }
+    this.retype(lv.t, v);
   }
-  private load(lv: LVal): number {
+  /** a malloc block takes the element type of the first pointer it is stored in */
+  private retype(t: CType, v: Num) {
+    if (t.k !== 'ptr' || target(t).k === 'void') return;
+    const h = this.objs.find(x => x.untyped && x.live && x.addr === addrOf(v));
+    const et = target(t); const es = sizeOf(et);
+    if (h && et.k !== 'arr' && h.size % es === 0) { h.t = { k: 'arr', of: et, len: h.size / es }; h.untyped = false; }
+  }
+  private load(lv: LVal): Num {
     const o = this.checkAccess(lv.addr, sizeOf(lv.t), false);
-    if (o && !o.init && o.region === 'stack') {
-      this.warn(`Reading '${o.name}' before it was given a value. Its contents are indeterminate (leftover bytes from earlier stack use) — the simulator shows those leftover bytes.`);
+    if (o && !o.init && (o.region === 'stack' || o.region === 'heap')) {
+      this.warn(o.region === 'heap'
+        ? `Reading ${o.name} before anything was stored in it: malloc does not clear memory, so the value is indeterminate.`
+        : `Reading '${o.name}' before it was given a value. Its contents are indeterminate (leftover bytes from earlier stack use) — the simulator shows those leftover bytes.`);
       o.init = true; // warn once
     }
     return this.rawRead(lv.addr, lv.t);
   }
-  private allocObj(name: string, t: CType, region: Obj['region'], kind: Obj['kind']): Obj {
+  private allocObj(name: string, t: CType, region: Region, kind: Obj['kind']): Obj {
     const size = Math.max(1, sizeOf(t)); const al = alignOf(t);
     let addr: number;
     if (region === 'stack') {
@@ -155,12 +244,17 @@ export class Interpreter {
       if (this.sp < STACK_TOP - STACK_SIZE + 64) throw new RuntimeError(this.curLine, 'Stack overflow (simulated): the stack region is exhausted. Real programs receive SIGSEGV when they run past the stack guard page.');
       addr = this.sp;
       for (let i = 0; i < size; i++) this.mem.set(addr + i, this.garbage());
+    } else if (region === 'heap') {
+      // illustrative: 16-byte aligned blocks, each after a 16-byte header, like glibc's malloc chunks
+      addr = Math.ceil((this.heapTop + 16) / 16) * 16; this.heapTop = addr + size;
+      if (this.heapTop > HEAP + HEAP_SIZE) throw new RuntimeError(this.curLine, 'out of simulated heap memory');
+      for (let i = 0; i < size; i++) this.mem.set(addr + i, this.garbage());
     } else {
       const top = region === 'data' ? 'dataTop' : region === 'bss' ? 'bssTop' : 'roTop';
       addr = Math.ceil(this[top] / al) * al; this[top] = addr + size;
       for (let i = 0; i < size; i++) this.mem.set(addr + i, 0);
     }
-    const o: Obj = { id: this.nextId++, name, addr, size, t, region, live: true, init: region !== 'stack', kind, frameId: this.frames.length ? this.top().id : null };
+    const o: Obj = { id: this.nextId++, name, addr, size, t, region, live: true, init: region !== 'stack' && region !== 'heap', kind, frameId: this.frames.length ? this.top().id : null };
     this.objs.push(o);
     return o;
   }
@@ -176,29 +270,35 @@ export class Interpreter {
   }
 
   private warn(msg: string) {
+    if (this.evCur && !this.evCur.ub) this.evCur.ub = msg;
     if (!this.warnings.includes(msg)) {
       this.warnings.push(msg);
       this.allWarnings.push({ step: this.snaps.length, line: this.curLine, message: msg });
     }
+  }
+  private note(msg: string) {
+    this.notes.push(msg);
+    if (this.evCur) this.evCur.note = this.evCur.note ? `${this.evCur.note} ${msg}` : msg;
   }
   private top() { return this.frames[this.frames.length - 1]; }
 
   // ---------------- views ----------------
   private describeAddr(addr: number): string {
     if (addr === 0) return 'NULL';
-    const o = this.objs.slice().reverse().find(x => addr >= x.addr && addr < x.addr + Math.max(1, x.size));
-    if (!o) return addr === 0 ? 'NULL' : 'not a known object';
+    const o = this.objNear(addr);
+    if (!o) return 'not a known object';
     const off = addr - o.addr;
-    const dead = o.live ? '' : ' — DANGLING: that object no longer exists';
+    const dead = o.live ? '' : o.region === 'heap' ? ' — DANGLING: that block was freed' : ' — DANGLING: that object no longer exists';
     if (o.t.k === 'arr') {
       const es = sizeOf(o.t.of);
       if (off % es === 0) return `&${o.name}[${off / es}]${dead}`;
     }
     return off ? `${o.name} + ${off} bytes${dead}` : `&${o.name}${dead}`;
   }
-  private formatVal(t: CType, v: number): string {
-    if (t.k === 'ptr') return v === 0 ? 'NULL' : hex(v);
-    if (t.k === 'int' && t.size === 1) { const c = charDesc(v); return c ? `${v} ${c}` : String(v); }
+  formatVal(t: CType, v: Num): string {
+    if (t.k === 'ptr') return big(v) === 0n ? 'NULL' : hex(big(v));
+    if (t.k === 'flt') return shortest(dbl(v), t.size);
+    if (t.k === 'int' && t.size === 1 && !t.bool) { const c = charDesc(v); return c ? `${v} ${c}` : String(v); }
     return String(v);
   }
   private view(o: Obj): VarView {
@@ -209,17 +309,17 @@ export class Interpreter {
       const et = o.t.of; const es = sizeOf(et);
       elements = [];
       for (let i = 0; i < o.t.len; i++) {
-        if (et.k === 'arr') elements.push(`{${Array.from({ length: et.len }, (_, j) => this.formatVal(et.of, this.rawRead(o.addr + i * es + j * sizeOf(et.of), et.of, false))).join(', ')}}`);
-        else elements.push(this.formatVal(et, this.rawRead(o.addr + i * es, et, false)));
+        if (et.k === 'arr') elements.push(`{${Array.from({ length: et.len }, (_, j) => this.formatVal(et.of, this.rawRead(o.addr + i * es + j * sizeOf(et.of), et.of))).join(', ')}}`);
+        else elements.push(this.formatVal(et, this.rawRead(o.addr + i * es, et)));
       }
-      if (et.k === 'int' && et.size === 1) {
+      if (et.k === 'int' && et.size === 1 && !et.bool) {
         let s = ''; for (let i = 0; i < o.t.len; i++) { const b = bytes[i]; s += b === 0 ? '\\0' : b >= 32 && b < 127 ? String.fromCharCode(b) : `\\x${b.toString(16)}`; }
         display = `"${s}"`;
       } else display = `{${elements.join(', ')}}`;
     } else {
-      const v = this.rawRead(o.addr, o.t, false);
+      const v = this.rawRead(o.addr, o.t);
       display = this.formatVal(o.t, v);
-      if (o.t.k === 'ptr') { pointsTo = v; pointsToDesc = this.describeAddr(v); }
+      if (o.t.k === 'ptr') { pointsTo = addrOf(v); pointsToDesc = this.describeAddr(pointsTo); }
     }
     if (!o.init) display = `? (uninitialized: ${display})`;
     return { name: o.name, type: typeName(o.t), addr: o.addr, size: o.size, bytes, display, region: o.region, initialized: o.init, isPointer: o.t.k === 'ptr', pointsTo, pointsToDesc, elements, kind: o.kind };
@@ -232,13 +332,22 @@ export class Interpreter {
     }));
     const globals = this.objs.filter(o => o.live && o.region !== 'stack').map(o => this.view(o));
     const fr = this.top();
+    const evals = this.evStack.length === 1 ? this.evStack[0].splice(0) : [];
     this.snaps.push({
       step: this.snaps.length, line, kind, func: fr ? fr.func : '(startup)',
       caller: this.frames.length > 1 ? this.frames[this.frames.length - 2].func : null,
       depth: this.frames.length, explanation, frames, globals, output: this.out,
       changed: [...this.dirty], warnings: [...this.warnings], error,
+      ...(evals.length ? { evals } : {}),
     });
     this.dirty.clear(); this.warnings = []; this.notes = []; this.reads.clear();
+    this.evSeq = 0; this.evCount = 0; this.seqWrites.clear();
+  }
+  /** C17 6.5p2: two side effects on the same object with no sequence point between them are undefined */
+  private sideEffect(lv: LVal, src: string) {
+    const prev = this.seqWrites.get(lv.addr);
+    if (prev !== undefined) this.warn(`'${prev}' and '${src}' both modify ${lv.name} with no sequence point between them: unsequenced modification, undefined behavior (C17 6.5p2). gcc warns with -Wsequence-point.`);
+    this.seqWrites.set(lv.addr, src);
   }
 
   // ---------------- scopes ----------------
@@ -247,6 +356,7 @@ export class Interpreter {
     if (f) for (let i = f.scopes.length - 1; i >= 0; i--) { const o = f.scopes[i].get(name); if (o) return o; }
     const g = this.globalsScope.get(name);
     if (g) return g;
+    if (this.prog.globals.some(d => d.name === name && d.storage === 'extern')) throw new RuntimeError(line, `undefined reference to '${name}': it is declared extern but no file defines it (a linker error with gcc)`);
     throw new RuntimeError(line, `'${name}' undeclared (first use in this function)`);
   }
   private isDeclared(name: string): boolean {
@@ -260,68 +370,170 @@ export class Interpreter {
     this.sp = savedSp;
   }
 
+  // ---------------- static types (sizeof does not evaluate its operand) ----------------
+  private typeOf(e: Expr): CType {
+    const decay = (t: CType): CType => t.k === 'arr' ? P(t.of) : t;
+    switch (e.e) {
+      case 'num': case 'fnum': return e.t;
+      case 'str': return { k: 'arr', of: T.char, len: e.v.length + 1 };
+      case 'id': if (!this.isDeclared(e.name) && e.name === 'NULL') return VOIDP; return this.lookup(e.name, e.line).t;
+      case 'index': { const a = decay(this.typeOf(e.a)); const b = decay(this.typeOf(e.i)); return a.k === 'ptr' ? a.to : b.k === 'ptr' ? b.to : T.int; }
+      case 'un': {
+        const a = this.typeOf(e.a);
+        if (e.op === '*') { const d = decay(a); return d.k === 'ptr' ? d.to : T.int; }
+        if (e.op === '&') return P(a);
+        if (e.op === '!') return T.int;
+        if (e.op === 'pre++' || e.op === 'pre--') return a;
+        return isFlt(a) ? a : promote(a);
+      }
+      case 'post': return this.typeOf(e.a);
+      case 'bin': {
+        if (['==', '!=', '<', '>', '<=', '>=', '&&', '||'].includes(e.op)) return T.int;
+        const a = decay(this.typeOf(e.a)), b = decay(this.typeOf(e.b));
+        if (e.op === '<<' || e.op === '>>') return promote(a);
+        if (a.k === 'ptr' && b.k === 'ptr') return T.long;
+        if (a.k === 'ptr') return a;
+        if (b.k === 'ptr') return b;
+        return common(a, b);
+      }
+      case 'assign': return this.typeOf(e.a);
+      case 'cond': { const a = decay(this.typeOf(e.a)), b = decay(this.typeOf(e.b)); return isArith(a) && isArith(b) ? common(a, b) : a; }
+      case 'cast': return e.t;
+      case 'sizeofT': case 'sizeofE': return T.ulong;
+      case 'comma': return decay(this.typeOf(e.b));
+      case 'call': return this.prog.funcs.get(e.name)?.ret ?? BUILTINS[e.name]?.ret ?? T.int;
+    }
+  }
+
   // ---------------- expressions ----------------
   private lval(e: Expr): LVal {
     switch (e.e) {
       case 'id': { const o = this.lookup(e.name, e.line); return { addr: o.addr, t: o.t, obj: o, name: o.name }; }
       case 'index': {
-        const base = this.rval(e.a); const idx = this.rval(e.i);
+        let base = this.rval(e.a); let idx = this.rval(e.i);
+        if (!isPtr(base.t) && isPtr(idx.t)) [base, idx] = [idx, base];        // i[arr] is arr[i]
         if (!isPtr(base.t)) throw new RuntimeError(e.line, 'subscripted value is neither array nor pointer');
-        const et = (base.t as any).to as CType;
-        if (e.a.e === 'id') {
-          const o = this.lookup(e.a.name, e.line);
-          if (o.t.k === 'arr' && (idx.v < 0 || idx.v >= o.t.len)) {
-            const victim = this.objAt(base.v + idx.v * sizeOf(et), sizeOf(et));
-            this.warn(`Out-of-bounds: ${o.name}[${idx.v}] — '${o.name}' only has indexes 0..${o.t.len - 1}. This is undefined behavior${victim ? `; in this simulated memory layout it touches '${victim.name}'` : ''}.`);
-          }
+        if (!isInt(idx.t)) throw new RuntimeError(e.line, 'array subscript is not an integer');
+        const et = target(base.t); const i = big(idx.v);
+        const o = e.a.e === 'id' ? this.lookup(e.a.name, e.line) : undefined;
+        if (o && o.t.k === 'arr' && (i < 0n || i >= BigInt(o.t.len))) {
+          const victim = this.objAt(addrOf(base.v) + Number(i) * sizeOf(et), sizeOf(et));
+          this.warn(`Out-of-bounds: ${o.name}[${i}] — '${o.name}' only has indexes 0..${o.t.len - 1}. This is undefined behavior${victim ? `; in this simulated memory layout it touches '${victim.name}'` : ''}.`);
         }
-        return { addr: base.v + idx.v * sizeOf(et), t: et, name: `${e.a.src}[${idx.v}]` };
+        return { addr: addrOf(big(base.v) + i * BigInt(sizeOf(et))), t: et, name: `${e.a.src}[${i}]` };
       }
       case 'un':
         if (e.op === '*') {
           const p = this.rval(e.a);
           if (!isPtr(p.t)) throw new RuntimeError(e.line, "invalid type argument of unary '*' (have '" + typeName(p.t) + "')");
-          return { addr: p.v, t: (p.t as any).to, name: `*${e.a.src}` };
+          if (target(p.t).k === 'void') throw new RuntimeError(e.line, `dereferencing a 'void *' pointer: cast it to a pointer to a real type first`);
+          return { addr: addrOf(p.v), t: target(p.t), name: `*${e.a.src}` };
         }
     }
     throw new RuntimeError(e.line, `lvalue required: '${e.src}' is not something you can assign to or take the address of`);
   }
   private decay(lv: LVal): Val {
-    if (lv.t.k === 'arr') return { t: { k: 'ptr', to: lv.t.of }, v: lv.addr };
-    const v = this.load(lv);
-    return { t: lv.t, v };
+    if (lv.t.k === 'arr') return { t: P(lv.t.of), v: BigInt(lv.addr) };
+    return { t: lv.t, v: this.load(lv) };
   }
-  private toBool(v: Val) { return v.v !== 0; }
+  private truth(v: Val) { return isFlt(v.t) ? dbl(v.v) !== 0 : big(v.v) !== 0n; }
+  /** convert a value to type t (C17 6.3); `why` collects what happened, for the diagrams */
   private convert(v: Val, t: CType): Val {
-    if (t.k === 'void') return { t, v: 0 };
-    return { t, v: wrap(BigInt(Math.trunc(v.v)), t) };
+    if (t.k === 'void') return { t, v: 0n };
+    if (t.k === 'flt') {
+      const x = isFlt(v.t) ? dbl(v.v) : Number(big(v.v));
+      return { t, v: fround(x, t.size) };
+    }
+    if (t.k === 'int' && t.bool) return { t, v: this.truth(v) ? 1n : 0n };
+    if (isFlt(v.t)) {
+      const x = dbl(v.v);
+      if (!Number.isFinite(x)) { this.warn(`Converting ${shortest(x, 8)} to ${typeName(t)}: the value cannot be represented, which is undefined behavior (C17 6.3.1.4).`); return { t, v: t.k === 'int' && t.signed ? minOf(t) : 0n }; }
+      const tr = BigInt(Math.trunc(x));
+      if (t.k === 'int' && (tr < minOf(t) || tr > maxOf(t))) this.warn(`Converting ${shortest(x, 8)} to ${typeName(t)}: after dropping the fraction the value ${tr} is out of range, which is undefined behavior (C17 6.3.1.4).`);
+      return { t, v: wrap(tr, t) };
+    }
+    return { t, v: wrap(big(v.v), t) };
+  }
+  private conv(what: string, v: Val, t: CType, why: string) {
+    const nv = this.convert(v, t);
+    if (this.evCur && typeName(v.t) !== typeName(t)) {
+      (this.evCur.conv ??= []).push({ what, from: typeName(v.t), to: typeName(t), before: this.formatVal(v.t, v.v), after: this.formatVal(t, nv.v), why });
+    }
+    return nv;
   }
 
-  private arith(op: string, a: Val, b: Val, e: Expr): Val {
+  private arith(op: string, a: Val, b: Val, e: Expr & { a: Expr; b: Expr }): Val {
+    const sa = e.a.src, sb = e.b.src;
     // pointer arithmetic
     if (isPtr(a.t) || isPtr(b.t)) {
       if (op === '+' || op === '-') {
-        if (isPtr(a.t) && isPtr(b.t) && op === '-') return { t: T.long, v: (a.v - b.v) / sizeOf((a.t as any).to) };
+        if (isPtr(a.t) && isPtr(b.t) && op === '-') {
+          const es = BigInt(Math.max(1, sizeOf(target(a.t))));
+          const oa = this.objNear(addrOf(a.v)), ob = this.objNear(addrOf(b.v));
+          if (oa !== ob) this.warn(`'${e.src}': subtracting pointers into different objects is undefined behavior (C17 6.5.6).`);
+          this.note(`pointer subtraction: (${hex(big(a.v))} − ${hex(big(b.v))}) / ${es} bytes per element = ${(big(a.v) - big(b.v)) / es} elements`);
+          return { t: T.long, v: (big(a.v) - big(b.v)) / es };
+        }
+        if (isPtr(a.t) && isPtr(b.t)) throw new RuntimeError(e.line, `invalid operands to binary + (two pointers cannot be added)`);
         const [p, n] = isPtr(a.t) ? [a, b] : [b, a];
-        const es = sizeOf((p.t as any).to);
-        return { t: p.t, v: op === '+' ? p.v + n.v * es : p.v - n.v * es };
+        if (!isInt(n.t)) throw new RuntimeError(e.line, `invalid operands to binary ${op}: a pointer can only be offset by an integer`);
+        const es = sizeOf(target(p.t));
+        if (target(p.t).k === 'void') this.note('arithmetic on void * is a GNU extension: gcc counts it in bytes');
+        const r = BigInt.asUintN(64, op === '+' ? big(p.v) + big(n.v) * BigInt(es) : big(p.v) - big(n.v) * BigInt(es));
+        const o = this.objNear(addrOf(p.v));
+        if (o && o.live && (Number(r) < o.addr || Number(r) > o.addr + o.size)) this.warn(`'${e.src}' points outside '${o.name}' (and not just one past its end): pointer arithmetic outside an array is undefined behavior (C17 6.5.6).`);
+        this.note(`pointer arithmetic: ${hex(big(p.v))} ${op} ${n.v} × ${es} bytes (sizeof ${typeName(target(p.t))}) = ${hex(r)}`);
+        return { t: p.t, v: r };
       }
-      if (['==', '!=', '<', '>', '<=', '>='].includes(op)) return { t: T.int, v: cmp(op, a.v, b.v) ? 1 : 0 };
-      throw new RuntimeError(e.line, `invalid operands to binary ${op} (pointer)`);
+      if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+        if (!['==', '!='].includes(op) && isPtr(a.t) && isPtr(b.t) && this.objNear(addrOf(a.v)) !== this.objNear(addrOf(b.v))) this.warn(`'${e.src}': ordering pointers into different objects is undefined behavior (C17 6.5.8).`);
+        return { t: T.int, v: cmp(op, big(a.v), big(b.v)) ? 1n : 0n };
+      }
+      throw new RuntimeError(e.line, `invalid operands to binary ${op} (have '${typeName(a.t)}' and '${typeName(b.t)}')`);
     }
+    if (['%', '&', '|', '^', '<<', '>>'].includes(op) && (isFlt(a.t) || isFlt(b.t)))
+      throw new RuntimeError(e.line, `error: invalid operands to binary ${op} (have '${typeName(a.t)}' and '${typeName(b.t)}'): ${op} needs integer operands. gcc rejects this at compile time.`);
     if (op === '<<' || op === '>>') {
-      const lt = promote(a.t);
-      const bits = sizeOf(lt) * 8;
-      if (b.v < 0 || b.v >= bits) this.warn(`Shift count ${b.v} is negative or >= width of type (${bits} bits): undefined behavior.`);
-      const av = BigInt(a.v), n = BigInt(b.v & (bits - 1));
-      if (op === '<<' && (lt as any).signed && a.v < 0) this.warn('Left-shifting a negative signed value is undefined behavior.');
-      const exact = op === '<<' ? av << n : av >> n;
+      const lt = promote(a.t) as CType & { k: 'int' };
+      const av = this.conv(sa, a, lt, 'integer promotion: operands narrower than int are widened to int first');
+      this.conv(sb, b, promote(b.t), 'integer promotion of the shift count');
+      const bits = lt.size * 8; const n = big(b.v);
+      if (n < 0n || n >= BigInt(bits)) this.warn(`Shift count ${n} is negative or >= the width of ${typeName(lt)} (${bits} bits): undefined behavior. x86-64 uses only the low ${bits === 64 ? 6 : 5} bits of the count, so the simulator shifts by ${n & BigInt(bits - 1)}.`);
+      const k = n & BigInt(bits - 1);
+      const x = big(av.v);
+      if (op === '<<' && lt.signed && x < 0n) this.warn('Left-shifting a negative signed value is undefined behavior (C17 6.5.7).');
+      const exact = op === '<<' ? x << k : x >> k;
       const res = wrap(exact, lt);
-      if (op === '<<' && (lt as any).signed && a.v >= 0 && BigInt(res) !== exact) this.warn(`'${e.src}': the result ${exact} does not fit in ${typeName(lt)} — shifting a 1 into or past the sign bit of a signed type is undefined behavior. Use an unsigned operand (for example 1u << 31).`);
+      if (op === '<<' && lt.signed && x >= 0n && res !== exact) this.warn(`'${e.src}': the result ${exact} does not fit in ${typeName(lt)} — shifting a 1 into or past the sign bit of a signed type is undefined behavior. Use an unsigned operand (for example 1u << 31).`);
+      if (op === '<<' && !lt.signed && res !== exact) this.note(`bits shifted past bit ${bits - 1} are discarded (well defined for unsigned types)`);
+      if (op === '>>' && lt.signed && x < 0n) this.note('right-shifting a negative value is implementation-defined; gcc copies the sign bit in (arithmetic shift)');
       return { t: lt, v: res };
     }
     const ct = common(a.t, b.t);
-    const x = BigInt(wrap(BigInt(a.v), ct)), y = BigInt(wrap(BigInt(b.v), ct));
+    const why = (t: CType) => isFlt(ct) ? `usual arithmetic conversions: the ${typeName(t)} operand becomes ${typeName(ct)}`
+      : promote(t) === ct || typeName(promote(t)) === typeName(ct) && typeName(t) !== typeName(ct) ? 'integer promotion: operands narrower than int are widened to int'
+      : `usual arithmetic conversions: both operands become ${typeName(ct)}`;
+    const ca = this.conv(sa, a, ct, why(a.t)), cb = this.conv(sb, b, ct, why(b.t));
+    if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+      if (isInt(ct) && !(ct as { signed: boolean }).signed && ((isInt(a.t) && big(a.v) < 0n) || (isInt(b.t) && big(b.v) < 0n)))
+        this.note(`mixed signed/unsigned comparison: the negative operand is converted to ${typeName(ct)} (${big(ca.v) !== big(a.v) ? ca.v : cb.v}) before comparing`);
+      const r = isFlt(ct) ? cmpF(op, dbl(ca.v), dbl(cb.v)) : cmp(op, big(ca.v), big(cb.v));
+      if (isFlt(ct) && (Number.isNaN(dbl(ca.v)) || Number.isNaN(dbl(cb.v)))) this.note('NaN compares unequal to everything, including itself');
+      return { t: T.int, v: r ? 1n : 0n };
+    }
+    if (isFlt(ct)) {
+      const x = dbl(ca.v), y = dbl(cb.v);
+      let r: number;
+      switch (op) {
+        case '+': r = x + y; break; case '-': r = x - y; break; case '*': r = x * y; break;
+        case '/': r = x / y; if (y === 0) this.note(`floating-point division by zero gives ${shortest(r, 8)} under IEEE 754 (Annex F); it does not trap`); break;
+        default: throw new RuntimeError(e.line, `invalid operands to binary ${op}`);
+      }
+      const fr = fround(r, sizeOf(ct));
+      if (fr !== r && Number.isFinite(r)) this.note(`the double result is rounded to the nearest float`);
+      return { t: ct, v: fr };
+    }
+    const x = big(ca.v), y = big(cb.v);
     let r: bigint;
     switch (op) {
       case '+': r = x + y; break;
@@ -329,59 +541,127 @@ export class Interpreter {
       case '*': r = x * y; break;
       case '/': case '%':
         if (y === 0n) throw new RuntimeError(e.line, `Floating point exception (simulated SIGFPE): integer ${op === '/' ? 'division' : 'remainder'} by zero in '${e.src}'. On x86-64 the 'div' instruction raises a divide-error exception (#DE) and the kernel sends SIGFPE.`);
-        r = op === '/' ? x / y : x % y; break;
+        if ((ct as { signed: boolean }).signed && y === -1n && x === minOf(ct as CType & { k: 'int' })) throw new RuntimeError(e.line, `Floating point exception (simulated SIGFPE): ${x} ${op} -1 overflows ${typeName(ct)}; it is undefined behavior and the x86-64 'idiv' instruction traps (#DE).`);
+        r = op === '/' ? x / y : x % y;
+        if (op === '/' && x % y !== 0n) this.note(`integer division truncates toward zero: ${x} / ${y} = ${r} remainder ${x % y}`);
+        break;
       case '&': r = x & y; break;
       case '|': r = x | y; break;
       case '^': r = x ^ y; break;
-      default: return { t: T.int, v: cmp(op, Number(x), Number(y)) ? 1 : 0 };
+      default: throw new RuntimeError(e.line, `unknown operator ${op}`);
     }
     const w = wrap(r, ct);
-    if ((ct as any).signed && BigInt(w) !== r) this.warn(`Signed integer overflow in '${e.src}': the true result ${r} does not fit in ${typeName(ct)}. This is undefined behavior in C; the simulator shows the two's-complement wrap-around (${w}) that most hardware produces, but compilers may assume it never happens.`);
-    if (!(ct as any).signed && BigInt(w) !== r) this.notes.push(`unsigned wrap-around: ${r} → ${w} (modulo 2^${sizeOf(ct) * 8}, well-defined for unsigned types)`);
+    if ((ct as { signed: boolean }).signed && w !== r) this.warn(`Signed integer overflow in '${e.src}': the true result ${r} does not fit in ${typeName(ct)}. This is undefined behavior in C; the simulator shows the two's-complement wrap-around (${w}) that most hardware produces, but compilers may assume it never happens.`);
+    if (!(ct as { signed: boolean }).signed && w !== r) this.note(`unsigned wrap-around: ${r} → ${w} (modulo 2^${sizeOf(ct) * 8}, well-defined for unsigned types)`);
     return { t: ct, v: w };
   }
 
+  /** evaluate e and record it in the expression trace */
   rval(e: Expr): Val {
+    const parentKids = this.evStack[this.evStack.length - 1];
+    const node: EvalNode = { src: e.src, kind: KIND[e.e], op: opOf(e), type: '', value: '', seq: 0, kids: [] };
+    const prevCur = this.evCur;
+    this.evStack.push(node.kids); this.evCur = node;
+    let ok = false;
+    try {
+      const v = this.rvalInner(e);
+      node.type = typeName(v.t); node.value = v.t.k === 'void' ? '(void)' : this.formatVal(v.t, v.v);
+      if (v.t.k === 'int' || v.t.k === 'ptr' || v.t.k === 'flt') {
+        node.bits = sizeOf(v.t) * 8;
+        node.pattern = (v.t.k === 'flt' ? floatBits(dbl(v.v), v.t.size) : BigInt.asUintN(node.bits, big(v.v))).toString(16);
+      }
+      ok = true;
+      return v;
+    } finally {
+      this.evStack.pop(); this.evCur = prevCur;
+      if (!ok && !node.ub) node.ub = 'evaluation stopped here';
+      node.seq = ++this.evSeq;
+      if (this.evCount++ < MAX_EVAL_NODES) parentKids.push(node);
+    }
+  }
+  private skipped(e: Expr, why: string) {
+    this.evStack[this.evStack.length - 1].push({ src: e.src, kind: 'skipped', op: '', type: '', value: '', seq: 0, kids: [], note: why });
+  }
+
+  private rvalInner(e: Expr): Val {
     switch (e.e) {
       case 'num': return { t: e.t, v: e.v };
-      case 'str': { const o = this.literal(e.v); return { t: { k: 'ptr', to: T.char }, v: o.addr }; }
+      case 'fnum': return { t: e.t, v: e.v };
+      case 'str': { const o = this.literal(e.v); return { t: CHARP, v: BigInt(o.addr) }; }
       case 'id': {
         if (!this.isDeclared(e.name)) {
-          if (e.name === 'NULL') return { t: { k: 'ptr', to: T.void }, v: 0 };
-          if (e.name === 'true' || e.name === 'false') return { t: T.int, v: e.name === 'true' ? 1 : 0 };
+          if (e.name === 'NULL') return { t: VOIDP, v: 0n };
+          if (e.name === 'true' || e.name === 'false') return { t: T.int, v: e.name === 'true' ? 1n : 0n };
         }
         const o = this.lookup(e.name, e.line);
         const v = this.decay({ addr: o.addr, t: o.t, obj: o, name: o.name });
         if (o.t.k !== 'arr') this.reads.set(o.name, this.formatVal(o.t, v.v));
+        else this.note(`array-to-pointer conversion: '${o.name}' becomes a pointer to its first element (${hex(o.addr)})`);
         return v;
       }
       case 'index': { const lv = this.lval(e); const v = this.decay(lv); this.reads.set(lv.name, this.formatVal(lv.t, v.v)); return v; }
-      case 'cast': return this.convert(this.rval(e.a), e.t);
-      case 'sizeofT': return { t: T.ulong, v: sizeOf(e.t) };
-      case 'sizeofE': {
-        if (e.a.e === 'id') return { t: T.ulong, v: sizeOf(this.lookup(e.a.name, e.line).t) };
-        if (e.a.e === 'str') return { t: T.ulong, v: e.a.v.length + 1 };
-        const saved = new Map(this.mem); const v = this.rval(e.a); this.mem = saved; // sizeof does not evaluate its operand
-        return { t: T.ulong, v: sizeOf(v.t) };
+      case 'cast': {
+        const a = this.rval(e.a);
+        if (e.t.k === 'flt' && isPtr(a.t) || isFlt(a.t) && e.t.k === 'ptr') throw new RuntimeError(e.line, `error: cannot convert between a pointer and '${typeName(isFlt(a.t) ? a.t : e.t)}'`);
+        const why = e.t.k === 'int' && e.t.bool ? 'conversion to _Bool: any non-zero value becomes 1'
+          : e.t.k === 'int' && isFlt(a.t) ? 'floating to integer: the fraction is discarded (truncation toward zero)'
+          : e.t.k === 'int' && !e.t.signed ? `conversion to an unsigned type keeps the value modulo 2^${e.t.size * 8} (C17 6.3.1.3)`
+          : e.t.k === 'int' && isInt(a.t) && sizeOf(e.t) < sizeOf(a.t) ? `the value does not fit, so the result is implementation-defined: gcc keeps the low ${e.t.size * 8} bits`
+          : e.t.k === 'flt' ? 'converted to the nearest representable floating value' : 'explicit cast';
+        const r = this.conv(e.a.src, a, e.t, why);
+        if (e.t.k === 'int' && isInt(a.t) && big(r.v) !== big(a.v)) this.note(`${a.v} does not fit in ${typeName(e.t)}: it becomes ${r.v}`);
+        return r;
       }
-      case 'comma': this.rval(e.a); return this.rval(e.b);
-      case 'cond': return this.toBool(this.rval(e.c)) ? this.rval(e.a) : this.rval(e.b);
+      case 'sizeofT': this.note('sizeof is computed by the compiler; nothing is evaluated at run time'); return { t: T.ulong, v: BigInt(sizeOf(e.t)) };
+      case 'sizeofE': {
+        const t = this.typeOf(e.a);
+        if (e.a.e !== 'id' && e.a.e !== 'str') this.skipped(e.a, 'the operand of sizeof is not evaluated: only its type matters');
+        this.note(`sizeof (${typeName(t)}) = ${sizeOf(t)}: computed by the compiler; the operand is not evaluated`);
+        return { t: T.ulong, v: BigInt(sizeOf(t)) };
+      }
+      case 'comma': this.rval(e.a); this.seqWrites.clear(); return this.rval(e.b);
+      case 'cond': {
+        const c = this.truth(this.rval(e.c));
+        this.seqWrites.clear();   // after the condition of ?: is a sequence point
+        const [run, skip] = c ? [e.a, e.b] : [e.b, e.a];
+        const v = this.rval(run);
+        this.skipped(skip, `not evaluated: the condition is ${c ? 'true' : 'false'}`);
+        const other = this.typeOf(skip);
+        return isArith(v.t) && isArith(other) ? this.conv(run.src, v, common(v.t, other), 'both branches of ?: are converted to a common type') : v;
+      }
       case 'un': {
         switch (e.op) {
           case '&': {
-            if (e.a.e === 'id') { const o = this.lookup(e.a.name, e.line); return { t: { k: 'ptr', to: o.t }, v: o.addr }; }
-            const lv = this.lval(e.a); return { t: { k: 'ptr', to: lv.t }, v: lv.addr };
+            if (e.a.e === 'id') {
+              const o = this.lookup(e.a.name, e.line);
+              if (o.register) throw new RuntimeError(e.line, `error: address of register variable '${o.name}' requested. C forbids taking the address of an object declared register.`);
+              return { t: P(o.t), v: BigInt(o.addr) };
+            }
+            const lv = this.lval(e.a); return { t: P(lv.t), v: BigInt(lv.addr) };
           }
           case '*': { const lv = this.lval(e); const v = this.decay(lv); this.reads.set(`*${e.a.src}`, this.formatVal(lv.t, v.v)); return v; }
-          case '!': return { t: T.int, v: this.toBool(this.rval(e.a)) ? 0 : 1 };
-          case '~': { const a = this.rval(e.a); const t = promote(a.t); return { t, v: wrap(~BigInt(a.v), t) }; }
-          case '-': { const a = this.rval(e.a); const t = promote(a.t); const r = -BigInt(a.v); const w = wrap(r, t); if ((t as any).signed && BigInt(w) !== r) this.warn(`Signed overflow negating ${a.v}: undefined behavior.`); return { t, v: w }; }
-          case '+': { const a = this.rval(e.a); return { t: promote(a.t), v: a.v }; }
+          case '!': return { t: T.int, v: this.truth(this.rval(e.a)) ? 0n : 1n };
+          case '~': {
+            const a = this.rval(e.a);
+            if (!isInt(a.t)) throw new RuntimeError(e.line, `error: wrong type argument to bit-complement (have '${typeName(a.t)}')`);
+            const t = promote(a.t); const pa = this.conv(e.a.src, a, t, 'integer promotion');
+            return { t, v: wrap(~big(pa.v), t) };
+          }
+          case '-': case '+': {
+            const a = this.rval(e.a);
+            if (!isArith(a.t)) throw new RuntimeError(e.line, `error: wrong type argument to unary ${e.op}`);
+            if (isFlt(a.t)) return { t: a.t, v: e.op === '-' ? -dbl(a.v) : dbl(a.v) };
+            const t = promote(a.t); const pa = this.conv(e.a.src, a, t, 'integer promotion');
+            if (e.op === '+') return pa;
+            const r = -big(pa.v); const w = wrap(r, t);
+            if ((t as { signed: boolean }).signed && w !== r) this.warn(`Signed overflow negating ${pa.v}: undefined behavior.`);
+            if (!(t as { signed: boolean }).signed && r !== 0n) this.note(`negating an unsigned value wraps: 2^${sizeOf(t) * 8} − ${pa.v} = ${w}`);
+            return { t, v: w };
+          }
           case 'pre++': case 'pre--': {
             const lv = this.lval(e.a); const old = this.decay(lv);
-            const r = this.arith(e.op === 'pre++' ? '+' : '-', old, { t: T.int, v: 1 }, e);
-            const nv = this.convert(r, lv.t); this.store(lv, nv.v);
-            this.notes.push(`${e.src}: ${lv.name} changes ${this.formatVal(lv.t, old.v)} → ${this.formatVal(lv.t, nv.v)}, and the expression's value is the NEW value ${this.formatVal(lv.t, nv.v)}`);
+            const nv = this.step(lv, old, e.op === 'pre++' ? '+' : '-', e);
+            this.note(`${e.src}: ${lv.name} changes ${this.formatVal(lv.t, old.v)} → ${this.formatVal(lv.t, nv.v)}, and the expression's value is the NEW value ${this.formatVal(lv.t, nv.v)}`);
             return nv;
           }
         }
@@ -389,52 +669,93 @@ export class Interpreter {
       }
       case 'post': {
         const lv = this.lval(e.a); const old = this.decay(lv);
-        const r = this.arith(e.op === '++' ? '+' : '-', old, { t: T.int, v: 1 }, e);
-        const nv = this.convert(r, lv.t); this.store(lv, nv.v);
-        this.notes.push(`${e.src}: ${lv.name} changes ${this.formatVal(lv.t, old.v)} → ${this.formatVal(lv.t, nv.v)}; the expression's value is the OLD value ${this.formatVal(lv.t, old.v)}`);
+        const nv = this.step(lv, old, e.op === '++' ? '+' : '-', e);
+        this.note(`${e.src}: ${lv.name} changes ${this.formatVal(lv.t, old.v)} → ${this.formatVal(lv.t, nv.v)}; the expression's value is the OLD value ${this.formatVal(lv.t, old.v)}`);
         return old;
       }
       case 'bin': {
-        if (e.op === '&&') { const a = this.rval(e.a); if (!this.toBool(a)) { this.notes.push(`short-circuit: '${e.a.src}' is false, so '${e.b.src}' is NOT evaluated`); return { t: T.int, v: 0 }; } return { t: T.int, v: this.toBool(this.rval(e.b)) ? 1 : 0 }; }
-        if (e.op === '||') { const a = this.rval(e.a); if (this.toBool(a)) { this.notes.push(`short-circuit: '${e.a.src}' is true, so '${e.b.src}' is NOT evaluated`); return { t: T.int, v: 1 }; } return { t: T.int, v: this.toBool(this.rval(e.b)) ? 1 : 0 }; }
-        const a = this.rval(e.a), b = this.rval(e.b);
-        if (['<', '>', '<=', '>='].includes(e.op) && isInt(a.t) && isInt(b.t)) {
-          const ct = common(a.t, b.t);
-          if (!(ct as any).signed && ((a.v < 0) || (b.v < 0))) this.notes.push(`mixed signed/unsigned comparison: the negative operand is converted to ${typeName(ct)} (${wrap(BigInt(Math.min(a.v, b.v)), ct)}) before comparing`);
+        if (e.op === '&&' || e.op === '||') {
+          const a = this.truth(this.rval(e.a));
+          this.seqWrites.clear();   // && and || are sequence points
+          if (a === (e.op === '||')) {
+            this.skipped(e.b, `short-circuit: '${e.a.src}' is ${a ? 'true' : 'false'}, so this operand is not evaluated`);
+            this.note(`short-circuit: '${e.a.src}' is ${a ? 'true' : 'false'}, so '${e.b.src}' is NOT evaluated`);
+            return { t: T.int, v: a ? 1n : 0n };
+          }
+          return { t: T.int, v: this.truth(this.rval(e.b)) ? 1n : 0n };
         }
+        const a = this.rval(e.a), b = this.rval(e.b);
         return this.arith(e.op, a, b, e);
       }
       case 'assign': {
         const lv = this.lval(e.a);
         if (lv.t.k === 'arr') throw new RuntimeError(e.line, `assignment to expression with array type ('${e.a.src}'). Arrays cannot be assigned as a whole in C — copy elements or use strcpy/memcpy.`);
+        const node = this.evCur!;
+        const before = lv.obj && !lv.obj.init ? '?' : this.formatVal(lv.t, this.rawRead(lv.addr, lv.t));
         let rv = this.rval(e.b);
         if (e.op !== '=') {
           const old = this.decay(lv);
-          rv = this.arith(e.op.slice(0, -1), old, rv, e);
+          this.evStack[this.evStack.length - 1].unshift({ src: e.a.src, kind: 'var', op: e.a.src, type: typeName(lv.t), value: this.formatVal(lv.t, old.v), seq: 0, kids: [], note: 'the current value is read first' });
+          rv = this.arith(e.op.slice(0, -1), old, rv, { ...e, e: 'bin', op: e.op.slice(0, -1) } as Expr & { a: Expr; b: Expr });
         }
-        const nv = this.convert(rv, lv.t);
-        if (lv.t.k === 'int' && rv.t.k === 'int' && nv.v !== rv.v) this.notes.push(`value ${rv.v} does not fit in ${typeName(lv.t)}; it is converted to ${nv.v} (only the low ${sizeOf(lv.t) * 8} bits are kept)`);
-        const before = lv.obj && !lv.obj.init ? '?' : this.formatVal(lv.t, this.rawRead(lv.addr, lv.t, false));
+        if (isPtr(lv.t) && isFlt(rv.t)) throw new RuntimeError(e.line, `error: incompatible types when assigning to type '${typeName(lv.t)}' from type '${typeName(rv.t)}'`);
+        const nv = this.conv(e.op === '=' ? e.b.src : e.src, rv, lv.t, `assignment converts the value to the type of '${lv.name}'`);
+        this.sideEffect(lv, e.src);
+        if (lv.t.k === 'int' && rv.t.k === 'int' && big(nv.v) !== big(rv.v) && !lv.t.bool) this.note(`value ${rv.v} does not fit in ${typeName(lv.t)}; it is converted to ${nv.v} (only the low ${sizeOf(lv.t) * 8} bits are kept)`);
         this.store(lv, nv.v);
+        node.target = { name: lv.name, addr: lv.addr, before, after: this.formatVal(lv.t, nv.v) };
         this.notes.push(`${lv.name} ${e.op} ... : ${lv.name} was ${before}, now ${this.formatVal(lv.t, nv.v)} (stored at ${hex(lv.addr)})`);
         return nv;
       }
-      case 'call': return this.call(e) ?? { t: T.void, v: 0 };
+      case 'call': return this.call(e) ?? { t: T.void, v: 0n };
     }
     throw new RuntimeError(e.line, `cannot evaluate '${e.src}'`);
   }
+  /** ++ and -- : add or subtract 1 (one element for pointers) and store */
+  private step(lv: LVal, old: Val, op: '+' | '-', e: Expr): Val {
+    if (lv.t.k === 'arr') throw new RuntimeError(e.line, `lvalue required as ${op === '+' ? 'increment' : 'decrement'} operand: an array name cannot be changed`);
+    const one: Expr = { e: 'num', v: 1n, t: T.int, line: e.line, src: '1' };
+    const r = isPtr(old.t) || isFlt(old.t) || isInt(old.t)
+      ? this.arith(op, old, isFlt(old.t) ? { t: T.double, v: 1 } : { t: T.int, v: 1n }, { ...e, e: 'bin', op, a: (e as { a: Expr }).a, b: one } as Expr & { a: Expr; b: Expr })
+      : old;
+    const nv = this.convert(r, lv.t); this.sideEffect(lv, e.src); this.store(lv, nv.v);
+    if (this.evCur) this.evCur.target = { name: lv.name, addr: lv.addr, before: this.formatVal(lv.t, old.v), after: this.formatVal(lv.t, nv.v) };
+    return nv;
+  }
 
-  // ---------------- functions ----------------
+  // ---------------- library ----------------
   private readCString(addr: number, line: number): string {
     let s = '';
     for (let i = 0; i < 4096; i++) {
       this.curLine = line;
-      const b = this.load({ addr: addr + i, t: T.uchar, name: '' });
+      const b = Number(this.load({ addr: addr + i, t: T.uchar, name: '' }));
       if (b === 0) return s;
       s += String.fromCharCode(b);
     }
     this.warn('String has no null terminator within 4096 bytes — reading ran past the end of the buffer.');
     return s;
+  }
+  /** check a library function's access to n bytes at addr once, naming the object it overflows */
+  private range(addr: number, n: number, write: boolean, fn: string) {
+    if (n <= 0) return;
+    if (addr === 0) throw new RuntimeError(this.curLine, `Segmentation fault (simulated): ${fn} was given a NULL pointer.`);
+    const o = this.objNear(addr);
+    if (o && o.live && addr + n > o.addr + o.size) this.warn(`${fn} ${write ? 'writes' : 'reads'} ${n} byte(s) at ${hex(addr)}, but '${o.name}' has only ${o.addr + o.size - addr} byte(s) from there: buffer overflow, undefined behavior.`);
+    else this.checkAccess(addr, 1, write);
+  }
+  private writeBytes(addr: number, bytes: number[], fn: string) {
+    this.range(addr, bytes.length, true, fn);
+    bytes.forEach((b, i) => {
+      const a = addr + i;
+      if (!this.regionOf(a)) throw new RuntimeError(this.curLine, `Segmentation fault (simulated): ${fn} wrote to unmapped address ${hex(a)}.`);
+      if (this.regionOf(a) === 'rodata') throw new RuntimeError(this.curLine, `Segmentation fault (simulated): ${fn} wrote to read-only memory at ${hex(a)} (a string literal).`);
+      this.mem.set(a, b & 0xff);
+      const o = this.objAt(a); if (o) { o.init = true; this.dirty.add(o.addr); }
+    });
+  }
+  private readBytes(addr: number, n: number, fn: string): number[] {
+    this.range(addr, n, false, fn);
+    return Array.from({ length: n }, (_, i) => this.mem.get(addr + i) ?? 0);
   }
   private emit(s: string) {
     this.out += s;
@@ -442,73 +763,192 @@ export class Interpreter {
   }
   private printf(e: Expr & { e: 'call' }, args: Val[]): number {
     if (!args.length || !isPtr(args[0].t)) throw new RuntimeError(e.line, 'printf needs a format string as its first argument');
-    const fmt = this.readCString(args[0].v, e.line);
+    const fmt = this.readCString(addrOf(args[0].v), e.line);
     let ai = 1, out = '';
-    const re = /%([-+ 0#]*)(\d+|\*)?(?:\.(\d+))?(hh|h|ll|l|z|j|t)?([diuxXcsp%o])/g;
+    const re = /%([-+ 0#]*)(\d+|\*)?(?:\.(\d+|\*)?)?(hh|h|ll|l|z|j|t|L)?([diuxXcspofFeEgGaA%n])/g;
     let last = 0, m: RegExpExecArray | null;
     while ((m = re.exec(fmt))) {
       out += fmt.slice(last, m.index); last = re.lastIndex;
-      const [, flags, widthS, prec, lenMod, conv] = m;
+      const [, flags, widthS, precS, lenMod, conv] = m;
       if (conv === '%') { out += '%'; continue; }
+      if (conv === 'n') throw new RuntimeError(e.line, "printf's %n is not supported by the simulator");
+      if (lenMod === 'L') throw new RuntimeError(e.line, 'long double (%Lf) is not modelled by the simulator; use Real gcc');
+      if ('aA'.includes(conv)) throw new RuntimeError(e.line, 'printf %a (hexadecimal floating output) is not supported by the simulator; use Real gcc');
+      const width = widthS === '*' ? Number(big(args[ai++]?.v ?? 0n)) : widthS ? +widthS : 0;
+      const prec = precS === '*' ? Number(big(args[ai++]?.v ?? 0n)) : precS !== undefined ? +precS : m[0].includes('.') ? 0 : undefined;
       const a = args[ai++];
       if (!a) { this.warn(`printf: format '%${conv}' has no matching argument (undefined behavior — real printf reads garbage from a register or the stack).`); out += '?'; continue; }
+      const argSrc = e.args[ai - 1]?.src ?? '';
       let s: string;
-      let v = a.v;
-      if ('dixXuoc'.includes(conv) && !isInt(a.t)) this.warn(`printf: '%${conv}' expects an integer but the argument '${e.args[ai - 1].src}' is a pointer.`);
+      const floatConv = 'fFeEgG'.includes(conv);
+      if (floatConv && !isFlt(a.t)) { this.warn(`printf: '%${conv}' expects a double but '${argSrc}' is ${typeName(a.t)}: undefined behavior (on x86-64 printf reads an SSE register instead, so real output is unrelated).`); out += '?'; continue; }
+      if (!floatConv && isFlt(a.t) && conv !== 'c') { this.warn(`printf: '%${conv}' expects an integer but '${argSrc}' is a double: undefined behavior (real printf reads a different register).`); out += '?'; continue; }
+      if ('dixXuoc'.includes(conv) && isPtr(a.t)) this.warn(`printf: '%${conv}' expects an integer but the argument '${argSrc}' is a pointer.`);
       if (conv === 's' && !isPtr(a.t)) throw new RuntimeError(e.line, `printf: '%s' expects a char * but got ${typeName(a.t)} — real programs usually crash here (Segmentation fault).`);
-      const bits = lenMod === 'hh' ? 8 : lenMod === 'h' ? 16 : (lenMod && lenMod !== 'hh') ? 64 : 32;
+      const bits = lenMod === 'hh' ? 8 : lenMod === 'h' ? 16 : lenMod ? 64 : 32;
+      const v = floatConv ? 0n : big(a.v);
       switch (conv) {
-        case 'd': case 'i': s = String(wrap(BigInt(v), { k: 'int', size: (bits / 8) as any, signed: true, name: '' })); break;
-        case 'u': s = String(wrap(BigInt(v), { k: 'int', size: (bits / 8) as any, signed: false, name: '' })); break;
+        case 'd': case 'i': s = String(BigInt.asIntN(bits, v)); break;
+        case 'u': s = String(BigInt.asUintN(bits, v)); break;
         case 'x': case 'X': case 'o': {
-          const u = BigInt.asUintN(bits, BigInt(v));
+          const u = BigInt.asUintN(bits, v);
           s = u.toString(conv === 'o' ? 8 : 16); if (conv === 'X') s = s.toUpperCase();
           if (flags.includes('#') && u !== 0n) s = (conv === 'o' ? '0' : conv === 'x' ? '0x' : '0X') + s;
           break;
         }
-        case 'c': s = String.fromCharCode(v & 0xff); break;
-        case 's': s = this.readCString(v, e.line); if (prec !== undefined) s = s.slice(0, +prec); break;
-        case 'p': s = v === 0 ? '(nil)' : hex(v); break;
+        case 'f': case 'F': s = fmtF(dbl(a.v), prec ?? 6, conv === 'F'); break;
+        case 'e': case 'E': s = fmtE(dbl(a.v), prec ?? 6, conv === 'E'); break;
+        case 'g': case 'G': s = fmtG(dbl(a.v), prec ?? 6, conv === 'G', flags.includes('#')); break;
+        case 'c': s = String.fromCharCode(Number(BigInt.asUintN(8, v))); break;
+        case 's': s = this.readCString(addrOf(a.v), e.line); if (prec !== undefined) s = s.slice(0, prec); break;
+        case 'p': s = v === 0n ? '(nil)' : hex(BigInt.asUintN(64, v)); break;
         default: s = '';
       }
-      if (prec !== undefined && 'diuxXo'.includes(conv)) { const neg = s.startsWith('-'); const d = neg ? s.slice(1) : s; s = (neg ? '-' : '') + d.padStart(+prec, '0'); }
-      if (flags.includes('+') && 'di'.includes(conv) && !s.startsWith('-')) s = '+' + s;
-      const width = widthS === '*' ? (args[ai++]?.v ?? 0) : widthS ? +widthS : 0;
+      const numeric = 'diuxXo'.includes(conv);
+      if (prec !== undefined && numeric) { const ng = s.startsWith('-'); const d = ng ? s.slice(1) : s; s = (ng ? '-' : '') + (prec === 0 && d === '0' ? '' : d.padStart(prec, '0')); }
+      if ((numeric && 'di'.includes(conv) || floatConv) && !s.startsWith('-')) { if (flags.includes('+')) s = '+' + s; else if (flags.includes(' ')) s = ' ' + s; }
       if (s.length < width) {
         if (flags.includes('-')) s = s.padEnd(width);
-        else if (flags.includes('0') && conv !== 's' && conv !== 'c' && prec === undefined) { const neg = /^[-+]/.test(s) ? s[0] : ''; s = neg + s.slice(neg.length).padStart(width - neg.length, '0'); }
-        else s = s.padStart(width);
+        else if (flags.includes('0') && conv !== 's' && conv !== 'c' && conv !== 'p' && (prec === undefined || floatConv) && !/inf|nan/i.test(s)) {
+          const pre = /^[-+ ]/.test(s) ? s[0] : ''; const hx = /^0[xX]/.test(s.slice(pre.length)) ? s.slice(pre.length, pre.length + 2) : '';
+          s = pre + hx + s.slice(pre.length + hx.length).padStart(width - pre.length - hx.length, '0');
+        } else s = s.padStart(width);
       }
       out += s;
     }
     out += fmt.slice(last);
     if (ai < args.length) this.warn(`printf: ${args.length - ai} extra argument(s) not used by the format string.`);
     this.emit(out);
-    this.notes.push(`printf wrote "${cEscape(out)}" to standard output (returns ${out.length}, the number of characters printed)`);
+    this.note(`printf wrote "${cEscape(out)}" to standard output (returns ${out.length}, the number of characters printed)`);
     return out.length;
+  }
+
+  private builtin(e: Expr & { e: 'call' }, raw: Val[]): Val | null {
+    const b = BUILTINS[e.name];
+    if (!this.prog.includes.includes(b.header) && !(b.header === 'stdio.h' && e.name !== 'printf' && this.prog.includes.includes('stdio.h')))
+      this.warn(`${e.name} used without '#include <${b.header}>': gcc 14 rejects the implicit declaration (older gcc only warns).`);
+    if (b.params && e.name !== 'printf' && raw.length !== b.params.length) throw new RuntimeError(e.line, `too ${raw.length < b.params.length ? 'few' : 'many'} arguments to function '${e.name}' (expects ${b.params.length})`);
+    const args = b.params ? raw.map((a, i) => isArith(b.params![i]) && isArith(a.t) ? this.conv(e.args[i].src, a, b.params![i], `the argument is converted to the parameter type ${typeName(b.params![i])} given by <${b.header}>`) : a) : raw;
+    const A = (i: number) => addrOf(args[i].v), N = (i: number) => big(args[i].v), D = (i: number) => dbl(args[i].v);
+    const I = (v: bigint | boolean): Val => ({ t: T.int, v: typeof v === 'boolean' ? (v ? 1n : 0n) : v });
+    const ret = (t: CType, v: Num): Val => ({ t, v });
+    const lib = (s: string) => this.note(`${s} (the simulator's own implementation of ${e.name}, not glibc's code)`);
+    switch (e.name) {
+      case 'printf': return I(BigInt(this.printf(e, raw.map(a => a.t.k === 'flt' ? this.convert(a, T.double) : isInt(a.t) ? this.convert(a, promote(a.t)) : a))));
+      case 'putchar': this.emit(String.fromCharCode(Number(BigInt.asUintN(8, N(0))))); this.note(`putchar wrote ${charDesc(N(0)) || N(0)}`); return I(BigInt.asUintN(8, N(0)));
+      case 'puts': { const s = this.readCString(A(0), e.line); this.emit(s + '\n'); this.note(`puts wrote "${cEscape(s)}" plus a newline`); return I(BigInt(s.length + 1)); }
+      case 'strlen': { const s = this.readCString(A(0), e.line); this.note(`strlen counted ${s.length} characters before the '\\0' terminator`); return ret(T.ulong, BigInt(s.length)); }
+      case 'strcmp': case 'strncmp': {
+        let s1 = this.readCString(A(0), e.line), s2 = this.readCString(A(1), e.line);
+        if (e.name === 'strncmp') { s1 = s1.slice(0, Number(N(2))); s2 = s2.slice(0, Number(N(2))); }
+        let i = 0; while (i < s1.length && s1[i] === s2[i]) i++;
+        const c1 = i < s1.length ? s1.charCodeAt(i) : 0, c2 = i < s2.length ? s2.charCodeAt(i) : 0;
+        lib(`${e.name} compared byte by byte: ${c1 === c2 ? 'all equal' : `first difference at index ${i}: ${c1} vs ${c2}`}; it returns ${c1 === c2 ? 0 : 'the difference'} (only its sign is guaranteed)`);
+        return I(BigInt(c1 - c2));
+      }
+      case 'strcpy': case 'strncpy': case 'strcat': {
+        const src = this.readCString(A(1), e.line);
+        let bytes = [...src].map(c => c.charCodeAt(0)).concat(0);
+        let dst = A(0);
+        if (e.name === 'strncpy') { const n = Number(N(2)); bytes = bytes.slice(0, n); while (bytes.length < n) bytes.push(0); if (!src.length || src.length >= n) if (src.length >= n) this.note(`strncpy copied ${n} bytes and wrote NO '\\0': the destination is not a terminated string`); }
+        if (e.name === 'strcat') dst += this.readCString(dst, e.line).length;
+        this.writeBytes(dst, bytes, e.name);
+        lib(`${e.name} copied ${bytes.length} byte(s) to ${hex(dst)}`);
+        return ret(CHARP, BigInt(A(0)));
+      }
+      case 'memset': { const n = Number(N(2)); this.writeBytes(A(0), Array(n).fill(Number(N(1)) & 0xff), 'memset'); lib(`memset wrote the byte ${hex(Number(N(1)) & 0xff, 2)} ${n} times`); return ret(VOIDP, BigInt(A(0))); }
+      case 'memcpy': case 'memmove': {
+        const n = Number(N(2));
+        if (e.name === 'memcpy' && Math.abs(A(0) - A(1)) < n) this.warn('memcpy with overlapping source and destination is undefined behavior; use memmove.');
+        this.writeBytes(A(0), this.readBytes(A(1), n, e.name), e.name);
+        lib(`${e.name} copied ${n} byte(s) from ${hex(A(1))} to ${hex(A(0))}`);
+        return ret(VOIDP, BigInt(A(0)));
+      }
+      case 'memcmp': { const x = this.readBytes(A(0), Number(N(2)), 'memcmp'), y = this.readBytes(A(1), Number(N(2)), 'memcmp'); const i = x.findIndex((b, k) => b !== y[k]); return I(BigInt(i < 0 ? 0 : x[i] - y[i])); }
+      case 'abs': case 'labs': case 'llabs': {
+        const t = b.ret as CType & { k: 'int' }; const v = N(0);
+        if (v === minOf(t)) this.warn(`${e.name}(${v}): the result does not fit in ${typeName(t)}, which is undefined behavior.`);
+        return ret(t, wrap(v < 0n ? -v : v, t));
+      }
+      case 'atoi': case 'atol': {
+        const s = this.readCString(A(0), e.line); const mm = /^[ \t\n\v\f\r]*([+-]?\d+)/.exec(s);
+        lib(`${e.name} read "${cEscape(s)}": ${mm ? `the digits '${mm[1]}'` : 'no digits, so 0'}`);
+        return ret(b.ret, wrap(mm ? BigInt(mm[1]) : 0n, b.ret));
+      }
+      case 'malloc': case 'calloc': {
+        const n = e.name === 'malloc' ? N(0) : N(0) * N(1);
+        if (n > BigInt(HEAP_SIZE)) { this.note(`${e.name}(${n}) failed: the request is larger than the simulated heap, so it returns NULL`); return ret(VOIDP, 0n); }
+        const o = this.allocObj(`heap block #${++this.heapBlocks}`, { k: 'arr', of: T.uchar, len: Math.max(1, Number(n)) }, 'heap', 'local');
+        o.untyped = true; o.frameId = null;
+        if (e.name === 'calloc') { for (let i = 0; i < o.size; i++) this.mem.set(o.addr + i, 0); o.init = true; }
+        this.dirty.add(o.addr);
+        this.note(`${e.name} reserved ${n} byte(s) on the heap at ${hex(o.addr)}${e.name === 'calloc' ? ', all set to 0' : '; malloc does not clear them, so they hold leftover bytes'}. (Addresses are illustrative; glibc also keeps a 16-byte header before each block.)`);
+        return ret(VOIDP, BigInt(o.addr));
+      }
+      case 'free': case 'realloc': {
+        const p = A(0);
+        const old = p ? this.objs.find(x => x.region === 'heap' && x.addr === p) : undefined;
+        if (p && !old) throw new RuntimeError(e.line, `free(): invalid pointer — ${hex(p)} was not returned by malloc. glibc detects this and aborts the program (SIGABRT).`);
+        if (old && !old.live) throw new RuntimeError(e.line, `free(): double free detected — ${old.name} at ${hex(p)} was already freed at line ${old.freedLine}. glibc aborts the program (SIGABRT); this is undefined behavior.`);
+        if (e.name === 'free') {
+          if (!old) { this.note('free(NULL) does nothing'); return null; }
+          old.live = false; old.freedLine = e.line; this.dirty.add(old.addr);
+          this.note(`free released ${old.name} (${old.size} bytes at ${hex(p)}). Pointers that still hold ${hex(p)} are now dangling.`);
+          return null;
+        }
+        const n = N(1);
+        const o = this.allocObj(`heap block #${++this.heapBlocks}`, { k: 'arr', of: T.uchar, len: Math.max(1, Number(n)) }, 'heap', 'local');
+        o.untyped = true; o.frameId = null;
+        if (old) {
+          const keep = Math.min(old.size, o.size);
+          for (let i = 0; i < keep; i++) this.mem.set(o.addr + i, this.mem.get(old.addr + i) ?? 0);
+          o.init = old.init; old.live = false; old.freedLine = e.line; o.untyped = true;
+          if (old.t.k === 'arr' && !old.untyped && o.size % sizeOf(old.t.of) === 0) { o.t = { k: 'arr', of: old.t.of, len: o.size / sizeOf(old.t.of) }; o.untyped = false; }
+        }
+        this.dirty.add(o.addr);
+        this.note(`realloc gave a ${n}-byte block at ${hex(o.addr)}${old ? `, copied the first ${Math.min(old.size, o.size)} byte(s) from ${hex(p)} and freed the old block (glibc may instead grow a block in place)` : ' (realloc(NULL, n) is malloc(n))'}`);
+        return ret(VOIDP, BigInt(o.addr));
+      }
+      case 'exit': this.note(`exit(${N(0)}) ends the program: stdout is flushed and the exit status is ${N(0) & 0xffn}`); throw new Exit(N(0));
+      case 'sqrt': if (D(0) < 0) this.note('sqrt of a negative number is a domain error: the result is NaN'); return ret(T.double, Math.sqrt(D(0)));
+      case 'pow': return ret(T.double, Math.pow(D(0), D(1)));
+      case 'fabs': return ret(T.double, Math.abs(D(0)));
+      case 'floor': return ret(T.double, Math.floor(D(0)));
+      case 'ceil': return ret(T.double, Math.ceil(D(0)));
+      case 'round': return ret(T.double, D(0) < 0 ? -Math.round(-D(0)) : Math.round(D(0)));
+      case 'fmod': return ret(T.double, D(0) % D(1));
+      case 'toupper': { const c = Number(N(0)); return I(BigInt(c >= 97 && c <= 122 ? c - 32 : c)); }
+      case 'tolower': { const c = Number(N(0)); return I(BigInt(c >= 65 && c <= 90 ? c + 32 : c)); }
+      case 'isdigit': case 'isalpha': case 'isalnum': case 'isspace': case 'isupper': case 'islower': {
+        const c = String.fromCharCode(Number(N(0)) & 0xff);
+        const re = { isdigit: /[0-9]/, isalpha: /[A-Za-z]/, isalnum: /[A-Za-z0-9]/, isspace: /[ \t\n\v\f\r]/, isupper: /[A-Z]/, islower: /[a-z]/ }[e.name]!;
+        this.note(`${e.name} returns non-zero for true; glibc returns a bit mask, the simulator returns 1`);
+        return I(re.test(c));
+      }
+    }
+    return null;
   }
 
   private call(e: Expr & { e: 'call' }): Val | null {
     const args = e.args.map(a => this.rval(a));
-    switch (e.name) {
-      case 'printf': return { t: T.int, v: this.printf(e, args) };
-      case 'putchar': this.emit(String.fromCharCode(args[0].v & 0xff)); this.notes.push(`putchar wrote ${charDesc(args[0].v) || args[0].v}`); return { t: T.int, v: args[0].v & 0xff };
-      case 'puts': { const s = this.readCString(args[0].v, e.line); this.emit(s + '\n'); this.notes.push(`puts wrote "${cEscape(s)}" plus a newline`); return { t: T.int, v: s.length + 1 }; }
-      case 'strlen': {
-        if (!this.prog.includes.includes('string.h')) this.warn("strlen used without '#include <string.h>' — gcc reports an implicit declaration error/warning.");
-        const s = this.readCString(args[0].v, e.line); this.notes.push(`strlen counted ${s.length} characters before the '\\0' terminator`); return { t: T.ulong, v: s.length };
-      }
-      case 'abs': return { t: T.int, v: Math.abs(args[0].v) };
-    }
     const f = this.prog.funcs.get(e.name);
-    if (!f) throw new RuntimeError(e.line, `implicit declaration / undefined reference to function '${e.name}' (the simulator provides printf, putchar, puts, strlen and abs from the C library)`);
+    if (!f && BUILTINS[e.name]) return this.builtin(e, args);
+    if (!f) throw new RuntimeError(e.line, `implicit declaration / undefined reference to function '${e.name}' (the simulator provides ${Object.keys(BUILTINS).join(', ')})`);
     if (f.params.length !== args.length) throw new RuntimeError(e.line, `too ${args.length < f.params.length ? 'few' : 'many'} arguments to function '${e.name}' (expects ${f.params.length})`);
-    return this.invoke(f, args, e.line);
+    const conv = args.map((a, i) => {
+      const pt = f.params[i].t;
+      if (isFlt(a.t) && isPtr(pt) || isPtr(a.t) && isFlt(pt)) throw new RuntimeError(e.line, `error: incompatible type for argument ${i + 1} of '${e.name}'`);
+      return this.conv(e.args[i].src, a, pt, `the argument initializes parameter '${f.params[i].name}' of type ${typeName(pt)}`);
+    });
+    return this.invoke(f, conv, e.line);
   }
 
   private invoke(f: FuncDef, args: Val[], callLine: number | null): Val | null {
     if (this.frames.length >= MAX_DEPTH) throw new RuntimeError(this.curLine, `Stack overflow (simulated): more than ${MAX_DEPTH} nested calls. Each call pushes a new stack frame; unbounded recursion eventually exhausts the stack and the process receives SIGSEGV.`);
     const caller = this.top();
+    // the callee's statements record their own expressions; the caller's open ones resume after the return
+    const savedStack = this.evStack, savedCur = this.evCur, savedSeq = this.evSeq, savedWrites = this.seqWrites;
+    this.evStack = [[]]; this.evCur = null; this.seqWrites = new Map();
     const frame: Frame = { id: this.nextFrameId++, func: f.name, callLine, scopes: [new Map()], spAtEntry: this.sp, params: [], argText: '' };
     this.frames.push(frame);
     // illustrative: reserve 16 bytes for return address + saved frame pointer
@@ -516,10 +956,9 @@ export class Interpreter {
     const parts: string[] = [];
     f.params.forEach((p, i) => {
       const o = this.allocObj(p.name || `arg${i}`, p.t, 'stack', 'param');
-      const v = this.convert(args[i], p.t);
-      this.rawWrite(o.addr, p.t, v.v); o.init = true; this.dirty.add(o.addr);
+      this.rawWrite(o.addr, p.t, args[i].v); o.init = true; this.dirty.add(o.addr);
       frame.scopes[0].set(p.name, o); frame.params.push(o);
-      parts.push(`${p.name} = ${this.formatVal(p.t, v.v)}`);
+      parts.push(`${p.name} = ${this.formatVal(p.t, args[i].v)}`);
     });
     frame.argText = parts.join(', ');
     this.curLine = f.line;
@@ -530,7 +969,7 @@ export class Interpreter {
     const flow = this.execBlockBody(f.body!, false);
     if (typeof flow === 'object') ret = flow.ret;
     else if (f.ret.k !== 'void' && f.name !== 'main') this.warn(`Control reached the end of non-void function '${f.name}' without a return statement — the caller receives an indeterminate value (undefined behavior if used).`);
-    if (f.name === 'main' && !ret) ret = { t: T.int, v: 0 };
+    if (f.name === 'main' && !ret) ret = { t: T.int, v: 0n };
     if (ret && f.ret.k !== 'void') ret = this.convert(ret, f.ret);
     // destroy frame
     this.objs.forEach(o => { if (o.frameId === frame.id && o.region === 'stack') o.live = false; });
@@ -540,6 +979,7 @@ export class Interpreter {
       this.curLine = callLine!;
       this.snap('returned', callLine!, `${f.name}() returned${ret && f.ret.k !== 'void' ? ' ' + this.formatVal(f.ret, ret.v) : ''} to ${caller.func}(). Its stack frame is removed: its local variables no longer exist (their bytes may still be in memory, but using them is undefined behavior). Execution continues in ${caller.func} at line ${callLine}.`);
     }
+    this.evStack = savedStack; this.evCur = savedCur; this.evSeq = savedSeq; this.seqWrites = savedWrites;
     return f.ret.k === 'void' ? null : ret;
   }
 
@@ -553,12 +993,12 @@ export class Interpreter {
   }
   private condition(c: Expr, line: number, what: string, yes: string, no: string): boolean {
     this.curLine = line;
-    const v = this.rval(c); const b = this.toBool(v);
-    this.snap('cond', line, this.explainExpr(`${what}: evaluate '${c.src}' → ${v.v} (${b ? 'true' : 'false'}; in C any non-zero value is true). ${b ? yes : no}`));
+    const v = this.rval(c); const b = this.truth(v);
+    this.snap('cond', line, this.explainExpr(`${what}: evaluate '${c.src}' → ${this.formatVal(v.t, v.v)} (${b ? 'true' : 'false'}; in C any non-zero value is true). ${b ? yes : no}`));
     return b;
   }
   private initObj(o: Obj, init: Init, line: number) {
-    const writeAt = (addr: number, t: CType, ini: Init) => {
+    const writeAt = (addr: number, t: CType, ini: Init, label: string) => {
       if (t.k === 'arr') {
         const es = sizeOf(t.of);
         // zero-fill whole array first: unlisted elements of a partially initialized array are 0
@@ -572,37 +1012,61 @@ export class Interpreter {
         }
         if (ini.kind !== 'list') throw new RuntimeError(line, `invalid initializer for array '${o.name}'`);
         if (ini.items.length > t.len) this.warn(`excess elements in array initializer for '${o.name}'.`);
-        ini.items.slice(0, t.len).forEach((it, i) => writeAt(addr + i * es, t.of, it));
+        ini.items.slice(0, t.len).forEach((it, i) => writeAt(addr + i * es, t.of, it, `${label}[${i}]`));
         return;
       }
-      const e = ini.kind === 'expr' ? ini.e : (ini.items[0] as any)?.e;
+      const e = ini.kind === 'expr' ? ini.e : (ini.items[0] as { kind: 'expr'; e: Expr } | undefined)?.e;
       if (!e) throw new RuntimeError(line, 'empty scalar initializer');
-      const v = this.convert(this.rval(e), t);
-      this.rawWrite(addr, t, v.v);
+      const rv = this.rval(e);
+      if (isPtr(t) && isFlt(rv.t) || isFlt(t) && isPtr(rv.t)) throw new RuntimeError(line, `error: incompatible types when initializing type '${typeName(t)}' using type '${typeName(rv.t)}'`);
+      // the initialization itself is a node: value, conversion to the declared type, and the bytes written
+      const node: EvalNode = { src: `${label} = ${e.src}`, kind: 'init', op: '=', type: typeName(t), value: '', seq: 0, kids: [], target: { name: label, addr, before: '?', after: '' } };
+      const roots = this.evStack[this.evStack.length - 1];
+      const kid = roots.pop(); if (kid) node.kids.push(kid);
+      const prev = this.evCur; this.evCur = node;
+      const v = this.conv(e.src, rv, t, `initialization converts the value to the declared type ${typeName(t)}`);
+      if (t.k === 'int' && rv.t.k === 'int' && big(v.v) !== big(rv.v) && !t.bool) this.note(`${rv.v} does not fit in ${typeName(t)}: ${t.signed ? 'gcc keeps the low bits (implementation-defined)' : `it is reduced modulo 2^${t.size * 8}`}, giving ${v.v}`);
+      if (t.k === 'flt' && isFlt(rv.t) && dbl(v.v) !== dbl(rv.v)) this.note(`the double ${shortest(dbl(rv.v), 8)} is rounded to the nearest float, ${shortest(dbl(v.v), 4)}`);
+      this.evCur = prev;
+      this.rawWrite(addr, t, v.v); this.retype(t, v.v);
+      node.value = this.formatVal(t, v.v); node.target!.after = node.value;
+      if (t.k === 'int' || t.k === 'ptr' || t.k === 'flt') { node.bits = sizeOf(t) * 8; node.pattern = (t.k === 'flt' ? floatBits(dbl(v.v), t.size) : BigInt.asUintN(node.bits, big(v.v))).toString(16); }
+      node.seq = ++this.evSeq;
+      roots.push(node);
     };
-    writeAt(o.addr, o.t, init);
+    writeAt(o.addr, o.t, init, o.name);
     o.init = true; this.dirty.add(o.addr);
   }
   private declare(d: Decl, line: number) {
     this.curLine = line;
     const f = this.top();
     if (f.scopes[f.scopes.length - 1].has(d.name)) throw new RuntimeError(line, `redeclaration of '${d.name}' in the same scope`);
+    if (d.storage === 'extern') {
+      const g = this.globalsScope.get(d.name);
+      if (!g) throw new RuntimeError(line, `undefined reference to '${d.name}': the extern declaration refers to a definition that does not exist (a linker error with gcc)`);
+      f.scopes[f.scopes.length - 1].set(d.name, g);
+      this.snap('stmt', line, `extern ${typeName(d.t)} ${d.name}: no new object is created. The name refers to the global '${d.name}' defined at file scope (external linkage), at ${hex(g.addr)}.`);
+      return;
+    }
     if (d.isStatic) {
       const key = `${f.func}::${d.name}`;
       const o = this.statics.get(key)!; // created once at program start (see run)
       f.scopes[f.scopes.length - 1].set(d.name, o);
-      this.snap('stmt', line, `static local '${d.name}' is NOT created on the stack. It lives in ${o.region === 'data' ? '.data' : '.bss'} for the whole program, was initialized once before main() started, and keeps its value between calls. The initializer does NOT run again here — the current value is ${this.formatVal(o.t, this.rawRead(o.addr, o.t, false))}.`);
+      this.snap('stmt', line, `${d.storage === 'thread' ? '_Thread_local' : 'static'} local '${d.name}' is NOT created on the stack. It lives in ${o.region === 'data' ? '.data' : '.bss'} for the whole program (static storage duration${d.storage === 'thread' ? '; _Thread_local gives each thread its own copy, and this program has one thread' : ''}), was initialized once before main() started, and keeps its value between calls. The initializer does NOT run again here — the current value is ${this.formatVal(o.t, this.rawRead(o.addr, o.t))}.`);
       return;
     }
     const o = this.allocObj(d.name, d.t, 'stack', 'local');
-    o.isConst = d.isConst;
+    o.isConst = d.isConst; o.register = d.storage === 'register';
     f.scopes[f.scopes.length - 1].set(d.name, o);
     this.dirty.add(o.addr);
+    const extra = (d.storage === 'register' ? " 'register' is only a hint: the compiler decides where the value lives (with optimization most locals are kept in registers anyway); the one rule it adds is that its address cannot be taken." : '')
+      + (d.isVolatile ? " 'volatile': every read and write in the source must really happen in memory; the compiler may not keep the value in a register or remove the access." : '')
+      + ' (Without optimization gcc keeps every local in the stack frame, as shown; with -O2 many locals live only in registers.)';
     if (d.init) {
       this.initObj(o, d.init, line);
-      this.snap('stmt', line, this.explainExpr(`Declare ${typeName(d.t)} ${d.name}: ${sizeOf(d.t)} byte(s) reserved on the stack at ${hex(o.addr)} and initialized to ${this.view(o).display}.`));
+      this.snap('stmt', line, this.explainExpr(`Declare ${typeName(d.t)} ${d.name}: ${sizeOf(d.t)} byte(s) reserved on the stack at ${hex(o.addr)} and initialized to ${this.view(o).display}.${extra}`));
     } else {
-      this.snap('stmt', line, `Declare ${typeName(d.t)} ${d.name}: ${sizeOf(d.t)} byte(s) reserved on the stack at ${hex(o.addr)}. No initializer, so the bytes still hold whatever was there before (shown as '?' — indeterminate).`);
+      this.snap('stmt', line, `Declare ${typeName(d.t)} ${d.name}: ${sizeOf(d.t)} byte(s) reserved on the stack at ${hex(o.addr)}. No initializer, so the bytes still hold whatever was there before (shown as '?' — indeterminate).${extra}`);
     }
   }
 
@@ -676,15 +1140,20 @@ export class Interpreter {
       }
       case 'switch': {
         const v = this.rval(st.c);
+        if (!isInt(v.t)) throw new RuntimeError(st.line, 'switch quantity not an integer');
         if (st.body.s !== 'block') throw new RuntimeError(st.line, 'switch body must be a block in this simulator');
         const body = st.body.body;
         let start = -1;
-        body.forEach((s, i) => { if (start < 0 && s.s === 'case' && s.v && this.rval(s.v).v === v.v) start = i; });
+        const pv = big(this.convert(v, promote(v.t)).v);
+        // case labels are constants: evaluate them outside the trace
+        const saved = this.evStack; this.evStack = [[]];
+        body.forEach((s, i) => { if (start < 0 && s.s === 'case' && s.v && big(this.rval(s.v).v) === pv) start = i; });
+        this.evStack = saved;
         const matched = start >= 0;
         if (!matched) start = body.findIndex(s => s.s === 'case' && s.v === null);
-        this.snap('cond', st.line, this.explainExpr(`switch: '${st.c.src}' is ${v.v}. ${matched ? `Jump to 'case ${v.v}:' (line ${body[start].line}).` : start >= 0 ? `No case matches; jump to 'default:' (line ${body[start].line}).` : 'No case matches and there is no default: skip the whole switch.'}`));
+        this.snap('cond', st.line, this.explainExpr(`switch: '${st.c.src}' is ${pv}. ${matched ? `Jump to 'case ${pv}:' (line ${body[start].line}).` : start >= 0 ? `No case matches; jump to 'default:' (line ${body[start].line}).` : 'No case matches and there is no default: skip the whole switch.'}`));
         if (start < 0) return 'normal';
-        const saved = this.pushScope();
+        const savedSp = this.pushScope();
         try {
           for (let i = start; i < body.length; i++) {
             const s = body[i];
@@ -693,7 +1162,7 @@ export class Interpreter {
             if (fl === 'break') { this.snap('loop', s.line, 'break: leave the switch.'); return 'normal'; }
             if (fl !== 'normal') return fl;
           }
-        } finally { this.popScope(saved); }
+        } finally { this.popScope(savedSp); }
         return 'normal';
       }
       case 'case': throw new RuntimeError(st.line, "'case' label not within a switch statement");
@@ -701,7 +1170,8 @@ export class Interpreter {
       case 'continue': this.snap('loop', st.line, 'continue: skip the rest of this loop body and go to the next iteration.'); return 'continue';
       case 'return': {
         const v = st.e ? this.rval(st.e) : null;
-        this.snap('return', st.line, this.explainExpr(`return${v ? ` '${st.e!.src}' → ${v.v}` : ''}: ${this.top().func}() finishes${v ? ` and hands ${v.v} back to its caller (on x86-64 the return value travels in the RAX register)` : ''}.`));
+        const shown = v ? this.formatVal(v.t, v.v) : '';
+        this.snap('return', st.line, this.explainExpr(`return${v ? ` '${st.e!.src}' → ${shown}` : ''}: ${this.top().func}() finishes${v ? ` and hands ${shown} back to its caller (on x86-64 an integer return value travels in the RAX register, a double in XMM0)` : ''}.`));
         return { ret: v };
       }
     }
@@ -730,7 +1200,7 @@ export class Interpreter {
   private collectStatics(st: Stmt, func: string) {
     const visit = (s: Stmt) => {
       switch (s.s) {
-        case 'decl': s.decls.filter(d => d.isStatic).forEach(d => this.initGlobal(d, `${func}::${d.name}`, 'static', `${d.name} (static in ${func})`)); break;
+        case 'decl': s.decls.filter(d => d.isStatic && d.storage !== 'extern').forEach(d => this.initGlobal(d, `${func}::${d.name}`, 'static', `${d.name} (static in ${func})`)); break;
         case 'block': s.body.forEach(visit); break;
         case 'if': visit(s.then); if (s.else) visit(s.else); break;
         case 'while': case 'do': case 'switch': visit(s.body); break;
@@ -743,32 +1213,46 @@ export class Interpreter {
   run(): RunResult {
     try {
       this.prog = parse(this.src);
+      check(this.prog, BUILTINS);
     } catch (err) {
       if (err instanceof CompileError) return { ok: false, compileError: { line: err.line, message: err.message }, snapshots: [], output: '', exitCode: null, allWarnings: [] };
       throw err;
     }
+    for (const w of this.prog.warnings) this.allWarnings.push({ step: 0, line: w.line, message: w.message });
     let exitCode: number | null = null;
     try {
       for (const d of this.prog.globals) {
         this.curLine = d.line;
+        if (d.storage === 'extern') continue;   // a declaration only: the definition (if any) creates the object
+        if (this.globalsScope.has(d.name)) throw new RuntimeError(d.line, `redefinition of '${d.name}'`);
         this.initGlobal(d, d.name, 'global', d.name);
       }
       this.prog.funcs.forEach(f => { if (f.body) this.collectStatics(f.body, f.name); });
+      this.evStack = [[]];
       const g = this.objs.length;
       this.snap('start', 0, `Program loaded (simulated). ${g ? 'Globals and static variables already exist before main() runs: initialized ones in .data, zero/uninitialized ones in .bss (filled with 0). ' : ''}String literals will live in read-only .rodata. Next: the C runtime calls main().`);
-      const ret = this.invoke(this.prog.funcs.get('main')!, [], null);
-      exitCode = ret ? ret.v & 0xff : 0;
-      this.snap('end', this.prog.funcs.get('main')!.body!.endLine, `main() returned ${ret ? ret.v : 0}. The C runtime calls exit(${ret ? ret.v : 0}): stdout is flushed, then the exit_group system call ends the process. A shell sees exit status ${exitCode} (in 'echo $?').`);
+      let code: bigint;
+      try {
+        const ret = this.invoke(this.prog.funcs.get('main')!, [], null);
+        code = ret ? big(ret.v) : 0n;
+      } catch (x) {
+        if (!(x instanceof Exit)) throw x;
+        code = x.code;
+        this.evStack = [[]]; this.evCur = null;
+      }
+      exitCode = Number(code & 0xffn);
+      const leaks = this.objs.filter(o => o.region === 'heap' && o.live);
+      if (leaks.length) this.warn(`Memory leak: ${leaks.length} heap block(s) (${leaks.reduce((s, o) => s + o.size, 0)} bytes) were never freed: ${leaks.map(o => `${o.name} at ${hex(o.addr)}`).join(', ')}. The operating system reclaims them when the process exits; LeakSanitizer would report them.`);
+      this.snap('end', this.prog.funcs.get('main')!.body!.endLine, `main() returned ${code}. The C runtime calls exit(${code}): stdout is flushed, then the exit_group system call ends the process. A shell sees exit status ${exitCode} (in 'echo $?').`);
     } catch (err) {
       if (err instanceof RuntimeError) {
         this.snaps.length = Math.min(this.snaps.length, MAX_STEPS - 1);
+        this.evStack = [this.evStack[0] ?? []];
         this.snap('error', err.line, `The program stopped at line ${err.line}.`, err.message);
-        exitCode = 139;
-      } else if (err instanceof PrecisionLimit) {
-        this.snaps.length = Math.min(this.snaps.length, MAX_STEPS - 1);
-        this.snap('error', this.curLine, `The simulator stopped at line ${this.curLine}.`, `This step produces the ${err.type} value ${err.exact}, which needs more than 53 bits. The simulator stores numbers in JavaScript doubles and cannot hold it exactly, so it stops rather than show a wrong result. Switch to Real gcc to run this program.`);
+        exitCode = /SIGABRT/.test(err.message) ? 134 : /SIGFPE/.test(err.message) ? 136 : 139;
       } else if (err instanceof StepLimit) {
         this.snaps.pop();
+        this.evStack = [[]];
         this.snap('error', this.curLine, 'Execution stopped by the simulator.', `Step limit reached (${MAX_STEPS} steps). The program may contain an infinite loop — check that the loop condition can become false.`);
       } else throw err;
     }
@@ -776,7 +1260,32 @@ export class Interpreter {
   }
 }
 
-function cmp(op: string, a: number, b: number): boolean {
+const KIND: Record<Expr['e'], string> = {
+  num: 'lit', fnum: 'lit', str: 'str', id: 'var', bin: 'bin', un: 'un', post: 'post', assign: 'assign', cond: 'cond',
+  call: 'call', index: 'index', cast: 'cast', sizeofT: 'sizeof', sizeofE: 'sizeof', comma: 'comma',
+};
+function opOf(e: Expr): string {
+  switch (e.e) {
+    case 'bin': case 'un': case 'post': case 'assign': return e.op;
+    case 'id': return e.name;
+    case 'call': return e.name;
+    case 'cond': return '?:';
+    case 'index': return '[]';
+    case 'cast': return `(${typeName(e.t)})`;
+    case 'comma': return ',';
+    case 'sizeofT': case 'sizeofE': return 'sizeof';
+    default: return e.src;
+  }
+}
+
+function cmp(op: string, a: bigint, b: bigint): boolean {
+  switch (op) {
+    case '==': return a === b; case '!=': return a !== b; case '<': return a < b;
+    case '>': return a > b; case '<=': return a <= b; case '>=': return a >= b;
+  }
+  return false;
+}
+function cmpF(op: string, a: number, b: number): boolean {
   switch (op) {
     case '==': return a === b; case '!=': return a !== b; case '<': return a < b;
     case '>': return a > b; case '<=': return a <= b; case '>=': return a >= b;

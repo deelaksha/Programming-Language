@@ -133,6 +133,89 @@ int main(void) {
 `,
   },
   {
+    id: 'operators', title: 'Every operator, bit by bit', mode: 'sim', level: 'beginner', lesson: 'm3-bitwise',
+    about: 'OR, AND, XOR, shifts, arithmetic, a 64-bit value beyond 2^53, a double and a narrowing cast: step to each line and the Calculation view lines up the bits',
+    expect: '3 1 6 16 5 18 2 9007199254740993 2.500000 1\n',
+    challenge: 'Change 1u << 4 to 1u << 31, then to 1 << 31 (signed). Which one does the simulator flag as undefined behavior, and why?',
+    code: `#include <stdio.h>
+
+int main(void) {
+    int a = 1 | 2;
+    int b = 5 & 3;
+    int c = 5 ^ 3;
+    unsigned int d = 1u << 4;
+    int e = 20 >> 2;
+    int f = (7 + 3) * 2 - 8 / 4;
+    int g = 17 % 5;
+    unsigned long long h = 9007199254740993ULL;
+    double i = 5.0 / 2.0;
+    unsigned char j = (unsigned char)257;
+    printf("%d %d %d %u %d %d %d %llu %f %d\\n", a, b, c, d, e, f, g, h, i, j);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'floats', title: 'float and double: what is really stored', mode: 'sim', level: 'intermediate', lesson: 'm1-float',
+    about: '0.1 + 0.2 is not 0.3: open the Calculation view to see the sign, exponent and fraction bits and the exact value each variable holds',
+    expect: '0.30000000000000004 0 0.1 3 -2\n',
+    challenge: 'Change float f to double f. Does the printed value change? Look at the stored value in the Calculation view.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    double x = 0.1 + 0.2;
+    int same = (x == 0.3);
+    float f = 0.1f;
+    int n = (int)3.99;
+    int m = (int)-2.7;
+    printf("%.17g %d %g %d %d\\n", x, same, f, n, m);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'vlan', title: 'Packet header bits: VLAN tag and subnet mask', mode: 'sim', level: 'intermediate', lesson: 'm11-vlan',
+    about: 'the 16-bit 802.1Q tag holds a 3-bit priority and a 12-bit VLAN id: masks and shifts pull them out; a subnet mask keeps the network part of an address',
+    expect: 'priority 5, dei 0, vlan 123\nnetwork 192.168.10.0\n',
+    challenge: 'Build a new tag with priority 3 and VLAN 42: tci = (3u << 13) | 42u; then decode it again.',
+    code: `#include <stdio.h>
+
+int main(void) {
+    unsigned int tci = 0xA07Bu;                 // the 16-bit Tag Control Information
+    unsigned int priority = (tci >> 13) & 0x7u; // top 3 bits
+    unsigned int dei = (tci >> 12) & 0x1u;      // 1 bit
+    unsigned int vlan = tci & 0x0FFFu;          // low 12 bits
+    printf("priority %u, dei %u, vlan %u\\n", priority, dei, vlan);
+    unsigned int ip = 0xC0A80A2Au;              // 192.168.10.42
+    unsigned int subnet_mask = 0xFFFFFF00u;     // /24
+    unsigned int network = ip & subnet_mask;
+    printf("network %u.%u.%u.%u\\n", network >> 24, (network >> 16) & 0xFFu, (network >> 8) & 0xFFu, network & 0xFFu);
+    return 0;
+}
+`,
+  },
+  {
+    id: 'simheap', title: 'malloc and free in the simulator', mode: 'sim', level: 'intermediate', lesson: 'm5-malloc',
+    about: 'an array on the heap grows with realloc; every block is tracked, so a leak, a double free or a use after free is reported',
+    expect: 'sum 60\n',
+    challenge: 'Delete the free(v) line and run again: which warning appears at the end?',
+    code: `#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int *v = malloc(2 * sizeof(int));
+    v[0] = 10;
+    v[1] = 20;
+    v = realloc(v, 3 * sizeof(int));
+    v[2] = 30;
+    int sum = v[0] + v[1] + v[2];
+    printf("sum %d\\n", sum);
+    free(v);
+    return 0;
+}
+`,
+  },
+  {
     id: 'countdown', title: 'Recursion: printing on the way back', mode: 'sim', level: 'beginner', lesson: 'm7-rec-model',
     about: 'each call waits on the stack until the one above it finishes; the numbers are printed while the stack unwinds, so they come out 1 to 5',
     expect: '1\n2\n3\n4\n5\n',

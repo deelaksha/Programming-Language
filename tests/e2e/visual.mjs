@@ -181,6 +181,59 @@ for (const t of ['Variables', 'Memory']) {
 await p.evaluate(() => [...document.querySelectorAll('.seg button')].find(x => x.textContent.trim() === 'Pointer diagram')?.click()); await wait(700);
 check(await p.evaluate(() => document.querySelectorAll('.tab-body .vz-arrow').length > 0), 'Memory → Pointer diagram uses the new diagram with arrows');
 
+// §26 acceptance: each declaration of the operators example is explained by its calculation, in the browser
+await load('operators');
+const calcAt = async line => {
+  // step until the declaration on `line` has run
+  for (let k = 0; k < 40; k++) {
+    if (await p.evaluate(l => new RegExp(`line ${l}:`).test(document.querySelector('.tab-body .vz-src')?.textContent ?? ''), line)) break;
+    await step();
+  }
+  await settle();
+  return p.evaluate(() => {
+    const row = label => [...document.querySelectorAll('.calc .bc-row')].find(r => r.querySelector('.bc-label')?.textContent === label);
+    return {
+      auto: document.querySelector('.vz-views button.on')?.textContent,
+      calcOn: !!document.querySelector('.tab-body .calc'),
+      head: document.querySelector('.calc-detail h4')?.textContent ?? '',
+      result: [...(row('result')?.querySelectorAll('.bc') ?? [])].map(c => c.textContent).join(''),
+      tree: [...document.querySelectorAll('.ct-node')].map(n => n.querySelector('.ct-val')?.textContent),
+      bytes: [...document.querySelectorAll('.calc .byte-row .byte b')].map(b => b.textContent).join(' '),
+      ieee: [...document.querySelectorAll('.calc .ieee-fields .f')].map(f => f.lastChild.textContent).join('|'),
+      conv: document.querySelector('.calc .conv p')?.textContent ?? '',
+      width: document.querySelector('.tab-body .calc')?.scrollWidth <= document.querySelector('.tab-body')?.clientWidth + 1,
+    };
+  });
+};
+const ca = await calcAt(4);
+check(ca.auto === 'Automatic' && ca.calcOn && /Bitwise OR/.test(ca.head) && ca.result.endsWith('00000011') && ca.bytes === '03 00 00 00',
+  '§26 a = 1 | 2: the calculation view is chosen automatically, OR lines up the bits, result 00000011, bytes 03 00 00 00', JSON.stringify(ca));
+const cb = await calcAt(5);
+check(/Bitwise AND/.test(cb.head) && cb.result.endsWith('00000001'), '§26 b = 5 & 3 → 00000001', JSON.stringify(cb));
+const cc = await calcAt(6);
+check(/XOR/.test(cc.head) && cc.result.endsWith('00000110'), '§26 c = 5 ^ 3 → 00000110', JSON.stringify(cc));
+const cd = await calcAt(7);
+check(/Left shift/.test(cd.head) && cd.result.endsWith('00010000') && /unsigned int/.test(cd.head), '§26 d = 1u << 4: shift diagram, unsigned int, 00010000', JSON.stringify(cd));
+const ce = await calcAt(8);
+check(/Right shift/.test(ce.head) && ce.result.endsWith('00000101'), '§26 e = 20 >> 2 → 00000101', JSON.stringify(ce));
+const cf = await calcAt(9);
+check(JSON.stringify(cf.tree) === JSON.stringify(['18', '18', '20', '10', '7', '3', '2', '2', '8', '4']), '§26 f = (7 + 3) * 2 - 8 / 4: expression tree with every intermediate value', JSON.stringify(cf.tree));
+const cg = await calcAt(10);
+check(/Remainder/.test(cg.head) && /17\s*=\s*5\s*×\s*3\s*\+\s*2/.test(await p.$eval('.calc .eq', e => e.textContent)), '§26 g = 17 % 5: quotient and remainder', JSON.stringify(cg));
+const ch = await calcAt(11);
+check(ch.bytes === '01 00 00 00 00 00 20 00', '§26 h = 9007199254740993ULL: exact 64-bit value in memory', JSON.stringify(ch));
+const ci = await calcAt(12);
+check(/Division/.test(ci.head) && ci.ieee.startsWith('0|10000000000|0100'), '§26 i = 5.0 / 2.0: IEEE 754 sign, exponent and fraction of 2.5', JSON.stringify(ci));
+const cj = await calcAt(13);
+check(/257 becomes 1/.test(cj.conv), '§26 j = (unsigned char)257: the conversion keeps the low 8 bits', JSON.stringify(cj));
+check([ca, cd, cf, ci, cj].every(x => x.width), 'calculation diagrams fit the panel width (bit rows scroll inside it)');
+await p.keyboard.press('ArrowLeft'); await settle();
+const back = await p.evaluate(() => document.querySelector('.calc-detail h4')?.textContent ?? '');
+await p.keyboard.press('ArrowRight'); await settle();
+const fwd = await p.evaluate(() => document.querySelector('.calc .conv p')?.textContent ?? '');
+check(/Division/.test(back) && /257 becomes 1/.test(fwd), '§26 stepping backward and forward shows each step\'s own calculation', `${back} / ${fwd}`);
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-calc.png` });
+
 // recursion and data-structure views
 const stepUntil = async (pred, max = 200) => { for (let i = 0; i < max; i++) { if (await p.evaluate(pred)) return true; await step(); } await settle(); return p.evaluate(pred); };
 await load('countdown');

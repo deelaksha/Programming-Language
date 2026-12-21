@@ -1,20 +1,21 @@
 // Lexer + recursive-descent parser for the teaching subset of C.
-import { CType, T } from './types';
+import { CType, T, sizeOf, typeName } from './types';
 
 export class CompileError extends Error {
   constructor(public line: number, message: string) { super(message); }
 }
 
-type TokKind = 'num' | 'char' | 'str' | 'id' | 'kw' | 'p' | 'eof';
-export interface Tok { k: TokKind; v: string; num?: number; line: number; pos: number; end: number }
+type TokKind = 'num' | 'fnum' | 'char' | 'str' | 'id' | 'kw' | 'p' | 'eof';
+export interface Tok { k: TokKind; v: string; num?: number; big?: bigint; t?: CType; fval?: number; fsize?: 4 | 8; line: number; pos: number; end: number }
 
 const KEYWORDS = new Set([
   'int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'const', 'static', 'volatile',
   'register', 'auto', 'extern', 'if', 'else', 'while', 'do', 'for', 'return', 'break', 'continue',
   'switch', 'case', 'default', 'sizeof', 'float', 'double', 'struct', 'union', 'enum', 'typedef', 'goto',
+  '_Bool', 'restrict', 'inline', '_Thread_local', '_Alignof', '_Static_assert', '_Noreturn',
 ]);
 
-// fixed-width / standard typedefs the simulator understands
+// fixed-width / standard typedefs the simulator understands (glibc on x86-64: int64_t is long)
 export const TYPEDEFS: Record<string, CType> = {
   int8_t: { k: 'int', size: 1, signed: true, name: 'int8_t' },
   uint8_t: { k: 'int', size: 1, signed: false, name: 'uint8_t' },
@@ -24,24 +25,77 @@ export const TYPEDEFS: Record<string, CType> = {
   uint32_t: { k: 'int', size: 4, signed: false, name: 'uint32_t' },
   int64_t: { k: 'int', size: 8, signed: true, name: 'int64_t' },
   uint64_t: { k: 'int', size: 8, signed: false, name: 'uint64_t' },
+  intptr_t: { k: 'int', size: 8, signed: true, name: 'intptr_t' },
+  uintptr_t: { k: 'int', size: 8, signed: false, name: 'uintptr_t' },
   size_t: { k: 'int', size: 8, signed: false, name: 'size_t' },
-  bool: { k: 'int', size: 1, signed: false, name: 'bool' },
+  ssize_t: { k: 'int', size: 8, signed: true, name: 'ssize_t' },
+  ptrdiff_t: { k: 'int', size: 8, signed: true, name: 'ptrdiff_t' },
+  bool: { k: 'int', size: 1, signed: false, name: 'bool', bool: true },
+};
+
+/** object-like macros from the standard headers the simulator knows (values for glibc on x86-64) */
+const HEADER_MACROS: Record<string, Record<string, string>> = {
+  'limits.h': {
+    CHAR_BIT: '8', SCHAR_MIN: '(-128)', SCHAR_MAX: '127', UCHAR_MAX: '255', CHAR_MIN: '(-128)', CHAR_MAX: '127',
+    SHRT_MIN: '(-32768)', SHRT_MAX: '32767', USHRT_MAX: '65535', INT_MIN: '(-2147483647 - 1)', INT_MAX: '2147483647',
+    UINT_MAX: '4294967295U', LONG_MIN: '(-9223372036854775807L - 1)', LONG_MAX: '9223372036854775807L', ULONG_MAX: '18446744073709551615UL',
+    LLONG_MIN: '(-9223372036854775807LL - 1)', LLONG_MAX: '9223372036854775807LL', ULLONG_MAX: '18446744073709551615ULL',
+  },
+  'stdint.h': {
+    INT8_MIN: '(-128)', INT8_MAX: '127', UINT8_MAX: '255', INT16_MIN: '(-32768)', INT16_MAX: '32767', UINT16_MAX: '65535',
+    INT32_MIN: '(-2147483647 - 1)', INT32_MAX: '2147483647', UINT32_MAX: '4294967295U',
+    INT64_MIN: '(-9223372036854775807L - 1)', INT64_MAX: '9223372036854775807L', UINT64_MAX: '18446744073709551615UL', SIZE_MAX: '18446744073709551615UL',
+  },
+  'stdbool.h': { true: '1', false: '0' },
+  'stddef.h': { NULL: '((void *)0)' },
+  'stdlib.h': { NULL: '((void *)0)', EXIT_SUCCESS: '0', EXIT_FAILURE: '1', RAND_MAX: '2147483647' },
+  'stdio.h': { NULL: '((void *)0)', EOF: '(-1)' },
+  'string.h': { NULL: '((void *)0)' },
+  'math.h': { M_PI: '3.14159265358979323846' },
+  'float.h': { FLT_DIG: '6', DBL_DIG: '15', FLT_MANT_DIG: '24', DBL_MANT_DIG: '53', FLT_MAX: '3.40282346638528859812e+38F', DBL_MAX: '1.79769313486231570815e+308',
+    FLT_MIN: '1.17549435082228750797e-38F', DBL_MIN: '2.22507385850720138309e-308', FLT_EPSILON: '1.1920928955078125e-07F', DBL_EPSILON: '2.22044604925031308085e-16' },
 };
 
 const PUNCT = [
   '<<=', '>>=', '...', '->', '++', '--', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||',
-  '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
-  '{', '}', '(', ')', '[', ']', ';', ',', '=', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^', '!', '~', '?', ':', '.',
+  '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '##',
+  '{', '}', '(', ')', '[', ']', ';', ',', '=', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^', '!', '~', '?', ':', '.', '#',
 ];
 
-const ESC: Record<string, number> = { n: 10, t: 9, r: 13, '0': 0, '\\': 92, "'": 39, '"': 34, a: 7, b: 8, f: 12, v: 11, '?': 63 };
+const ESC: Record<string, number> = { n: 10, t: 9, r: 13, '\\': 92, "'": 39, '"': 34, a: 7, b: 8, f: 12, v: 11, '?': 63 };
 
-export interface LexResult { toks: Tok[]; includes: string[] }
+interface Macro { params: string[] | null; body: Tok[] }
+export interface LexResult { toks: Tok[]; includes: string[]; warnings: { line: number; message: string }[]; macros: string[] }
 
-export function lex(src: string): LexResult {
-  const toks: Tok[] = [];
+/** the C17 type of an integer constant (6.4.4.1): the first type in the list for its suffix and base that can hold it */
+function intConstType(val: bigint, decimal: boolean, suffix: string, line: number, warnings: LexResult['warnings']): CType {
+  const suf = suffix.toLowerCase();
+  if (!['', 'u', 'l', 'ul', 'lu', 'll', 'ull', 'llu'].includes(suf) || /lL|Ll/.test(suffix)) throw new CompileError(line, `invalid suffix "${suffix}" on integer constant`);
+  const u = suf.includes('u'); const longs = suf.replace('u', '').length;
+  const fits = (t: CType) => t.k === 'int' && val <= (t.signed ? (1n << BigInt(t.size * 8 - 1)) - 1n : (1n << BigInt(t.size * 8)) - 1n);
+  const list: CType[] = [];
+  const add = (signed: CType, unsigned: CType) => { if (!u) list.push(signed); if (u || !decimal) list.push(unsigned); };
+  if (longs === 0) add(T.int, T.uint);
+  if (longs <= 1) add(T.long, T.ulong);
+  add(T.llong, T.ullong);
+  const t = list.find(fits);
+  if (t) return t;
+  if (val <= 0xffffffffffffffffn) {
+    warnings.push({ line, message: `integer constant ${val} is so large that it is unsigned: it does not fit in long long, so gcc gives it an unsigned type.` });
+    return T.ullong;
+  }
+  throw new CompileError(line, `integer constant ${val} is too large for its type (the widest type, unsigned long long, holds up to 18446744073709551615)`);
+}
+
+export function lex(src: string, predefined: Map<string, Macro> = new Map()): LexResult {
+  const raw: Tok[] = [];           // tokens before macro expansion; directives become '#define'/'#undef' marker tokens
   const includes: string[] = [];
-  const macros = new Map<string, Tok[]>();
+  const warnings: LexResult['warnings'] = [];
+  const defs = new Map<number, { name: string; m: Macro | null }[]>();   // raw index → (re)definitions made there, in order
+  const addDef = (at: number, d: { name: string; m: Macro | null }) => { const l = defs.get(at) ?? []; l.push(d); defs.set(at, l); };
+  const known = new Map(predefined);                                     // macros defined so far (for #if)
+  const cond: { active: boolean; taken: boolean; outer: boolean; line: number }[] = [];
+  const active = () => cond.every(c => c.active);
   let i = 0, line = 1;
   const n = src.length;
   const readEscape = (): number => {
@@ -50,7 +104,8 @@ export function lex(src: string): LexResult {
     if (c === 'x') {
       i++; let h = '';
       while (i < n && /[0-9a-fA-F]/.test(src[i])) h += src[i++];
-      return parseInt(h || '0', 16) & 0xff;
+      if (!h) throw new CompileError(line, '\\x used with no following hex digits');
+      return parseInt(h, 16) & 0xff;
     }
     if (/[0-7]/.test(c)) {
       let o = '';
@@ -61,11 +116,66 @@ export function lex(src: string): LexResult {
     if (c in ESC) return ESC[c];
     throw new CompileError(line, `unknown escape sequence '\\${c}'`);
   };
+  const defineMacro = (text: string, at: number) => {
+    const d = /^([A-Za-z_]\w*)(\(([^)]*)\))?\s*([\s\S]*)$/.exec(text);
+    if (!d) throw new CompileError(line, 'macro names must be identifiers');
+    const params = d[2] ? d[3].split(',').map(x => x.trim()).filter(Boolean) : null;
+    if (params?.some(x => x === '...')) throw new CompileError(line, 'variadic macros (...) are not supported by the simulator; use Real gcc');
+    const body = d[4].trim() ? lex(d[4]).toks.filter(t => t.k !== 'eof').map(t => ({ ...t, line })) : [];
+    if (body.some(t => t.k === 'p' && (t.v === '#' || t.v === '##'))) throw new CompileError(line, 'the # and ## macro operators are not supported by the simulator; use Real gcc');
+    const m = { params, body };
+    addDef(at, { name: d[1], m }); known.set(d[1], m);
+  };
+  /** #if / #elif: defined(X), integer constants, macros and C operators */
+  const evalIf = (text: string): boolean => {
+    const repl = text.replace(/\bdefined\s*\(\s*(\w+)\s*\)|\bdefined\s+(\w+)/g, (_, a, b) => known.has(a ?? b) ? '1' : '0');
+    const toks = lex(repl).toks.filter(t => t.k !== 'eof');
+    let p = 0;
+    const val = (t: Tok): bigint => {
+      if (t.k === 'num') return t.big!;
+      if (t.k === 'char') return BigInt(t.num!);
+      if (t.k === 'id' || t.k === 'kw') {
+        const m = known.get(t.v);
+        if (m && !m.params && m.body.length) { const v = lex(m.body.map(x => x.v).join(' ')).toks; if (v[0].k === 'num' || v[0].k === 'char') return val(v[0]); }
+        return 0n;   // an unknown identifier is 0 in #if
+      }
+      throw new CompileError(line, `token "${t.v}" is not valid in a preprocessor expression`);
+    };
+    const prim = (): bigint => {
+      const t = toks[p++];
+      if (!t) throw new CompileError(line, '#if with no expression');
+      if (t.v === '(') { const v = expr(0); p++; return v; }
+      if (t.v === '!') return prim() ? 0n : 1n;
+      if (t.v === '-') return -prim();
+      if (t.v === '~') return ~prim();
+      return val(t);
+    };
+    const PR: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10 };
+    const expr = (min: number): bigint => {
+      let a = prim();
+      for (let op = toks[p]?.v; op && PR[op] > min; op = toks[p]?.v) {
+        p++; const b = expr(PR[op]);
+        const B = (x: boolean) => x ? 1n : 0n;
+        switch (op) {
+          case '||': a = B(!!a || !!b); break; case '&&': a = B(!!a && !!b); break;
+          case '|': a |= b; break; case '^': a ^= b; break; case '&': a &= b; break;
+          case '==': a = B(a === b); break; case '!=': a = B(a !== b); break;
+          case '<': a = B(a < b); break; case '>': a = B(a > b); break; case '<=': a = B(a <= b); break; case '>=': a = B(a >= b); break;
+          case '<<': a <<= b; break; case '>>': a >>= b; break; case '+': a += b; break; case '-': a -= b; break; case '*': a *= b; break;
+          case '/': if (!b) throw new CompileError(line, 'division by zero in #if'); a /= b; break;
+          case '%': if (!b) throw new CompileError(line, 'division by zero in #if'); a %= b; break;
+        }
+      }
+      return a;
+    };
+    return expr(0) !== 0n;
+  };
   let atLineStart = true;
   while (i < n) {
     const c = src[i];
     if (c === '\n') { line++; i++; atLineStart = true; continue; }
     if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
+    if (c === '\\' && src[i + 1] === '\n') { i += 2; line++; continue; }
     if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
     if (c === '/' && src[i + 1] === '*') {
       i += 2;
@@ -74,47 +184,87 @@ export function lex(src: string): LexResult {
       i += 2; continue;
     }
     if (c === '#' && atLineStart) {
-      let end = i; while (end < n && src[end] !== '\n') end++;
-      const directive = src.slice(i + 1, end).trim();
-      const m = /^include\s*[<"]([^>"]+)[>"]/.exec(directive);
-      const d = /^define\s+([A-Za-z_]\w*)(\(?)\s*(.*)$/.exec(directive);
-      if (m) includes.push(m[1]);
-      else if (d) {
-        if (d[2]) throw new CompileError(line, 'function-like macros are not supported by the simulator yet (Module 4)');
-        const body = lex(d[3]).toks.filter(t => t.k !== 'eof').map(t => ({ ...t, line }));
-        macros.set(d[1], body);
-      } else if (!/^(pragma|ifndef|ifdef|endif|if|else|undef)/.test(directive)) {
-        throw new CompileError(line, `unsupported preprocessor directive '#${directive.split(/\s/)[0]}'`);
+      // a directive runs to the end of the line; a backslash-newline continues it
+      let end = i, text = '';
+      const dline = line;
+      while (end < n && src[end] !== '\n') { if (src[end] === '\\' && src[end + 1] === '\n') { end += 2; line++; text += ' '; continue; } text += src[end++]; }
+      const directive = text.slice(1).replace(/\/\*.*?\*\/|\/\/.*$/g, '').trim();
+      const [word] = directive.split(/\s/);
+      const rest = directive.slice(word.length).trim();
+      i = end;
+      if (word === 'ifdef' || word === 'ifndef') { const on = known.has(rest.split(/\s/)[0]) === (word === 'ifdef'); cond.push({ active: on, taken: on, outer: active(), line: dline }); continue; }
+      if (word === 'if') { const on = active() && evalIf(rest); cond.push({ active: on, taken: on, outer: active(), line: dline }); continue; }
+      if (word === 'elif' || word === 'else') {
+        const top = cond[cond.length - 1];
+        if (!top) throw new CompileError(dline, `#${word} without #if`);
+        const on = !top.taken && (word === 'else' || (top.outer && evalIf(rest)));
+        top.active = on; top.taken ||= on; continue;
       }
-      i = end; continue;
+      if (word === 'endif') { if (!cond.pop()) throw new CompileError(dline, '#endif without #if'); continue; }
+      if (!active()) continue;
+      const m = /^include\s*([<"])([^>"]+)[>"]/.exec(directive);
+      if (m) {
+        if (m[1] === '"') throw new CompileError(dline, `#include "${m[2]}": the simulator runs one source file; multi-file programs need Real gcc`);
+        includes.push(m[2]);
+        for (const [k, v] of Object.entries(HEADER_MACROS[m[2]] ?? {})) if (!known.has(k)) defineMacro(`${k} ${v}`, raw.length);
+      } else if (word === 'define') defineMacro(rest, raw.length);
+      else if (word === 'undef') { addDef(raw.length, { name: rest, m: null }); known.delete(rest); }
+      else if (word === 'error') throw new CompileError(dline, `#error ${rest}`);
+      else if (word === 'warning') warnings.push({ line: dline, message: `#warning ${rest}` });
+      else if (word !== 'pragma' && word !== '') throw new CompileError(dline, `unsupported preprocessor directive '#${word}'`);
+      continue;
     }
     atLineStart = false;
     const start = i;
-    if (/[0-9]/.test(c)) {
-      let s = '';
-      let val: number;
-      if (c === '0' && (src[i + 1] === 'x' || src[i + 1] === 'X')) {
-        i += 2; while (i < n && /[0-9a-fA-F]/.test(src[i])) s += src[i++];
-        val = parseInt(s, 16);
-      } else if (c === '0' && (src[i + 1] === 'b' || src[i + 1] === 'B')) {
-        i += 2; while (i < n && /[01]/.test(src[i])) s += src[i++];
-        val = parseInt(s, 2);
-      } else {
-        while (i < n && /[0-9.]/.test(src[i])) s += src[i++];
-        if (s.includes('.')) throw new CompileError(line, 'floating-point numbers are not supported by the simulator yet (Module 1 explains IEEE 754 interactively)');
-        val = s.length > 1 && s[0] === '0' ? parseInt(s, 8) : parseInt(s, 10);
+    if (!active()) {   // skipped by #if: only lines are counted
+      if (c === '"' || c === "'") { i++; while (i < n && src[i] !== c && src[i] !== '\n') { if (src[i] === '\\') i++; i++; } i++; continue; }
+      i++; continue;
+    }
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? ''))) {
+      if (c === '0' && /[xX]/.test(src[i + 1] ?? '')) {
+        i += 2; let s = '';
+        while (i < n && /[0-9a-fA-F]/.test(src[i])) s += src[i++];
+        if (src[i] === '.' || /[pP]/.test(src[i] ?? '')) throw new CompileError(line, 'hexadecimal floating constants are not supported by the simulator; use Real gcc');
+        if (!s) throw new CompileError(line, 'invalid hexadecimal constant');
+        let suf = ''; while (i < n && /\w/.test(src[i])) suf += src[i++];
+        const big = BigInt('0x' + s);
+        raw.push({ k: 'num', v: src.slice(start, i), big, line, pos: start, end: i, t: intConstType(big, false, suf, line, warnings) });
+        continue;
       }
-      let suf = '';
-      while (i < n && /[uUlL]/.test(src[i])) suf += src[i++];
-      toks.push({ k: 'num', v: src.slice(start, i), num: val, line, pos: start, end: i });
+      if (c === '0' && /[bB]/.test(src[i + 1] ?? '')) {
+        i += 2; let s = '';
+        while (i < n && /[01]/.test(src[i])) s += src[i++];
+        let suf = ''; while (i < n && /\w/.test(src[i])) suf += src[i++];
+        const big = BigInt('0b' + (s || '0'));
+        raw.push({ k: 'num', v: src.slice(start, i), big, line, pos: start, end: i, t: intConstType(big, false, suf, line, warnings) });
+        continue;
+      }
+      let s = '';
+      while (i < n && /[0-9]/.test(src[i])) s += src[i++];
+      let isFloat = false;
+      if (src[i] === '.') { isFloat = true; s += src[i++]; while (i < n && /[0-9]/.test(src[i])) s += src[i++]; }
+      if (/[eE]/.test(src[i] ?? '') && /[0-9]|[+-][0-9]/.test(src.slice(i + 1, i + 3))) {
+        isFloat = true; s += src[i++]; if (/[+-]/.test(src[i])) s += src[i++];
+        while (i < n && /[0-9]/.test(src[i])) s += src[i++];
+      }
+      let suf = ''; while (i < n && /\w/.test(src[i])) suf += src[i++];
+      if (isFloat) {
+        if (/^[lL]$/.test(suf)) throw new CompileError(line, 'long double is not modelled by the simulator (on x86-64 it is the 80-bit x87 format stored in 16 bytes); use double, or Real gcc');
+        if (suf && !/^[fF]$/.test(suf)) throw new CompileError(line, `invalid suffix "${suf}" on floating constant`);
+        const d = parseFloat(s);
+        raw.push({ k: 'fnum', v: src.slice(start, i), fval: suf ? Math.fround(d) : d, fsize: suf ? 4 : 8, line, pos: start, end: i });
+        continue;
+      }
+      const decimal = !(s.length > 1 && s[0] === '0');
+      if (!decimal && /[89]/.test(s)) throw new CompileError(line, `invalid digit "${s.match(/[89]/)![0]}" in octal constant`);
+      const big = decimal ? BigInt(s) : BigInt('0o' + s.slice(1));
+      raw.push({ k: 'num', v: src.slice(start, i), big, line, pos: start, end: i, t: intConstType(big, decimal, suf, line, warnings) });
       continue;
     }
     if (/[A-Za-z_]/.test(c)) {
       while (i < n && /\w/.test(src[i])) i++;
       const word = src.slice(start, i);
-      const mac = macros.get(word);
-      if (mac) { for (const t of mac) toks.push({ ...t, line, pos: start, end: i }); continue; }
-      toks.push({ k: KEYWORDS.has(word) ? 'kw' : 'id', v: word, line, pos: start, end: i });
+      raw.push({ k: KEYWORDS.has(word) ? 'kw' : 'id', v: word, line, pos: start, end: i });
       continue;
     }
     if (c === "'") {
@@ -123,7 +273,7 @@ export function lex(src: string): LexResult {
       if (src[i] === '\\') { i++; v = readEscape(); } else { v = src.charCodeAt(i); i++; }
       if (src[i] !== "'") throw new CompileError(line, 'unterminated or multi-character character constant');
       i++;
-      toks.push({ k: 'char', v: src.slice(start, i), num: v, line, pos: start, end: i });
+      raw.push({ k: 'char', v: src.slice(start, i), num: v, line, pos: start, end: i });
       continue;
     }
     if (c === '"') {
@@ -134,23 +284,73 @@ export function lex(src: string): LexResult {
         else s += src[i++];
       }
       i++;
-      const prev = toks[toks.length - 1];
-      if (prev && prev.k === 'str') { prev.v += s; prev.end = i; } // adjacent literal concatenation
-      else toks.push({ k: 'str', v: s, line, pos: start, end: i });
+      raw.push({ k: 'str', v: s, line, pos: start, end: i });
       continue;
     }
     const p = PUNCT.find(p => src.startsWith(p, i));
     if (!p) throw new CompileError(line, `stray '${c}' in program`);
     i += p.length;
-    toks.push({ k: 'p', v: p, line, pos: start, end: i });
+    raw.push({ k: 'p', v: p, line, pos: start, end: i });
   }
+  if (cond.length) throw new CompileError(cond[cond.length - 1].line, 'unterminated #if (missing #endif)');
+
+  // macro expansion, in order: a definition applies from where it appears
+  const macros = new Map(predefined);
+  const toks: Tok[] = [];
+  const expand = (list: Tok[], at: Tok, hide: Set<string>, out: Tok[]) => {
+    for (let k = 0; k < list.length; k++) {
+      const t = list[k];
+      const m = t.k === 'id' || t.k === 'kw' ? macros.get(t.v) : undefined;
+      if (!m || hide.has(t.v)) { out.push({ ...t, line: at.line, pos: at.pos, end: at.end }); continue; }
+      if (!m.params) { expand(m.body, at, new Set([...hide, t.v]), out); continue; }
+      if (list[k + 1]?.v !== '(') { out.push({ ...t, line: at.line, pos: at.pos, end: at.end }); continue; }
+      const { args, next } = collectArgs(list, k + 2, t);
+      k = next;
+      expand(substitute(m, args, t), at, new Set([...hide, t.v]), out);
+    }
+  };
+  const collectArgs = (list: Tok[], from: number, name: Tok) => {
+    const args: Tok[][] = [[]]; let depth = 0, k = from;
+    for (; k < list.length; k++) {
+      const t = list[k];
+      if (t.v === '(' && t.k === 'p') depth++;
+      if (t.v === ')' && t.k === 'p') { if (depth === 0) break; depth--; }
+      if (t.v === ',' && t.k === 'p' && depth === 0) { args.push([]); continue; }
+      args[args.length - 1].push(t);
+    }
+    if (k >= list.length) throw new CompileError(name.line, `unterminated argument list invoking macro "${name.v}"`);
+    return { args: args.length === 1 && !args[0].length ? [] : args, next: k };
+  };
+  const substitute = (m: Macro, args: Tok[][], name: Tok): Tok[] => {
+    if (args.length !== m.params!.length) throw new CompileError(name.line, `macro "${name.v}" requires ${m.params!.length} arguments, but ${args.length} given`);
+    return m.body.flatMap(b => { const ix = b.k === 'id' ? m.params!.indexOf(b.v) : -1; return ix >= 0 ? args[ix] : [b]; });
+  };
+  for (let k = 0; k <= raw.length; k++) {
+    for (const d of defs.get(k) ?? []) { if (d.m) macros.set(d.name, d.m); else macros.delete(d.name); }
+    if (k === raw.length) break;
+    const t = raw[k];
+    const m = (t.k === 'id' || t.k === 'kw') ? macros.get(t.v) : undefined;
+    if (!m) { toks.push(t); continue; }
+    if (m.params) {
+      if (raw[k + 1]?.v !== '(') { toks.push(t); continue; }
+      const { args, next } = collectArgs(raw, k + 2, t);
+      const endTok = raw[next];
+      expand(substitute(m, args, t), { ...t, end: endTok.end }, new Set([t.v]), toks);
+      k = next;
+      continue;
+    }
+    expand(m.body, t, new Set([t.v]), toks);
+  }
+  // adjacent string literals are one literal
+  for (let k = toks.length - 1; k > 0; k--) if (toks[k].k === 'str' && toks[k - 1].k === 'str') { toks[k - 1] = { ...toks[k - 1], v: toks[k - 1].v + toks[k].v, end: toks[k].end }; toks.splice(k, 1); }
   toks.push({ k: 'eof', v: '<end of file>', line, pos: n, end: n });
-  return { toks, includes };
+  return { toks, includes, warnings, macros: [...macros.keys()] };
 }
 
 // ---------------- AST ----------------
 export type Expr = { line: number; src: string } & (
-  | { e: 'num'; v: number; t: CType }
+  | { e: 'num'; v: bigint; t: CType }
+  | { e: 'fnum'; v: number; t: CType }
   | { e: 'str'; v: string }
   | { e: 'id'; name: string }
   | { e: 'bin'; op: string; a: Expr; b: Expr }
@@ -168,7 +368,8 @@ export type Expr = { line: number; src: string } & (
 
 export type Init = { kind: 'expr'; e: Expr } | { kind: 'list'; items: Init[]; line: number };
 
-export interface Decl { name: string; t: CType; init?: Init; isStatic: boolean; isConst: boolean; line: number }
+export type Storage = 'auto' | 'static' | 'extern' | 'register' | 'thread';
+export interface Decl { name: string; t: CType; init?: Init; isStatic: boolean; isConst: boolean; line: number; storage: Storage; isVolatile: boolean }
 
 export type Stmt = { line: number } & (
   | { s: 'expr'; e: Expr }
@@ -189,12 +390,15 @@ export type Stmt = { line: number } & (
 export interface Param { name: string; t: CType }
 export interface FuncDef { name: string; ret: CType; params: Param[]; body: Stmt & { s: 'block' } | null; line: number }
 
-export interface Program { funcs: Map<string, FuncDef>; globals: Decl[]; includes: string[]; protos: Set<string> }
+export interface Program { funcs: Map<string, FuncDef>; globals: Decl[]; includes: string[]; protos: Set<string>; warnings: { line: number; message: string }[] }
 
-interface Spec { t: CType; isStatic: boolean; isConst: boolean }
+interface Spec { t: CType; isStatic: boolean; isConst: boolean; storage: Storage; isVolatile: boolean }
+
+const TYPE_WORDS = ['int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'float', 'double', '_Bool', 'const', 'static', 'volatile',
+  'register', 'auto', 'extern', 'restrict', 'inline', '_Thread_local', '_Noreturn'];
 
 export function parse(src: string): Program {
-  const { toks, includes } = lex(src);
+  const { toks, includes, warnings } = lex(src);
   let p = 0;
   const peek = (o = 0) => toks[Math.min(p + o, toks.length - 1)];
   const next = () => toks[p++];
@@ -215,46 +419,70 @@ export function parse(src: string): Program {
   const isTypeStart = (o = 0) => {
     const t = peek(o);
     if (t.k === 'kw') {
-      if (['struct', 'union', 'enum', 'typedef', 'float', 'double'].includes(t.v)) {
-        throw new CompileError(t.line, `'${t.v}' is taught in a later lesson and is not supported by this simulator stage yet`);
+      if (['struct', 'union', 'enum', 'typedef'].includes(t.v)) {
+        throw new CompileError(t.line, `'${t.v}' is not supported by the Simulated mode yet: switch to Real gcc, which compiles and runs it, and reads struct layouts with gdb`);
       }
-      return ['int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'const', 'static', 'volatile', 'register', 'auto', 'extern'].includes(t.v);
+      return TYPE_WORDS.includes(t.v);
     }
     return t.k === 'id' && t.v in TYPEDEFS;
   };
 
   const parseSpec = (): Spec => {
-    let isStatic = false, isConst = false, unsigned: boolean | null = null;
+    let isConst = false, isVolatile = false, unsigned: boolean | null = null, storage: Storage = 'auto';
     let base: string | null = null; let longs = 0; let td: CType | null = null;
     const line = peek().line;
     while (isTypeStartSilent()) {
       const t = next();
+      const setStorage = (s: Storage) => {
+        const was = storage as Storage;
+        if (was === 'auto') { storage = s; return; }
+        // _Thread_local may be combined with static or extern; no other pair is allowed
+        const pair = new Set([was, s]);
+        if (pair.size === 2 && pair.has('thread') && (pair.has('static') || pair.has('extern'))) { storage = 'thread'; return; }
+        throw new CompileError(t.line, 'multiple storage classes in declaration specifiers');
+      };
       switch (t.v) {
-        case 'static': isStatic = true; break;
+        case 'static': setStorage('static'); break;
+        case 'extern': setStorage('extern'); break;
+        case 'register': setStorage('register'); break;
+        case '_Thread_local': setStorage('thread'); break;
+        case 'auto': break;
         case 'const': isConst = true; break;
-        case 'volatile': case 'register': case 'auto': case 'extern': break;
-        case 'unsigned': unsigned = true; break;
-        case 'signed': unsigned = false; break;
-        case 'long': longs++; break;
-        case 'int': case 'char': case 'short': case 'void':
-          if (base) throw new CompileError(t.line, `two or more data types in declaration specifiers`);
-          base = t.v; break;
-        default: td = TYPEDEFS[t.v];
+        case 'volatile': isVolatile = true; break;
+        case 'restrict': throw new CompileError(t.line, "'restrict' qualifies a pointer: write it after the '*', as in int *restrict p");
+        case 'inline': case '_Noreturn': break;
+        case 'unsigned': case 'signed':
+          if (unsigned !== null) throw new CompileError(t.line, 'both signed and unsigned (or one of them twice) in declaration specifiers');
+          unsigned = t.v === 'unsigned'; break;
+        case 'long': if (++longs > 2) throw new CompileError(t.line, "'long long long' is too long for GCC"); break;
+        case 'int': case 'char': case 'short': case 'void': case 'float': case 'double': case '_Bool':
+          if (base && !(base === 'short' && t.v === 'int') && !(base === 'int' && t.v === 'short')) throw new CompileError(t.line, `two or more data types in declaration specifiers`);
+          if (base !== 'short') base = t.v; break;
+        default: if (td || base) throw new CompileError(t.line, `two or more data types in declaration specifiers`); td = TYPEDEFS[t.v];
       }
     }
     let ty: CType;
-    if (td) ty = td;
-    else if (base === 'void') ty = T.void;
-    else if (base === 'char') ty = unsigned ? T.uchar : (unsigned === false ? { k: 'int', size: 1, signed: true, name: 'signed char' } : T.char);
-    else if (base === 'short') ty = unsigned ? T.ushort : T.short;
-    else if (longs > 0) ty = unsigned ? { ...T.ulong, name: longs > 1 ? 'unsigned long long' : 'unsigned long' } as CType : { ...T.long, name: longs > 1 ? 'long long' : 'long' } as CType;
+    const bad = (what: string) => { throw new CompileError(line, `'${what}' is not a valid type`); };
+    if (td) { if (unsigned !== null || longs) bad(`${unsigned === null ? '' : unsigned ? 'unsigned ' : 'signed '}${'long '.repeat(longs)}${typeName(td)}`); ty = td; }
+    else if (base === 'void') { if (unsigned !== null || longs) bad('signed/unsigned/long void'); ty = T.void; }
+    else if (base === 'float') { if (unsigned !== null || longs) bad(`${unsigned ? 'unsigned' : longs ? 'long' : 'signed'} float`); ty = T.float; }
+    else if (base === 'double') {
+      if (unsigned !== null || longs > 1) bad('signed/unsigned double');
+      if (longs) throw new CompileError(line, 'long double is not modelled by the simulator (on x86-64 it is the 80-bit x87 format stored in 16 bytes); use double, or Real gcc');
+      ty = T.double;
+    }
+    else if (base === '_Bool') { if (unsigned !== null || longs) bad('signed/unsigned _Bool'); ty = T.bool; }
+    else if (base === 'char') { if (longs) bad('long char'); ty = unsigned ? T.uchar : unsigned === false ? T.schar : T.char; }
+    else if (base === 'short') { if (longs) bad('long short'); ty = unsigned ? T.ushort : T.short; }
+    else if (longs === 2) ty = unsigned ? T.ullong : T.llong;
+    else if (longs === 1) ty = unsigned ? T.ulong : T.long;
     else if (base === 'int' || unsigned !== null) ty = unsigned ? T.uint : T.int;
     else throw new CompileError(line, 'expected a type');
-    return { t: ty, isStatic, isConst };
+    return { t: ty, isStatic: (storage as Storage) === 'static' || (storage as Storage) === 'thread', isConst, storage, isVolatile };
   };
   function isTypeStartSilent() {
     const t = peek();
-    if (t.k === 'kw') return ['int', 'char', 'short', 'long', 'unsigned', 'signed', 'void', 'const', 'static', 'volatile', 'register', 'auto', 'extern'].includes(t.v);
+    if (t.k === 'kw') return TYPE_WORDS.includes(t.v);
     return t.k === 'id' && t.v in TYPEDEFS;
   }
 
@@ -263,7 +491,7 @@ export function parse(src: string): Program {
   // means a leading `const` applied to the pointed-to type, so the pointer variable stays modifiable.
   const parseDeclarator = (base: CType, allowNoName = false): { name: string; t: CType; line: number; unsized: boolean; ptrConst?: boolean } => {
     let t = base; let ptrConst = false;
-    while (accept('*')) { t = { k: 'ptr', to: t }; ptrConst = false; while (accept('const')) ptrConst = true; }
+    while (accept('*')) { t = { k: 'ptr', to: t }; ptrConst = false; for (;;) { if (accept('const')) ptrConst = true; else if (!accept('restrict') && !accept('volatile')) break; } }
     const nameTok = peek();
     let name = '';
     if (nameTok.k === 'id') { name = next().v; }
@@ -272,7 +500,7 @@ export function parse(src: string): Program {
     while (accept('[')) {
       if (accept(']')) { dims.push(null); continue; }
       const e = parseCond();
-      const v = constEval(e);
+      const v = Number(constEval(e));
       if (v <= 0) throw new CompileError(e.line, `size of array '${name}' must be positive`);
       dims.push(v);
       expect(']');
@@ -285,13 +513,14 @@ export function parse(src: string): Program {
     return { name, t, line: nameTok.line, unsized, ptrConst };
   };
 
-  const constEval = (e: Expr): number => {
+  const constEval = (e: Expr): bigint => {
     switch (e.e) {
       case 'num': return e.v;
       case 'un': if (e.op === '-') return -constEval(e.a); if (e.op === '+') return constEval(e.a); break;
+      case 'sizeofT': return BigInt(sizeOf(e.t));
       case 'bin': {
         const a = constEval(e.a), b = constEval(e.b);
-        switch (e.op) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': return Math.trunc(a / b); case '<<': return a << b; }
+        switch (e.op) { case '+': return a + b; case '-': return a - b; case '*': return a * b; case '/': if (b) return a / b; break; case '<<': return a << b; }
       }
     }
     throw new CompileError(e.line, 'array size must be an integer constant in this simulator');
@@ -312,7 +541,8 @@ export function parse(src: string): Program {
     let d = first;
     for (;;) {
       if (d.t.k === 'void') throw new CompileError(d.line, `variable '${d.name}' declared void`);
-      const decl: Decl = { name: d.name, t: d.t, isStatic: spec.isStatic, isConst: d.t.k === 'ptr' ? !!d.ptrConst : spec.isConst, line: d.line };
+      const decl: Decl = { name: d.name, t: d.t, isStatic: spec.isStatic, isConst: d.t.k === 'ptr' ? !!d.ptrConst : spec.isConst, line: d.line, storage: spec.storage, isVolatile: spec.isVolatile };
+      if (spec.storage === 'extern' && is('=')) throw new CompileError(d.line, `'${d.name}' is declared extern and initialized: an extern declaration refers to a definition elsewhere`);
       if (accept('=')) decl.init = parseInit();
       if (d.unsized && d.t.k === 'arr') {
         if (!decl.init) throw new CompileError(d.line, `array size missing in '${d.name}'`);
@@ -410,16 +640,9 @@ export function parse(src: string): Program {
   function parsePrimary(): Expr {
     const s = p; const t = next();
     switch (t.k) {
-      case 'num': {
-        const suf = t.v.replace(/^[0-9a-fA-Fx.bB]+/, '').toLowerCase();
-        let ty: CType = T.int;
-        const v = t.num as number;
-        if (suf.includes('l')) ty = suf.includes('u') ? T.ulong : T.long;
-        else if (suf.includes('u')) ty = v > 0xffffffff ? T.ulong : T.uint;
-        else if (v > 0x7fffffff) ty = (t.v.startsWith('0') && v <= 0xffffffff) ? T.uint : T.long;
-        return mk(s, { e: 'num', v, t: ty });
-      }
-      case 'char': return mk(s, { e: 'num', v: t.num, t: T.int }); // character constants have type int in C
+      case 'num': return mk(s, { e: 'num', v: t.big, t: t.t });
+      case 'fnum': return mk(s, { e: 'fnum', v: t.fval, t: t.fsize === 4 ? T.float : T.double });
+      case 'char': return mk(s, { e: 'num', v: BigInt(t.num! > 127 ? t.num! - 256 : t.num!), t: T.int }); // character constants have type int (char is signed on x86-64)
       case 'str': return mk(s, { e: 'str', v: t.v });
       case 'id': return mk(s, { e: 'id', name: t.v });
       case 'p':
@@ -461,7 +684,8 @@ export function parse(src: string): Program {
         case 'break': next(); expect(';'); return { line, s: 'break' };
         case 'continue': next(); expect(';'); return { line, s: 'continue' };
         case 'return': { next(); const e = is(';') ? undefined : parseExpr(); expect(';'); return { line, s: 'return', e }; }
-        case 'goto': throw new CompileError(line, "'goto' is explained in the control-flow lesson but not executed by this simulator stage");
+        case 'goto': throw new CompileError(line, "'goto' is not executed by the Simulated mode yet: switch to Real gcc to run it");
+        case '_Static_assert': throw new CompileError(line, "'_Static_assert' is not supported by the Simulated mode yet: use Real gcc");
       }
       if (isTypeStart()) {
         const spec = parseSpec();
@@ -513,5 +737,5 @@ export function parse(src: string): Program {
     }
   }
   if (!funcs.has('main')) throw new CompileError(1, "undefined reference to 'main' (every C program needs a main function)");
-  return { funcs, globals, includes, protos };
+  return { funcs, globals, includes, protos, warnings };
 }

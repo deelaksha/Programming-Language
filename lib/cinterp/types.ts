@@ -1,9 +1,12 @@
 // Type system and snapshot shapes for the educational C simulator.
-// The simulator is a tree-walking interpreter for a teaching subset of C17.
+// The simulator is a tree-walking interpreter for a teaching subset of C17 on an LP64 x86-64 model
+// (char 1, short 2, int 4, long 8, long long 8, pointers 8 bytes; little-endian; IEEE 754 float/double).
+// Integers are held exactly as BigInt; float and double as JS numbers rounded to their format.
 // Addresses it produces are ILLUSTRATIVE (deterministic), not real process addresses.
 
 export type CType =
-  | { k: 'int'; size: 1 | 2 | 4 | 8; signed: boolean; name: string }
+  | { k: 'int'; size: 1 | 2 | 4 | 8; signed: boolean; name: string; bool?: boolean }
+  | { k: 'flt'; size: 4 | 8; name: string }
   | { k: 'void' }
   | { k: 'ptr'; to: CType }
   | { k: 'arr'; of: CType; len: number };
@@ -11,18 +14,24 @@ export type CType =
 export const T = {
   char: { k: 'int', size: 1, signed: true, name: 'char' } as CType,
   uchar: { k: 'int', size: 1, signed: false, name: 'unsigned char' } as CType,
+  schar: { k: 'int', size: 1, signed: true, name: 'signed char' } as CType,
+  bool: { k: 'int', size: 1, signed: false, name: '_Bool', bool: true } as CType,
   short: { k: 'int', size: 2, signed: true, name: 'short' } as CType,
   ushort: { k: 'int', size: 2, signed: false, name: 'unsigned short' } as CType,
   int: { k: 'int', size: 4, signed: true, name: 'int' } as CType,
   uint: { k: 'int', size: 4, signed: false, name: 'unsigned int' } as CType,
   long: { k: 'int', size: 8, signed: true, name: 'long' } as CType,
   ulong: { k: 'int', size: 8, signed: false, name: 'unsigned long' } as CType,
+  llong: { k: 'int', size: 8, signed: true, name: 'long long' } as CType,
+  ullong: { k: 'int', size: 8, signed: false, name: 'unsigned long long' } as CType,
+  float: { k: 'flt', size: 4, name: 'float' } as CType,
+  double: { k: 'flt', size: 8, name: 'double' } as CType,
   void: { k: 'void' } as CType,
 };
 
 export function sizeOf(t: CType): number {
   switch (t.k) {
-    case 'int': return t.size;
+    case 'int': case 'flt': return t.size;
     case 'void': return 1;
     case 'ptr': return 8;
     case 'arr': return t.len * sizeOf(t.of);
@@ -36,7 +45,7 @@ export function alignOf(t: CType): number {
 
 export function typeName(t: CType): string {
   switch (t.k) {
-    case 'int': return t.name;
+    case 'int': case 'flt': return t.name;
     case 'void': return 'void';
     case 'ptr': return typeName(t.to) + ' *';
     case 'arr': {
@@ -86,6 +95,37 @@ export interface HeapBlock {
   freedAtLine?: number; mapping: 'heap' | 'mmap' | 'gone';
 }
 
+/**
+ * One evaluated (sub)expression, recorded by the simulator while it ran: every panel that explains a
+ * calculation reads these, so the values shown are the values the program used.
+ */
+export interface EvalNode {
+  /** source text of the subexpression */
+  src: string;
+  /** 'lit' 'var' 'str' 'bin' 'un' 'post' 'assign' 'init' 'cast' 'cond' 'call' 'index' 'sizeof' 'comma' 'skipped' */
+  kind: string;
+  /** the operator ('+', '<<', '&&', '+=', 'pre++', '*', '&', '?:' …) or the called function / variable name */
+  op: string;
+  /** C type of the result */
+  type: string;
+  /** the result as C would print it ('' when evaluation stopped with an error here) */
+  value: string;
+  /** the result's bit pattern in hexadecimal, `bits` wide (integers, pointers, float and double) */
+  pattern?: string;
+  bits?: number;
+  /** order in which this node finished evaluating, within its step (1 = first) */
+  seq: number;
+  kids: EvalNode[];
+  /** implicit conversions applied to operands or to the stored value */
+  conv?: { what: string; from: string; to: string; before: string; after: string; why: string }[];
+  /** a defined but notable effect (wrap-around, truncation, short-circuit, rounding) */
+  note?: string;
+  /** undefined behavior or an error detected while evaluating this node */
+  ub?: string;
+  /** assignment and initialization: the object written */
+  target?: { name: string; addr: number; before: string; after: string };
+}
+
 export interface Snapshot {
   step: number;
   line: number;            // line just executed (0 = program start)
@@ -100,6 +140,8 @@ export interface Snapshot {
   changed: number[];       // start addresses of objects written during this step
   warnings: string[];      // warnings raised during this step
   error?: string;
+  /** Simulated mode: the expressions evaluated during this step, with every intermediate value */
+  evals?: EvalNode[];
   // Present only for Real C execution mode: values read by gdb from the live process.
   real?: { regs: Record<string, string>; pc: number; asmFunc: string | null; signal?: string; interrupted?: boolean;
     /** the process's mappings at this step (/proc/<pid>/maps) */

@@ -12,11 +12,12 @@ import Icon from '@/components/ui/Icon';
 import type { Snapshot } from '@/lib/cinterp/types';
 import { callTree } from '@/lib/viz/calls';
 import { CallStackTower, RecursionTree, ValueHistory } from './Recursion';
+import CalcView, { calcWorthy } from './Calc';
 
-export type VizView = 'auto' | 'pointers' | 'objects' | 'expression' | 'stack' | 'tree' | 'history';
+export type VizView = 'auto' | 'pointers' | 'objects' | 'calc' | 'expression' | 'stack' | 'tree' | 'history';
 
 const VIEW_LABEL: Record<VizView, string> = {
-  auto: 'Automatic', objects: 'Objects', expression: 'Expression', stack: 'Call stack', tree: 'Recursion tree', history: 'History', pointers: 'All pointers',
+  auto: 'Automatic', objects: 'Objects', calc: 'Calculation', expression: 'Expression', stack: 'Call stack', tree: 'Recursion tree', history: 'History', pointers: 'All pointers',
 };
 
 const OP_ICON: Record<string, string> = {
@@ -53,17 +54,22 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
   const [predict, setPredict] = useState(false);
   useEffect(() => { setSel(null); }, [stepKey]);
   if (!scene) return <p className="empty">Run the program to see each step as a diagram.</p>;
-  const hasExpr = !!scene.expr;
+  const cur = trace?.snaps[trace.idx];
+  // the simulator records every subexpression: when it did, its calculation view replaces the source-based one
+  const hasCalc = !!cur?.evals?.length;
+  const hasExpr = !!scene.expr && !hasCalc;
   const recursive = !!full && full.recursive.size > 0;
   const hasCalls = !!full && full.nodes.some(n => n.depth > 0);
   // inside a recursive function (or just back from one) the stack or the tree explains the step best
   const inRec = recursive && !!now && (now.nodes.some(n => n.end === undefined && full!.recursive.has(n.func))
     || now.nodes.some(n => n.end === tIdx && full!.recursive.has(n.func)));
-  const available: VizView[] = ['auto', 'objects', ...(hasExpr ? ['expression' as const] : []), ...(hasCalls ? ['stack' as const] : []),
+  const available: VizView[] = ['auto', 'objects', ...(hasCalc ? ['calc' as const] : []), ...(hasExpr ? ['expression' as const] : []), ...(hasCalls ? ['stack' as const] : []),
     ...(recursive ? ['tree' as const] : []), ...(trace ? ['history' as const] : []), 'pointers'];
   const autoView: VizView = inRec ? (full!.branching ? 'tree' : 'stack')
     // an index that moved (j++, lo = mid + 1): show it moving along the array
     : scene.objects.some(o => o.markers?.some(m => m.changed)) ? 'objects'
+    // a write or read through a pointer is explained best by the arrows; its arithmetic is one click away
+    : calcWorthy(cur) && !['deref-write', 'deref-read', 'ptr-assign', 'ptr-declare', 'malloc', 'free'].includes(scene.op) ? 'calc'
     : scene.op === 'loop' && trace ? 'history'
     : hasExpr && scene.op !== 'deref-write' ? 'expression' : 'objects';
   const effective: VizView = view === 'auto' || !available.includes(view) ? autoView : view;
@@ -89,6 +95,7 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
       {effective === 'stack' && trace && now && full ? <CallStackTower snaps={trace.snaps} idx={trace.idx} now={now} full={full} stepKey={stepKey} beginner={beginner} />
         : effective === 'tree' && trace && now && full ? <RecursionTree now={now} full={full} idx={trace.idx} stepKey={stepKey} />
         : effective === 'history' && trace ? <ValueHistory snaps={trace.snaps} idx={trace.idx} stepKey={stepKey} />
+        : effective === 'calc' && cur ? <CalcView snap={cur} stepKey={stepKey} />
         : <OpDiagram scene={effective === 'pointers' && pointers ? pointers : scene} view={effective} beginner={beginner} sel={sel} setSel={setSel} stepKey={stepKey} frameNames={frameNames} manual={view === 'objects'} />}
 
       <p className="vz-summary" aria-live="polite">{scene.summary}</p>

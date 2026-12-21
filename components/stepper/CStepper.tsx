@@ -173,7 +173,9 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   useEffect(() => {
     if (mode !== 'edit' || execMode !== 'sim' || code === ranCode) return;
     const t = setTimeout(() => {
-      setRanCode(code); setIdx(0); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(runC(code));
+      // show the edited program's complete result: the last step, with all its output
+      const r = runC(code);
+      setRanCode(code); setIdx(Math.max(0, r.snapshots.length - 1)); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(r);
     }, 700);
     return () => clearTimeout(t);
   }, [code, mode, execMode, ranCode]);

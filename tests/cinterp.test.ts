@@ -69,10 +69,9 @@ test('const applies to the pointed-to type unless it follows the *', () => {
   assert.match(bad.snapshots.at(-1)!.error ?? '', /read-only variable 'p'/);
 });
 
-test('64-bit values beyond 2^53 stop the simulator instead of printing a wrong number', () => {
+test('64-bit values beyond 2^53 are exact', () => {
   const r = runC(`#include <stdio.h>\nint main(void) {\n    int n = -5;\n    unsigned long a = (unsigned long)n;\n    printf("%lu\\n", a);\n    return 0;\n}\n`);
-  assert.match(r.snapshots.at(-1)!.error ?? '', /18446744073709551611.*Real gcc/s);
-  assert.equal(r.output, '');
-  const ok = runC(`#include <stdio.h>\nint main(void) {\n    long big = 9007199254740991;\n    printf("%ld\\n", big);\n    return 0;\n}\n`);
-  assert.equal(ok.output, '9007199254740991\n');
+  assert.equal(r.output, '18446744073709551611\n');
+  const ok = runC(`#include <stdio.h>\nint main(void) {\n    unsigned long long h = 9007199254740993ULL;\n    printf("%llu %llx\\n", h, h + 1);\n    return 0;\n}\n`);
+  assert.equal(ok.output, '9007199254740993 20000000000002\n');
 });
