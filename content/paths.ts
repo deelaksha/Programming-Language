@@ -4,7 +4,7 @@ import type { IconName } from '@/components/ui/Icon';
 export interface LearningPath { id: string; title: string; short: string; icon: IconName; desc: string; modules: number[] }
 
 export const PATHS: LearningPath[] = [
-  { id: 'binary', title: 'Digital fundamentals', short: 'Fundamentals', icon: 'binary', modules: [1],
+  { id: 'binary', title: 'Digital fundamentals', short: 'Fundamentals', icon: 'binary', modules: [0, 1],
     desc: 'Bits, number systems, two’s complement, text encoding, floating point, logic gates and bit manipulation.' },
   { id: 'arch', title: 'Computer architecture', short: 'Architecture', icon: 'cpu', modules: [2],
     desc: 'From transistors and adders to registers, the fetch–decode–execute cycle, caches and the MMU.' },

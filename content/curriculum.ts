@@ -4,6 +4,7 @@ import { Lesson, ModuleDef } from '../lib/lesson-types';
 import { module0 } from './module0';
 import { module1 } from './module1';
 import { module3 } from './module3';
+import { m3VarsParts } from './module3-vars';
 import { module3b } from './module3b';
 import { module7a } from './module7a';
 import { module7rec } from './module7rec';
@@ -49,7 +50,7 @@ const PLANS: Plan[] = [
 ];
 
 const BUILT: Record<number, Lesson[]> = {
-  0: module0, 1: module1, 2: module2, 3: [...module3, ...module3b, ...module3c], 4: module4, 5: module5, 6: module6,
+  0: module0, 1: module1, 2: module2, 3: [...module3, ...module3b, ...module3c].flatMap(l => l.id === 'm3-vars' ? [l, ...m3VarsParts] : [l]), 4: module4, 5: module5, 6: module6,
   7: [...module7a, ...module7rec, ...module7b, ...module7c, ...module7d],
   8: module8, 9: module9, 10: module10, 11: module11, 12: module12, 13: module13, 14: module14, 15: module15, 16: module16,
 };

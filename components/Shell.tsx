@@ -330,6 +330,10 @@ export function SearchBox({ variant }: { variant: 'nav' | 'hero' }) {
                 <span>{r.title}</span><small>{r.sub}</small>
               </a>
             )) : <div className="none">Nothing matches “{q}”. Try one key word — <i>pointer</i>, <i>printf</i>, <i>fork</i> — or browse <a href="/learn" onMouseDown={e => { e.preventDefault(); go('/learn'); }}>all courses</a>.</div>}
+            {/* a pasted compiler or runtime message: the Errors view matches the lessons' bug cases, causes and fixes */}
+            {q.trim().length >= 3 && <a className="search-errs" href={`/reference?view=errors&q=${encodeURIComponent(q.trim())}`}
+              onMouseDown={e => { e.preventDefault(); go(`/reference?view=errors&q=${encodeURIComponent(q.trim())}`); }}>
+              <span>Look it up in Errors</span><small>bugs and error messages, with the cause and the fix</small></a>}
           </div>
         )}
       </div>

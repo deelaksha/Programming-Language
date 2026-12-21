@@ -140,7 +140,7 @@ code:not(.code-block) { overflow-wrap: anywhere; }
 pre { margin: 0; }
 kbd { font-size: 11px; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-2); background: var(--surface-2); }
 hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .icon { flex: none; vertical-align: -3px; }
 
@@ -2128,3 +2128,22 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .more-ex > summary h2 { display: inline; font-size: 22px; }
 /* prose never pushes the page sideways: an unbreakable token (a long number, path or identifier) wraps as a last resort */
 p, li, dd, td, th, figcaption, summary, blockquote, .lsec-lead { overflow-wrap: break-word; }
+.ref-errs { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.ref-errs a { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); color: var(--text); text-decoration: none; }
+.ref-errs a:hover { border-color: var(--accent); }
+.ref-errs span { color: var(--text-2); font-size: 14.5px; }
+.ref-errs em { font-style: normal; font-weight: 600; color: var(--text); }
+.ref-errs small { color: var(--accent); }
+.ref-terms { display: grid; gap: 10px; }
+.ref-terms dt { font-weight: 700; }
+.ref-terms dd { margin: 2px 0 0; color: var(--text-2); }
+.search-pop .search-errs { border-top: 1px solid var(--border); }
+.parts-nav { margin: var(--s3) 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+.parts-nav p { margin: 0 0 6px; }
+.parts-list { margin: 0; padding-left: 22px; display: grid; gap: 2px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); column-gap: 18px; font-size: 14.5px; }
+.parts-list li.here a { font-weight: 700; color: var(--text); text-decoration: none; }
+.parts-list a { display: inline-flex; gap: 4px; align-items: center; min-height: 28px; }
+/* links inside running text are underlined, so they are not told apart by color alone */
+p a:not(.btn):not(.chip), li > a:only-child:not(.btn), dd a, td a, .lsec-lead a, .rich a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ref-rows a, .parts-list a, .cur-mod li a, .tn-lessons a, .primary-nav a, .ref-errs a, nav a { text-decoration: none; }
+.ref-list > li { min-width: 0; overflow-wrap: anywhere; }

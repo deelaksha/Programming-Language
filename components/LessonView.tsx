@@ -11,6 +11,7 @@ import { markComplete, toggleBookmark, triedPractical, update, usedHint, usedLab
 import { useExecHealth } from '@/lib/real/health-client';
 import { hasRecording } from '@/lib/real/recorded';
 import { layerOf } from '@/lib/layers';
+import { parentOf, partNumber, partsOf } from '@/lib/parts';
 import Icon, { type IconName } from './ui/Icon';
 import { revealIn } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
@@ -207,6 +208,31 @@ function OpenInPlayground({ code }: { code: string }) {
 }
 
 /** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
+/** A topic split into short parts: on the overview, the list of parts; on a part, where it sits among them. */
+function PartsNav({ id }: { id: string }) {
+  const prog = useProgress();
+  const parent = parentOf(id);
+  const parts = partsOf(parent ?? id);
+  if (!parts.length) return null;
+  const n = partNumber(id);
+  const top = parent ? lessonById(parent) : undefined;
+  return (
+    <nav className="parts-nav" aria-label={parent ? 'Parts of this topic' : 'This topic in short parts'}>
+      {parent
+        ? <p className="small"><b>Part {n} of {parts.length}</b>{top && <> · <Link href={`/learn/${top.id}`}>{top.title}</Link> (overview)</>}</p>
+        : <p className="small"><b>New to this? Learn it in {parts.length} short parts</b>, one idea each. This page is the overview of all of them.</p>}
+      <ol className="parts-list">
+        {parts.map(p => (
+          <li key={p.id} className={p.id === id ? 'here' : ''}>
+            <Link href={`/learn/${p.id}`} aria-current={p.id === id ? 'page' : undefined}>
+              {prog.completed[p.id] ? <Icon name="check" size={12} className="ok-text" label="completed" /> : null}{p.title}</Link>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
   const [answer, setAnswer] = useState('');
@@ -336,6 +362,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             </button>
           </div>
           <p className="summary">{lesson.summary}</p>
+          <PartsNav id={id} />
           <div className="lesson-meta">
             <span className="tag">{lesson.level}</span>
             {cat && <span className="tag" data-tip="Reading plus the example, the exercises and the checks"><Icon name="clock" size={12} />about {cat.minutes} min</span>}

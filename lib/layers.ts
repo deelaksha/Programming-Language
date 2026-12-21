@@ -24,6 +24,7 @@ const ISA_IDS = /^m2-(asm|isa)$/;
 
 /** The layer a lesson is mainly about. */
 export function layerOf(l: { id: string; module: number; lab?: { category: string } }): string {
+  if (l.module === 0) return 'overview';   // Fundamentals span every layer, so the map shows none of them
   if (l.id === 'm1-signals') return 'electricity';
   if (l.module === 1 || l.module === 2) {
     if (l.lab?.category === 'Digital electronics' || /^m1-gates$/.test(l.id)) return 'gates';

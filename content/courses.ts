@@ -11,6 +11,8 @@ interface Def { id: string; title: string; icon: IconName; blurb: string; take: 
 
 // `take`: module numbers, or lesson ids; `groups`: [title, first lesson id of the group]
 const DEFS: Def[] = [
+  { id: 'fundamentals', title: 'Computer and programming fundamentals', icon: 'book', blurb: 'What a computer, a program, a compiler and an operating system are — before any code. Start here if you are new.',
+    take: [0], groups: [['The computer', 'f01'], ['Programs and languages', 'f05'], ['Inside the machine', 'f07'], ['From source to hardware', 'f11']] },
   { id: 'binary', title: 'Binary and number systems', icon: 'binary', blurb: 'Bits, binary, hexadecimal, two’s complement, floating point, byte order and bit masks.',
     take: ['m1-signals', 'm1-bits', 'm1-decimal', 'm1-binary', 'm1-octal-hex', 'm1-conversions', 'm1-arith', 'm1-signed', 'm1-twos', 'm1-overflow', 'm1-text', 'm1-float', 'm1-endian', 'm1-gates', 'm1-shifts', 'm1-bitmask', 'm1-ethertype'],
     groups: [['Bits and number systems', 'm1-signals'], ['Arithmetic and signed numbers', 'm1-arith'], ['Text, floats and byte order', 'm1-text'], ['Logic and bit manipulation', 'm1-gates']] },

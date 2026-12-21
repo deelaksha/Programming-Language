@@ -25,7 +25,8 @@ function gccRun(code: string): string {
 for (const l of ready) {
   test(`lesson ${l.id}: structure is complete`, () => {
     assert.ok(l.intro.length && l.internals.length && l.experiments.length && l.quiz.length, 'missing sections');
-    assert.ok(l.lab || l.program, 'needs a lab or a program');
+    // Fundamentals (module 0) come before any code: a few are reading-and-quiz lessons on purpose
+    if (l.module !== 0) assert.ok(l.lab || l.program, 'needs a lab or a program');
     assert.ok(l.practical.accept.length);
     for (const p of l.prerequisites) assert.ok(lessonById(p), `unknown prerequisite ${p}`);
     for (const q of l.quiz) assert.ok(q.answer >= 0 && q.answer < q.options.length);

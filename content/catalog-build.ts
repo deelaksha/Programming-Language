@@ -10,7 +10,9 @@ const BY_MODULE: Record<number, LabCategory> = {
 };
 // lessons about circuits rather than numbers or instructions
 const DIGITAL = /gate|transistor|voltage|signal|circuit|flip-flop|latch|adder|multiplexer|decoder|logic|clock|boolean|karnaugh/i;
-export function labCategory(module: number, title: string, id: string): LabCategory {
+export function labCategory(module: number, title: string, id: string, lab?: string): LabCategory {
+  // Fundamentals reuse labs from other modules: file them where those labs belong
+  if (module === 0) return lab === 'cpu' ? 'CPU architecture' : 'Binary and number systems';
   if ((module === 1 || module === 2) && DIGITAL.test(`${title} ${id}`)) return 'Digital electronics';
   return BY_MODULE[module];
 }
@@ -32,7 +34,7 @@ export function buildCatalog(): CatalogModule[] {
       ...(l.plannedStage !== undefined ? { plannedStage: l.plannedStage } : {}),
       summary: l.summary, terms: (l.terms ?? []).map(t => t.term), quizCount: l.quiz.length,
       prereqs: l.prerequisites, minutes: estimateMinutes(l),
-      ...(l.lab ? { lab: { id: l.lab.id, category: labCategory(l.module, l.title, l.id), objective: firstSentence(String((l.lab.props as { objective?: string } | undefined)?.objective ?? l.lab.caption ?? l.summary)) } } : {}),
+      ...(l.lab ? { lab: { id: l.lab.id, category: labCategory(l.module, l.title, l.id, l.lab.id), objective: firstSentence(String((l.lab.props as { objective?: string } | undefined)?.objective ?? l.lab.caption ?? l.summary)) } } : {}),
       exec: l.program ? (l.program.realOnly ? 'real' : 'sim') : 'none',
     })),
   }));

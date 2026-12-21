@@ -73,6 +73,37 @@ int main(void) {
 `,
         output: 'open missing: No such file or directory (ENOENT=1)\nsecond O_EXCL create: EEXIST\n',
       },
+      {
+        title: 'O_APPEND: every write goes to the current end',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static void two_writers(int extra) {
+    int a = open("log.txt", O_WRONLY | O_CREAT | O_TRUNC | extra, 0644);
+    int b = open("log.txt", O_WRONLY | extra);
+    if (a == -1 || b == -1) return;
+    if (write(a, "AAAA\\n", 5) != 5 || write(b, "BB\\n", 3) != 3) return;
+    close(a);
+    close(b);
+    char buf[16];
+    int fd = open("log.txt", O_RDONLY);
+    ssize_t n = fd == -1 ? -1 : read(fd, buf, sizeof buf);
+    if (fd != -1) close(fd);
+    if (n >= 0) printf("%s:\\n%.*s", extra ? "O_APPEND" : "no O_APPEND", (int)n, buf);
+}
+
+int main(void) {
+    two_writers(0);
+    two_writers(O_APPEND);
+    unlink("log.txt");
+    return 0;
+}
+`,
+        output: 'no O_APPEND:\nBB\nA\nO_APPEND:\nAAAA\nBB\n',
+        note: 'Two descriptors from two open calls have separate offsets. Without O_APPEND the second writer overwrites from offset 0; with it, each write first moves to the end of the file.',
+      },
     ],
     behavior: [
       'Returns the lowest-numbered unused descriptor (a non-negative int) on success, -1 with errno set on failure.',
@@ -164,6 +195,32 @@ int main(void) {
 `,
         output: 'got 5 bytes: 12345\n',
       },
+      {
+        title: 'Count lines on stdin, one chunk at a time',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    char buf[8];
+    long lines = 0, bytes = 0;
+    for (;;) {
+        ssize_t n = read(STDIN_FILENO, buf, sizeof buf);
+        if (n == -1 && errno == EINTR) continue;
+        if (n == -1) { perror("read"); return 1; }
+        if (n == 0) break;                      /* end of input */
+        bytes += n;
+        for (ssize_t i = 0; i < n; i++) lines += buf[i] == '\\n';
+    }
+    printf("%ld lines, %ld bytes\\n", lines, bytes);
+    return 0;
+}
+`,
+        output: '3 lines, 34 bytes\n',
+        stdin: 'first line\nsecond\nthird line here\n',
+        note: 'The 8-byte buffer is smaller than a line, so lines span reads and each read may return fewer bytes than asked. read returns 0 only at end of input.',
+      },
     ],
     behavior: [
       'Returns the number of bytes read (0 at end of file), or -1 with errno set. The return type ssize_t is signed so that -1 fits.',
@@ -247,6 +304,26 @@ int main(void) {
 `,
         output: 'write: Broken pipe\n',
       },
+      {
+        title: 'Write straight to standard output',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(void) {
+    const char *msg = "hello from write\\n";
+    ssize_t n = write(STDOUT_FILENO, msg, strlen(msg));
+    if (n == -1) { perror("write"); return 1; }
+    printf("printf after write (%zd bytes)\\n", n);
+    fflush(stdout);
+    if (write(STDOUT_FILENO, "last\\n", 5) != 5) return 1;
+    return 0;
+}
+`,
+        output: 'hello from write\nprintf after write (17 bytes)\nlast\n',
+        note: 'write bypasses stdio buffering; mixing it with printf on the same descriptor needs an fflush first or the order changes.',
+      },
     ],
     behavior: [
       'Returns the number of bytes written (may be less than count), or -1 with errno set. write with count 0 on a regular file returns 0 and does nothing.',
@@ -318,6 +395,30 @@ int main(void) {
 }
 `,
         output: 'first read 2, second read 0 (EOF)\n',
+      },
+      {
+        title: 'Closing frees the number for reuse',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int a = open("a.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (a == -1) return 1;
+    if (close(a) == -1) { perror("close"); return 1; }
+    printf("close returned 0\\n");
+    int b = open("b.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (b == -1) return 1;
+    printf("new open reused the number: %s\\n", b == a ? "yes" : "no");
+    close(b);
+    unlink("a.txt");
+    unlink("b.txt");
+    return 0;
+}
+`,
+        output: 'close returned 0\nnew open reused the number: yes\n',
+        note: 'open always returns the lowest free descriptor, so after close the next open gets the same number back. Using a closed descriptor in a long-running program can therefore hit an unrelated file.',
       },
     ],
     behavior: [
@@ -396,6 +497,30 @@ int main(void) {
 `,
         output: 'lseek on pipe: Illegal seek\n',
       },
+      {
+        title: 'Seeking past the end leaves a hole of zeros',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("sparse.bin", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1) return 1;
+    if (lseek(fd, 1000, SEEK_SET) == -1 || write(fd, "X", 1) != 1) return 1;
+    off_t size = lseek(fd, 0, SEEK_END);
+    char buf[4];
+    if (pread(fd, buf, sizeof buf, 500) != (ssize_t)sizeof buf) return 1;
+    printf("size: %lld\\n", (long long)size);
+    printf("bytes at 500: %d %d %d %d\\n", buf[0], buf[1], buf[2], buf[3]);
+    close(fd);
+    unlink("sparse.bin");
+    return 0;
+}
+`,
+        output: 'size: 1001\nbytes at 500: 0 0 0 0\n',
+        note: 'The file size becomes 1001 although only 1 byte was written; reading the gap returns zero bytes that the file system does not have to store.',
+      },
     ],
     behavior: [
       'Returns the resulting offset measured in bytes from the start of the file, or (off_t)-1 with errno set.',
@@ -455,6 +580,56 @@ int main(void) {
 }
 `,
         output: 'regular: 1, size: 5, links: 1\npipe is a FIFO: 1\n',
+      },
+      {
+        title: 'Is it a file or a directory, and how big?',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void describe(const char *path) {
+    struct stat st;
+    if (stat(path, &st) == -1) { printf("%-8s missing\\n", path); return; }
+    if (S_ISDIR(st.st_mode)) printf("%-8s directory\\n", path);
+    else if (S_ISREG(st.st_mode)) printf("%-8s file, %lld bytes\\n", path, (long long)st.st_size);
+}
+
+int main(void) {
+    FILE *f = fopen("data.txt", "w");
+    if (!f || fputs("0123456789", f) == EOF || fclose(f) == EOF) return 1;
+    describe("data.txt");
+    describe(".");
+    describe("nope");
+    unlink("data.txt");
+    return 0;
+}
+`,
+        output: 'data.txt file, 10 bytes\n.        directory\nnope     missing\n',
+        note: 'Check the type with the S_IS* macros before treating a path as a file; st_size is in bytes.',
+      },
+      {
+        title: 'lstat sees the link, stat follows it',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int main(void) {
+    FILE *f = fopen("target.txt", "w");
+    if (!f || fputs("hello", f) == EOF || fclose(f) == EOF) return 1;
+    if (symlink("target.txt", "link") == -1) { perror("symlink"); return 1; }
+    struct stat s, l;
+    if (stat("link", &s) == -1 || lstat("link", &l) == -1) return 1;
+    printf("stat : regular=%d size=%lld\\n", S_ISREG(s.st_mode) != 0, (long long)s.st_size);
+    printf("lstat: symlink=%d size=%lld\\n", S_ISLNK(l.st_mode) != 0, (long long)l.st_size);
+    unlink("link");
+    unlink("target.txt");
+    return 0;
+}
+`,
+        output: 'stat : regular=1 size=5\nlstat: symlink=1 size=10\n',
+        note: 'A symbolic link is a small file holding a path; lstat reports the link itself (its size is the length of "target.txt"), stat reports the file it points to.',
       },
     ],
     behavior: [
@@ -540,6 +715,30 @@ int main(void) {
         output: 'ABCD\n',
         note: 'With two separate open() calls the second write would have overwritten AB, giving CD.',
       },
+      {
+        title: 'Feed a file to code that reads standard input',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("input.txt", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1 || write(fd, "42 apples\\n", 10) != 10) return 1;
+    if (lseek(fd, 0, SEEK_SET) == -1) return 1;
+    if (dup2(fd, STDIN_FILENO) == -1) { perror("dup2"); return 1; }
+    close(fd);
+    int n;
+    char what[16];
+    if (scanf("%d %15s", &n, what) == 2)
+        printf("read from stdin: %d %s\\n", n, what);
+    unlink("input.txt");
+    return 0;
+}
+`,
+        output: 'read from stdin: 42 apples\n',
+        note: 'After dup2(fd, 0) anything that reads descriptor 0, including stdio\'s stdin, reads the file. The original fd can be closed once it is duplicated.',
+      },
     ],
     behavior: [
       'dup and dup2 return the new descriptor, or -1 with errno: EBADF (oldfd not open, or newfd out of range), EMFILE (no free slot for dup), EINTR, EBUSY (rare race inside dup2).',
@@ -595,6 +794,51 @@ int main(void) {
 }
 `,
         output: 'name is gone\nlinks now: 0\nstill readable: data\n',
+      },
+      {
+        title: 'Delete a file',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("old.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1) return 1;
+    close(fd);
+    if (unlink("old.log") == -1) { perror("unlink"); return 1; }
+    printf("unlink: ok\\n");
+    if (open("old.log", O_RDONLY) == -1 && errno == ENOENT)
+        printf("open after unlink: ENOENT\\n");
+    if (unlink("old.log") == -1 && errno == ENOENT)
+        printf("second unlink: ENOENT\\n");
+    return 0;
+}
+`,
+        output: 'unlink: ok\nopen after unlink: ENOENT\nsecond unlink: ENOENT\n',
+        note: 'After unlink the name is gone, so opening it again fails with ENOENT.',
+      },
+      {
+        title: 'unlink does not remove directories (Linux: EISDIR)',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+int main(void) {
+    if (mkdir("dir", 0755) == -1) { perror("mkdir"); return 1; }
+    if (unlink("dir") == -1)
+        printf("unlink(dir): %s\\n", errno == EISDIR ? "EISDIR" : strerror(errno));
+    if (rmdir("dir") == -1) { perror("rmdir"); return 1; }
+    printf("rmdir(dir): ok\\n");
+    return 0;
+}
+`,
+        output: 'unlink(dir): EISDIR\nrmdir(dir): ok\n',
+        note: 'Use rmdir for an empty directory. POSIX allows EPERM here; Linux returns EISDIR.',
       },
     ],
     behavior: [
@@ -673,6 +917,33 @@ int main(void) {
         output: 'printed once?\nprinted once?\n',
         note: 'When stdout is a pipe or file the line sits in the buffer and both processes print it. On a terminal it is line-buffered and appears once. fflush(stdout) before fork fixes both.',
       },
+      {
+        title: 'Parent and child share the file offset',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("shared.txt", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1) return 1;
+    pid_t pid = fork();
+    if (pid == -1) return 1;
+    if (pid == 0) _exit(write(fd, "child\\n", 6) == 6 ? 0 : 1);
+    if (waitpid(pid, NULL, 0) == -1 || write(fd, "parent\\n", 7) != 7) return 1;
+    char buf[32];
+    ssize_t n = pread(fd, buf, sizeof buf, 0);
+    if (n < 0) return 1;
+    printf("%.*s", (int)n, buf);
+    close(fd);
+    unlink("shared.txt");
+    return 0;
+}
+`,
+        output: 'child\nparent\n',
+        note: 'A descriptor opened before fork refers to one open file description, so the parent\'s write continues after the child\'s instead of overwriting it.',
+      },
     ],
     behavior: [
       'Returns the child\'s PID in the parent, 0 in the child, or -1 in the parent with errno EAGAIN (RLIMIT_NPROC or pid limit) or ENOMEM; no child exists on failure.',
@@ -750,6 +1021,32 @@ int main(void) {
 }
 `,
         output: 'execvp failed: No such file or directory\n',
+      },
+      {
+        title: 'Give the new program its own environment',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == -1) return 1;
+    if (pid == 0) {
+        char *argv[] = { "sh", "-c", "echo \\"GREETING=$GREETING HOME=\${HOME:-unset}\\"", NULL };
+        char *envp[] = { "GREETING=hello", NULL };
+        execve("/bin/sh", argv, envp);
+        _exit(127);
+    }
+    int st;
+    if (waitpid(pid, &st, 0) == -1) return 1;
+    printf("exit status %d\\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+    return 0;
+}
+`,
+        output: 'GREETING=hello HOME=unset\nexit status 0\n',
+        note: 'execve replaces the environment with exactly envp; the shell sees GREETING and nothing else from the parent.',
       },
     ],
     behavior: [
@@ -833,6 +1130,36 @@ int main(void) {
 `,
         output: 'killed by signal 15 (shell would say 143)\n',
       },
+      {
+        title: 'WNOHANG: check on a child without blocking',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    if (pipe(p) == -1) return 1;
+    pid_t pid = fork();
+    if (pid == -1) return 1;
+    if (pid == 0) {
+        close(p[1]);
+        char c;
+        while (read(p[0], &c, 1) > 0) {}      /* runs until the parent closes */
+        _exit(7);
+    }
+    close(p[0]);
+    printf("WNOHANG while running: %d\\n", (int)waitpid(pid, NULL, WNOHANG));
+    close(p[1]);
+    int st;
+    if (waitpid(pid, &st, 0) != pid) return 1;
+    printf("after close: exited=%d status=%d\\n", WIFEXITED(st) != 0, WEXITSTATUS(st));
+    return 0;
+}
+`,
+        output: 'WNOHANG while running: 0\nafter close: exited=1 status=7\n',
+        note: 'With WNOHANG, waitpid returns 0 while the child is still running. Closing the pipe lets the child finish, and a blocking waitpid then reaps it.',
+      },
     ],
     behavior: [
       'Returns the PID of the child whose status was collected; 0 with WNOHANG if children exist but none has changed state; -1 with errno ECHILD (no such child, or SIGCHLD is ignored so children are reaped automatically), EINTR (signal arrived), EINVAL (bad options).',
@@ -912,6 +1239,31 @@ int main(void) {
 `,
         output: 'main ends with exit(0)\natexit handler ran\n',
       },
+      {
+        title: 'Only the low 8 bits of the status survive',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    int codes[] = { 1, 255, 256, 300 };
+    for (int i = 0; i < 4; i++) {
+        fflush(stdout);
+        pid_t pid = fork();
+        if (pid == -1) return 1;
+        if (pid == 0) exit(codes[i]);
+        int st;
+        if (waitpid(pid, &st, 0) == -1) return 1;
+        printf("exit(%d) -> %d\\n", codes[i], WEXITSTATUS(st));
+    }
+    return 0;
+}
+`,
+        output: 'exit(1) -> 1\nexit(255) -> 255\nexit(256) -> 0\nexit(300) -> 44\n',
+        note: 'The parent sees status & 0xFF, so exit(256) looks like success and exit(300) becomes 44. Keep exit codes in 0..255.',
+      },
     ],
     behavior: [
       'Never returns. Only status & 0xff is visible to the parent (exit(256) looks like 0; exit(-1) looks like 255).',
@@ -966,6 +1318,58 @@ int main(void) {
 }
 `,
         output: 'child: my parent is the original process: yes\nchild: my pid differs: yes\nparent: fork returned the child\'s pid: yes\n',
+      },
+      {
+        title: 'A per-process temporary file name',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    char name[32];
+    snprintf(name, sizeof name, "scratch.%ld", (long)getpid());
+    int fd = open(name, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd == -1) { perror("open"); return 1; }
+    printf("created scratch.<pid>: %s\\n", access(name, F_OK) == 0 ? "yes" : "no");
+    printf("getpid is stable: %s\\n", getpid() == getpid() ? "yes" : "no");
+    close(fd);
+    unlink(name);
+    return 0;
+}
+`,
+        output: 'created scratch.<pid>: yes\ngetpid is stable: yes\n',
+        note: 'The PID is unique among running processes, which makes it a simple tag for scratch files. The number itself is not printed because it changes every run; real code should prefer mkstemp.',
+      },
+      {
+        title: 'An orphan gets a new parent',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    if (pipe(p) == -1) return 1;
+    pid_t mid = fork();
+    if (mid == -1) return 1;
+    if (mid == 0) {
+        pid_t me = getpid();
+        if (fork() != 0) _exit(0);               /* middle process exits at once */
+        struct timespec ms = { 0, 1000000 };
+        for (int i = 0; i < 5000 && getppid() == me; i++) nanosleep(&ms, NULL);
+        _exit(write(p[1], getppid() != me ? "y" : "n", 1) == 1 ? 0 : 1);
+    }
+    close(p[1]);
+    char r = 'n';
+    if (waitpid(mid, NULL, 0) == -1 || read(p[0], &r, 1) != 1) return 1;
+    printf("grandchild saw its parent change: %s\\n", r == 'y' ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'grandchild saw its parent change: yes\n',
+        note: 'When the middle process exits, the grandchild is re-parented to init or to a subreaper, so getppid changes. Code that polls getppid can detect that its parent died. Linux.',
       },
     ],
     behavior: [
@@ -1053,6 +1457,32 @@ int main(void) {
 `,
         output: 'mapped file\n',
       },
+      {
+        title: 'MAP_PRIVATE changes never reach the file',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    int fd = open("f.txt", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1 || write(fd, "hello", 5) != 5) return 1;
+    char *m = mmap(NULL, 5, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    if (m == MAP_FAILED) { perror("mmap"); return 1; }
+    m[0] = 'J';
+    char buf[6] = "";
+    if (pread(fd, buf, 5, 0) != 5) return 1;
+    printf("mapping: %.5s\\nfile   : %s\\n", m, buf);
+    munmap(m, 5);
+    close(fd);
+    unlink("f.txt");
+    return 0;
+}
+`,
+        output: 'mapping: Jello\nfile   : hello\n',
+        note: 'A private mapping is copy-on-write: writing to it copies the page for this process only, so the file still says "hello" when read with read.',
+      },
     ],
     behavior: [
       'Returns the start address (page aligned), or MAP_FAILED ((void *)-1) with errno: EINVAL (length 0, unaligned offset, neither MAP_PRIVATE nor MAP_SHARED), EACCES (fd mode does not allow prot, e.g. PROT_WRITE + MAP_SHARED on an O_RDONLY fd), ENOMEM (no address space or over the map count limit), EBADF, ENODEV.',
@@ -1110,6 +1540,50 @@ int main(void) {
 `,
         output: 'unmap middle page: 0\nunaligned: Invalid argument\nstill usable: a c\n',
       },
+      {
+        title: 'Map, use and unmap a buffer',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+
+int main(void) {
+    size_t len = 1 << 16;
+    char *buf = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (buf == MAP_FAILED) { perror("mmap"); return 1; }
+    memset(buf, 'z', len);
+    printf("first=%c last=%c\\n", buf[0], buf[len - 1]);
+    if (munmap(buf, len) == -1) { perror("munmap"); return 1; }
+    printf("munmap: ok\\n");
+    buf = NULL;                       /* do not keep a dangling pointer */
+    return 0;
+}
+`,
+        output: 'first=z last=z\nmunmap: ok\n',
+        note: 'The length passed to munmap should match what was mapped; after it returns, the pages are gone and touching them would raise SIGSEGV.',
+      },
+      {
+        title: 'Unmapping twice is fine, length 0 is not',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    void *p = mmap(NULL, page, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 1;
+    printf("first munmap : %d\\n", munmap(p, page));
+    printf("second munmap: %d\\n", munmap(p, page));
+    if (munmap(p, 0) == -1 && errno == EINVAL)
+        printf("length 0     : EINVAL\\n");
+    return 0;
+}
+`,
+        output: 'first munmap : 0\nsecond munmap: 0\nlength 0     : EINVAL\n',
+        note: 'munmap on a range with no mappings succeeds silently, so it cannot catch a double unmap; a zero length fails with EINVAL.',
+      },
     ],
     behavior: [
       'Returns 0 on success, -1 with errno EINVAL (addr not page aligned, length 0, or range outside the address space) or ENOMEM (splitting would exceed the mapping count limit).',
@@ -1161,6 +1635,51 @@ int main(void) {
 `,
         output: 'sbrk returned the old break: yes\nbreak moved by 4096 bytes\n',
         note: 'All sbrk calls happen before the first printf, because printf may call malloc and move the break itself.',
+      },
+      {
+        title: 'Small malloc grows the break, big malloc does not',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int main(void) {
+    char *b0 = sbrk(0);
+    void *small = malloc(100);
+    char *b1 = sbrk(0);
+    void *big = malloc(1 << 20);
+    char *b2 = sbrk(0);
+    if (!small || !big || b0 == (void *)-1) return 1;
+    printf("malloc(100) moved the break: %s\\n", b1 > b0 ? "yes" : "no");
+    printf("malloc(1 MiB) moved it     : %s\\n", b2 > b1 ? "yes" : "no");
+    free(big);
+    free(small);
+    return 0;
+}
+`,
+        output: 'malloc(100) moved the break: yes\nmalloc(1 MiB) moved it     : no\n',
+        note: 'glibc serves small requests from the heap it extends with brk, and requests of 128 KiB or more with a separate mmap. Measured before the first printf, which itself allocates. glibc/Linux.',
+      },
+      {
+        title: 'Shrink the heap, and a brk that "succeeds" without doing anything',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    char *start = sbrk(0);
+    if (sbrk(8192) == (void *)-1 || sbrk(-8192) == (void *)-1) return 1;
+    int back = sbrk(0) == start;
+    int rc = brk((void *)4096);                /* far below the heap */
+    int same = sbrk(0) == start;
+    printf("back to the start: %s\\n", back ? "yes" : "no");
+    printf("brk(4096) returned %d\\n", rc);
+    printf("break unchanged: %s\\n", same ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'back to the start: yes\nbrk(4096) returned 0\nbreak unchanged: yes\n',
+        note: 'A negative increment gives memory back. The kernel ignores an invalid brk and returns the old break; glibc only reports ENOMEM when that is below the request, so brk(4096) returns 0 although nothing changed. Verify with sbrk(0). Measured before the first printf, which allocates. glibc/Linux.',
       },
     ],
     behavior: [
@@ -1224,6 +1743,55 @@ int main(void) {
 }
 `,
         output: 'SIGSEGV: page is read-only, still holds A\n',
+      },
+      {
+        title: 'Lock a page read-only, then unlock it',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    char *p = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 1;
+    strcpy(p, "config v1");
+    if (mprotect(p, page, PROT_READ) == -1) { perror("mprotect"); return 1; }
+    printf("read-only, still readable: %s\\n", p);
+    if (mprotect(p, page, PROT_READ | PROT_WRITE) == -1) return 1;
+    p[8] = '2';
+    printf("writable again: %s\\n", p);
+    munmap(p, page);
+    return 0;
+}
+`,
+        output: 'read-only, still readable: config v1\nwritable again: config v2\n',
+        note: 'Reading is still allowed while the page is PROT_READ; restoring PROT_WRITE makes writes legal again.',
+      },
+      {
+        title: 'Errors: unaligned address and unmapped range',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+int main(void) {
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    char *p = mmap(NULL, 2 * page, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return 1;
+    if (munmap(p + page, page) == -1) return 1;     /* second page is gone */
+    if (mprotect(p + 1, page, PROT_READ) == -1 && errno == EINVAL)
+        printf("unaligned addr: EINVAL\\n");
+    if (mprotect(p, 2 * page, PROT_READ) == -1 && errno == ENOMEM)
+        printf("range with a hole: ENOMEM\\n");
+    munmap(p, page);
+    return 0;
+}
+`,
+        output: 'unaligned addr: EINVAL\nrange with a hole: ENOMEM\n',
+        note: 'addr must be page-aligned (EINVAL), and every page in the range must be mapped (ENOMEM).',
       },
     ],
     behavior: [
@@ -1300,6 +1868,31 @@ int main(void) {
 }
 `,
         output: 'ESRCH: process is gone\n',
+      },
+      {
+        title: 'Signal yourself',
+        code: `#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t got;
+
+static void on_usr1(int sig) { got = sig; }
+
+int main(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_usr1;
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) return 1;
+    if (kill(getpid(), SIGUSR1) == -1) { perror("kill"); return 1; }
+    printf("handler ran: %s (signal %d)\\n", got ? "yes" : "no", (int)got);
+    return 0;
+}
+`,
+        output: 'handler ran: yes (signal 10)\n',
+        note: 'When a process signals itself and the signal is not blocked, it is delivered before kill returns, so the flag is already set on the next line.',
       },
     ],
     behavior: [
@@ -1384,6 +1977,31 @@ int main(void) {
 `,
         output: 'read: Interrupted system call\n',
       },
+      {
+        title: 'Ignore a signal, then restore the old action',
+        code: `#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    struct sigaction ign, old;
+    memset(&ign, 0, sizeof ign);
+    ign.sa_handler = SIG_IGN;
+    if (sigaction(SIGUSR2, &ign, &old) == -1) { perror("sigaction"); return 1; }
+    printf("previous action was SIG_DFL: %s\\n", old.sa_handler == SIG_DFL ? "yes" : "no");
+    if (raise(SIGUSR2) != 0) return 1;          /* ignored: nothing happens */
+    printf("still running after raise\\n");
+    if (sigaction(SIGUSR2, &old, NULL) == -1) return 1;
+    struct sigaction now;
+    if (sigaction(SIGUSR2, NULL, &now) == -1) return 1;
+    printf("restored to SIG_DFL: %s\\n", now.sa_handler == SIG_DFL ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'previous action was SIG_DFL: yes\nstill running after raise\nrestored to SIG_DFL: yes\n',
+        note: 'Passing a third argument saves the previous action, so a library can change a disposition temporarily and put it back.',
+      },
     ],
     behavior: [
       'Returns 0 on success, -1 with errno EINVAL (invalid signal, or an attempt to catch SIGKILL or SIGSTOP) or EFAULT.',
@@ -1451,6 +2069,63 @@ int main(void) {
 }
 `,
         output: 'child read until EOF: through the pipe\n',
+      },
+      {
+        title: 'Capture a command\'s output',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    if (pipe(p) == -1 || fflush(stdout) == EOF) return 1;
+    pid_t pid = fork();
+    if (pid == -1) return 1;
+    if (pid == 0) {
+        if (dup2(p[1], STDOUT_FILENO) == -1) _exit(127);
+        close(p[0]), close(p[1]);
+        execl("/bin/sh", "sh", "-c", "echo one; echo two", (char *)NULL);
+        _exit(127);
+    }
+    close(p[1]);
+    char buf[64];
+    ssize_t n, total = 0;
+    while ((n = read(p[0], buf + total, sizeof buf - 1 - (size_t)total)) > 0) total += n;
+    close(p[0]);
+    if (waitpid(pid, NULL, 0) == -1) return 1;
+    printf("captured %zd bytes:\\n%.*s", total, (int)total, buf);
+    return 0;
+}
+`,
+        output: 'captured 8 bytes:\none\ntwo\n',
+        note: 'The child points its stdout at the pipe with dup2 before exec. The parent closes its write end, or read would never see end of file.',
+      },
+      {
+        title: 'A full pipe: EAGAIN with O_NONBLOCK (Linux)',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    if (pipe2(p, O_NONBLOCK) == -1) { perror("pipe2"); return 1; }
+    char chunk[1024] = { 0 };
+    long total = 0;
+    ssize_t n;
+    while ((n = write(p[1], chunk, sizeof chunk)) > 0) total += n;
+    if (n == -1 && errno == EAGAIN)
+        printf("pipe full after %ld bytes: EAGAIN\\n", total);
+    printf("F_GETPIPE_SZ = %d\\n", fcntl(p[1], F_GETPIPE_SZ));
+    close(p[0]);
+    close(p[1]);
+    return 0;
+}
+`,
+        output: 'pipe full after 65536 bytes: EAGAIN\nF_GETPIPE_SZ = 65536\n',
+        note: 'Nobody reads, so writes succeed until the pipe buffer is full: 65536 bytes by default on Linux. A blocking writer would sleep there; a non-blocking one gets EAGAIN.',
       },
     ],
     behavior: [
@@ -1538,6 +2213,33 @@ int main(void) {
 `,
         output: 'message 1: 3 bytes: one\nmessage 2: 5 bytes: three\n',
       },
+      {
+        title: 'shutdown(SHUT_WR): end of file in one direction only',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1) { perror("socketpair"); return 1; }
+    if (write(sv[0], "request", 7) != 7) return 1;
+    if (shutdown(sv[0], SHUT_WR) == -1) return 1;
+    char buf[16];
+    ssize_t n = read(sv[1], buf, sizeof buf);
+    printf("b got %zd bytes: %.*s\\n", n, (int)(n > 0 ? n : 0), buf);
+    printf("b reads again: %zd (EOF)\\n", read(sv[1], buf, sizeof buf));
+    if (write(sv[1], "reply", 5) != 5) return 1;
+    n = read(sv[0], buf, sizeof buf);
+    printf("a still receives: %.*s\\n", (int)(n > 0 ? n : 0), buf);
+    close(sv[0]);
+    close(sv[1]);
+    return 0;
+}
+`,
+        output: 'b got 7 bytes: request\nb reads again: 0 (EOF)\na still receives: reply\n',
+        note: 'After shutting down the write side of a, b reads 0 (end of file), but b can still send to a. close would end both directions.',
+      },
     ],
     behavior: [
       'Returns 0 and fills sv[0], sv[1]; -1 with errno EAFNOSUPPORT (domain other than AF_UNIX), EPROTONOSUPPORT, EOPNOTSUPP, EMFILE, ENFILE, EFAULT.',
@@ -1619,6 +2321,32 @@ int main(void) {
 `,
         output: 'TCP socket: ok\nbad family: Address family not supported by protocol\n',
       },
+      {
+        title: 'Flags in the type argument (Linux)',
+        code: `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int plain = socket(AF_INET, SOCK_STREAM, 0);
+    int flagged = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (plain == -1 || flagged == -1) { perror("socket"); return 1; }
+    int s[2] = { plain, flagged };
+    for (int i = 0; i < 2; i++) {
+        int fl = fcntl(s[i], F_GETFL), fd = fcntl(s[i], F_GETFD);
+        if (fl == -1 || fd == -1) return 1;
+        printf("%-8s nonblock=%d cloexec=%d\\n", i ? "flagged" : "plain",
+               (fl & O_NONBLOCK) != 0, (fd & FD_CLOEXEC) != 0);
+        close(s[i]);
+    }
+    return 0;
+}
+`,
+        output: 'plain    nonblock=0 cloexec=0\nflagged  nonblock=1 cloexec=1\n',
+        note: 'SOCK_NONBLOCK and SOCK_CLOEXEC set both flags atomically at creation, saving two fcntl calls and closing the race with a concurrent fork and exec.',
+      },
     ],
     behavior: [
       'Returns a new descriptor (lowest free number), or -1 with errno: EAFNOSUPPORT, EPROTONOSUPPORT, EINVAL (unknown type or flags), EACCES/EPERM (e.g. SOCK_RAW without CAP_NET_RAW), EMFILE, ENFILE, ENOBUFS/ENOMEM.',
@@ -1679,6 +2407,65 @@ int main(void) {
 }
 `,
         output: 'kernel chose a port: yes\nsecond bind: Address already in use (EADDRINUSE=1)\n',
+      },
+      {
+        title: 'Bind a UNIX domain socket to a path',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    strcpy(a.sun_path, "app.sock");
+    int s = socket(AF_UNIX, SOCK_STREAM, 0), t = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (s == -1 || t == -1) return 1;
+    if (bind(s, (struct sockaddr *)&a, sizeof a) == -1) { perror("bind"); return 1; }
+    struct stat st;
+    printf("socket file created: %d\\n", stat("app.sock", &st) == 0 && S_ISSOCK(st.st_mode));
+    close(s);
+    if (bind(t, (struct sockaddr *)&a, sizeof a) == -1 && errno == EADDRINUSE)
+        printf("path still exists after close: EADDRINUSE\\n");
+    close(t);
+    unlink("app.sock");
+    return 0;
+}
+`,
+        output: 'socket file created: 1\npath still exists after close: EADDRINUSE\n',
+        note: 'Binding an AF_UNIX socket creates a socket file; the name stays after close, so unlink it, or the next bind fails with EADDRINUSE.',
+      },
+      {
+        title: 'An address this host does not have: EADDRNOTAVAIL',
+        code: `#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static void try_bind(const char *ip) {
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s == -1) return;
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = 0 };
+    if (inet_pton(AF_INET, ip, &a.sin_addr) != 1) { close(s); return; }
+    int rc = bind(s, (struct sockaddr *)&a, sizeof a);
+    printf("%-10s %s\\n", ip, rc == 0 ? "ok" : errno == EADDRNOTAVAIL ? "EADDRNOTAVAIL" : "other error");
+    close(s);
+}
+
+int main(void) {
+    try_bind("127.0.0.1");
+    try_bind("192.0.2.1");
+    return 0;
+}
+`,
+        output: '127.0.0.1  ok\n192.0.2.1  EADDRNOTAVAIL\n',
+        note: '192.0.2.1 is reserved for documentation and is not configured on the machine, so the kernel refuses to bind to it. 127.0.0.1 always works.',
       },
     ],
     behavior: [
@@ -1743,6 +2530,63 @@ int main(void) {
 }
 `,
         output: 'both connects finished before any accept: yes\naccepted 2 queued connections\n',
+      },
+      {
+        title: 'socket, bind, listen: a minimal server socket',
+        code: `#define _GNU_SOURCE
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t len = sizeof a;
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv == -1 || bind(srv, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (listen(srv, 16) == -1) { perror("listen"); return 1; }
+    if (getsockname(srv, (struct sockaddr *)&a, &len) == -1) return 1;
+    printf("listening on 127.0.0.1, port chosen: %s\\n", a.sin_port != 0 ? "yes" : "no");
+    int c = socket(AF_INET, SOCK_STREAM, 0);
+    if (c == -1) return 1;
+    printf("client connect: %s\\n", connect(c, (struct sockaddr *)&a, sizeof a) == 0 ? "ok" : "failed");
+    close(c);
+    close(srv);
+    return 0;
+}
+`,
+        output: 'listening on 127.0.0.1, port chosen: yes\nclient connect: ok\n',
+        note: 'After listen the kernel accepts connections on its own; a client connecting before accept is called already succeeds.',
+      },
+      {
+        title: 'listen needs a connection-oriented socket',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int u = socket(AF_INET, SOCK_DGRAM, 0);
+    if (u == -1) return 1;
+    if (listen(u, 1) == -1 && errno == EOPNOTSUPP) printf("listen on UDP: EOPNOTSUPP\\n");
+    close(u);
+
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t len = sizeof a;
+    int srv = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv == -1 || c == -1 || bind(srv, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (getsockname(srv, (struct sockaddr *)&a, &len) == -1) return 1;
+    if (connect(c, (struct sockaddr *)&a, sizeof a) == -1 && errno == ECONNREFUSED)
+        printf("bound but not listening: ECONNREFUSED\\n");
+    close(c);
+    close(srv);
+    return 0;
+}
+`,
+        output: 'listen on UDP: EOPNOTSUPP\nbound but not listening: ECONNREFUSED\n',
+        note: 'UDP has no connections to queue, so listen fails with EOPNOTSUPP. Forgetting listen before connecting gives the client ECONNREFUSED.',
       },
     ],
     behavior: [
@@ -1814,6 +2658,66 @@ int main(void) {
 `,
         output: 'accepted a new socket from 127.0.0.1\nclient got back: HELLO\n',
       },
+      {
+        title: 'Who connected? The peer address',
+        code: `#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }, peer;
+    socklen_t len = sizeof a, plen = sizeof peer;
+    int srv = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv == -1 || c == -1 || bind(srv, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (listen(srv, 1) == -1 || getsockname(srv, (struct sockaddr *)&a, &len) == -1) return 1;
+    if (connect(c, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    int conn = accept(srv, (struct sockaddr *)&peer, &plen);
+    if (conn == -1) { perror("accept"); return 1; }
+    char ip[INET_ADDRSTRLEN];
+    printf("accepted a client from %s\\n", inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof ip));
+    printf("new descriptor differs from the listener: %s\\n", conn != srv ? "yes" : "no");
+    close(conn);
+    close(c);
+    close(srv);
+    return 0;
+}
+`,
+        output: 'accepted a client from 127.0.0.1\nnew descriptor differs from the listener: yes\n',
+        note: 'accept fills in the client\'s address. The client\'s port is chosen by the kernel and changes each run, so only the IP is printed.',
+      },
+      {
+        title: 'Non-blocking accept: EAGAIN when nobody is waiting',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t len = sizeof a;
+    int srv = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    if (srv == -1 || bind(srv, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (listen(srv, 1) == -1 || getsockname(srv, (struct sockaddr *)&a, &len) == -1) return 1;
+    if (accept4(srv, NULL, NULL, SOCK_NONBLOCK) == -1 && errno == EAGAIN)
+        printf("no client yet: EAGAIN\\n");
+    int c = socket(AF_INET, SOCK_STREAM, 0);
+    if (c == -1 || connect(c, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    int conn = accept4(srv, NULL, NULL, SOCK_NONBLOCK);
+    printf("after connect: %s\\n", conn >= 0 ? "accepted" : "failed");
+    if (conn >= 0) close(conn);
+    close(c);
+    close(srv);
+    return 0;
+}
+`,
+        output: 'no client yet: EAGAIN\nafter connect: accepted\n',
+        note: 'accept4 with SOCK_NONBLOCK (Linux) returns at once. With no pending connection it fails with EAGAIN; once a client connects it succeeds.',
+      },
     ],
     behavior: [
       'Returns a new non-negative descriptor, or -1 with errno: EAGAIN/EWOULDBLOCK (non-blocking and queue empty), EINTR, EINVAL (socket not listening), EMFILE/ENFILE (descriptor limits — the connection stays queued), ECONNABORTED (client reset before accept), EBADF, ENOTSOCK.',
@@ -1873,6 +2777,65 @@ int main(void) {
 }
 `,
         output: 'connect: Connection refused (ECONNREFUSED=1)\n',
+      },
+      {
+        title: 'Connect to a local server and exchange a message',
+        code: `#define _GNU_SOURCE
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t len = sizeof a;
+    int srv = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+    if (srv == -1 || c == -1 || bind(srv, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (listen(srv, 1) == -1 || getsockname(srv, (struct sockaddr *)&a, &len) == -1) return 1;
+    if (connect(c, (struct sockaddr *)&a, sizeof a) == -1) { perror("connect"); return 1; }
+    int conn = accept(srv, NULL, NULL);
+    if (conn == -1 || write(c, "ping", 4) != 4) return 1;
+    char buf[8];
+    ssize_t n = read(conn, buf, sizeof buf);
+    printf("connected; server read: %.*s\\n", (int)(n > 0 ? n : 0), buf);
+    close(conn);
+    close(c);
+    close(srv);
+    return 0;
+}
+`,
+        output: 'connected; server read: ping\n',
+        note: 'connect on a TCP socket completes the handshake; afterwards plain write and read work on the connected socket.',
+      },
+      {
+        title: 'A connected UDP socket learns about a closed port',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    socklen_t len = sizeof a;
+    int tmp = socket(AF_INET, SOCK_DGRAM, 0);         /* find a free port, then free it */
+    if (tmp == -1 || bind(tmp, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    if (getsockname(tmp, (struct sockaddr *)&a, &len) == -1) return 1;
+    close(tmp);
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s == -1 || connect(s, (struct sockaddr *)&a, sizeof a) == -1) return 1;
+    printf("UDP connect: ok (nothing sent yet)\\n");
+    if (send(s, "hi", 2, 0) != 2) return 1;
+    char buf[4];
+    if (recv(s, buf, sizeof buf, 0) == -1 && errno == ECONNREFUSED)
+        printf("recv: ECONNREFUSED\\n");
+    close(s);
+    return 0;
+}
+`,
+        output: 'UDP connect: ok (nothing sent yet)\nrecv: ECONNREFUSED\n',
+        note: 'connect on UDP only records the default peer. The ICMP "port unreachable" reply is then reported on the next recv as ECONNREFUSED; an unconnected UDP socket never sees it.',
       },
     ],
     behavior: [
@@ -1962,6 +2925,32 @@ int main(void) {
 `,
         output: 'send: Broken pipe\n',
       },
+      {
+        title: 'send and recv a message',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1) { perror("socketpair"); return 1; }
+    const char *msg = "show version";
+    ssize_t n = send(sv[0], msg, strlen(msg), 0);
+    if (n == -1) { perror("send"); return 1; }
+    char buf[32];
+    ssize_t r = recv(sv[1], buf, sizeof buf, 0);
+    if (r == -1) return 1;
+    printf("sent %zd, received %zd: %.*s\\n", n, r, (int)r, buf);
+    close(sv[0]);
+    close(sv[1]);
+    return 0;
+}
+`,
+        output: 'sent 12, received 12: show version\n',
+        note: 'For a connected socket send(fd, buf, n, 0) is the same as write; the flags argument is what makes it different.',
+      },
     ],
     behavior: [
       'Returns the number of bytes queued (may be less than len for stream sockets), or -1 with errno: EAGAIN/EWOULDBLOCK, EINTR, EPIPE (connection closed for writing; SIGPIPE too unless MSG_NOSIGNAL), ECONNRESET (peer sent RST), ENOTCONN, EMSGSIZE (datagram too large), EDESTADDRREQ (unconnected datagram socket without a destination), ENOBUFS.',
@@ -2023,6 +3012,60 @@ int main(void) {
 }
 `,
         output: 'peek: 3 bytes\nrecv: abc\nempty: EAGAIN\nafter shutdown: 0 (end of stream)\n',
+      },
+      {
+        title: 'Receive what is available',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1) return 1;
+    if (send(sv[0], "hello", 5, 0) != 5) return 1;
+    char buf[64];
+    ssize_t n = recv(sv[1], buf, sizeof buf, 0);
+    if (n == -1) { perror("recv"); return 1; }
+    printf("asked for %zu, got %zd: %.*s\\n", sizeof buf, n, (int)n, buf);
+    close(sv[0]);
+    close(sv[1]);
+    return 0;
+}
+`,
+        output: 'asked for 64, got 5: hello\n',
+        note: 'recv returns the number of bytes copied, which can be less than the buffer size; the data is not \'\\0\'-terminated, so print it with a length.',
+      },
+      {
+        title: 'Length-prefixed messages with MSG_WAITALL',
+        code: `#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int send_msg(int fd, const char *s) {
+    uint32_t len = htonl((uint32_t)strlen(s));
+    return send(fd, &len, 4, 0) == 4 && send(fd, s, strlen(s), 0) == (ssize_t)strlen(s);
+}
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1 ||
+        !send_msg(sv[0], "first") || !send_msg(sv[0], "second message")) return 1;
+    for (int i = 0; i < 2; i++) {
+        uint32_t len; char buf[64];
+        if (recv(sv[1], &len, 4, MSG_WAITALL) != 4 || (len = ntohl(len)) > sizeof buf) return 1;
+        if (recv(sv[1], buf, len, MSG_WAITALL) != (ssize_t)len) return 1;
+        printf("message %d (%u bytes): %.*s\\n", i + 1, (unsigned)len, (int)len, buf);
+    }
+    close(sv[0]), close(sv[1]);
+    return 0;
+}
+`,
+        output: 'message 1 (5 bytes): first\nmessage 2 (14 bytes): second message\n',
+        note: 'A stream has no message boundaries. Reading a fixed 4-byte length and then exactly that many bytes with MSG_WAITALL splits the stream back into messages.',
       },
     ],
     behavior: [
@@ -2087,6 +3130,59 @@ int main(void) {
         output: 'SO_REUSEADDR: 1\nTCP_NODELAY: 1\nSO_RCVBUF set 8192, kernel reports 16384\n',
         note: 'The kernel doubles SO_RCVBUF to leave room for its own per-packet bookkeeping.',
       },
+      {
+        title: 'SO_RCVTIMEO: give up waiting after a timeout',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == -1) return 1;
+    struct timeval tv = { .tv_sec = 0, .tv_usec = 100000 };     /* 100 ms */
+    if (setsockopt(sv[1], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv) == -1) {
+        perror("setsockopt");
+        return 1;
+    }
+    char buf[8];
+    if (recv(sv[1], buf, sizeof buf, 0) == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
+        printf("no data within 100 ms: EAGAIN\\n");
+    close(sv[0]);
+    close(sv[1]);
+    return 0;
+}
+`,
+        output: 'no data within 100 ms: EAGAIN\n',
+        note: 'With a receive timeout, a recv that gets no data fails with EAGAIN instead of blocking forever, which is how a client stops waiting for a silent server.',
+      },
+      {
+        title: 'Wrong level or bad length',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int u = socket(AF_INET, SOCK_DGRAM, 0);
+    if (u == -1) return 1;
+    int one = 1;
+    if (setsockopt(u, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one) == -1 && errno == ENOPROTOOPT)
+        printf("TCP_NODELAY on UDP: ENOPROTOOPT\\n");
+    if (setsockopt(u, SOL_SOCKET, SO_REUSEADDR, &one, 1) == -1 && errno == EINVAL)
+        printf("optlen 1 for an int: EINVAL\\n");
+    close(u);
+    return 0;
+}
+`,
+        output: 'TCP_NODELAY on UDP: ENOPROTOOPT\noptlen 1 for an int: EINVAL\n',
+        note: 'An option name only means something at its level: SO_* at SOL_SOCKET, TCP_* at IPPROTO_TCP. A TCP option on a UDP socket gives ENOPROTOOPT, and an optlen too small for an int gives EINVAL.',
+      },
     ],
     behavior: [
       'Returns 0 on success, -1 with errno: ENOPROTOOPT (unknown option at that level), EINVAL (bad optlen or value), EBADF, ENOTSOCK, EFAULT, EPERM (e.g. SO_BINDTODEVICE without privilege on old kernels).',
@@ -2143,6 +3239,51 @@ int main(void) {
 }
 `,
         output: 'host 8080:         90 1f\nhtons(8080):       1f 90\nhtonl(127.0.0.1):  7f 00 00 01\nntohs(htons(8080)) = 8080\n',
+      },
+      {
+        title: 'Parse big-endian fields from a packet',
+        code: `#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void) {
+    /* UDP header: src port 53, dst port 40000, length 12, checksum 0 */
+    const unsigned char hdr[8] = { 0x00, 0x35, 0x9c, 0x40, 0x00, 0x0c, 0x00, 0x00 };
+    uint16_t src, dst, len;
+    memcpy(&src, hdr, 2);
+    memcpy(&dst, hdr + 2, 2);
+    memcpy(&len, hdr + 4, 2);
+    printf("raw src as host order: %u\\n", (unsigned)src);
+    printf("src=%u dst=%u len=%u\\n", (unsigned)ntohs(src), (unsigned)ntohs(dst), (unsigned)ntohs(len));
+    return 0;
+}
+`,
+        output: 'raw src as host order: 13568\nsrc=53 dst=40000 len=12\n',
+        note: 'Network headers are big-endian. Copy the field out with memcpy (it may be unaligned), then convert with ntohs/ntohl.',
+      },
+      {
+        title: 'Converting twice undoes the conversion',
+        code: `#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+
+static uint16_t port_for(const char *svc) { return htons(svc[0] == 'h' ? 80 : 22); }
+
+int main(void) {
+    struct sockaddr_in good = { .sin_family = AF_INET }, bad = good;
+    good.sin_port = port_for("http");
+    bad.sin_port = htons(port_for("http"));          /* converted again */
+    printf("good: wire bytes %02x %02x -> port %u\\n", ((unsigned char *)&good.sin_port)[0],
+           ((unsigned char *)&good.sin_port)[1], (unsigned)ntohs(good.sin_port));
+    printf("bad : wire bytes %02x %02x -> port %u\\n", ((unsigned char *)&bad.sin_port)[0],
+           ((unsigned char *)&bad.sin_port)[1], (unsigned)ntohs(bad.sin_port));
+    return 0;
+}
+`,
+        output: 'good: wire bytes 00 50 -> port 80\nbad : wire bytes 50 00 -> port 20480\n',
+        note: 'htons is its own inverse on a little-endian machine, so calling it twice (once in a helper, once at the call site) silently puts the host order back into sin_port.',
       },
     ],
     behavior: [
@@ -2228,6 +3369,36 @@ int main(void) {
 `,
         output: '1 ready: a=0 b=1\n',
       },
+      {
+        title: 'POLLHUP when the writer goes away, and a zero timeout',
+        code: `#define _GNU_SOURCE
+#include <poll.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static void check(struct pollfd *p, const char *when) {
+    int n = poll(p, 1, 0);
+    if (n == -1) { perror("poll"); return; }
+    printf("%-14s ready=%d POLLIN=%d POLLHUP=%d\\n", when, n,
+           (p->revents & POLLIN) != 0, (p->revents & POLLHUP) != 0);
+}
+
+int main(void) {
+    int fds[2];
+    if (pipe(fds) == -1) return 1;
+    struct pollfd p = { .fd = fds[0], .events = POLLIN };
+    check(&p, "empty:");
+    close(fds[1]);
+    check(&p, "writer closed:");
+    char c;
+    printf("read returns %zd\\n", read(fds[0], &c, 1));
+    close(fds[0]);
+    return 0;
+}
+`,
+        output: 'empty:         ready=0 POLLIN=0 POLLHUP=0\nwriter closed: ready=1 POLLIN=0 POLLHUP=1\nread returns 0\n',
+        note: 'Timeout 0 makes poll a non-blocking check. After the last writer closes, an empty pipe reports only POLLHUP on Linux, not POLLIN, so a loop that waits for POLLIN alone never sees the end; read then returns 0.',
+      },
     ],
     behavior: [
       'poll returns the number of ready entries, 0 on timeout, or -1 with errno: EINTR (signal; poll is never restarted by SA_RESTART), EFAULT, EINVAL (nfds over RLIMIT_NOFILE), ENOMEM.',
@@ -2294,6 +3465,57 @@ int main(void) {
 `,
         output: 'pipe 2 ready: hello\nnow: 0 ready (timeout 0)\n',
       },
+      {
+        title: 'Wait for one descriptor, with a timeout',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/epoll.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    int ep = epoll_create1(EPOLL_CLOEXEC);
+    if (ep == -1 || pipe(p) == -1) return 1;
+    struct epoll_event ev = { .events = EPOLLIN, .data.fd = p[0] }, out;
+    if (epoll_ctl(ep, EPOLL_CTL_ADD, p[0], &ev) == -1) { perror("epoll_ctl"); return 1; }
+    printf("before write: %d ready\\n", epoll_wait(ep, &out, 1, 50));
+    if (write(p[1], "x", 1) != 1) return 1;
+    int n = epoll_wait(ep, &out, 1, 50);
+    printf("after write : %d ready, is the pipe: %s\\n", n, n == 1 && out.data.fd == p[0] ? "yes" : "no");
+    close(p[0]), close(p[1]), close(ep);
+    return 0;
+}
+`,
+        output: 'before write: 0 ready\nafter write : 1 ready, is the pipe: yes\n',
+        note: 'epoll_wait returns 0 when the timeout expires with nothing ready, and the number of ready descriptors otherwise; data.fd tells you which.',
+      },
+      {
+        title: 'Edge-triggered: one wake-up per new arrival',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/epoll.h>
+#include <unistd.h>
+
+static int ready(int ep) { struct epoll_event e; return epoll_wait(ep, &e, 1, 0); }
+
+int main(void) {
+    int p[2], lt = epoll_create1(0), et = epoll_create1(0);
+    if (lt == -1 || et == -1 || pipe(p) == -1) return 1;
+    struct epoll_event a = { .events = EPOLLIN }, b = { .events = EPOLLIN | EPOLLET };
+    if (epoll_ctl(lt, EPOLL_CTL_ADD, p[0], &a) == -1 || epoll_ctl(et, EPOLL_CTL_ADD, p[0], &b) == -1)
+        return 1;
+    if (write(p[1], "abc", 3) != 3) return 1;
+    int l1 = ready(lt), l2 = ready(lt), e1 = ready(et), e2 = ready(et);
+    printf("level: %d then %d\\nedge : %d then %d\\n", l1, l2, e1, e2);
+    if (write(p[1], "d", 1) != 1) return 1;
+    printf("edge after new data: %d\\n", ready(et));
+    close(p[0]), close(p[1]), close(lt), close(et);
+    return 0;
+}
+`,
+        output: 'level: 1 then 1\nedge : 1 then 0\nedge after new data: 1\n',
+        note: 'With EPOLLET, data that is left unread does not wake you again; only new data does. Edge-triggered loops must read until EAGAIN. Level-triggered (the default) reports it every time.',
+      },
     ],
     behavior: [
       'epoll_create1 returns a new descriptor or -1 (EINVAL, EMFILE, ENOMEM). epoll_ctl returns 0 or -1 with EEXIST (already added), ENOENT (not registered), EPERM (fd does not support polling, e.g. a regular file), EBADF, EINVAL.',
@@ -2350,6 +3572,60 @@ int main(void) {
 `,
         output: 'slept at least 20 ms: yes\nwall clock is after 2020: yes\n',
       },
+      {
+        title: 'Wait until a deadline',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <time.h>
+
+static int before(struct timespec a, struct timespec b) {
+    return a.tv_sec < b.tv_sec || (a.tv_sec == b.tv_sec && a.tv_nsec < b.tv_nsec);
+}
+
+int main(void) {
+    struct timespec now, deadline;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline) == -1) { perror("clock_gettime"); return 1; }
+    deadline.tv_nsec += 20000000;                    /* + 20 ms */
+    if (deadline.tv_nsec >= 1000000000) { deadline.tv_sec++; deadline.tv_nsec -= 1000000000; }
+    struct timespec nap = { 0, 5000000 };
+    do {
+        nanosleep(&nap, NULL);
+        if (clock_gettime(CLOCK_MONOTONIC, &now) == -1) return 1;
+    } while (before(now, deadline));
+    printf("deadline reached\\n");
+    return 0;
+}
+`,
+        output: 'deadline reached\n',
+        note: 'Compute the deadline once from CLOCK_MONOTONIC, then compare against it; adding to tv_nsec needs a carry into tv_sec.',
+      },
+      {
+        title: 'Subtract timespecs with a borrow',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <time.h>
+
+static struct timespec diff(struct timespec end, struct timespec start) {
+    struct timespec d = { end.tv_sec - start.tv_sec, end.tv_nsec - start.tv_nsec };
+    if (d.tv_nsec < 0) { d.tv_sec--; d.tv_nsec += 1000000000; }
+    return d;
+}
+
+int main(void) {
+    struct timespec a = { 3, 900000000 }, b = { 5, 100000000 };
+    struct timespec d = diff(b, a);
+    printf("5.100000000 - 3.900000000 = %lld.%09ld\\n", (long long)d.tv_sec, d.tv_nsec);
+    struct timespec t0, t1;
+    if (clock_gettime(CLOCK_MONOTONIC, &t0) == -1 || clock_gettime(CLOCK_MONOTONIC, &t1) == -1)
+        return 1;
+    d = diff(t1, t0);
+    printf("monotonic never goes back: %s\\n", d.tv_sec >= 0 ? "yes" : "no");
+    return 0;
+}
+`,
+        output: '5.100000000 - 3.900000000 = 1.200000000\nmonotonic never goes back: yes\n',
+        note: 'When the later tv_nsec is smaller, borrow one second. Getting this wrong gives negative nanoseconds or durations off by a whole second.',
+      },
     ],
     behavior: [
       'Returns 0 on success, -1 with errno EINVAL (unknown or unsupported clock id) or EFAULT.',
@@ -2405,6 +3681,43 @@ int main(void) {
 }
 `,
         output: 'sleep 30 ms: 0\ntv_nsec out of range: EINVAL\n',
+      },
+      {
+        title: 'Sleep for 50 milliseconds',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <time.h>
+
+int main(void) {
+    struct timespec t0, t1, req = { .tv_sec = 0, .tv_nsec = 50 * 1000000L };
+    if (clock_gettime(CLOCK_MONOTONIC, &t0) == -1) return 1;
+    if (nanosleep(&req, NULL) == -1) { perror("nanosleep"); return 1; }
+    if (clock_gettime(CLOCK_MONOTONIC, &t1) == -1) return 1;
+    long long ns = (t1.tv_sec - t0.tv_sec) * 1000000000LL + (t1.tv_nsec - t0.tv_nsec);
+    printf("slept at least 50 ms: %s\\n", ns >= 50000000 ? "yes" : "no");
+    return 0;
+}
+`,
+        output: 'slept at least 50 ms: yes\n',
+        note: 'The sleep lasts at least as long as requested, usually slightly longer; the elapsed time is checked, not printed, because it varies.',
+      },
+      {
+        title: 'tv_nsec must be below one second: EINVAL',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <time.h>
+
+int main(void) {
+    struct timespec bad = { 0, 1500000000 }, neg = { -1, 0 }, ok = { 0, 1000000 };
+    if (nanosleep(&bad, NULL) == -1 && errno == EINVAL) printf("tv_nsec = 1.5e9: EINVAL\\n");
+    if (nanosleep(&neg, NULL) == -1 && errno == EINVAL) printf("tv_sec = -1    : EINVAL\\n");
+    if (nanosleep(&ok, NULL) == 0) printf("1 ms           : ok\\n");
+    return 0;
+}
+`,
+        output: 'tv_nsec = 1.5e9: EINVAL\ntv_sec = -1    : EINVAL\n1 ms           : ok\n',
+        note: '1.5 s must be written as { 1, 500000000 }, not { 0, 1500000000 }; an out-of-range tv_nsec or a negative value fails at once with EINVAL.',
       },
     ],
     behavior: [
@@ -2464,6 +3777,58 @@ int main(void) {
 }
 `,
         output: 'bytes waiting in the pipe: 5\nTIOCGWINSZ on a pipe: Inappropriate ioctl for device\n',
+      },
+      {
+        title: 'FIONBIO: switch a descriptor to non-blocking',
+        code: `#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+int main(void) {
+    int p[2];
+    if (pipe(p) == -1) return 1;
+    int on = 1;
+    if (ioctl(p[0], FIONBIO, &on) == -1) { perror("ioctl"); return 1; }
+    printf("O_NONBLOCK now set: %d\\n", (fcntl(p[0], F_GETFL) & O_NONBLOCK) != 0);
+    char c;
+    if (read(p[0], &c, 1) == -1 && errno == EAGAIN) printf("read on empty pipe: EAGAIN\\n");
+    close(p[0]);
+    close(p[1]);
+    return 0;
+}
+`,
+        output: 'O_NONBLOCK now set: 1\nread on empty pipe: EAGAIN\n',
+        note: 'FIONBIO with a non-zero int sets O_NONBLOCK, the same flag fcntl(F_SETFL) sets, so a read on the empty pipe fails with EAGAIN instead of blocking.',
+      },
+      {
+        title: 'FIONREAD on UDP: size of the next datagram (Linux)',
+        code: `#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+int main(void) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) == -1) return 1;
+    if (send(sv[0], "hello", 5, 0) != 5 || send(sv[0], "hi", 2, 0) != 2) return 1;
+    char buf[16];
+    for (int i = 0; i < 2; i++) {
+        int avail;
+        if (ioctl(sv[1], FIONREAD, &avail) == -1) { perror("ioctl"); return 1; }
+        ssize_t n = recv(sv[1], buf, sizeof buf, 0);
+        printf("FIONREAD %d, recv %zd: %.*s\\n", avail, n, (int)(n > 0 ? n : 0), buf);
+    }
+    close(sv[0]);
+    close(sv[1]);
+    return 0;
+}
+`,
+        output: 'FIONREAD 5, recv 5: hello\nFIONREAD 2, recv 2: hi\n',
+        note: 'On a datagram socket Linux reports only the size of the first queued datagram, not the total, because one recv returns one datagram. Use it to size the buffer.',
       },
     ],
     behavior: [

@@ -38,10 +38,11 @@ export const module1: Lesson[] = [
       fix: 'Use a level shifter, or a receiver whose thresholds are designed for 1.8 V logic.',
     },
     quiz: [
-      { q: 'An LVTTL input sees 2.7 V with ±0.3 V of noise. What does it read?', options: ['Always 1', 'Always 0', 'Randomly 0 or 1', 'It depends on the clock'], answer: 0, explain: 'The lowest it can reach is 2.4 V, which is still ≥ 2.0 V, so every sample is a valid HIGH.' },
+      { q: 'A bit is one yes/no answer, like a light switch that is either on or off. How many different values can one bit hold?', options: ['2', '1', '10', 'Any number'], answer: 0, explain: 'Two: 0 (off, no, LOW) or 1 (on, yes, HIGH). Everything else in this course is built from many of these two-way choices.' },
       { q: 'Why do computers use two levels instead of ten?', options: ['Two widely separated levels tolerate noise much better', 'Electricity can only have two values', 'Ten levels would need ten wires', 'It is required by the C language'], answer: 0, explain: 'More levels means smaller gaps between them, so small noise would cause errors. Two levels give the largest noise margin.' },
-      { q: 'An LVTTL input sees 0.5 V with ±0.2 V of noise. What does it read?', options: ['Always 0', 'Always 1', 'Randomly 0 or 1', '0.5'], answer: 0, explain: 'The highest it can reach is 0.7 V, which is still ≤ 0.8 V (V_IL), so every sample is a valid LOW. A digital input never reports a voltage like 0.5 — only 0 or 1.' },
       { q: 'Why does copying a digital file lose nothing, while copying an old analog tape adds hiss each time?', options: ['Each receiver re-decides every bit as 0 or 1, so small noise is thrown away at every copy', 'Digital wires have no noise at all', 'Digital signals use a much higher voltage', 'The C compiler corrects the errors'], answer: 0, explain: 'Digital wires do pick up noise, but as long as it stays inside the noise margin the bit is read correctly and re-sent as a clean 0 or 1. An analog copy keeps the noise as part of the signal.' },
+      { q: 'An LVTTL input sees 2.7 V with ±0.3 V of noise. What does it read?', options: ['Always 1', 'Always 0', 'Randomly 0 or 1', 'It depends on the clock'], answer: 0, explain: 'The lowest it can reach is 2.4 V, which is still ≥ 2.0 V, so every sample is a valid HIGH.' },
+      { q: 'An LVTTL input sees 0.5 V with ±0.2 V of noise. What does it read?', options: ['Always 0', 'Always 1', 'Randomly 0 or 1', '0.5'], answer: 0, explain: 'The highest it can reach is 0.7 V, which is still ≤ 0.8 V (V_IL), so every sample is a valid LOW. A digital input never reports a voltage like 0.5 — only 0 or 1.' },
     ],
     practical: { task: 'An LVTTL input receives 1.4 V. Type what it reads: HIGH, LOW or UNDEFINED.', accept: ['undefined'], hint: 'Compare 1.4 V with 0.8 V and 2.0 V.', explain: '1.4 V lies between V_IL (0.8 V) and V_IH (2.0 V): not guaranteed to be either.' },
     revisitedIn: ['m1-gates'],
@@ -129,12 +130,13 @@ export const module1: Lesson[] = [
     intro: [
       'Binary is base 2: the digits are 0 and 1, and the place values are 1, 2, 4, 8, 16, 32, 64, 128 …',
       'To read binary, add up the place values of the positions that hold a 1. `1011` = 8 + 0 + 2 + 1 = 11.',
-      'In C you can write binary literals as `0b1011` (standardized in C23; a GCC/Clang extension in earlier standards).',
+      'In C you can write a number in binary by starting it with `0b`: `0b1011` is eleven.',
     ],
-    terms: [{ term: '0b prefix', meaning: 'Marks a binary literal in C23 and in GCC/Clang. 0b1011 == 11.' }],
+    terms: [{ term: '0b prefix', meaning: 'Marks a number written in binary. 0b1011 == 11.' }],
     lab: { id: 'bits', props: { width: 8, showWeights: true }, caption: 'Each bit shows its place value. The total is the sum of the place values of the 1-bits.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int a = 0b1011;   // binary literal\n    int b = 11;       // the same value in decimal\n    printf("%d %d\\n", a, b);\n    printf("equal? %d\\n", a == b);\n    return 0;\n}\n`, note: 'The compiler converts every literal into the same binary bit pattern. Decimal, hex and binary are only ways of WRITING a number.' },
-    internals: ['Memory never stores "decimal". `int b = 11;` stores the bit pattern 00000000 00000000 00000000 00001011.', 'Counting in binary: 0, 1, 10, 11, 100 … each time a position overflows from 1 back to 0 it carries 1 to the next position.'],
+    internals: [
+      'Standards detail (optional): the `0b` prefix is standard C only since C23. Before that it was a GCC and Clang extension, so `gcc -std=c17 -Wpedantic` warns about it — this lesson\'s program compiles, with that one warning.','Memory never stores "decimal". `int b = 11;` stores the bit pattern 00000000 00000000 00000000 00001011.', 'Counting in binary: 0, 1, 10, 11, 100 … each time a position overflows from 1 back to 0 it carries 1 to the next position.'],
     experiments: ['Make the value 100 with the bit editor.', 'Make 255, then add 1 to bit 0. What happens to the 8-bit value?'],
     debug: { brief: 'A student writes `int mask = 1011;` expecting the binary mask 0b1011. Step the program and compare.', code: `#include <stdio.h>\n\nint main(void) {\n    int mask = 1011;\n    int want = 0b1011;\n    printf("%d %d\\n", mask, want);\n    return 0;\n}\n`, hint: 'Without a prefix, C reads digits as decimal.', rootCause: '1011 is the decimal number one thousand and eleven. Only the 0b prefix makes it binary.', fix: 'Write 0b1011, or 0xB (hexadecimal), or 11.' },
     quiz: [

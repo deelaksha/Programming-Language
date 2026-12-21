@@ -12,8 +12,8 @@ export interface Goal {
 }
 
 export const GOALS: Goal[] = [
-  { id: 'beginner', title: 'Complete beginner', blurb: 'No programming background. Start from bits and reach your first real C programs.',
-    roadmap: [1, 3, 2, 5, 4],
+  { id: 'beginner', title: 'Complete beginner', blurb: 'No programming background. Start with what a computer and a program are, then bits, then your first real C programs.',
+    roadmap: [0, 1, 3, 2, 5, 4],
     outcomes: ['Explain how numbers, text and instructions are stored as bits', 'Write, compile and debug small C programs', 'Follow a pointer to the exact bytes it changes'] },
   { id: 'c', title: 'Master C programming', blurb: 'C from the first program to pointers, the heap, data structures and debugging.',
     roadmap: [1, 3, 5, 4, 6, 7, 10],

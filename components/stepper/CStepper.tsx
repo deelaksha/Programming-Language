@@ -461,8 +461,8 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
         <div className="tb-group">
           {mode === 'edit'
             ? <>
-              <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile, then stop before the first line: Next runs one step at a time (Ctrl+Enter)"><Icon name="play" size={14} fill />Step through</button>
-              <button onClick={() => { save(code); toEnd.current = true; compile(code); }} disabled={loading} data-tip="Compile and run the whole program, then show the final state and output"><Icon name="cont" size={14} /><span className="lbl">Run to end</span></button>
+              <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); requestAnimationFrame(() => rootRef.current?.focus({ preventScroll: true })); }} data-tip="Compile, then stop before the first line: Next runs one step at a time (Ctrl+Enter)"><Icon name="play" size={14} fill />Step through</button>
+              <button onClick={() => { save(code); toEnd.current = true; compile(code); requestAnimationFrame(() => rootRef.current?.focus({ preventScroll: true })); }} disabled={loading} data-tip="Compile and run the whole program, then show the final state and output"><Icon name="cont" size={14} /><span className="lbl">Run to end</span></button>
             </>
             : <button onClick={() => { setMode('edit'); setPlaying(false); }} data-tip="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
           {loading && <button className="ghost" onClick={cancelRun} data-tip="Stop this run and remove its sandbox"><Icon name="pause" size={14} /><span className="lbl">Stop</span></button>}
