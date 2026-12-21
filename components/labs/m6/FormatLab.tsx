@@ -106,14 +106,14 @@ export function FormatLab({ mode: mode0 = 'printf', fmt: fmt0 = PRESETS[0].fmt, 
   const pview = useMemo(() => {
     if (typeof args === 'string') return null;
     const r = formatPrintf(fmt, args);
-    return printfView('printf', fmt, r, r.out.length, `the number of characters written (${r.out.length})`, args, [{ ...FMT_ARG, src: JSON.stringify(fmtSrc) }]);
+    return printfView('printf', fmt, r, r.out.length, `the number of characters written (${r.out.length})`, args, [{ ...FMT_ARG, src: `"${fmtSrc}"` }]);
   }, [fmt, args, fmtSrc]);
   const sview = useMemo(() => {
     const f = unesc(sfmt), inp = unesc(input);
     const r = scanInput(f, inp);
     const nptr = r.steps.filter(s => s.argIdx !== undefined).length;
     return scanView('sscanf', f, inp, 0, r, r.ret === -1 ? 'EOF: the input ended before the first conversion' : `the number of items assigned (${r.ret})`,
-      Array.from({ length: nptr }, (_, i) => ({ src: `&v${i + 1}`, type: 'pointer', cls: 'gp' as const })), [{ src: JSON.stringify(input), type: 'const char *', cls: 'gp' }, { src: JSON.stringify(sfmt), type: 'const char *', cls: 'gp' }]);
+      Array.from({ length: nptr }, (_, i) => ({ src: `&v${i + 1}`, type: 'pointer', cls: 'gp' as const })), [{ src: `"${input}"`, type: 'const char *', cls: 'gp' }, { src: `"${sfmt}"`, type: 'const char *', cls: 'gp' }]);
   }, [sfmt, input]);
 
   const steps = mode === 'printf' ? pview?.pieces.length ?? 0 : mode === 'scanf' ? sview.pieces.filter(p => p.scan).length : 0;

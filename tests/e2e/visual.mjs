@@ -301,6 +301,15 @@ const gB = await p.evaluate(GEOMETRY);
 check(!gB.detached.length && !gB.overlaps.length, 'binary tree: arrows attached, no overlap', JSON.stringify(gB));
 if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-bst.png` });
 
+// a printf step: Automatic picks the printf / scanf view, which shows the call's real output, coloured by part
+await load('printftour');
+for (let i = 0; i < 10; i++) await step();
+await settle();
+const fmt = await p.evaluate(() => ({ on: document.querySelector('.vz-views button.on')?.textContent, tip: document.querySelector('.vz-views button')?.dataset.tip,
+  out: document.querySelector('.tab-body .fm .fm-line.out')?.getAttribute('aria-label'), specs: document.querySelectorAll('.tab-body .fm .fm-tok.spec').length }));
+check(/printf \/ scanf/.test(fmt.tip ?? '') && fmt.specs === 5 && fmt.out === 'output: eth0         12.500  +7.5%  0x1f\n', 'printf step: Automatic shows the printf / scanf view with each specification', JSON.stringify(fmt));
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/visual-printf.png` });
+
 // edits make the diagram stale instead of showing old values
 await p.evaluate(() => [...document.querySelectorAll('.st-bar button')].find(x => x.textContent.includes('Edit'))?.click()); await wait(200);
 await p.focus('textarea'); await p.keyboard.press('End'); await p.keyboard.type(' '); await wait(200);

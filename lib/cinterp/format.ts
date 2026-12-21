@@ -208,7 +208,7 @@ export function wantedType(s: FSpec): string {
   if ('ouxX'.includes(s.conv)) return ints[s.len][1];
   if (s.conv === 'c') return s.len === 'l' ? 'wint_t' : 'int (converted to unsigned char)';
   if (s.conv === 's') return s.len === 'l' ? 'wchar_t *' : 'char * (a string)';
-  if ('fFeEgGaA'.includes(s.conv)) return s.len === 'L' ? 'long double' : 'double (a float argument was promoted to double)';
+  if ('fFeEgGaA'.includes(s.conv)) return s.len === 'L' ? 'long double' : 'double (a float argument is promoted to double, so this covers both)';
   if (s.conv === 'p') return 'void *';
   if (s.conv === 'n') return `${({ '': 'int', hh: 'signed char', h: 'short', l: 'long', ll: 'long long', j: 'intmax_t', z: 'size_t', t: 'ptrdiff_t', L: 'int' } as Record<string, string>)[s.len]} * (printf stores the count there)`;
   return '';

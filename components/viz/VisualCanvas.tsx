@@ -71,9 +71,10 @@ export default function VisualCanvas({ scene, pointers, beginner, next, onNext, 
     // an index that moved (j++, lo = mid + 1): show it moving along the array
     : scene.objects.some(o => o.markers?.some(m => m.changed)) ? 'objects'
     // a write or read through a pointer is explained best by the arrows; its arithmetic is one click away
-    : calcWorthy(cur) && !['deref-write', 'deref-read', 'ptr-assign', 'ptr-declare', 'malloc', 'free'].includes(scene.op) ? 'calc'
-    // a printf/scanf-family call: how the format turned arguments into text (or text into values)
+    // a printf/scanf-family call is the step's main event: how the format turned arguments into text (or
+    // text into values); arithmetic in its arguments stays one click away in Calculation
     : hasFmt ? 'format'
+    : calcWorthy(cur) && !['deref-write', 'deref-read', 'ptr-assign', 'ptr-declare', 'malloc', 'free'].includes(scene.op) ? 'calc'
     : scene.op === 'loop' && trace ? 'history'
     : hasExpr && scene.op !== 'deref-write' ? 'expression' : 'objects';
   const effective: VizView = view === 'auto' || !available.includes(view) ? autoView : view;
