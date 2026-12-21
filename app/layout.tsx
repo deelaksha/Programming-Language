@@ -1,4 +1,5 @@
 import './globals.css';
+import './studio.css';
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import Shell from '@/components/Shell';

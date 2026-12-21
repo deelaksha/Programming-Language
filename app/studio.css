@@ -1,0 +1,105 @@
+.home .home-hero {
+  display:grid; grid-template-columns:1fr 1.04fr; gap:clamp(24px,4vw,64px);
+  padding:48px 0; text-align:left; border-bottom:1px solid var(--border);
+}
+.intro-copy { display:grid; gap:18px; min-width:0 }
+.studio-label,.bit-top span,.bit-bottom a,.quick-top span,.snippet-bar span,.branch-input a {
+  display:inline-flex; gap:8px; align-items:center;
+}
+.studio-label { color:var(--accent-text); font:600 13px var(--mono); }
+.intro-copy h1 { font-size:clamp(38px,4.3vw,64px); letter-spacing:-.055em; line-height:1.04 }
+.intro-copy em { display:block; font-style:normal; color:var(--accent-text) }
+.intro-copy .lead { font-size:18px; line-height:1.55; max-width:44ch }
+.home .hero-actions { justify-content:flex-start; margin:0; gap:10px }
+.home .search.hero { margin:0 }
+.home .search.hero input { background:var(--surface-2); box-shadow:none; font-size:15px }
+.bit-board,.snippet {
+  color-scheme:dark; color:#edf4ff; background:#101e31;
+  border-radius:18px; overflow:hidden; min-width:0;
+}
+.bit-board {
+  padding:clamp(18px,2.4vw,32px);
+  background:radial-gradient(ellipse at top left,#1b3851,transparent 70%),#0e1b2e;
+  box-shadow:0 16px 32px -20px #081d3a80;
+}
+.bit-top,.bit-bottom,.quick-top,.snippet-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-weight:600 }
+.bit-top div,.demo-switch,.quick-top div { display:flex; gap:4px }
+.bit-board p { margin:12px 0 20px; color:#c7d9e9; font-size:14px }
+.bit-board button,.snippet button { border:1px solid #425771; color:#d8e6f7; background:#22344b; padding:6px 10px; font:600 13px var(--mono); border-radius:8px; box-shadow:none }
+.bit-board button:hover,.snippet button:hover { border-color:#73f0cc; background:#294663 }
+.bit-board button[aria-pressed=true],.snippet button[aria-pressed=true] { background:#76efd0; color:#0b3440; border-color:transparent }
+.bit-line { display:grid; grid-template-columns:34px repeat(4,1fr) 38px; align-items:center; text-align:center; gap:8px; margin:8px 0; font:600 17px var(--mono) }
+.bit-line > span { font-size:14px; color:#b8cde5; text-align:left }
+.bit-line button,.bit-line b { display:grid; place-items:center; font-size:20px; height:46px; min-width:0 }
+.bit-line.answer { padding-top:10px; border-top:1px dashed #425771 }
+.bit-line b { border-radius:8px; color:#aabad0; background:#192b43 }
+.bit-line b.lit { background:#214b53; color:#80ffdb }
+.bit-bottom { margin-top:18px; font:600 18px var(--mono) }
+.bit-bottom strong,.bit-bottom a { color:#80ffdb }
+.bit-bottom a { font:600 14px var(--font-inter),sans-serif }
+.home .course-card:nth-child(3n+2) .cc-icon { background:var(--cpu-soft); color:var(--cpu) }
+.home .course-card:nth-child(3n) .cc-icon { background:var(--data-soft); color:var(--data) }
+.lesson .lsec { padding-top:32px }
+.lesson .lesson-head .summary { font-size:17px; line-height:1.55 }
+.mode-choice { margin-left:auto; color:var(--accent-text); border-color:var(--border) }
+.quick-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px }
+.quick-card,.quick-flow,.branch-demo { border:1px solid var(--border); border-radius:16px; background:var(--surface-2); overflow:hidden }
+.quick-card { padding:18px; line-height:1.65; overflow-wrap:anywhere }
+.quick-top { color:var(--accent-text); font-size:14px; margin-bottom:14px }
+.quick-top button { padding:5px; min-width:34px }
+.quick-top button[aria-pressed=true] { background:var(--accent); color:var(--on-accent) }
+.quick-flow { display:grid; grid-template-columns:repeat(3,1fr); font-size:14px; text-align:center }
+.quick-flow div { padding:20px 4px }
+.quick-flow strong { display:block; font:600 clamp(15px,2vw,21px) var(--mono); margin-top:6px }
+.quick-flow div:last-child { background:var(--accent-soft); color:var(--accent-text) }
+.branch-demo { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(210px,1fr) }
+.branch-demo .snippet { border-radius:0 }
+.snippet-bar,.demo-switch { padding:14px 18px; border-bottom:1px solid #354359; font-size:14px }
+.snippet pre { background:none; color:#eef5ff; margin:0; padding:16px 0; font:14px/1.75 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; border:none }
+.snippet-bar + pre,.demo-switch + pre { padding-inline:18px }
+.snippet pre span { display:block }
+.snippet .executed { color:#81ffdb; background:#20414b; box-shadow:-10px 0 #20414b }
+.branch-input { padding:20px; display:grid; align-content:center; gap:18px; font-size:14px }
+.branch-input label { display:block; font-weight:600 }
+.branch-input label b { float:right; color:var(--accent-text) }
+.branch-input input { display:block; width:100%; margin:12px 0 0; accent-color:var(--accent) }
+.branch-input strong { display:block; font:600 21px var(--mono); margin-top:8px; color:var(--accent-text) }
+.lesson .terms-box { border-bottom:1px solid var(--border); padding:10px 0 }
+.lesson .terms-box summary { margin:0; color:var(--accent-text) }
+.lesson .terms-box[open] summary { margin-bottom:14px }
+.lesson .prose p { font-size:16px; line-height:1.65 }
+@media(max-width:960px) {
+  .home .home-hero { grid-template-columns:minmax(0,1fr); padding:28px 0 }
+  .intro-copy em { display:inline }
+  .home-hero h1 { max-width:none }
+}
+@media(max-width:650px) {
+  .branch-demo { grid-template-columns:minmax(0,1fr) }
+  .mode-choice { margin-left:0 }
+  .bit-line { gap:5px; grid-template-columns:28px repeat(4,1fr) 26px }
+  .bit-top button { padding:5px 7px }
+  .intro-copy .lead { font-size:16px }
+  .home .hero-actions .btn { padding-inline:12px; font-size:14px }
+}
+.sample-pair { display:flex; flex-wrap:wrap; background:#101e31; color:#edf4ff; border-radius:12px; margin-bottom:12px; overflow:hidden }
+.sample-pair pre { flex:2 1 240px; min-width:0; margin:0; background:none; color:inherit; border:none; padding:18px; white-space:pre-wrap; overflow-wrap:anywhere; align-self:center }
+.sample-pair div { flex:1 1 120px; padding:16px; background:#193846; font-size:13px }
+.sample-pair strong { display:block; font:600 18px var(--mono); color:#80ffdb }
+.course-filter { display:flex; gap:12px; flex-wrap:wrap; margin-top:24px }
+.course-filter input { flex:1 1 260px; min-width:0; background:var(--surface-2); padding:12px 16px }
+.course-filter button[aria-pressed=true] { color:var(--accent-text); background:var(--accent-soft) }
+.course-page .lesson-list a { align-items:center }
+/* Navigation rows already have focus, hover and selection states. */
+:is(.tn-lessons, .rail, .parts-list, .lesson-list) li > a:only-child:not(.btn) { text-decoration:none }
+.rail ol a.on { background:var(--accent-soft); border-radius:0 8px 8px 0 }
+.lesson .parts-nav { background:transparent; padding:12px 0; border:none; border-bottom:1px solid var(--border) }
+.lesson .parts-list { display:flex; flex-wrap:wrap; gap:6px; list-style:none; padding:0 }
+.lesson .parts-list a { border:1px solid var(--border); padding:4px 10px; border-radius:8px; font-size:14px }
+.lesson .parts-list a:hover,.lesson .parts-list .here a { background:var(--accent-soft); border-color:var(--accent); color:var(--accent-text) }
+@media(max-width:650px) {
+  .lesson { padding:18px 16px 80px }
+  .lesson .stage-nav { margin-inline:-16px }
+  .lesson .lsec { padding-top:24px }
+  .lesson .lesson-head .summary { font-size:16px }
+  .quick-top button,.bit-top button,.demo-switch button { min-height:38px }
+}

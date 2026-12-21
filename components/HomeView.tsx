@@ -7,6 +7,7 @@ import { lessonById } from '@/content/catalog';
 import { useProgress } from '@/lib/progress';
 import { runC } from '@/lib/cinterp/interp';
 import { SearchBox } from './Shell';
+import BitBoard from './BitBoard';
 import CourseCard from './CourseCard';
 import Icon from './ui/Icon';
 
@@ -57,7 +58,7 @@ function LiveGreeting() {
       <div className="greet-run">
         <div className="small muted">Output</div>
         <pre className="greet-out" id="greet-out" aria-live="polite">{run.output || run.compileError?.message}</pre>
-        <p className="small">Five lines of C. <code>printf</code> prints the text between the quotes; <code>\n</code> ends the line. The first lessons explain every word.</p>
+        <p className="small"><code>printf</code> prints the text. <code>\n</code> starts a new line.</p>
         <Link className="btn" href={`/playground?code=${encodeURIComponent(program)}`}><Icon name="code" size={15} />Step through it in the playground</Link>
       </div>
     </div>
@@ -80,39 +81,40 @@ export default function HomeView() {
   const zero = courseById('fundamentals');
   const first = zero?.lessons[0] ?? COURSE_ORDER[0];
   const cProgram = COURSES.find(c => c.id === 'c')!;
-  const firstSteps = (zero?.lessons ?? []).slice(0, 6);
+
   const n = new Map(COURSES.map((c, i) => [c.id, i + 1]));
 
   return (
     <div className="home">
       <section className="home-hero" aria-labelledby="home-h">
-        <h1 id="home-h">Learn how computers work, one small step at a time</h1>
-        <p className="lead">Start with an everyday task, then write a program and follow what happens inside your computer — down to the memory, the operating system and the hardware.</p>
-        <div className="hero-actions">
-          {cont && contCourse ? <>
-            <Link className="btn primary lg" href={`/learn/${cont.id}`}>Continue · {cont.title.length > 38 ? cont.title.slice(0, 36) + '…' : cont.title}<Icon name="arrowRight" size={16} /></Link>
-            <Link className="btn lg" href="/learn">Choose another course</Link>
-          </> : <>
-            <Link className="btn primary lg" href={`/learn/${first.id}`}>Start from zero<Icon name="arrowRight" size={16} /></Link>
-            <Link className="btn lg" href={`/learn/${cProgram.lessons[0].id}`}>Start with C</Link>
-          </>}
+        <div className="intro-copy">
+          <span className="studio-label"><Icon name="terminal" /> C &amp; systems programming</span>
+          <h1 id="home-h">Learn C by <em>seeing it run.</em></h1>
+          <p className="lead">Change a bit, trace a program, and see what happens in memory. Start with the basics or jump into C.</p>
+          <div className="hero-actions">
+            {cont && contCourse ? <>
+              <Link className="btn primary lg" href={`/learn/${cont.id}`}>Continue · {cont.title.length > 38 ? cont.title.slice(0, 36) + '…' : cont.title}<Icon name="arrowRight" size={16} /></Link>
+              <Link className="btn lg" href="/learn">Choose another course</Link>
+            </> : <>
+              <Link className="btn primary lg" href={`/learn/${first.id}`}>Start from zero<Icon name="arrowRight" size={16} /></Link>
+              <Link className="btn lg" href={`/learn/${cProgram.lessons[0].id}`}>Start with C</Link>
+            </>}
+          </div>
+          {cont && contCourse && <p className="small muted">In {contCourse.title}. <Link href="/my">Your plan and progress</Link></p>}
+          <SearchBox variant="hero" />
         </div>
-        {!cont && firstSteps.length > 0 && (
-          <p className="small muted first-steps">First steps: {firstSteps.map((l, i) => <span key={l.id}>{i ? ' → ' : ''}<Link href={`/learn/${l.id}`}>{l.title}</Link></span>)} · about {firstSteps.reduce((m, l) => m + l.minutes, 0)} minutes</p>
-        )}
-        {cont && contCourse && <p className="small muted">In {contCourse.title}. <Link href="/my">Your plan and progress</Link></p>}
-        <SearchBox variant="hero" />
+        <BitBoard />
       </section>
 
       <section className="home-sec" aria-labelledby="ex-h">
-        <div className="sec-head"><h2 id="ex-h">Your first program</h2>
-          <p>Type your name. The program changes, runs, and prints the greeting — this is what the C course starts with.</p></div>
+        <div className="sec-head"><h2 id="ex-h">Print your first line</h2>
+          <p>Type a name to change the output.</p></div>
         <LiveGreeting />
       </section>
 
       <section className="home-sec" aria-labelledby="paths-h">
         <div className="sec-head"><h2 id="paths-h">Courses</h2>
-          <p>Sixteen courses in order, from what a computer is to the switch ASIC. Start at the top, or jump to what you need: each lesson lists what it builds on.</p></div>
+          <p>Follow the courses in order or pick a topic.</p></div>
         {BANDS.map(([band, blurb, ids]) => {
           const cs = ids.map(id => courseById(id)).filter((c): c is NonNullable<typeof c> => !!c);
           return cs.length ? (

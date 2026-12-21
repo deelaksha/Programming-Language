@@ -1,4 +1,6 @@
 'use client';
+import BitBoard from './BitBoard';
+import BranchDemo from './BranchDemo';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
@@ -233,6 +235,38 @@ function PartsNav({ id }: { id: string }) {
   );
 }
 
+function QuickExample({ lesson }: { lesson: Lesson }) {
+  const { id, program, experiments } = lesson;
+  const [index, setIndex] = useState(0);
+  const [full, setFull] = useState(false);
+  if (/^m3-if\.[1-4]$/.test(id)) return <BranchDemo part={Number(id.slice(-1))} />;
+  if (/^m3-bitwise\.[123]$/.test(id)) return <BitBoard initial={(['&','|','^'] as const)[Number(id.slice(-1))-1]} />;
+  if (id === 'f01') return <div className="quick-flow">
+    {['Input','Instruction','Output'].map((step,i) => <div key={step}>{step}<strong>{['2 and 3','Add (+)','5'][i]}</strong></div>)}
+  </div>;
+  const examples = experiments.filter(item => /^Example\s*\d*:/i.test(item));
+  const choices = examples.length ? examples : experiments;
+  const example = choices[index]?.replace(/^Example\s*\d*:\s*/i, '');
+  // Only split complete statements with explicit output. Leave explanatory prose intact.
+  const sample = example?.match(/^(`[^`]+;`(?:(?: then | and | followed by )`[^`]+;`)*) prints `([^`]+)`\.(.*)$/);
+  const statements = sample?.[1].split(/`(?: then | and | followed by )`/).join('\n').slice(1,-1);
+  const lines = program?.code.trimEnd().split('\n') ?? [];
+  const worked = examples.length > 0;
+  if (program && !worked) return <div className="snippet">
+    <div className="snippet-bar"><span><Icon name="file" /> Example · C</span>
+      {lines.length > 10 && <button aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Collapse' : `All ${lines.length} lines`}</button>}</div>
+    <pre>{full ? program.code : lines.slice(0,10).join('\n') + (lines.length > 10 ? '\n…' : '')}</pre>
+  </div>;
+  return <div className="quick-card">
+    <div className="quick-top"><span><Icon name="flask" /> {worked ? 'Example' : 'Try it'} {index+1} / {choices.length}</span>
+      {choices.length > 1 && <div>{choices.map((_,i) => <button key={i} aria-label={`Show example ${i+1}`} aria-pressed={i === index} onClick={() => setIndex(i)}>{i+1}</button>)}</div>}</div>
+    <div aria-live="polite">{sample ? <>
+      <div className="sample-pair"><pre>{statements}</pre><div>Output<strong>{sample[2]}</strong></div></div>
+      <Rich text={sample[3].trim()} />
+    </> : <Rich text={example ?? lesson.lab?.caption ?? lesson.summary} />}</div>
+  </div>;
+}
+
 export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
   const [answer, setAnswer] = useState('');
@@ -270,7 +304,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const visual = VISUALS[id];
   const flow = FLOWS[id];
   const sections: SectionDef[] = [
-    { id: 'understand', label: 'The idea', icon: 'book', tone: 'idea' },
+    { id: 'understand', label: 'Quick start', icon: 'book', tone: 'idea' },
     ...(lesson.lab || visual || flow ? [{ id: 'visualize', label: 'See it', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
     ...(lesson.program ? [{ id: 'code', label: 'Run it step by step', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
     { id: 'internals', label: 'What happens inside', icon: 'cpu', tone: 'cpu' },
@@ -361,8 +395,8 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               <Icon name="star" size={17} fill={bookmarked} />
             </button>
           </div>
-          <p className="summary">{lesson.summary}</p>
-          <PartsNav id={id} />
+          <p className="summary"><Rich text={lesson.summary} /></p>
+
           <div className="lesson-meta">
             <span className="tag">{lesson.level}</span>
             {cat && <span className="tag" data-tip="Reading plus the example, the exercises and the checks"><Icon name="clock" size={12} />about {cat.minutes} min</span>}
@@ -371,7 +405,27 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             {labCat && (HW_MODEL.has(labCat) || labCat === 'SONiC')
               ? <span className="tag" data-tip={`The lab is a teaching model of ${labCat === 'SONiC' ? 'SONiC switch software' : 'the hardware'}, not data captured from a real device`}>{labCat === 'SONiC' ? 'Educational model' : 'Educational hardware model'}</span> : null}
             {done && <span className="status-pill done"><Icon name="check" size={12} />Completed</span>}
+            <button className="small mode-choice" aria-pressed={guided} onClick={() => update(p => { p.settings.lessonMode = guided ? 'full' : 'guided'; })}>
+              <Icon name="layers" size={14} />{guided ? 'Show whole lesson' : 'One section at a time'}
+            </button>
           </div>
+        </header>
+
+        {guided && <nav className="stage-nav" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
+
+        <Section s={sec('understand')} n={num('understand')} hidden={hide('understand')}>
+          <QuickExample key={id} lesson={lesson} />
+          {(lesson.program || lesson.lab || flow || visual) && <div className="quick-actions">
+            {sections.filter(x => ['code','visualize'].includes(x.id)).map(x =>
+              <a className="btn primary" key={x.id} href={'#'+x.id} onClick={e => { if (guided) { e.preventDefault(); goStage(x.id); } }}>
+                <Icon name={x.icon} />{x.id === 'code' ? 'Step through code' : 'Explore visually'}
+              </a>)}
+          </div>}
+          <details className="terms-box reading">
+            <summary>Full explanation</summary>
+            <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} defs={firstDefs[i]} /></p>)}</div>
+          </details>
+          <PartsNav id={id} />
           {lesson.prerequisites.length > 0 && (
             <p className="builds-on">
               <Icon name="layers" size={14} />Builds on{' '}
@@ -380,14 +434,8 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               {missingPrereqs.length > 0 && <span className="faint"> · {missingPrereqs.length} not completed yet</span>}
             </p>
           )}
-        </header>
-
-        {guided && <nav className="stage-nav" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
-
-        <Section s={sec('understand')} n={num('understand')} hidden={hide('understand')}>
-          <div className="prose">{lesson.intro.map((p, i) => <p key={i} className={i === 0 ? 'first' : undefined}><Rich text={p} defs={firstDefs[i]} /></p>)}</div>
           {lesson.terms && (
-            <details className="terms-box" open>
+            <details className="terms-box">
               <summary>Key terms ({lesson.terms.length})</summary>
               <dl className="terms">
                 {lesson.terms.map(t => <div key={t.term} style={{ display: 'contents' }}><dt>{t.term}</dt><dd><Rich text={t.meaning} /></dd></div>)}
