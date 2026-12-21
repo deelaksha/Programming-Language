@@ -132,7 +132,8 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 p { margin: 0 0 12px; }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-code, pre, kbd, .mono { font-family: var(--mono); }
+code, pre, kbd, textarea, .mono { font-family: var(--mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+.end-note { margin-bottom: var(--s3); }
 code { background: var(--surface-2); border: 1px solid var(--border); padding: 0 5px; border-radius: 5px; font-size: .88em; color: var(--text); }
 /* long identifiers (Redis keys, kernel symbols) wrap instead of widening the page; block listings scroll */
 code:not(.code-block) { overflow-wrap: anywhere; }

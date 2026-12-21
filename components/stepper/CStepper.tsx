@@ -392,6 +392,15 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const ptrScene = useMemo(() => cur ? buildScene({ before: prev, after: cur, line: execLine, lines, real: execMode === 'real', everyPointer: true }) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cur, prev, execLine, code, execMode]);
+  // after the program ends its frames are gone: keep showing the last step that still had objects in memory
+  const lastLive = useMemo(() => {
+    if (cur?.kind !== 'end') return -1;
+    for (let i = idx - 1; i > 0; i--) if (snaps[i].frames.length || snaps[i].globals.length) return i;
+    return -1;
+  }, [cur, idx, snaps]);
+  const lastScene = useMemo(() => lastLive > 0 ? buildScene({ before: snaps[lastLive - 1], after: snaps[lastLive], line: snaps[lastLive].line, lines, real: execMode === 'real' }) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lastLive, snaps, code, execMode]);
   const traceLines = useMemo(() => code.split('\n'), [code]);
   const trace = useMemo(() => ({ snaps, idx, lines: traceLines }), [snaps, idx, traceLines]);
   const nextScene = useMemo(() => {
@@ -611,6 +620,11 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                 <div className="small muted" style={{ marginTop: 4 }}>Press Edit, fix it, and run again.</div></div></div>
             )}
             {!ce && cur && tab === 'visual' && (
+              lastScene ? <>
+                <div className="callout ok end-note" role="status"><Icon name="check" /><div><b>The program has finished</b>{typeof result?.exitCode === 'number' ? ` with exit status ${result.exitCode}` : ''}. Its stack frames are gone; below is the last state of memory, at line {snaps[lastLive].line}. Press <kbd>←</kbd> to step back through the run.</div></div>
+                <VisualCanvas scene={lastScene} beginner={!advanced} stepKey={`${ranCode?.length ?? 0}-${idx}-last`} frameNames={snaps[lastLive].frames.length > 1}
+                  trace={{ snaps, idx: lastLive, lines: traceLines }} />
+              </> :
               <VisualCanvas scene={scene} pointers={ptrScene} next={nextScene} beginner={!advanced} stepKey={`${ranCode?.length ?? 0}-${idx}`}
                 onNext={idx < last ? stepInto : undefined} frameNames={cur.frames.length > 1} trace={trace} />
             )}
