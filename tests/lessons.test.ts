@@ -57,7 +57,8 @@ for (const l of ready) {
   } else if (l.debug.code) {
     test(`lesson ${l.id}: debug program parses`, () => {
       const r = runC(l.debug.code!);
-      if (l.id === 'm3-first') assert.ok(r.compileError, 'intended compile error');
+      // a "find the compile error" exercise says so in its brief, and then must not compile
+      if (/does not compile/i.test(l.debug.brief)) assert.ok(r.compileError, 'intended compile error');
       else assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
     });
   }

@@ -75,3 +75,9 @@ test('64-bit values beyond 2^53 are exact', () => {
   const ok = runC(`#include <stdio.h>\nint main(void) {\n    unsigned long long h = 9007199254740993ULL;\n    printf("%llu %llx\\n", h, h + 1);\n    return 0;\n}\n`);
   assert.equal(ok.output, '9007199254740993 20000000000002\n');
 });
+
+test('string literals hold UTF-8 bytes, and the output is shown as UTF-8 text (as with gcc)', () => {
+  const r = runC('#include <stdio.h>\n#include <string.h>\nint main(void) {\n    const char *s = "Aé€";\n    printf("%zu %s\\n", strlen(s), s);\n    printf("%02x %02x\\n", (unsigned char)s[1], (unsigned char)s[2]);\n    printf("\\xff|\\n");\n    return 0;\n}\n');
+  assert.equal(r.compileError, undefined);
+  assert.equal(r.output.split('\n').slice(0, 2).join('\n'), '6 Aé€\nc3 a9');
+});

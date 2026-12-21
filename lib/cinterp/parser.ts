@@ -290,7 +290,11 @@ export function lex(src: string, predefined: Map<string, Macro> = new Map()): Le
       while (i < n && src[i] !== '"') {
         if (src[i] === '\n') throw new CompileError(line, 'missing terminating " character');
         if (src[i] === '\\') { i++; s += String.fromCharCode(readEscape()); }
-        else s += src[i++];
+        else {
+          // the source is UTF-8, as gcc reads it: a non-ASCII character is stored as its UTF-8 bytes (one JS char per byte)
+          const cp = src.codePointAt(i)!; const ch = String.fromCodePoint(cp); i += ch.length;
+          s += cp < 0x80 ? ch : String.fromCharCode(...new TextEncoder().encode(ch));
+        }
       }
       i++;
       raw.push({ k: 'str', v: s, line, pos: start, end: i });

@@ -9,6 +9,9 @@ import { parse, CompileError, Expr, Stmt, Decl, Init, FuncDef, Program } from '.
 import { shortest, floatBits, bitsToFloat } from './float';
 import { formatPrintf, scanInput, printfView, scanView, xfFromDouble, xfToDouble, xfFromText, FArg, ScanResult, XF } from './format';
 import { ldAdd, ldSub, ldMul, ldDiv, ldCmp, ldNeg, ldIsZero, ldFromInt, ldFromDouble, ldToDouble, ldToFloat, ldTrunc, ldToX87, ldFromX87, ldShortest } from './ldouble';
+
+// The program writes bytes (one JS char per byte); the terminal shows them as UTF-8 text, as a real terminal does.
+const utf8 = (bytes: string) => /[\x80-\xff]/.test(bytes) ? new TextDecoder().decode(Uint8Array.from(bytes, c => c.charCodeAt(0) & 0xff)) : bytes;
 import { check } from './sema';
 
 const RODATA = 0x00402000, DATA = 0x00404000, BSS = 0x00405000, REGION = 0x1000;
@@ -372,7 +375,7 @@ export class Interpreter {
     this.snaps.push({
       step: this.snaps.length, line, kind, func: fr ? fr.func : '(startup)',
       caller: this.frames.length > 1 ? this.frames[this.frames.length - 2].func : null,
-      depth: this.frames.length, explanation, frames, globals, output: this.out,
+      depth: this.frames.length, explanation, frames, globals, output: utf8(this.out),
       changed: [...this.dirty], warnings: [...this.warnings], error,
       ...(evals.length ? { evals } : {}),
       ...(this.fmtViews.length ? { fmt: this.fmtViews.splice(0) } : {}),
@@ -1426,7 +1429,7 @@ export class Interpreter {
         this.snap('error', this.curLine, 'Execution stopped by the simulator.', `Step limit reached (${MAX_STEPS} steps). The program may contain an infinite loop — check that the loop condition can become false.`);
       } else throw err;
     }
-    return { ok: true, snapshots: this.snaps, output: this.out, exitCode, allWarnings: this.allWarnings };
+    return { ok: true, snapshots: this.snaps, output: utf8(this.out), exitCode, allWarnings: this.allWarnings };
   }
 }
 

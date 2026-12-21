@@ -1,4 +1,4 @@
-import { Lesson } from '../lib/lesson-types';
+import { Lesson } from '../../lib/lesson-types';
 
 const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['level'] }): Lesson =>
   ({ level: 'beginner', ...l, module: 3, status: 'ready' });
