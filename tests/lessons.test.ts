@@ -12,12 +12,12 @@ import { DEBUG_EXPECT } from './debug-expect';
 const hasGcc = spawnSync('gcc', ['--version']).status === 0;
 const ready = allLessons().filter(l => l.status === 'ready');
 
-function gccRun(code: string): string {
+function gccRun(code: string, stdin = ''): string {
   const dir = mkdtempSync(join(tmpdir(), 'b2h-'));
   try {
     writeFileSync(join(dir, 'p.c'), code);
     execFileSync('gcc', ['-std=gnu17', '-w', '-O0', '-o', join(dir, 'p'), join(dir, 'p.c')]);
-    const r = spawnSync(join(dir, 'p'), { timeout: 5000 });
+    const r = spawnSync(join(dir, 'p'), { timeout: 5000, input: stdin });
     return r.stdout.toString();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -40,11 +40,11 @@ for (const l of ready) {
     });
   } else if (l.program) {
     test(`lesson ${l.id}: program runs and matches gcc`, { skip: !hasGcc }, () => {
-      const r = runC(l.program!.code);
+      const r = runC(l.program!.code, { stdin: l.program!.stdin ?? '' });
       assert.equal(r.compileError, undefined, JSON.stringify(r.compileError));
       assert.equal(r.snapshots.at(-1)!.error, undefined, r.snapshots.at(-1)!.error);
       // programs that print addresses (%p) cannot match a real run
-      if (!l.program!.code.includes('%p')) assert.equal(r.output, gccRun(l.program!.code));
+      if (!l.program!.code.includes('%p')) assert.equal(r.output, gccRun(l.program!.code, l.program!.stdin ?? ''));
     });
   }
   if (l.debug.code && l.debug.realOnly) {

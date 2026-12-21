@@ -58,6 +58,38 @@ import { parts as p_m3_ub } from './m3-ub';
 import { parts as p_m3_union } from './m3-union';
 import { m3VarsParts as p_m3_vars } from './m3-vars';
 import { parts as p_m3_while } from './m3-while';
+import { parts as p_m5_addrof } from './m5-addrof';
+import { parts as p_m5_align } from './m5-align';
+import { parts as p_m5_allocator } from './m5-allocator';
+import { parts as p_m5_arrays } from './m5-arrays';
+import { parts as p_m5_frames } from './m5-frames';
+import { parts as p_m5_heapbugs } from './m5-heapbugs';
+import { parts as p_m5_lifetime } from './m5-lifetime';
+import { parts as p_m5_malloc } from './m5-malloc';
+import { parts as p_m5_objrep } from './m5-objrep';
+import { parts as p_m5_overflow } from './m5-overflow';
+import { parts as p_m5_ptrarith } from './m5-ptrarith';
+import { parts as p_m5_ptrdecl } from './m5-ptrdecl';
+import { parts as p_m5_segments } from './m5-segments';
+import { parts as p_m5_strstruct } from './m5-strstruct';
+import { parts as p_m5_virtual } from './m5-virtual';
+import { parts as p_m5_voidnull } from './m5-voidnull';
+import { parts as p_m6_ctype } from './m6-ctype';
+import { parts as p_m6_errno_assert } from './m6-errno-assert';
+import { parts as p_m6_format } from './m6-format';
+import { parts as p_m6_impl_atoi } from './m6-impl-atoi';
+import { parts as p_m6_impl_mem } from './m6-impl-mem';
+import { parts as p_m6_impl_str } from './m6-impl-str';
+import { parts as p_m6_limits } from './m6-limits';
+import { parts as p_m6_math } from './m6-math';
+import { parts as p_m6_misc_headers } from './m6-misc-headers';
+import { parts as p_m6_sort_search } from './m6-sort-search';
+import { parts as p_m6_stdatomic } from './m6-stdatomic';
+import { parts as p_m6_stdint } from './m6-stdint';
+import { parts as p_m6_stdio } from './m6-stdio';
+import { parts as p_m6_stdlib } from './m6-stdlib';
+import { parts as p_m6_string } from './m6-string';
+import { parts as p_m6_time_signal } from './m6-time-signal';
 
 // Lessons split into short parts (CURRICULUM_RESTRUCTURING.md, section 9): parent lesson id -> its parts, in order.
 // The parent stays as the overview; the curriculum places the parts straight after it.
@@ -120,4 +152,36 @@ export const PARTS: Record<string, Lesson[]> = {
   'm3-union': p_m3_union,
   'm3-vars': p_m3_vars,
   'm3-while': p_m3_while,
+  'm5-addrof': p_m5_addrof,
+  'm5-align': p_m5_align,
+  'm5-allocator': p_m5_allocator,
+  'm5-arrays': p_m5_arrays,
+  'm5-frames': p_m5_frames,
+  'm5-heapbugs': p_m5_heapbugs,
+  'm5-lifetime': p_m5_lifetime,
+  'm5-malloc': p_m5_malloc,
+  'm5-objrep': p_m5_objrep,
+  'm5-overflow': p_m5_overflow,
+  'm5-ptrarith': p_m5_ptrarith,
+  'm5-ptrdecl': p_m5_ptrdecl,
+  'm5-segments': p_m5_segments,
+  'm5-strstruct': p_m5_strstruct,
+  'm5-virtual': p_m5_virtual,
+  'm5-voidnull': p_m5_voidnull,
+  'm6-ctype': p_m6_ctype,
+  'm6-errno-assert': p_m6_errno_assert,
+  'm6-format': p_m6_format,
+  'm6-impl-atoi': p_m6_impl_atoi,
+  'm6-impl-mem': p_m6_impl_mem,
+  'm6-impl-str': p_m6_impl_str,
+  'm6-limits': p_m6_limits,
+  'm6-math': p_m6_math,
+  'm6-misc-headers': p_m6_misc_headers,
+  'm6-sort-search': p_m6_sort_search,
+  'm6-stdatomic': p_m6_stdatomic,
+  'm6-stdint': p_m6_stdint,
+  'm6-stdio': p_m6_stdio,
+  'm6-stdlib': p_m6_stdlib,
+  'm6-string': p_m6_string,
+  'm6-time-signal': p_m6_time_signal,
 };

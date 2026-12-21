@@ -84,10 +84,11 @@ async function main() {
       else if (strict.status !== 0) bad(id, `program exits with status ${strict.status}`);
       else if (!strict.out.length) bad(id, 'program prints nothing');
       if (!l.program!.realOnly) {
-        const r = runC(code);
+        const stdin = l.program!.stdin ?? '';
+        const r = runC(code, { stdin });
         if (r.compileError) bad(id, `simulator cannot run the program: ${JSON.stringify(r.compileError)} (make it simpler, or set realOnly: true)`);
         else if (r.snapshots.at(-1)?.error) bad(id, `simulator error: ${r.snapshots.at(-1)!.error}`);
-        else if (!code.includes('%p') && strict.ok && r.output !== gcc(code, ['-std=gnu17', '-w', '-O0']).out) bad(id, `simulator output differs from gcc:\n--- simulator\n${r.output}\n--- gcc\n${strict.out}`);
+        else if (!code.includes('%p') && strict.ok && r.output !== gcc(code, ['-std=gnu17', '-w', '-O0'], stdin).out) bad(id, `simulator output differs from gcc:\n--- simulator\n${r.output}\n--- gcc\n${strict.out}`);
         const warn = r.snapshots.flatMap(s => s.warnings ?? [])[0];
         if (warn) bad(id, `simulator warning: ${warn}`);
       }

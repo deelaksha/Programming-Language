@@ -193,6 +193,10 @@ export class Interpreter {
     for (let i = this.objs.length - 1; i >= 0; i--) { const o = this.objs[i]; if (addr >= o.addr && addr < o.addr + Math.max(1, o.size)) return o; }
     return undefined;
   }
+  /** Both addresses lie in one object, counting its one-past-the-end address (C17 6.5.6p9, 6.5.8p5). */
+  private sameObject(x: number, y: number): boolean {
+    return this.objs.some(o => x >= o.addr && x <= o.addr + o.size && y >= o.addr && y <= o.addr + o.size);
+  }
   private checkAccess(addr: number, size: number, write: boolean) {
     const reg = this.regionOf(addr);
     if (addr === 0) throw new RuntimeError(this.curLine, 'Segmentation fault (simulated): dereferenced a NULL pointer. Address 0 is never mapped, so the CPU raises a page fault and the kernel sends SIGSEGV.');
@@ -539,8 +543,7 @@ export class Interpreter {
       if (op === '+' || op === '-') {
         if (isPtr(a.t) && isPtr(b.t) && op === '-') {
           const es = BigInt(Math.max(1, sizeOf(target(a.t))));
-          const oa = this.objNear(addrOf(a.v)), ob = this.objNear(addrOf(b.v));
-          if (oa !== ob) this.warn(`'${e.src}': subtracting pointers into different objects is undefined behavior (C17 6.5.6).`);
+          if (!this.sameObject(addrOf(a.v), addrOf(b.v))) this.warn(`'${e.src}': subtracting pointers into different objects is undefined behavior (C17 6.5.6).`);
           this.note(`pointer subtraction: (${hex(big(a.v))} − ${hex(big(b.v))}) / ${es} bytes per element = ${(big(a.v) - big(b.v)) / es} elements`);
           return { t: T.long, v: (big(a.v) - big(b.v)) / es };
         }
@@ -556,7 +559,7 @@ export class Interpreter {
         return { t: p.t, v: r };
       }
       if (['==', '!=', '<', '>', '<=', '>='].includes(op)) {
-        if (!['==', '!='].includes(op) && isPtr(a.t) && isPtr(b.t) && this.objNear(addrOf(a.v)) !== this.objNear(addrOf(b.v))) this.warn(`'${e.src}': ordering pointers into different objects is undefined behavior (C17 6.5.8).`);
+        if (!['==', '!='].includes(op) && isPtr(a.t) && isPtr(b.t) && !this.sameObject(addrOf(a.v), addrOf(b.v))) this.warn(`'${e.src}': ordering pointers into different objects is undefined behavior (C17 6.5.8).`);
         return { t: T.int, v: cmp(op, big(a.v), big(b.v)) ? 1n : 0n };
       }
       throw new RuntimeError(e.line, `invalid operands to binary ${op} (have '${typeName(a.t)}' and '${typeName(b.t)}')`);

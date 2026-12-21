@@ -57,7 +57,9 @@ const READY = readyLessons();
 const byId = new Map(READY.map(l => [l.id, l]));
 
 export const COURSES: Course[] = DEFS.map(d => {
-  const lessons = d.take.flatMap(t => typeof t === 'number' ? MODULES.find(m => m.n === t)!.lessons.filter(l => l.status === 'ready') : [byId.get(t)!]).filter(Boolean);
+  // a lesson named by id brings its parts ("<id>.1", "<id>.2", …) with it, straight after it
+  const withParts = (id: string) => [byId.get(id)!, ...readyLessons().filter(l => l.id.startsWith(id + '.') && /^\d+$/.test(l.id.slice(id.length + 1)))];
+  const lessons = d.take.flatMap(t => typeof t === 'number' ? MODULES.find(m => m.n === t)!.lessons.filter(l => l.status === 'ready') : withParts(t)).filter(Boolean);
   const starts = d.groups.map(([, first]) => lessons.findIndex(l => l.id === first));
   const groups = d.groups.map(([title], i) => ({ title, lessons: lessons.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : lessons.length) }));
   return { id: d.id, title: d.title, icon: d.icon, blurb: d.blurb, groups, lessons };

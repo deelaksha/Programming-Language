@@ -81,3 +81,11 @@ test('string literals hold UTF-8 bytes, and the output is shown as UTF-8 text (a
   assert.equal(r.compileError, undefined);
   assert.equal(r.output.split('\n').slice(0, 2).join('\n'), '6 Aé€\nc3 a9');
 });
+
+test('a one-past-the-end pointer belongs to its array: < and - against it are valid, across arrays they warn', () => {
+  const warnings = (src: string) => [...new Set(runC(src).snapshots.flatMap(s => s.warnings ?? []))];
+  const ok = warnings('#include <stdio.h>\n#include <stddef.h>\nint main(void) {\n    int a[4] = {1, 2, 3, 4}, s = 0;\n    int *end = a + 4;\n    for (int *q = a; q < end; q++) s += *q;\n    ptrdiff_t n = end - a;\n    printf("%d %td\\n", s, n);\n    return 0;\n}\n');
+  assert.deepEqual(ok, []);
+  const bad = warnings('#include <stdio.h>\nint main(void) {\n    int a[2] = {1, 2}, b[2] = {3, 4};\n    printf("%d\\n", &b[0] < &a[1]);\n    return 0;\n}\n');
+  assert.ok(bad.some(w => /different objects/.test(w)), JSON.stringify(bad));
+});
