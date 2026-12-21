@@ -5,10 +5,13 @@ import Shell from '@/components/Shell';
 import { REFERENCE } from '@/content/reference';
 
 // Self-hosted at build time by next/font: no request to Google from the learner's browser.
+import { SITE_URL } from '@/lib/site';
+
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'Binary to Hardware — C & Systems Programming Lab',
   description: 'Interactive laboratory: binary, C, memory, OS, kernel, drivers, networking and ASICs.',
 };

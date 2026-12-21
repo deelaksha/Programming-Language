@@ -9,6 +9,19 @@ import Icon from './ui/Icon';
  * The whole system as one chain of layers, electricity → SONiC. The current lesson's layer is
  * highlighted; every layer links to its first lesson and shows how much of it is completed.
  */
+/** On the map page: a way back to where the learner was, so exploring the map never loses their place. */
+export function ReturnToPlan() {
+  const prog = useProgress();
+  const ready = readyLessons();
+  const last = prog.recent.map(id => ready.find(l => l.id === id)).find(l => l && !prog.completed[l.id]);
+  return (
+    <p className="am-return small">
+      {last ? <>You were on <Link href={`/learn/${last.id}`}><b>{last.title}</b></Link>. </> : null}
+      <Link href={last ? `/learn/${last.id}` : '/learn'}>{last ? 'Return to it' : 'Choose where to start'}</Link>{' · '}<Link href="/my">My learning plan</Link>
+    </p>
+  );
+}
+
 export default function ArchMap({ current, detailed = false }: { current?: string; detailed?: boolean }) {
   const prog = useProgress();
   const ready = readyLessons();
@@ -32,6 +45,12 @@ export default function ArchMap({ current, detailed = false }: { current?: strin
                   <small className="am-p">{done}/{ls.length} lessons</small></span>
                 {here && <span className="am-here">you are here</span>}
               </Link>
+              {detailed && ls.length > 0 && (
+                <details className="am-preview">
+                  <summary className="small">Preview this layer ({ls.length} lessons)</summary>
+                  <ul className="small">{ls.map(l => <li key={l.id}><Link href={`/learn/${l.id}`}>{prog.completed[l.id] ? '✓ ' : ''}{l.title}</Link></li>)}</ul>
+                </details>
+              )}
               {i < LAYERS.length - 1 && <Icon name="chevronRight" size={14} className="am-arrow" />}
             </li>
           );

@@ -1,6 +1,7 @@
 // The complete 16-module curriculum. Built lessons come from module files; everything else is
 // listed as PLANNED with its target stage, and is never shown as complete or as having content.
 import { Lesson, ModuleDef } from '../lib/lesson-types';
+import { module0 } from './module0';
 import { module1 } from './module1';
 import { module3 } from './module3';
 import { module3b } from './module3b';
@@ -28,6 +29,7 @@ import { module16 } from './module16';
 interface Plan { n: number; title: string; stage: number; blurb: string; topics: string[] }
 
 const PLANS: Plan[] = [
+  { n: 0, title: 'Computer and programming fundamentals', stage: 1, blurb: 'What a computer, a program, a compiler and an operating system are — before any code.', topics: [] },
   { n: 1, title: 'Binary and digital fundamentals', stage: 1, blurb: 'Bits, number systems, two\'s complement, encodings, logic gates and bit masks.', topics: [] },
   { n: 2, title: 'Digital electronics and computer architecture', stage: 2, blurb: 'From transistors to a CPU executing instructions.', topics: [] },
   { n: 3, title: 'C programming from absolute beginner', stage: 2, blurb: 'Every language construct, each with a stepped program. Lessons that use structs, unions, enums and floating point run for real (gcc + gdb in a sandbox).', topics: [] },
@@ -47,7 +49,7 @@ const PLANS: Plan[] = [
 ];
 
 const BUILT: Record<number, Lesson[]> = {
-  1: module1, 2: module2, 3: [...module3, ...module3b, ...module3c], 4: module4, 5: module5, 6: module6,
+  0: module0, 1: module1, 2: module2, 3: [...module3, ...module3b, ...module3c], 4: module4, 5: module5, 6: module6,
   7: [...module7a, ...module7rec, ...module7b, ...module7c, ...module7d],
   8: module8, 9: module9, 10: module10, 11: module11, 12: module12, 13: module13, 14: module14, 15: module15, 16: module16,
 };

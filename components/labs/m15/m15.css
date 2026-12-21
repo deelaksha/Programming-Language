@@ -1,6 +1,11 @@
 /* Module 15 labs: switch pipeline, TCAM, queues/scheduler, CoPP. Every class starts with .m15- */
 .m15-row { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
-.m15-scroll { overflow-x: auto; max-width: 100%; }
+.m15-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
+.m15-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.m15-trace ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.m15-trace li[aria-current] { font-weight: 600; }
+/* narrow screens: the pipeline picture shrinks before it scrolls */
+@media (max-width: 640px) { .m15-pl { min-width: 480px; } }
 .m15-panel { border: 1px solid var(--border); border-radius: var(--r); padding: 6px 10px; background: var(--surface); min-width: 0; }
 .m15-panel > summary { cursor: pointer; color: var(--text-2); }
 .m15-panel[open] > summary { margin-bottom: var(--s2); }

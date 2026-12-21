@@ -58,7 +58,12 @@ int main(void) {
       rootCause: '%d tells printf to read an int (32 bits). Passing an int64_t is undefined behavior; on x86-64 printf reads the low 32 bits of the register, 5000000000 mod 2³² = 705032704. gcc warns: format \'%d\' expects argument of type \'int\'.',
       fix: 'printf("%" PRId64 "\\n", bytes); with #include <inttypes.h>.',
     },
-    quiz: [{ q: 'Which header defines PRIu32?', options: ['<inttypes.h>', '<stdint.h>', '<stdio.h>', '<limits.h>'], answer: 0, explain: '<inttypes.h> includes <stdint.h> and adds the printf/scanf macros.' }],
+    quiz: [
+      { q: 'Which header defines PRIu32?', options: ['<inttypes.h>', '<stdint.h>', '<stdio.h>', '<limits.h>'], answer: 0, explain: '<inttypes.h> includes <stdint.h> and adds the printf/scanf macros.' },
+      { q: 'What does this print?', code: 'uint16_t a = 65535;\na = a + 1;\nprintf("%u\\n", (unsigned)a);', options: ['0', '65536', '65535', '-1'], answer: 0, explain: 'uint16_t is exactly 16 bits on every platform that has it, so 65536 does not fit and the stored value wraps to 65536 mod 2¹⁶ = 0. It does not stop at 65535.' },
+      { q: 'On x86-64 Linux with glibc, what string does PRId64 expand to?', options: ['"ld"', '"lld"', '"d"', '"I64d"'], answer: 0, explain: 'There int64_t is a typedef for long, so the format is "%ld". On 32-bit platforms it is long long and PRId64 is "lld" — the macro exists so your source code does not have to know which.' },
+      { q: 'Why does an IPv4 header struct use uint32_t instead of unsigned long for the address field?', options: ['unsigned long is 8 bytes on x86-64 Linux, but uint32_t is exactly 4 bytes wherever it exists', 'uint32_t is always faster than unsigned long', 'printf cannot print unsigned long', 'uint32_t can hold negative addresses'], answer: 0, explain: 'The address is exactly 32 bits on the wire. unsigned long is only guaranteed to be at least 32 bits, and on LP64 Linux it is 64, which would make the struct the wrong size.' },
+    ],
     practical: { task: 'Run the program. What is sizeof(int64_t)?', accept: ['8'], hint: 'The first output line.', explain: '64 bits = 8 bytes.' },
   }),
 
@@ -108,7 +113,12 @@ int main(void) {
       rootCause: 'Postfix ++ binds tighter than unary *, so *p++ means *(p++): it moves the POINTER to counts[1] and reads (and discards) counts[0]. gcc warns "value computed is not used".',
       fix: '(*p)++; increments the value that p points to.',
     },
-    quiz: [{ q: 'What is 1 << 2 + 1?', options: ['8', '5', '6', '3'], answer: 0, explain: '+ binds tighter: 1 << 3 = 8.' }, { q: 'x = y = 7 is grouped as…', options: ['x = (y = 7)', '(x = y) = 7'], answer: 0, explain: 'Assignment is right-associative.' }],
+    quiz: [
+      { q: 'What is 1 << 2 + 1?', options: ['8', '5', '6', '3'], answer: 0, explain: '+ binds tighter: 1 << 3 = 8.' },
+      { q: 'x = y = 7 is grouped as…', options: ['x = (y = 7)', '(x = y) = 7'], answer: 0, explain: 'Assignment is right-associative.' },
+      { q: 'What does this print?', code: 'int counts[2] = {5, 7};\nint *p = counts;\nint v = *p++;\nprintf("%d %d\\n", v, *p);', options: ['5 7', '6 5', '6 7', '7 7'], answer: 0, explain: 'Postfix ++ binds tighter than *, so *p++ is *(p++): it reads counts[0] (5) and then moves p to counts[1] (7). Nothing is incremented in the array; "6" would need (*p)++.' },
+      { q: 'How does C group `x & 1 == 0`?', options: ['x & (1 == 0), which is always 0', '(x & 1) == 0, true when x is even', '(x & 1) == 0, true when x is odd', 'It is a syntax error'], answer: 0, explain: '== binds tighter than &, so 1 == 0 is computed first (0) and x & 0 is always 0. gcc -Wall warns "suggest parentheses around comparison in operand of &". Write (x & 1) == 0.' },
+    ],
     practical: { task: 'Run the program. What value does r4 have?', accept: ['0'], hint: 'flags & (4 == 4) = 6 & 1', explain: '6 & 1 = 0.' },
   }),
 
@@ -158,7 +168,12 @@ int main(void) {
       rootCause: '0.29 has no exact binary representation, so price * 100 is 28.999999999999996. The cast truncates toward zero, giving 28.',
       fix: 'Round instead of truncating: (int)(price * 100 + 0.5) for positive values (or lround from <math.h>), or store money as integer cents from the start.',
     },
-    quiz: [{ q: 'double r = 7 / 2; What is r?', options: ['3.0', '3.5', '4.0', 'compile error'], answer: 0, explain: '7 / 2 is integer division (3); then 3 is converted to 3.0.' }],
+    quiz: [
+      { q: 'double r = 7 / 2; What is r?', options: ['3.0', '3.5', '4.0', 'compile error'], answer: 0, explain: '7 / 2 is integer division (3); then 3 is converted to 3.0.' },
+      { q: 'What does this print?', code: 'printf("%d %d\\n", (int)2.5, (int)-2.5);', options: ['2 -2', '3 -3', '2 -3', '3 -2'], answer: 0, explain: 'Conversion to int truncates toward zero: the fraction is simply dropped, for negative values too. "2 -3" is rounding DOWN (floor), and "3 -3" is rounding away from zero; a cast does neither.' },
+      { q: 'What does this print?', code: 'int total = 7, count = 2;\ndouble avg = (double)(total / count);\nprintf("%.1f\\n", avg);', options: ['3.0', '3.5', '4.0', '3'], answer: 0, explain: 'The parentheses make the integer division happen first (7 / 2 = 3), and only then is 3 converted to 3.0. Cast an operand instead: (double)total / count gives 3.5.' },
+      { q: 'With gcc on x86-64, `unsigned int u = 3000000000u; int s = (int)u;` What happens?', options: ['Implementation-defined result; gcc documents modulo 2³², giving −1294967296', 'Undefined behavior', 's saturates to INT_MAX (2147483647)', 'Compile error'], answer: 0, explain: 'Converting an out-of-range value to a SIGNED integer type is implementation-defined (not undefined), and gcc reduces it modulo 2³²: 3000000000 − 4294967296 = −1294967296. C never saturates integer conversions.' },
+    ],
     practical: { task: 'What is (int)-3.99 ?', accept: ['-3'], hint: 'Truncation is toward zero.', explain: 'The fraction is dropped: −3.' },
   }),
 
@@ -221,7 +236,12 @@ done:
       rootCause: 'The goto jumps over "int value = 42;", so value exists (its storage is in the frame) but was never initialized. Reading it is undefined behavior; the value is whatever was on the stack.',
       fix: 'Never jump over an initialization that is used later: declare and initialize value before the goto.',
     },
-    quiz: [{ q: 'In the cleanup pattern, labels are released in which order?', options: ['Reverse order of acquisition', 'Same order as acquisition', 'Any order'], answer: 0, explain: 'The last thing acquired is the first released, like a stack.' }],
+    quiz: [
+      { q: 'In the cleanup pattern, labels are released in which order?', options: ['Reverse order of acquisition', 'Same order as acquisition', 'Any order'], answer: 0, explain: 'The last thing acquired is the first released, like a stack.' },
+      { q: 'In the lesson program, setup(3) fails at the third allocation. Which frees run?', options: ['free(b) then free(a)', 'free(c), free(b), then free(a)', 'Only free(a)', 'None — it returns at once'], answer: 0, explain: 'goto free_b jumps past free(c) and then falls through the free_b: and free_a: labels, so b and a are released in reverse order. Labels are only jump targets: execution runs straight through them.' },
+      { q: 'A goto jumps over `int value = 42;`, and the code after the label prints value. What happens in C?', options: ['It compiles, but value is uninitialized, so reading it is undefined behavior', 'It prints 42', 'It prints 0', 'It never compiles: C forbids jumping past a declaration'], answer: 0, explain: 'C (unlike C++) allows the jump, so the storage exists but the initialization never ran. The printed number is indeterminate, and gcc -O2 warns that value is used uninitialized.' },
+      { q: 'Why does Linux kernel code use goto for error cleanup instead of deeply nested ifs?', options: ['There is one exit path, and each label releases exactly what was acquired before the failure', 'goto runs faster than return', 'C has no other way to call free', 'goto automatically frees memory'], answer: 0, explain: 'The labels are stacked in reverse order of acquisition, so jumping to the right one unwinds precisely the finished steps. goto does nothing automatic: the free calls are still written by hand.' },
+    ],
     practical: { task: 'Run the program. What does setup(2) return?', accept: ['-1'], hint: 'rc stays −1 on the error path.', explain: 'It jumps to free_a with rc still −1.' },
   }),
 
@@ -279,7 +299,12 @@ int limit = 20;
       rootCause: 'limit is defined twice with initializers in the same file: "redefinition of \'limit\'". Across files the linker reports "multiple definition of \'limit\'".',
       fix: 'Keep one definition; use extern int limit; everywhere else (normally in a header).',
     },
-    quiz: [{ q: 'A function declared static at file scope can be called from…', options: ['only its own .c file', 'any .c file', 'only main'], answer: 0, explain: 'static gives internal linkage.' }],
+    quiz: [
+      { q: 'A function declared static at file scope can be called from…', options: ['only its own .c file', 'any .c file', 'only main'], answer: 0, explain: 'static gives internal linkage.' },
+      { q: 'What does `extern int counter;` at file scope do?', options: ['Declares counter without creating storage; one definition must exist somewhere', 'Creates counter and sets it to 0', 'Makes counter private to this file', 'Gives every file its own copy of counter'], answer: 0, explain: 'extern only announces the name and type. If no file defines counter, the link fails with "undefined reference". Making a name private is what static does.' },
+      { q: 'a.c and b.c both contain `int limit = 10;` at file scope and are linked into one program. What happens?', options: ['The linker reports a multiple definition of limit', 'Each file silently gets its own limit', 'The definition in the later file wins', 'The compiler merges them because the values are equal'], answer: 0, explain: 'Both are definitions with external linkage, which breaks the one-definition rule: ld says "multiple definition of `limit\'". Use extern in one file, or static in both if they really should be separate.' },
+      { q: 'Which of these has NO linkage?', options: ['A local variable declared inside a function', 'A global int at file scope', 'A static global variable', 'A function without static'], answer: 0, explain: 'Locals cannot be referred to from anywhere else, so they have no linkage. A static global still has INTERNAL linkage (visible throughout its file); a plain global or function has external linkage.' },
+    ],
     practical: { task: 'Run the program. What is shared_counter at the end?', accept: ['12'], hint: '10 plus two bumps.', explain: '10 + 1 + 1 = 12.' },
   }),
 
@@ -333,7 +358,12 @@ int main(void) {
       rootCause: 'C does not allow taking the address of a register variable: "address of register variable \'counter\' requested".',
       fix: 'Remove register (compilers allocate registers better than hints anyway).',
     },
-    quiz: [{ q: 'Which qualifier is required for a memory-mapped hardware status register?', options: ['volatile', 'const', 'restrict', 'register'], answer: 0, explain: 'Every read must actually reach the device.' }],
+    quiz: [
+      { q: 'Which qualifier is required for a memory-mapped hardware status register?', options: ['volatile', 'const', 'restrict', 'register'], answer: 0, explain: 'Every read must actually reach the device.' },
+      { q: 'What happens when you compile this?', code: 'const int limit = 3;\nlimit = 4;', options: ['Compile error: assignment of read-only variable', 'limit becomes 4', 'It compiles with a warning and limit becomes 4', 'The program crashes at run time'], answer: 0, explain: 'const forbids modification through that name, and the compiler enforces it: gcc says "assignment of read-only variable \'limit\'". Nothing is left for run time.' },
+      { q: 'status is a normal (non-volatile) int. At -O2, gcc sees `status = 1; status = 2;`. What may it do?', options: ['Delete the first store, because it is overwritten before anything reads it', 'Keep both stores, always', 'Report an error', 'Swap the two stores'], answer: 0, explain: 'For ordinary memory the first store has no visible effect, so removing it is a legal optimization. For a device register each write is a command, which is why such variables must be volatile.' },
+      { q: 'Two threads both do `counter++` on a `volatile int counter`. Is that safe?', options: ['No — volatile gives no atomicity and no ordering between CPUs; use atomics or a lock', 'Yes, volatile makes every access atomic', 'Yes, but only on x86-64', 'Yes, if counter is also declared register'], answer: 0, explain: 'counter++ is a read, an add and a write; two threads can interleave them and lose increments even with volatile. volatile only stops the compiler from removing or merging accesses.' },
+    ],
     practical: { task: 'Run the program. What value of status is printed?', accept: ['2'], hint: 'The last store wins.', explain: 'status was last assigned 2.' },
   }),
 
@@ -398,7 +428,12 @@ int main(void) {
       rootCause: 'The switch has no case for PORT_TESTING. gcc -Wall warns: enumeration value \'PORT_TESTING\' not handled in switch.',
       fix: 'Add case PORT_TESTING: return "testing";',
     },
-    quiz: [{ q: 'enum { A = 5, B, C = 1, D }; What is D?', options: ['2', '7', '4', '1'], answer: 0, explain: 'D follows C = 1, so D = 2.' }],
+    quiz: [
+      { q: 'enum { A = 5, B, C = 1, D }; What is D?', options: ['2', '7', '4', '1'], answer: 0, explain: 'D follows C = 1, so D = 2.' },
+      { q: 'What does this print?', code: 'enum { X, Y = 4, Z };\nprintf("%d %d\\n", X, Z);', options: ['0 5', '1 5', '0 2', '0 3'], answer: 0, explain: 'The first enumerator is 0 unless given a value, and each unassigned one is the previous value + 1: Z follows Y = 4, so Z = 5. Its position in the list (2) does not matter.' },
+      { q: 'enum port_state has PORT_DOWN, PORT_TESTING, PORT_UP (0–2). Code does `enum port_state st = PORT_UP; st = 7;`. What happens in C?', options: ['It compiles and st simply holds 7', 'Compile error: 7 is not an enumerator', 'The value is clamped to 2', 'The program stops with a run-time error'], answer: 0, explain: 'In C an enum variable is an ordinary integer, and gcc -Wall -Wextra does not even warn here. Your code (for example the switch default) must handle unexpected values.' },
+      { q: 'With gcc on x86-64, what is sizeof(enum color) for `enum color { RED = 1, GREEN, BLUE = 10, CYAN };`?', options: ['4', '1', '8', '4 × the number of enumerators'], answer: 0, explain: 'The enum is stored as an int-sized integer, whatever the number of names. The enumerators themselves are constants and take no memory in the variable.' },
+    ],
     practical: { task: 'Run the program. What is the value of CYAN?', accept: ['11'], hint: 'BLUE = 10.', explain: 'CYAN follows BLUE: 11.' },
   }),
 
@@ -451,7 +486,12 @@ int main(void) {
       rootCause: 'In "int* a, b;" the * belongs to a only: b is a plain int. Storing &y in it converts a pointer to an int (gcc warns: assignment to \'int\' from \'int *\' makes integer from pointer without a cast).',
       fix: 'Write int *a, *b; or use a typedef: typedef int *int_ptr; int_ptr a, b;',
     },
-    quiz: [{ q: 'Does typedef create a new, incompatible type?', options: ['No, it creates an alias', 'Yes'], answer: 0, explain: 'The aliased types are the same type.' }],
+    quiz: [
+      { q: 'Does typedef create a new, incompatible type?', options: ['No, it creates an alias', 'Yes'], answer: 0, explain: 'The aliased types are the same type.' },
+      { q: 'In `int* a, b;`, what is the type of b?', options: ['int', 'int *', 'int **', 'It does not compile'], answer: 0, explain: 'The * belongs to the declarator a, not to the type int, so only a is a pointer. Write int *a, *b; to get two pointers.' },
+      { q: 'After `typedef int *int_ptr; int_ptr a, b;`, what are a and b?', options: ['Both int *', 'a is int * and b is int', 'Both int', 'Both int **'], answer: 0, explain: 'Unlike the `int* a, b;` trap, the typedef names the complete pointer type, so every name declared with int_ptr is a pointer.' },
+      { q: 'What is binop_t after `typedef int (*binop_t)(int, int);`?', options: ['A pointer to a function taking two ints and returning int', 'A function returning a pointer to int', 'A pointer to an array of two ints', 'A pointer to int'], answer: 0, explain: 'The parentheses bind * to the name first, so binop_t is a pointer; the (int, int) after it makes it a pointer to a function. Without them, `int *binop_t(int, int)` would declare a function returning int *.' },
+    ],
     practical: { task: 'Run the program. What is sizeof(mac_addr_t)?', accept: ['6'], hint: 'Six bytes, no padding is needed for a byte array.', explain: '6 unsigned chars = 6 bytes.' },
   }),
 
@@ -516,6 +556,8 @@ int main(void) {
     quiz: [
       { q: 'struct { char c; int i; } — sizeof on x86-64?', options: ['8', '5', '4', '6'], answer: 0, explain: 'c at 0, 3 padding bytes, i at 4: 8 bytes.' },
       { q: 'p->x is the same as…', options: ['(*p).x', '*p.x', '&p.x', 'p.x'], answer: 0, explain: '-> dereferences and then selects the member. *p.x would mean *(p.x).' },
+      { q: 'What does this print?', code: 'struct s { int rx; };\nvoid inc(struct s v) { v.rx++; }\n/* in main: */\nstruct s a = {10};\ninc(a);\nprintf("%d\\n", a.rx);', options: ['10', '11', '0', 'It does not compile'], answer: 0, explain: 'A struct is passed by VALUE: inc changes its own copy v, and a is untouched. Passing a pointer (struct s *v and v->rx++) would change the caller\'s struct.' },
+      { q: 'On x86-64, what is sizeof(struct { char a; short s; int i; })?', options: ['8', '7', '12', '6'], answer: 0, explain: 'a at offset 0, 1 padding byte so the short is 2-aligned (offset 2), then i at offset 4 (already 4-aligned): 8 bytes total. 7 ignores padding; 12 would pad every member to 4.' },
     ],
     practical: { task: 'Run the program. What is sizeof(struct padded)?', accept: ['24'], hint: 'Read the second output line.', explain: '1 + 7 padding + 8 + 1 + 7 tail padding = 24.' },
     revisitedIn: ['m3-union'],
@@ -586,7 +628,12 @@ int main(void) {
       rootCause: 'The tag and the stored member disagree. as.s reinterprets the bytes as a pointer (42 in the low bytes, leftover stack bytes above), and printf dereferences that invalid address inside the C library → SIGSEGV.',
       fix: 'Always set the tag and the matching member together, and check the tag before reading.',
     },
-    quiz: [{ q: 'union { char c; int i; double d; } has sizeof…', options: ['8', '13', '16', '4'], answer: 0, explain: 'The largest member (double) is 8 bytes.' }],
+    quiz: [
+      { q: 'union { char c; int i; double d; } has sizeof…', options: ['8', '13', '16', '4'], answer: 0, explain: 'The largest member (double) is 8 bytes.' },
+      { q: 'On x86-64, what is r.word after this?', code: 'union reg32 { uint32_t word; uint8_t bytes[4]; } r;\nr.word = 0x11223344;\nr.bytes[3] = 0;', options: ['0x00223344', '0x11223300', '0x11220044', '0x11223344'], answer: 0, explain: 'On little-endian x86-64 bytes[0] holds the LEAST significant byte (0x44), so bytes[3] holds the most significant one (0x11). Zeroing it gives 0x00223344; 0x11223300 assumes big-endian.' },
+      { q: 'Why does a tagged union need its enum tag?', options: ['C does not remember which member was last written, so the tag records which one is valid', 'The compiler refuses to compile a union without an enum', 'The tag makes the union smaller', 'The tag makes C check every member access'], answer: 0, explain: 'All members share the same bytes and C performs no check at all when you read one. The tag is a convention your code must set and test itself — C enforces nothing.' },
+      { q: 'On x86-64, what is sizeof(struct value)?', code: 'struct value {\n    enum { V_INT, V_STR } kind;\n    union { int i; const char *s; } as;\n};', options: ['16', '12', '8', '24'], answer: 0, explain: 'kind is 4 bytes, then 4 padding bytes so the union (8 bytes, because of the pointer) is 8-aligned: 4 + 4 + 8 = 16. 12 forgets the padding; 24 would mean storing int and pointer side by side like a struct.' },
+    ],
     practical: { task: 'Run the program. What is r.word after r.bytes[0] = 0xff? (hex)', accept: ['0x112233ff', '112233ff'], hint: 'bytes[0] is the least significant byte on x86-64.', explain: 'The low byte 0x44 becomes 0xff: 0x112233ff.' },
   }),
 
@@ -647,7 +694,12 @@ int main(void) {
       rootCause: '12 bits hold 0…4095. 4096 mod 4096 = 0. gcc warns: unsigned conversion … changes value from 4096 to 0 (-Woverflow).',
       fix: 'Validate the range before storing (valid VLAN IDs are 1–4094).',
     },
-    quiz: [{ q: 'Is the bit order of bit fields fixed by the C standard?', options: ['No — it is implementation-defined', 'Yes, always LSB first'], answer: 0, explain: 'That is why wire formats use shifts and masks.' }],
+    quiz: [
+      { q: 'Is the bit order of bit fields fixed by the C standard?', options: ['No — it is implementation-defined', 'Yes, always LSB first'], answer: 0, explain: 'That is why wire formats use shifts and masks.' },
+      { q: 'What does this print?', code: 'struct nib { unsigned v : 4; };\nstruct nib t = {0};\nunsigned n = 20;\nt.v = n;\nprintf("%u\\n", t.v);', options: ['4', '20', '15', '0'], answer: 0, explain: 'A 4-bit unsigned field holds 0…15, and a value that does not fit is reduced modulo 2⁴: 20 mod 16 = 4. It does not saturate at 15.' },
+      { q: 'With gcc on x86-64, what is sizeof(struct flags) for `struct flags { unsigned up : 1; unsigned promisc : 1; unsigned mtu_idx : 3; };`?', options: ['4', '1', '5', '3'], answer: 0, explain: 'The 5 bits are packed together, but gcc uses the declared type (unsigned int, 4 bytes) as the storage unit, so sizeof is 4 — not 1, and not one byte per field.' },
+      { q: 'What happens with `unsigned *p = &t.vid;` when vid is a bit field?', options: ['Compile error: you cannot take the address of a bit field', 'p points to the byte that holds vid', 'p points to the start of t', 'It compiles with only a warning'], answer: 0, explain: 'A bit field can start in the middle of a byte, and addresses only name whole bytes, so C forbids &. gcc says "cannot take address of bit-field \'vid\'".' },
+    ],
     practical: { task: 'Run the program. What value does mtu_idx print?', accept: ['1'], hint: '9 in 3 bits.', explain: '9 mod 8 = 1.' },
   }),
 
@@ -705,6 +757,8 @@ int main(void) {
     quiz: [
       { q: 'The size of long is…', options: ['implementation-defined', 'undefined', 'unspecified', 'always 8'], answer: 0, explain: 'Each platform documents it (8 on 64-bit Linux, 4 on 64-bit Windows).' },
       { q: 'Reading an array one element past its end is…', options: ['undefined behavior', 'implementation-defined', 'unspecified'], answer: 0, explain: 'There are no requirements at all.' },
+      { q: 'What is guaranteed about this line?', code: 'int d = printf("A") + printf("B");', options: ['d is 2, but whether AB or BA is printed is unspecified', 'It always prints AB', 'It is undefined behavior', 'It always prints BA'], answer: 0, explain: 'Each printf returns 1 and the sum is 2, but the order in which the operands of + are evaluated is unspecified. That is an allowed choice between outcomes, not undefined behavior.' },
+      { q: 'gcc -O2 may compile `if (x + 1 > x)` (x is an int) as if it were always true. Why is that allowed?', options: ['Signed overflow is undefined behavior, so the compiler may assume x + 1 never overflows', 'It is a gcc bug', 'int arithmetic always saturates at INT_MAX', 'Because x + 1 is computed as unsigned'], answer: 0, explain: 'If overflow cannot happen, x + 1 is always greater than x. When x == INT_MAX the program has UB anyway, so the "wrong" answer breaks no rule.' },
     ],
     practical: { task: 'Signed integer overflow is which kind of behavior? (undefined / unspecified / implementation-defined)', accept: ['undefined', 'undefined behavior', 'ub'], hint: 'The program has no guarantees at all.', explain: 'Signed overflow is undefined behavior; unsigned wrap-around is well-defined.' },
   }),
@@ -753,7 +807,12 @@ int main(void) {
       rootCause: 'long is 8 bytes on x86-64 Linux (LP64), so the assertion fails at compile time: "static assertion failed: this code assumes a 32-bit long". The check did its job: it stopped non-portable code from compiling.',
       fix: 'Use int32_t when exactly 32 bits are needed.',
     },
-    quiz: [{ q: 'Which standard introduced <stdint.h>?', options: ['C99', 'C89', 'C11', 'C23'], answer: 0, explain: 'C99 added the fixed-width types.' }],
+    quiz: [
+      { q: 'Which standard introduced <stdint.h>?', options: ['C99', 'C89', 'C11', 'C23'], answer: 0, explain: 'C99 added the fixed-width types.' },
+      { q: 'With gcc -std=c17, what value does __STDC_VERSION__ have?', options: ['201710L', '201112L', '201700L', '17L'], answer: 0, explain: 'The value is the year and month of the standard: C17 is 201710L. 201112L is C11.' },
+      { q: 'Which standard added _Static_assert?', options: ['C11', 'C99', 'C89', 'C23'], answer: 0, explain: 'C11 added _Static_assert (with a static_assert macro in <assert.h>). C23 made static_assert a keyword, so no header is needed there.' },
+      { q: 'Compiling `bool ok = true;` with -std=c17 and no #include gives "unknown type name \'bool\'". Why?', options: ['In C17 bool and true come from <stdbool.h>; they only became keywords in C23', 'bool does not exist in C at all', 'C17 spells it boolean', 'bool requires -std=gnu17'], answer: 0, explain: 'C99 added the _Bool type, and <stdbool.h> defines bool, true and false as macros. C23 made them real keywords, so no header is needed there.' },
+    ],
     practical: { task: 'Select c11 in the toolbar and re-run. What number does __STDC_VERSION__ show (without the L)?', accept: ['201112', '201112l'], hint: 'C11 was published in 2011.', explain: '201112L — year and month of the standard.' },
   }),
 ];

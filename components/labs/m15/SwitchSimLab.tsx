@@ -172,7 +172,19 @@ export default function SwitchSimLab({ preset = 'l2-unknown' }: { preset?: strin
 
       {stale && <p className="small m15-stale" role="status">Inputs or switch state changed: press <b>Inject packet</b> to run it.</p>}
       {controls}
-      <div className="m15-scroll"><Pipeline steps={run.steps} cur={i} /></div>
+      <div className="m15-scroll" role="region" aria-label="Switch pipeline diagram (scrolls sideways on narrow screens)" tabIndex={0}><Pipeline steps={run.steps} cur={i} /></div>
+      <details className="m15-panel m15-trace">
+        <summary className="small">Pipeline as text ({i} of {run.steps.length} stages)</summary>
+        {i === 0 ? <p className="small muted">Not started: press Next to send the packet into the parser.</p> : (
+          <ol className="small">
+            {run.steps.slice(0, i).map((st, k) => (
+              <li key={k} aria-current={k === i - 1 ? 'step' : undefined}>
+                <b>{STAGES.find(x => x.id === st.stage)!.name}</b> — {GLYPH[st.status]} {st.label}. {st.note}
+              </li>
+            ))}
+          </ol>
+        )}
+      </details>
       <StepNote tone={tone as 'ok' | 'warn' | 'err' | undefined}>
         {step ? <><b>{STAGES.find(s => s.id === step.stage)!.name}:</b> {step.note}</>
           : 'The packet has arrived on the port and its bytes sit in the ingress buffer. Press Next to send it through the parser.'}

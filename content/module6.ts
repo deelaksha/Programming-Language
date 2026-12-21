@@ -343,7 +343,7 @@ int main(void) {
       'Add "0x1F" to the inputs (and loop over 5) and call strtol with base 0 instead of 10. What value comes back?',
       'Add a second atexit handler that prints a different message, registered after bye. Which one prints first?',
       'Replace `return 0;` at the end of main with `_Exit(0);` and run it in the sandbox. Does the atexit line still print? (Look at both the output and the System calls tab: is there a write() at the end?)',
-      'Replace calloc with malloc and print the four values. They may happen to be 0 (fresh memory from the kernel is zeroed) but nothing guarantees it, and reading uninitialized values is a bug.',
+      'Replace calloc with malloc and look at the four cells in the Memory tab before printing: they show `?`. Fresh memory from the kernel happens to be zeroed, but memory reused from an earlier free is not, and nothing guarantees either — reading the cells before storing a value is a bug. Add a loop that stores every element, then print.',
     ],
     debug: {
       brief: 'The buffer needs to grow, so the code calls realloc and stores the result back in p. The request is too large and realloc fails. The program then crashes (killed by SIGSEGV). What two things went wrong?',

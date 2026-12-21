@@ -2,13 +2,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { readyLessons } from '@/content/catalog';
 import { COURSES, courseOf, courseById, type Course } from '@/content/courses';
 import { update, useProgress } from '@/lib/progress';
 import { setUi, useUi, SB_MIN, SB_MAX } from '@/lib/ui-prefs';
 import { useToasts } from '@/lib/toast';
 import { revealIn } from '@/lib/scroll';
 import Icon from './ui/Icon';
+import { buildIndex, search } from '@/lib/search';
 
 /** the reference entries the search box looks through: id, name, category, summary and extra words */
 export interface RefLite { id: string; name: string; cat: string; summary: string; aliases?: string[] }
@@ -282,7 +282,6 @@ function Toaster() {
   );
 }
 
-const CAT_NAME: Record<string, string> = { keyword: 'Keyword', operator: 'Operator', type: 'Data type', format: 'Format specifier', function: 'Function', syscall: 'System call' };
 
 /** Search over lessons and reference entries. `nav`: compact, in the top bar (Ctrl K / "/" focus it); `hero`: large, on the home page. */
 export function SearchBox({ variant }: { variant: 'nav' | 'hero' }) {
@@ -295,21 +294,8 @@ export function SearchBox({ variant }: { variant: 'nav' | 'hero' }) {
   const ref = useRef<HTMLInputElement>(null);
   const uid = useId();
   const openSearch = () => { setExpanded(true); requestAnimationFrame(() => ref.current?.focus()); };
-  const results = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return [];
-    const lessons = readyLessons().map(l => {
-      const hay = `${l.title} ${l.summary} ${l.terms.join(' ')}`.toLowerCase();
-      const score = l.title.toLowerCase().startsWith(t) ? 3 : l.title.toLowerCase().includes(t) ? 2 : hay.includes(t) ? 1 : 0;
-      return { href: `/learn/${l.id}`, title: l.title, sub: `Lesson · ${courseOf(l.id)?.title ?? ''}`, score };
-    });
-    const entries = refs.map(r => {
-      const name = r.name.toLowerCase();
-      const score = name === t ? 5 : name.startsWith(t) ? 4 : (r.aliases ?? []).some(a => a.toLowerCase().includes(t)) ? 2 : `${r.summary}`.toLowerCase().includes(t) ? 1 : 0;
-      return { href: `/reference/${r.id}`, title: r.name, sub: `${CAT_NAME[r.cat] ?? 'Reference'} · ${r.summary}`, score };
-    });
-    return [...entries, ...lessons].filter(x => x.score).sort((a, b) => b.score - a.score).slice(0, variant === 'hero' ? 10 : 8);
-  }, [q, refs, variant]);
+  const index = useMemo(() => buildIndex({ courses: COURSES, refs }), [refs]);
+  const results = useMemo(() => search(index, q, variant === 'hero' ? 10 : 8), [index, q, variant]);
   useEffect(() => {
     if (variant !== 'nav') return;
     const k = (e: KeyboardEvent) => {
@@ -343,7 +329,7 @@ export function SearchBox({ variant }: { variant: 'nav' | 'hero' }) {
                 onMouseDown={e => { e.preventDefault(); go(r.href); }} onMouseEnter={() => setSel(i)}>
                 <span>{r.title}</span><small>{r.sub}</small>
               </a>
-            )) : <div className="none">Nothing matches “{q}”.</div>}
+            )) : <div className="none">Nothing matches “{q}”. Try one key word — <i>pointer</i>, <i>printf</i>, <i>fork</i> — or browse <a href="/learn" onMouseDown={e => { e.preventDefault(); go('/learn'); }}>all courses</a>.</div>}
           </div>
         )}
       </div>

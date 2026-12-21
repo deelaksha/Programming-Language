@@ -504,15 +504,16 @@ int main(void) {
       note: 'Prints where things are in a dynamically linked, position-independent process. Your own code (main, global_counter) is in one mapping; printf is in libc.so.6, mapped separately. Addresses change on every run (ASLR).',
       code: C`#define _GNU_SOURCE
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
 int global_counter = 1;          // lives in this executable's .data
 
 int main(void) {
     // Addresses of things in our executable and in the shared C library.
-    printf("main           %p  (our .text)\n", (void *)main);
+    printf("main           %p  (our .text)\n", (void *)(uintptr_t)main);
     printf("global_counter %p  (our .data)\n", (void *)&global_counter);
-    printf("printf         %p  (libc.so.6, mapped at run time)\n", (void *)printf);
+    printf("printf         %p  (libc.so.6, mapped at run time)\n", (void *)(uintptr_t)printf);
 
     // /proc/self/maps lists every mapping of this process: our file, libc, the loader, stack...
     FILE *f = fopen("/proc/self/maps", "r");
@@ -580,7 +581,7 @@ int main(void) {
     ],
     program: {
       realOnly: true,
-      note: 'Loads libm.so.6 while the program is running, looks up sqrt by name and calls it. dladdr then asks the loader which file an address belongs to. (glibc 2.34 and later have dlopen in libc itself, so no -ldl is needed.)',
+      note: 'Loads libm.so.6 while the program is running, looks up sqrt by name and calls it. dladdr then asks the loader which file an address belongs to. (glibc 2.34 and later have dlopen in libc itself, so no -ldl is needed.) This is POSIX, not ISO C: converting the `void *` from dlsym to a function pointer is defined by POSIX, and `gcc -Wpedantic` warns about it because ISO C alone does not allow it.',
       code: C`#define _GNU_SOURCE
 #include <stdio.h>
 #include <dlfcn.h>
@@ -871,6 +872,7 @@ int main(void) {
       note: 'Lists every object the dynamic loader mapped into this process, with its base address, using dl_iterate_phdr. Addresses change between runs because of ASLR.',
       code: C`#define _GNU_SOURCE
 #include <stdio.h>
+#include <stdint.h>
 #include <link.h>
 #include <sys/auxv.h>
 
@@ -889,7 +891,7 @@ int main(void) {
     dl_iterate_phdr(show, &n);
     printf("AT_BASE (where the loader itself was mapped): 0x%lx\n", getauxval(AT_BASE));
     printf("AT_ENTRY (our _start):                        0x%lx\n", getauxval(AT_ENTRY));
-    printf("&puts as seen from main:                      %p\n", (void *)puts);
+    printf("&puts as seen from main:                      %p\n", (void *)(uintptr_t)puts);
     return 0;
 }
 `,

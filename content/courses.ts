@@ -12,11 +12,11 @@ interface Def { id: string; title: string; icon: IconName; blurb: string; take: 
 // `take`: module numbers, or lesson ids; `groups`: [title, first lesson id of the group]
 const DEFS: Def[] = [
   { id: 'binary', title: 'Binary and number systems', icon: 'binary', blurb: 'Bits, binary, hexadecimal, two’s complement, floating point, byte order and bit masks.',
-    take: ['m1-signals', 'm1-bits', 'm1-decimal', 'm1-binary', 'm1-octal-hex', 'm1-conversions', 'm1-arith', 'm1-signed', 'm1-twos', 'm1-overflow', 'm1-text', 'm1-float', 'm1-endian', 'm1-shifts', 'm1-bitmask', 'm1-ethertype'],
-    groups: [['Bits and number systems', 'm1-signals'], ['Arithmetic and signed numbers', 'm1-arith'], ['Text, floats and byte order', 'm1-text'], ['Bit manipulation', 'm1-shifts']] },
-  { id: 'logic', title: 'Digital logic', icon: 'logic', blurb: 'Logic gates, transistors, adders, multiplexers, flip-flops and clocks.',
-    take: ['m1-gates', 'm2-transistors', 'm2-adders', 'm2-muxdec', 'm2-latches', 'm2-clock'],
-    groups: [['Gates and circuits', 'm1-gates'], ['Sequential logic', 'm2-latches']] },
+    take: ['m1-signals', 'm1-bits', 'm1-decimal', 'm1-binary', 'm1-octal-hex', 'm1-conversions', 'm1-arith', 'm1-signed', 'm1-twos', 'm1-overflow', 'm1-text', 'm1-float', 'm1-endian', 'm1-gates', 'm1-shifts', 'm1-bitmask', 'm1-ethertype'],
+    groups: [['Bits and number systems', 'm1-signals'], ['Arithmetic and signed numbers', 'm1-arith'], ['Text, floats and byte order', 'm1-text'], ['Logic and bit manipulation', 'm1-gates']] },
+  { id: 'logic', title: 'Digital logic', icon: 'logic', blurb: 'Transistors, gates in silicon, adders, multiplexers, flip-flops and clocks.',
+    take: ['m2-transistors', 'm2-adders', 'm2-muxdec', 'm2-latches', 'm2-clock'],
+    groups: [['Gates and circuits', 'm2-transistors'], ['Sequential logic', 'm2-latches']] },
   { id: 'arch', title: 'Computer architecture', icon: 'cpu', blurb: 'The CPU, registers, memory and buses, instruction execution, caches and the MMU.',
     take: ['m2-cpu', 'm2-registers', 'm2-memory', 'm2-buses', 'm2-fde', 'm2-asm', 'm2-isa', 'm2-cache', 'm2-pipeline', 'm2-multicore', 'm2-mmu', 'm2-mmio'],
     groups: [['The processor', 'm2-cpu'], ['Memory and buses', 'm2-memory'], ['Executing instructions', 'm2-fde'], ['Performance and protection', 'm2-cache']] },

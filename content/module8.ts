@@ -317,7 +317,7 @@ int main(void) {
 
     int local = 0;
     char *heap = malloc(16);
-    printf("code  at %p\\n", (void *)main);
+    printf("code  at %p\\n", (void *)(uintptr_t)main);
     printf("heap  at %p\\n", (void *)heap);
     printf("stack at %p\\n", (void *)&local);
 

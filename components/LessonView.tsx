@@ -84,6 +84,23 @@ export function Rich({ text, defs }: { text: string; defs?: Def[] }) {
   return <>{out}</>;
 }
 
+/** The order options are shown in. The content lists the right answer first in most questions, so the
+ *  display order is shuffled with a seed taken from the question text: stable across reloads, but the right
+ *  answer's position varies. All-numeric option sets are shown in ascending order instead. */
+export function optionOrder(q: QuizQ): number[] {
+  const idx = q.options.map((_, i) => i);
+  const num = (s: string) => (/^\s*-?\d+(\.\d+)?\s*$/.test(s) ? Number(s) : NaN);
+  if (q.options.every(o => !Number.isNaN(num(o)))) return idx.sort((a, b) => num(q.options[a]) - num(q.options[b]));
+  let h = 2166136261;
+  for (const c of q.q + q.options.join('|')) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  for (let i = idx.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    const j = h % (i + 1);
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx;
+}
+
 /** One multiple-choice prediction question. The answer is only revealed after an attempt. */
 export function QuizQuestion({ q, onAnswer, index, total, onHint, reread }: {
   q: QuizQ; onAnswer?: (correct: boolean) => void; index?: number; total?: number;
@@ -105,6 +122,7 @@ export function QuizQuestion({ q, onAnswer, index, total, onHint, reread }: {
     setPicked(i);
     if (i !== q.answer) setWrong(w => [...w, i]);
   };
+  const order = useMemo(() => optionOrder(q), [q]);
   return (
     <div className="quiz-q">
       <div className="qhead">
@@ -114,14 +132,15 @@ export function QuizQuestion({ q, onAnswer, index, total, onHint, reread }: {
       <div className="qtext"><Rich text={q.q} /></div>
       {q.code && <pre>{q.code}</pre>}
       <div className="quiz-opts" role="group" aria-label="Answer options">
-        {q.options.map((o, i) => {
+        {order.map((i, pos) => {
+          const o = q.options[i];
           const isRight = solved && i === q.answer;
           const isWrong = wrong.includes(i);
           const isElim = elim === i && !isWrong;
           return (
             <button key={i} disabled={solved || isWrong || isElim} onClick={() => pick(i)}
               className={isRight ? 'right' : isWrong ? 'wrong' : isElim ? 'elim' : solved ? 'dim' : ''}>
-              <span className="letter">{String.fromCharCode(65 + i)}</span>
+              <span className="letter">{String.fromCharCode(65 + pos)}</span>
               <span><Rich text={o} /></span>
               {isRight && <span className="mark"><Icon name="check" size={14} />Correct</span>}
               {isWrong && <span className="mark"><Icon name="x" size={14} />Incorrect</span>}
@@ -368,7 +387,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             right={<OpenInPlayground code={prog.code[`${id}:program`] ?? lesson.program.code} />}>
             <p className="lsec-lead"><Rich text={lesson.program.note} /></p>
             <div className="howto" aria-label="How to use the workspace">
-              {lesson.program.realOnly && <span><Icon name="info" size={14} />Runs for real: compiled with gcc and stepped with gdb in an isolated sandbox. Press Run.</span>}
+              {lesson.program.realOnly && <span><Icon name="info" size={14} />Runs for real: compiled with gcc and stepped with gdb in an isolated sandbox. Press Step through (or Run to end).</span>}
               {advanced ? (<>
                 <span><kbd>F11</kbd>/<kbd>→</kbd> step into</span><span><kbd>F10</kbd> step over</span><span><kbd>Shift</kbd>+<kbd>F11</kbd> step out</span>
                 <span><kbd>F5</kbd> continue to a breakpoint (click a line number)</span>
@@ -484,7 +503,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             <div className="cp-list">
               {checkpoints.map(c => <span key={c.label} className={c.ok ? 'on' : ''}><Icon name={c.ok ? 'check' : 'circle'} size={13} />{c.label}</span>)}
             </div>
-            {lesson.revisitedIn && <p className="small muted">This idea comes back in: {lesson.revisitedIn.map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)?.title}</Link></span>)}.</p>}
+            {lesson.revisitedIn?.some(r => lessonById(r)) && <p className="small muted">This idea comes back in: {lesson.revisitedIn.filter(r => lessonById(r)).map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)!.title}</Link></span>)}.</p>}
           </div>
           <details className="notes" open={!!prog.notes[id]}>
             <summary className="small">My notes {prog.notes[id] ? '' : '(optional)'}</summary>
@@ -503,7 +522,9 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         )}
 
         <nav className="pn" aria-label="Previous and next lesson">
-          {prev ? <Link href={`/learn/${prev.id}`}><small><Icon name="chevronLeft" size={12} />Previous</small>{prev.title}</Link> : <span />}
+          {/* the first lesson of a course goes back to the course, not into the end of a different course */}
+          {prev && courseOf(prev.id) === course ? <Link href={`/learn/${prev.id}`}><small><Icon name="chevronLeft" size={12} />Previous</small>{prev.title}</Link>
+            : course ? <Link href={`/courses/${course.id}`}><small><Icon name="chevronLeft" size={12} />Back to the course</small>{course.title}</Link> : <span />}
           {next ? <Link href={`/learn/${next.id}`} className="next"><small>Next{courseOf(next.id) !== course ? ` · ${courseOf(next.id)?.title}` : ''}<Icon name="chevronRight" size={12} /></small>{next.title}</Link> : <span />}
         </nav>
       </article>

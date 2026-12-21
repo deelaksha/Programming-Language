@@ -763,6 +763,7 @@ int main(void) {
       { term: 'qsort comparator', meaning: 'int cmp(const void *a, const void *b) returning <0, 0 or >0.' },
     ],
     program: { realOnly: true, code: `#include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 int add(int a, int b) { return a + b; }
@@ -800,7 +801,7 @@ int main(void) {
     qsort(v, 5, sizeof v[0], ascending);  // qsort calls back into ascending
     for (int i = 0; i < 5; i++) printf("%d ", v[i]);
     printf("\\n");
-    printf("add lives at %p, sizeof op = %zu\\n", (void *)add, sizeof op);
+    printf("add lives at %p, sizeof op = %zu\\n", (void *)(uintptr_t)add, sizeof op);
     return 0;
 }
 `, note: 'Real mode (the simulator does not support function pointers). Step into apply: the same line calls add, sub, then mul, chosen by the value of f. Stepping into qsort shows it calling ascending repeatedly.' },
@@ -1517,7 +1518,7 @@ int main(void) {
     ],
     experiments: [
       'Print v before and after realloc. Grow it to 8 ints, then to 100 000 ints. When does the address change?',
-      'Replace calloc with malloc and print the values. Are they zero? Why can you not rely on it?',
+      'Replace calloc with malloc and step to the line after it. In the Memory tab the four new cells show `?`: their contents are indeterminate, not zero. Do not print them. Instead write a loop that stores a value in every element first, then print — and compare with what calloc gives you without the loop.',
       'In the lab, run "malloc, free and reuse". Which block does the malloc(16) after free(p1) get?',
     ],
     debug: {
@@ -1547,6 +1548,9 @@ int main(void) {
       { q: 'p = realloc(p, bigger); returns NULL. What happened to the old block?', options: ['It is still allocated, but you lost your only pointer to it (a leak)', 'It was freed', 'It was moved', 'Its contents were cleared'], answer: 0, explain: 'realloc leaves the old block untouched on failure; use a temporary variable.' },
       { q: 'free(NULL) …', options: ['does nothing', 'crashes', 'is undefined behaviour', 'frees the whole heap'], answer: 0, explain: 'The standard defines free(NULL) as a no-op.' },
       { q: 'What does calloc guarantee that malloc does not?', options: ['Zeroed memory and a checked count × size multiplication', 'A faster allocation', 'Memory on the stack', 'Alignment to 64 bytes'], answer: 0, explain: 'malloc memory has indeterminate contents.' },
+      { q: 'int *m = malloc(4 * sizeof *m); and nothing is stored yet. What does m[2] hold?',
+        options: ['An indeterminate value: it must be written before it is read', '0', 'The value of m[1]', 'NULL'], answer: 0,
+        explain: 'malloc does not initialize the block. Reading m[2] before writing it gives no reliable value (and for some types is undefined behavior); the simulator warns and shows an arbitrary number. Assign every element first, or use calloc when you need zeros.' },
     ],
     practical: { task: 'Run the program. What is the last number printed on the "v:" line?', accept: ['70'], hint: 'After realloc, v has 8 elements, each i × 10.', explain: 'v[7] = 7 × 10 = 70, written after the block was grown.' },
   }),

@@ -207,6 +207,9 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   };
 
   const go = (j: number, reason = '') => { setIdx(Math.max(0, Math.min(last, j))); setStopReason(reason); };
+  // "Run to end": once the run's trace arrives, jump to its last step
+  const toEnd = useRef(false);
+  useEffect(() => { if (toEnd.current && snaps.length > 1) { toEnd.current = false; setIdx(snaps.length - 1); } }, [snaps]);
   const find = (from: number, pred: (s: Snapshot, j: number) => boolean, dir = 1) => {
     for (let j = from + dir; j >= 0 && j <= last; j += dir) if (pred(snaps[j], j)) return j;
     return -1;
@@ -457,7 +460,10 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       <div className="st-bar" role="toolbar" aria-label="Workspace controls">
         <div className="tb-group">
           {mode === 'edit'
-            ? <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile and run (Ctrl+Enter)"><Icon name="play" size={14} fill />Run</button>
+            ? <>
+              <button className={`primary ${loading ? 'loading' : ''}`} onClick={() => { save(code); compile(code); }} data-tip="Compile, then stop before the first line: Next runs one step at a time (Ctrl+Enter)"><Icon name="play" size={14} fill />Step through</button>
+              <button onClick={() => { save(code); toEnd.current = true; compile(code); }} disabled={loading} data-tip="Compile and run the whole program, then show the final state and output"><Icon name="cont" size={14} /><span className="lbl">Run to end</span></button>
+            </>
             : <button onClick={() => { setMode('edit'); setPlaying(false); }} data-tip="Edit the source code"><Icon name="edit" size={14} /><span className="lbl">Edit</span></button>}
           {loading && <button className="ghost" onClick={cancelRun} data-tip="Stop this run and remove its sandbox"><Icon name="pause" size={14} /><span className="lbl">Stop</span></button>}
           {examples && <select className="small ex-pick" aria-label="Load an example program" value="" disabled={loading}
@@ -489,6 +495,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             <button className="icon-btn" onClick={() => setPlaying(p => !p)} disabled={idx >= last} data-tip={playing ? 'Pause' : 'Play automatically'} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing}>
               <Icon name={playing ? 'pause' : 'play'} />
             </button>
+            <button onClick={() => { setPlaying(false); go(last); }} disabled={idx >= last} data-tip="Skip to the end: the final state and all the output"><span className="lbl">To the end</span><Icon name="cont" size={14} /></button>
           </div>
           {advanced && <>
             <span className="sep" />
@@ -608,7 +615,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             {runError && <div className="callout err" role="alert"><Icon name="warn" /><div>{runError}</div></div>}
             {localHelp && runError && <LocalRunHelp std={std} code={code} />}
             {!result && !loading && !runError && (
-              <div className="empty"><p>Press <b>Run</b> to {execMode === 'real' ? 'compile this program with gcc and trace it with gdb' : 'execute this program'} step by step.</p>
+              <div className="empty"><p>Press <b>Step through</b> to {execMode === 'real' ? 'compile this program with gcc, trace it with gdb' : 'run this program'} and stop before the first line, or <b>Run to end</b> to see the final output at once.</p>
                 <p className="small faint">Each step shows the line, the variables that changed, their bytes in memory, and the output it produced.</p></div>
             )}
             {result && !result.compileError && snaps.length === 0 && real && (
@@ -781,13 +788,13 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           </>}
         </div>
         {!ui.termCollapsed && (
-          <div className={`term ${!ce && !shownOut && !cur?.error && cur?.kind !== 'end' && !termMax ? 'quiet' : ''}`} id="term-body" aria-label="Terminal output" aria-live="polite">
+          <div className={`term ${!fitViewport && !ce && !shownOut && !cur?.error && cur?.kind !== 'end' && !termMax ? 'quiet' : ''}`} id="term-body" aria-label="Terminal output" aria-live="polite">
             {ce ? ceLines.map((l, i) => <span key={i} className={/error:/.test(l) ? 't-err' : /warning:/.test(l) ? 't-warn' : /note:|^\s/.test(l) ? 't-info' : 't-err'}>{l}{'\n'}</span>)
               : <span className="t-out">{shownOut}</span>}
             {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
             {cur?.kind === 'end' && <span className={result?.exitCode === 0 ? 't-info' : 't-warn'}>{'\n'}[process exited with status {result?.exitCode}]</span>}
             {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
-            {!cur && !ce && <span className="t-info">{loading ? 'running…' : stale ? (execMode === 'sim' ? 'The source changed since the last run: updating…' : 'The source changed since the last run, so its output is no longer shown. Press Run to run this version.') : 'no output yet — press Run'}</span>}
+            {!cur && !ce && <span className="t-info">{loading ? 'running…' : stale ? (execMode === 'sim' ? 'The source changed since the last run: updating…' : 'The source changed since the last run, so its output is no longer shown. Press Step through or Run to end to run this version.') : 'no output yet — press Step through or Run to end'}</span>}
           </div>
         )}
       </div>

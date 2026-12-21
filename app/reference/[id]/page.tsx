@@ -6,11 +6,13 @@ import { Rich } from '@/components/LessonView';
 import CodeBlock from '@/components/reference/CodeBlock';
 import RefExample from '@/components/reference/RefExample';
 import Icon from '@/components/ui/Icon';
+import { breadcrumbLd } from '@/lib/site';
 
 export function generateStaticParams() { return REFERENCE.map(e => ({ id: e.id })); }
 export function generateMetadata({ params }: { params: { id: string } }) {
   const e = refById(params.id);
-  return { title: e ? `${e.name} — ${CAT_LABEL[e.cat]} — Binary to Hardware` : 'Not found' };
+  if (!e) return { title: 'Not found' };
+  return { title: `${e.name} — ${CAT_LABEL[e.cat]} — Binary to Hardware`, description: e.summary, alternates: { canonical: `/reference/${e.id}` } };
 }
 
 export default function RefEntryPage({ params }: { params: { id: string } }) {
@@ -21,6 +23,7 @@ export default function RefEntryPage({ params }: { params: { id: string } }) {
   const prev = same[i - 1], next = same[i + 1];
   return (
     <div className="page ref-entry">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd([['Reference', '/reference'], [e.name, `/reference/${e.id}`]])).replace(/</g, '\\u003c') }} />
       <nav className="eyebrow" aria-label="Breadcrumb"><Link href="/reference">Reference</Link><Icon name="chevronRight" size={12} /><span>{CAT_LABEL[e.cat]}</span><Icon name="chevronRight" size={12} /><span>{e.group}</span></nav>
       <h1><code className="ref-name">{e.name}</code></h1>
       <p className="lead">{e.summary}</p>
