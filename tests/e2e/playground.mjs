@@ -22,7 +22,7 @@ for (const [w, h] of [[1440, 900], [1920, 1080], [1024, 768]]) {
   await p.goto(B + '/playground', { waitUntil: 'networkidle0' });
   await p.evaluate(() => localStorage.clear()); await p.reload({ waitUntil: 'networkidle0' });
   // on short windows the page heading may be scrolled away; the whole workspace must then fit under the top bar
-  await p.evaluate(() => { const r = document.querySelector('.stepper').getBoundingClientRect(); const bar = document.querySelector('.topbar').offsetHeight; if (r.bottom > innerHeight) window.scrollTo({ top: scrollY + r.top - bar, behavior: 'instant' }); });
+  await p.evaluate(() => { const r = document.querySelector('.stepper').getBoundingClientRect(); const bar = document.querySelector('.topnav').offsetHeight; if (r.bottom > innerHeight) window.scrollTo({ top: scrollY + r.top - bar, behavior: 'instant' }); });
   await wait(100);
   const top = await p.$eval('.st-bar', e => Math.round(e.getBoundingClientRect().top));
   check(await termBottom() <= h && top >= 0, `${w}×${h}: toolbar and terminal inside the window`, `toolbar top ${top}, terminal bottom ${await termBottom()}`);

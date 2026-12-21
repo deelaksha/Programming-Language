@@ -781,7 +781,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           </>}
         </div>
         {!ui.termCollapsed && (
-          <div className="term" id="term-body" aria-label="Terminal output" aria-live="polite">
+          <div className={`term ${!ce && !shownOut && !cur?.error && cur?.kind !== 'end' && !termMax ? 'quiet' : ''}`} id="term-body" aria-label="Terminal output" aria-live="polite">
             {ce ? ceLines.map((l, i) => <span key={i} className={/error:/.test(l) ? 't-err' : /warning:/.test(l) ? 't-warn' : /note:|^\s/.test(l) ? 't-info' : 't-err'}>{l}{'\n'}</span>)
               : <span className="t-out">{shownOut}</span>}
             {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}

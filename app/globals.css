@@ -2087,3 +2087,10 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .px-card .answer input { flex: 1; min-width: 180px; max-width: 360px; font-family: var(--mono); }
 .px-pages { display: flex; justify-content: space-between; align-items: center; max-width: 900px; margin-top: var(--s5); }
 .px-start { font-size: 16px; }
+.px-list > * { min-width: 0; }
+.px-src a { overflow-wrap: anywhere; }
+.px-card pre { max-width: 100%; overflow-x: auto; }
+@media (max-width: 767px) { .px-card { padding: var(--s4); } }
+
+/* nothing printed yet: one line, not an empty black box */
+.term.quiet, .stepper.fs .term.quiet { height: auto; min-height: 40px; }
