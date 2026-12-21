@@ -453,6 +453,7 @@ html.resizing .sidebar { transition: none !important; }
 .howto span { display: inline-flex; gap: 6px; align-items: center; }
 .exp-list { counter-reset: exp; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; max-width: 900px; }
 .exp-list li { counter-increment: exp; display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.exp-list li, .exp-list li > span { min-width: 0; overflow-wrap: anywhere; }
 .exp-list li::before { content: counter(exp); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); color: var(--text-2); display: grid; place-items: center; font-size: 12px; font-weight: 600; font-family: var(--mono); }
 .internals { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 900px; }
 .internals li { padding: 12px 16px; border-left: 3px solid var(--cpu); background: var(--surface); border-radius: 0 var(--r) var(--r) 0; line-height: 1.65; }

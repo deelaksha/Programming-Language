@@ -23,6 +23,84 @@ import { parts as p_m10_sanitizers } from './m10-sanitizers';
 import { parts as p_m10_strace } from './m10-strace';
 import { parts as p_m10_valgrind } from './m10-valgrind';
 import { parts as p_m10_warnings } from './m10-warnings';
+import { parts as p_m11_arp } from './m11-arp';
+import { parts as p_m11_byteorder } from './m11-byteorder';
+import { parts as p_m11_checksum } from './m11-checksum';
+import { parts as p_m11_ethernet } from './m11-ethernet';
+import { parts as p_m11_ip } from './m11-ip';
+import { parts as p_m11_l2switch } from './m11-l2switch';
+import { parts as p_m11_l4 } from './m11-l4';
+import { parts as p_m11_layers } from './m11-layers';
+import { parts as p_m11_lpm } from './m11-lpm';
+import { parts as p_m11_ospf_bgp } from './m11-ospf-bgp';
+import { parts as p_m11_raw } from './m11-raw';
+import { parts as p_m11_serialize } from './m11-serialize';
+import { parts as p_m11_sockets } from './m11-sockets';
+import { parts as p_m11_tcpudp } from './m11-tcpudp';
+import { parts as p_m11_vxlan_sflow } from './m11-vxlan-sflow';
+import { parts as p_m11_xdp } from './m11-xdp';
+import { parts as p_m12_arch } from './m12-arch';
+import { parts as p_m12_chardev } from './m12-chardev';
+import { parts as p_m12_context } from './m12-context';
+import { parts as p_m12_deferred } from './m12-deferred';
+import { parts as p_m12_init_printk } from './m12-init-printk';
+import { parts as p_m12_kconfig } from './m12-kconfig';
+import { parts as p_m12_kmalloc } from './m12-kmalloc';
+import { parts as p_m12_locking } from './m12-locking';
+import { parts as p_m12_modtools } from './m12-modtools';
+import { parts as p_m12_oops } from './m12-oops';
+import { parts as p_m12_pseudofs } from './m12-pseudofs';
+import { parts as p_m12_slab } from './m12-slab';
+import { parts as p_m12_symbols } from './m12-symbols';
+import { parts as p_m12_uaccess } from './m12-uaccess';
+import { parts as p_m13_bridge } from './m13-bridge';
+import { parts as p_m13_fib } from './m13-fib';
+import { parts as p_m13_genl } from './m13-genl';
+import { parts as p_m13_napi } from './m13-napi';
+import { parts as p_m13_netdev } from './m13-netdev';
+import { parts as p_m13_netfilter } from './m13-netfilter';
+import { parts as p_m13_nonlinear } from './m13-nonlinear';
+import { parts as p_m13_offload } from './m13-offload';
+import { parts as p_m13_qdisc } from './m13-qdisc';
+import { parts as p_m13_skb } from './m13-skb';
+import { parts as p_m13_skbops } from './m13-skbops';
+import { parts as p_m13_softirq } from './m13-softirq';
+import { parts as p_m14_devtypes } from './m14-devtypes';
+import { parts as p_m14_dma } from './m14-dma';
+import { parts as p_m14_irq } from './m14-irq';
+import { parts as p_m14_lowspeed } from './m14-lowspeed';
+import { parts as p_m14_mmio } from './m14-mmio';
+import { parts as p_m14_model } from './m14-model';
+import { parts as p_m14_pci } from './m14-pci';
+import { parts as p_m14_phy } from './m14-phy';
+import { parts as p_m14_platform } from './m14-platform';
+import { parts as p_m14_probe } from './m14-probe';
+import { parts as p_m14_rings } from './m14-rings';
+import { parts as p_m15_acl } from './m15-acl';
+import { parts as p_m15_chips } from './m15-chips';
+import { parts as p_m15_copp } from './m15-copp';
+import { parts as p_m15_fdb } from './m15-fdb';
+import { parts as p_m15_hostif } from './m15-hostif';
+import { parts as p_m15_l3 } from './m15-l3';
+import { parts as p_m15_lab } from './m15-lab';
+import { parts as p_m15_parser } from './m15-parser';
+import { parts as p_m15_pipelines } from './m15-pipelines';
+import { parts as p_m15_planes } from './m15-planes';
+import { parts as p_m15_qos } from './m15-qos';
+import { parts as p_m15_sai } from './m15-sai';
+import { parts as p_m15_sflow } from './m15-sflow';
+import { parts as p_m15_tables } from './m15-tables';
+import { parts as p_m15_vlan } from './m15-vlan';
+import { parts as p_m16_mgmt } from './m16-mgmt';
+import { parts as p_m16_redis } from './m16-redis';
+import { parts as p_m16_sdk } from './m16-sdk';
+import { parts as p_m16_swss } from './m16-swss';
+import { parts as p_m16_syncd } from './m16-syncd';
+import { parts as p_m16_trace_l3 } from './m16-trace-l3';
+import { parts as p_m16_trace_services } from './m16-trace-services';
+import { parts as p_m16_trace_vlan } from './m16-trace-vlan';
+import { parts as p_m16_vs } from './m16-vs';
+import { parts as p_m16_yang } from './m16-yang';
 import { m2AddersParts as p_m2_adders } from './m2-adders';
 import { parts as p_m2_asm } from './m2-asm';
 import { parts as p_m2_buses } from './m2-buses';
@@ -194,6 +272,84 @@ export const PARTS: Record<string, Lesson[]> = {
   'm10-strace': p_m10_strace,
   'm10-valgrind': p_m10_valgrind,
   'm10-warnings': p_m10_warnings,
+  'm11-arp': p_m11_arp,
+  'm11-byteorder': p_m11_byteorder,
+  'm11-checksum': p_m11_checksum,
+  'm11-ethernet': p_m11_ethernet,
+  'm11-ip': p_m11_ip,
+  'm11-l2switch': p_m11_l2switch,
+  'm11-l4': p_m11_l4,
+  'm11-layers': p_m11_layers,
+  'm11-lpm': p_m11_lpm,
+  'm11-ospf-bgp': p_m11_ospf_bgp,
+  'm11-raw': p_m11_raw,
+  'm11-serialize': p_m11_serialize,
+  'm11-sockets': p_m11_sockets,
+  'm11-tcpudp': p_m11_tcpudp,
+  'm11-vxlan-sflow': p_m11_vxlan_sflow,
+  'm11-xdp': p_m11_xdp,
+  'm12-arch': p_m12_arch,
+  'm12-chardev': p_m12_chardev,
+  'm12-context': p_m12_context,
+  'm12-deferred': p_m12_deferred,
+  'm12-init-printk': p_m12_init_printk,
+  'm12-kconfig': p_m12_kconfig,
+  'm12-kmalloc': p_m12_kmalloc,
+  'm12-locking': p_m12_locking,
+  'm12-modtools': p_m12_modtools,
+  'm12-oops': p_m12_oops,
+  'm12-pseudofs': p_m12_pseudofs,
+  'm12-slab': p_m12_slab,
+  'm12-symbols': p_m12_symbols,
+  'm12-uaccess': p_m12_uaccess,
+  'm13-bridge': p_m13_bridge,
+  'm13-fib': p_m13_fib,
+  'm13-genl': p_m13_genl,
+  'm13-napi': p_m13_napi,
+  'm13-netdev': p_m13_netdev,
+  'm13-netfilter': p_m13_netfilter,
+  'm13-nonlinear': p_m13_nonlinear,
+  'm13-offload': p_m13_offload,
+  'm13-qdisc': p_m13_qdisc,
+  'm13-skb': p_m13_skb,
+  'm13-skbops': p_m13_skbops,
+  'm13-softirq': p_m13_softirq,
+  'm14-devtypes': p_m14_devtypes,
+  'm14-dma': p_m14_dma,
+  'm14-irq': p_m14_irq,
+  'm14-lowspeed': p_m14_lowspeed,
+  'm14-mmio': p_m14_mmio,
+  'm14-model': p_m14_model,
+  'm14-pci': p_m14_pci,
+  'm14-phy': p_m14_phy,
+  'm14-platform': p_m14_platform,
+  'm14-probe': p_m14_probe,
+  'm14-rings': p_m14_rings,
+  'm15-acl': p_m15_acl,
+  'm15-chips': p_m15_chips,
+  'm15-copp': p_m15_copp,
+  'm15-fdb': p_m15_fdb,
+  'm15-hostif': p_m15_hostif,
+  'm15-l3': p_m15_l3,
+  'm15-lab': p_m15_lab,
+  'm15-parser': p_m15_parser,
+  'm15-pipelines': p_m15_pipelines,
+  'm15-planes': p_m15_planes,
+  'm15-qos': p_m15_qos,
+  'm15-sai': p_m15_sai,
+  'm15-sflow': p_m15_sflow,
+  'm15-tables': p_m15_tables,
+  'm15-vlan': p_m15_vlan,
+  'm16-mgmt': p_m16_mgmt,
+  'm16-redis': p_m16_redis,
+  'm16-sdk': p_m16_sdk,
+  'm16-swss': p_m16_swss,
+  'm16-syncd': p_m16_syncd,
+  'm16-trace-l3': p_m16_trace_l3,
+  'm16-trace-services': p_m16_trace_services,
+  'm16-trace-vlan': p_m16_trace_vlan,
+  'm16-vs': p_m16_vs,
+  'm16-yang': p_m16_yang,
   'm2-adders': p_m2_adders,
   'm2-asm': p_m2_asm,
   'm2-buses': p_m2_buses,
