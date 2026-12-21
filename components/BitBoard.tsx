@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Icon from './ui/Icon';
 
 const operations = {
@@ -10,13 +10,14 @@ const operations = {
 };
 type Op = keyof typeof operations;
 
-export default function BitBoard({ initial = '|' }: { initial?: Op }) {
+export default function BitBoard({ initial = '|', onProgram }: { initial?: Op; onProgram?: (code:string)=>void }) {
   const [a, setA] = useState(1);
   const [b, setB] = useState(2);
   const [op, setOp] = useState(initial);
   const result = op === '|' ? a | b : op === '&' ? a & b : a ^ b;
   const expression = `${a} ${op} ${b}`;
   const code = `#include <stdio.h>\n\nint main(void) {\n    int result = ${expression};\n    printf("%d\\n", result);\n    return 0;\n}\n`;
+  useEffect(()=>onProgram?.(code),[code,onProgram]);
   function row(label: string, value: number, change?: (n: number) => void) {
     return <div className={change ? 'bit-line' : 'bit-line answer'}>
       <span>{label}</span>

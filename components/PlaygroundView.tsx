@@ -8,13 +8,14 @@ import { PLAYGROUND_EXAMPLES } from '@/content/playground-examples';
 export default function PlaygroundView() {
   const params = useSearchParams();
   const router = useRouter();
+  const [stdin] = useState(() => params?.get('stdin') ?? '');
   const [fromUrl] = useState(() => params?.get('code') ?? null);
   // the link's code is now the learner's saved code: drop it from the address so a reload keeps their edits
   useEffect(() => { if (fromUrl !== null) router.replace('/playground', { scroll: false }); }, [fromUrl, router]);
   return (
     <div className="pg">
       <h1 className="sr-only">C playground</h1>
-      <CStepper initialCode={fromUrl ?? PLAYGROUND_EXAMPLES[0].code} fromUrl={fromUrl !== null} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} fitViewport />
+      <CStepper stdin={stdin} initialCode={fromUrl ?? PLAYGROUND_EXAMPLES[0].code} fromUrl={fromUrl !== null} storageKey="playground" startInRun={false} examples={PLAYGROUND_EXAMPLES} fitViewport />
       <details className="modes">
         <summary>What Simulated and Real gcc support</summary>
         <div>

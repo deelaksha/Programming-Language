@@ -29,6 +29,7 @@ export default function CourseView({ id }: { id: string }) {
           <p className="lead">{c.blurb}</p>
           <p className="small muted">{c.lessons.length} lessons · about {Math.round(minutes / 60)} hours{done ? ` · ${done} completed` : ''}</p>
           <div className="hero-actions">
+            {id==='c' && <Link className="btn lg" href="/c-basics">C from scratch · 15 stages</Link>}
             <Link className="btn primary lg" href={`/learn/${next.id}`}>{done === 0 ? 'Start the course' : done === c.lessons.length ? 'Review the course' : 'Continue'}<Icon name="arrowRight" size={16} /></Link>
             {i + 1 < COURSES.length && <Link className="btn ghost" href={`/courses/${COURSES[i + 1].id}`}>Next course: {COURSES[i + 1].title}</Link>}
           </div>

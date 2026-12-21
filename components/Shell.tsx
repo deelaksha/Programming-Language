@@ -37,7 +37,7 @@ function useNarrow() {
 }
 
 const NAV = [
-  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/curriculum' || p === '/map' },
+  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/c-basics' || p === '/curriculum' || p === '/map' },
   { href: '/reference', label: 'Reference', match: (p: string) => p.startsWith('/reference') },
   { href: '/practice', label: 'Practice', match: (p: string) => p.startsWith('/practice') || p === '/labs' },
   { href: '/playground', label: 'Playground', match: (p: string) => p === '/playground' },
@@ -237,7 +237,8 @@ function SettingsMenu() {
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
   }, [open]);
   const s = prog.settings;
-  const guided = (s.lessonMode ?? 'full') === 'guided';
+  const currentPath = usePathname();
+  const guided = (s.lessonMode ?? (currentPath?.startsWith('/learn/m3-') ? 'guided' : 'full')) === 'guided';
   return (
     <div ref={ref} className="menu-anchor">
       <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)} data-tip="Settings" data-tip-pos="left"><Icon name="gear" /></button>

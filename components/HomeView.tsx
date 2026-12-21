@@ -80,7 +80,7 @@ export default function HomeView() {
   const contCourse = cont ? courseOf(cont.id) : undefined;
   const zero = courseById('fundamentals');
   const first = zero?.lessons[0] ?? COURSE_ORDER[0];
-  const cProgram = COURSES.find(c => c.id === 'c')!;
+
 
   const n = new Map(COURSES.map((c, i) => [c.id, i + 1]));
 
@@ -94,10 +94,10 @@ export default function HomeView() {
           <div className="hero-actions">
             {cont && contCourse ? <>
               <Link className="btn primary lg" href={`/learn/${cont.id}`}>Continue · {cont.title.length > 38 ? cont.title.slice(0, 36) + '…' : cont.title}<Icon name="arrowRight" size={16} /></Link>
-              <Link className="btn lg" href="/learn">Choose another course</Link>
+              <Link className="btn lg" href="/c-basics">C from scratch</Link>
             </> : <>
               <Link className="btn primary lg" href={`/learn/${first.id}`}>Start from zero<Icon name="arrowRight" size={16} /></Link>
-              <Link className="btn lg" href={`/learn/${cProgram.lessons[0].id}`}>Start with C</Link>
+              <Link className="btn lg" href="/c-basics">Start with C</Link>
             </>}
           </div>
           {cont && contCourse && <p className="small muted">In {contCourse.title}. <Link href="/my">Your plan and progress</Link></p>}

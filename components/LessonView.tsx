@@ -1,5 +1,9 @@
 'use client';
 import BitBoard from './BitBoard';
+import { syntaxFor } from '@/content/c-templates';
+import { basics } from '@/content/c-basics';
+import { Exercise } from './Basics';
+import { ReadCode } from './TraceBook';
 import BranchDemo from './BranchDemo';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -235,40 +239,68 @@ function PartsNav({ id }: { id: string }) {
   );
 }
 
-function QuickExample({ lesson }: { lesson: Lesson }) {
+const smallPrograms: Record<string, [string,string][]> = {
+  'm3-first.1': [
+    ['printf("Hi\\n");','Hi'],
+    ['printf("Hi");\nprintf("there\\n");','Hithere'],
+    ['printf("one\\ntwo\\n");','one\ntwo'],
+  ],
+  'm3-vars.1': [
+    ['int score = 10;\nprintf("%d\\n", score);','10'],
+    ['int lives = 3;\nprintf("lives: %d\\n", lives);','lives: 3'],
+    ['int a = 4, b = 9;\nprintf("%d %d\\n", a, b);','4 9'],
+  ],
+};
+
+function QuickExample({ lesson, onProgram }: { lesson: Lesson; onProgram:(code:string)=>void }) {
   const { id, program, experiments } = lesson;
   const [index, setIndex] = useState(0);
   const [full, setFull] = useState(false);
-  if (/^m3-if\.[1-4]$/.test(id)) return <BranchDemo part={Number(id.slice(-1))} />;
-  if (/^m3-bitwise\.[123]$/.test(id)) return <BitBoard initial={(['&','|','^'] as const)[Number(id.slice(-1))-1]} />;
+  const [reveal, setReveal] = useState(false);
+  const [syntax, setSyntax] = useState(false);
+  const samples = smallPrograms[id];
+  const sample = samples?.[index];
+  const template = syntaxFor(id);
+  useEffect(()=>{
+    if (sample) onProgram(`#include <stdio.h>\n\nint main(void) {\n    ${sample[0].replaceAll('\n','\n    ')}\n    return 0;\n}`);
+  },[sample,onProgram]);
+  if (/^m3-if\.[1-4]$/.test(id)) return <BranchDemo onProgram={onProgram} part={Number(id.slice(-1))} />;
+  if (/^m3-bitwise\.[123]$/.test(id)) return <BitBoard onProgram={onProgram} initial={(['&','|','^'] as const)[Number(id.slice(-1))-1]} />;
   if (id === 'f01') return <div className="quick-flow">
     {['Input','Instruction','Output'].map((step,i) => <div key={step}>{step}<strong>{['2 and 3','Add (+)','5'][i]}</strong></div>)}
   </div>;
-  const examples = experiments.filter(item => /^Example\s*\d*:/i.test(item));
-  const choices = examples.length ? examples : experiments;
-  const example = choices[index]?.replace(/^Example\s*\d*:\s*/i, '');
-  // Only split complete statements with explicit output. Leave explanatory prose intact.
-  const sample = example?.match(/^(`[^`]+;`(?:(?: then | and | followed by )`[^`]+;`)*) prints `([^`]+)`\.(.*)$/);
-  const statements = sample?.[1].split(/`(?: then | and | followed by )`/).join('\n').slice(1,-1);
-  const lines = program?.code.trimEnd().split('\n') ?? [];
-  const worked = examples.length > 0;
-  if (program && !worked) return <div className="snippet">
-    <div className="snippet-bar"><span><Icon name="file" /> Example · C</span>
-      {lines.length > 10 && <button aria-expanded={full} onClick={() => setFull(!full)}>{full ? 'Collapse' : `All ${lines.length} lines`}</button>}</div>
-    <pre>{full ? program.code : lines.slice(0,10).join('\n') + (lines.length > 10 ? '\n…' : '')}</pre>
+  if (samples) return <div className="quick-card">
+    <div className="quick-top"><span>Example {index+1} / {samples.length}</span>
+      <div>{samples.map((_,i)=><button key={i} aria-label={`Show example ${i+1}`} aria-pressed={i===index && !syntax} onClick={()=>{setIndex(i);setReveal(false);setSyntax(false);}}>{i+1}</button>)}</div>
+    </div>
+    <ReadCode key={syntax?'template':index} code={syntax && template ? template : sample[0]}/>
+    <div className="row">{template && <button onClick={()=>setSyntax(!syntax)}>{syntax?'Example':'Template'}</button>}
+      {!syntax && <button onClick={()=>setReveal(!reveal)}>{reveal?'Hide output':'Predict, then reveal output'}</button>}</div>
+    {reveal && !syntax && <div className="sample-pair"><div>Output<strong>{sample[1]}</strong></div></div>}
   </div>;
+  const lines = program?.code.trimEnd().split('\n') ?? [];
+  if (program && (lesson.module===3 || !/^Example\s*\d*:/i.test(experiments[0]))) return <>
+    <div className="ex-links"><b>Example · C</b>
+      {template && <button onClick={()=>setSyntax(!syntax)}>{syntax?'Example':'Template'}</button>}
+      {!syntax && lines.length>10 && <button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Collapse':`All ${lines.length} lines`}</button>}
+    </div>
+    <ReadCode key={String(syntax)} code={syntax && template ? template : full ? program.code : lines.slice(0,10).join('\n')+(lines.length>10?'\n// …':'')}/>
+  </>;
+  const examples=experiments.filter(e=>/^Example\s*\d*:/i.test(e));
+  const choices=examples.length?examples:experiments;
   return <div className="quick-card">
-    <div className="quick-top"><span><Icon name="flask" /> {worked ? 'Example' : 'Try it'} {index+1} / {choices.length}</span>
-      {choices.length > 1 && <div>{choices.map((_,i) => <button key={i} aria-label={`Show example ${i+1}`} aria-pressed={i === index} onClick={() => setIndex(i)}>{i+1}</button>)}</div>}</div>
-    <div aria-live="polite">{sample ? <>
-      <div className="sample-pair"><pre>{statements}</pre><div>Output<strong>{sample[2]}</strong></div></div>
-      <Rich text={sample[3].trim()} />
-    </> : <Rich text={example ?? lesson.lab?.caption ?? lesson.summary} />}</div>
+    <div className="quick-top"><span>{examples.length?'Example':'Try it'} {index+1} / {choices.length}</span>
+      <div>{choices.map((_,i)=><button key={i} aria-pressed={i===index} onClick={()=>setIndex(i)}>{i+1}</button>)}</div></div>
+    <Rich text={choices[index]?.replace(/^Example\s*\d*:\s*/i,'') ?? lesson.summary}/>
   </div>;
 }
 
 export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
+  const [example, setExample] = useState('');
+  const [stepping, setStepping] = useState('');
+  const drill = basics.find(d => d.lesson===id);
+  const graded = drill && ['hello','variables','loops','conditions','arrays','operators','pointers','functions','structs','heap','debug'].includes(drill.id);
   const [answer, setAnswer] = useState('');
   const [practical, setPractical] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [showHint, setShowHint] = useState(false);
@@ -286,7 +318,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const bookmarked = prog.bookmarks.includes(id);
   const advanced = prog.settings.advancedPanels;
   // one page by default; "one section at a time" is a setting
-  const guided = (prog.settings.lessonMode ?? 'full') === 'guided';
+  const guided = (prog.settings.lessonMode ?? (lesson.module===3 ? 'guided' : 'full')) === 'guided';
   const cat = lessonById(id);
   // each new term becomes an expandable definition in the first intro paragraph that mentions it
   const firstDefs = useMemo(() => {
@@ -318,6 +350,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const stageIdx = Math.max(0, sections.findIndex(s => s.id === active));
   const hide = (sid: string) => guided && active !== sid;
   const goStage = (sid: string) => {
+    if (sid === 'code' && example) setStepping(example);
     setActive(sid);
     history.replaceState(null, '', `#${sid}`);
     document.querySelector('.lesson-main')?.scrollIntoView({ block: 'start', behavior: 'auto' });
@@ -414,13 +447,14 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         {guided && <nav className="stage-nav" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
 
         <Section s={sec('understand')} n={num('understand')} hidden={hide('understand')}>
-          <QuickExample key={id} lesson={lesson} />
+          <QuickExample key={id} lesson={lesson} onProgram={setExample} />
           {(lesson.program || lesson.lab || flow || visual) && <div className="quick-actions">
             {sections.filter(x => ['code','visualize'].includes(x.id)).map(x =>
-              <a className="btn primary" key={x.id} href={'#'+x.id} onClick={e => { if (guided) { e.preventDefault(); goStage(x.id); } }}>
+              <a className="btn primary" key={x.id} href={'#'+x.id} onClick={e => { if (x.id==='code') setStepping(example || (prog.code[`${id}:program`] ? lesson.program!.code : '')); if (guided) { e.preventDefault(); goStage(x.id); } }}>
                 <Icon name={x.icon} />{x.id === 'code' ? 'Step through code' : 'Explore visually'}
               </a>)}
           </div>}
+          {drill && <Link className="drill-link" href={'/c-basics#'+drill.id}>Practice · {drill.title} →</Link>}
           <details className="terms-box reading">
             <summary>Full explanation</summary>
             <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} defs={firstDefs[i]} /></p>)}</div>
@@ -459,19 +493,22 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
 
         {lesson.program && (
           <Section s={sec('code')} n={num('code')} hidden={hide('code')}
-            right={<OpenInPlayground code={prog.code[`${id}:program`] ?? lesson.program.code} />}>
-            <p className="lsec-lead"><Rich text={lesson.program.note} /></p>
+            right={<OpenInPlayground code={stepping || prog.code[`${id}:program`] || lesson.program.code} />}>
+            {stepping && (stepping!==lesson.program.code || prog.code[`${id}:program`]) ?
+              <div className="row lsec-lead">Quick example · temporary workspace
+                <button onClick={()=>setStepping('')}>Return to lesson program</button></div> :
+              <p className="lsec-lead"><Rich text={lesson.program.note} /></p>}
             <div className="howto" aria-label="How to use the workspace">
               {lesson.program.realOnly && <span><Icon name="info" size={14} />Runs for real: compiled with gcc and stepped with gdb in an isolated sandbox. Press Step through (or Run to end).</span>}
               {advanced ? (<>
                 <span><kbd>F11</kbd>/<kbd>→</kbd> step into</span><span><kbd>F10</kbd> step over</span><span><kbd>Shift</kbd>+<kbd>F11</kbd> step out</span>
                 <span><kbd>F5</kbd> continue to a breakpoint (click a line number)</span>
               </>) : (<>
-                <span><kbd>→</kbd> next step</span><span><kbd>←</kbd> previous step</span><span>Edit the code and it runs again — your version is saved</span>
+                <span><kbd>→</kbd> next step</span><span><kbd>←</kbd> previous step</span><span>{stepping ? 'Changes here are temporary' : 'Your run is saved on this device'}</span>
                 <span className="faint">Breakpoints and watchpoints: switch the workspace to Debug</span>
               </>)}
             </div>
-            <CStepper initialCode={lesson.program.code} storageKey={`${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} recordingId={lesson.program.realOnly ? id : undefined} />
+            <CStepper key={stepping || id} initialCode={stepping || lesson.program.code} storageKey={stepping ? undefined : `${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} recordingId={lesson.program.realOnly ? id : undefined} />
           </Section>
         )}
 
@@ -541,11 +578,11 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           {lesson.quiz.map((q, i) => (
             <QuizQuestion key={i} q={q} index={i} total={lesson.quiz.length}
               onHint={() => { if (!prog.completed[id]) usedHint(id); }}
-              reread={[{ href: '#understand', label: 'Re-read: The idea' }, ...(lesson.lab ? [{ href: '#visualize', label: 'Try it in the experiment' }] : []), ...(lesson.program ? [{ href: '#code', label: 'Step the program' }] : [])]}
+              reread={[{ href: '#understand', label: 'Review quick start' }, ...(lesson.lab ? [{ href: '#visualize', label: 'Try it in the experiment' }] : []), ...(lesson.program ? [{ href: '#code', label: 'Step the program' }] : [])]}
               onAnswer={ok => update(p => { p.quiz[id] = p.quiz[id] ?? {}; if (p.quiz[id][i] === undefined) p.quiz[id][i] = ok; })} />
           ))}
 
-          <div className="practical">
+          {graded && drill ? <Exercise d={drill} complete={()=>{setPractical('right'); if (!done) markComplete(id);}}/> : <div className="practical">
             <div className="qn">Practical task · completes the lesson</div>
             <p className="ptask"><Rich text={lesson.practical.task} /></p>
             <div className="answer">
@@ -558,13 +595,13 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               {showHint && <div className="callout fade-in"><Icon name="bulb" /><div><Rich text={lesson.practical.hint} /></div></div>}
               {practical === 'wrong' && <div className="callout err fade-in"><Icon name="x" /><div>Not yet. Check with the experiment or the program, then try again.</div></div>}
             </div>
-          </div>
+          </div>}
           {(practical === 'right' || done) && (
             <div className="complete-banner fade-in" role="status">
               <Icon name="check" size={22} />
               <div>
                 <b>{practical === 'right' ? 'Correct — lesson complete.' : `Completed on ${new Date(prog.completed[id]).toLocaleDateString()}.`}</b>
-                {practical === 'right' && <> <Rich text={lesson.practical.explain} /></>}
+                {practical === 'right' && !graded && <> <Rich text={lesson.practical.explain} /></>}
                 <div className="small muted">It will come back for a quick review question in My Learning.</div>
               </div>
             </div>

@@ -9,7 +9,8 @@ export default function LearnIndex() {
     <div className="page">
       <div className="page-head">
         <h1>Learn</h1>
-        <p>Fifteen courses, 301 lessons. Each lesson explains one idea, shows it running, and ends with a check. Take the courses in order, or start where you need to.</p>
+        <p>Choose a course or follow the hands-on beginner path.</p>
+        <Link className="btn primary" href="/c-basics">C from scratch · 15 stages and 8 projects</Link>
         <p className="small"><Link href="/curriculum">Curriculum overview</Link> · <Link href="/map">How the layers fit together</Link> · <Link href="/practice?view=labs">Interactive laboratories</Link></p>
       </div>
       <div className="course-grid">{COURSES.map((c, i) => <CourseCard key={c.id} course={c} n={i + 1} />)}</div>

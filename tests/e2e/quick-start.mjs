@@ -30,6 +30,7 @@ try {
   assert.ok(await page.$('.lesson-list a'));
   await open('/learn/m3-vars.1', '.quick-card');
   await page.click('.quick-top button:nth-child(2)');
+  await page.click('.quick-card .row button:last-child');
   assert.equal(await page.$eval('.sample-pair strong', el => el.textContent), 'lives: 3');
   await open('/learn/m3-if.3', '.branch-demo');
   await page.click('.demo-switch button:last-child');
@@ -37,10 +38,22 @@ try {
   await page.focus('.branch-input input');
   await page.keyboard.press('Home');
   assert.equal(await page.$eval('.branch-input strong', el => el.textContent), 'Frozen');
-  await page.click('.mode-choice');
+  if (!await page.$('.stage-nav')) await page.click('.mode-choice');
   await page.waitForSelector('.stage-nav');
   await page.click('.quick-actions a[href="#code"]');
   await page.waitForSelector('#code:not([hidden])');
+  await page.waitForFunction(()=>document.querySelector('#code').innerText.includes('temp = -10'));
+  await open('/c-basics#variables', '.task-panel');
+  await page.waitForFunction(()=>document.querySelector('.task-panel textarea').value.includes('score'));
+  await page.click('.guess-row .primary');
+  await page.waitForSelector('.task-panel .err-text');
+  await page.focus('.task-panel textarea');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('a');
+  await page.keyboard.up('Control');
+  await page.keyboard.sendCharacter('int score = 25; printf("score: %d", score);');
+  await page.click('.guess-row .primary');
+  await page.waitForSelector('.task-panel .ok-text');
 } finally {
   await browser.close();
 }

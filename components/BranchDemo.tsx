@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Icon from './ui/Icon';
 
 const templates = [
@@ -10,7 +10,7 @@ const templates = [
   'result = condition ? value_if_true : value_if_false;',
 ];
 
-export default function BranchDemo({ part }: { part: number }) {
+export default function BranchDemo({ part, onProgram }: { part: number; onProgram?: (code:string)=>void }) {
   const [temp, setTemp] = useState(90);
   const [syntax, setSyntax] = useState(false);
   const hot = temp > 85;
@@ -21,6 +21,7 @@ export default function BranchDemo({ part }: { part: number }) {
   const body = part === 4 ? ['puts(temp > 85 ? "Hot" : "OK");'] : lines;
   const code = [`int temp = ${temp};`, ...body];
   const program = `#include <stdio.h>\n\nint main(void) {\n    ${code.join('\n    ')}\n    return 0;\n}`;
+  useEffect(()=>onProgram?.(program),[program,onProgram]);
   const output = hot ? 'Hot' : cold ? 'Frozen' : part === 1 ? 'No output' : 'OK';
   return <div className="branch-demo">
     <div className="snippet">
