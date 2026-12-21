@@ -409,8 +409,10 @@ export class Interpreter {
   }
   private pushScope() { this.top().scopes.push(new Map()); return this.sp; }
   private popScope(savedSp: number) {
-    const sc = this.top().scopes.pop()!;
-    sc.forEach(o => { if (o.region === 'stack') o.live = false; });
+    // a `finally` can run while a runtime error unwinds out of a callee whose frame is still on top:
+    // there may be no scope left to pop, and the error being reported must not be replaced by a crash here
+    const sc = this.top()?.scopes.pop();
+    sc?.forEach(o => { if (o.region === 'stack') o.live = false; });
     this.sp = savedSp;
   }
 

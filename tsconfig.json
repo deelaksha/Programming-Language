@@ -36,6 +36,7 @@
     ".next-pg/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "content/parts/*.draft.ts"
   ]
 }

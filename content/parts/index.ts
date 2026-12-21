@@ -90,6 +90,36 @@ import { parts as p_m6_stdio } from './m6-stdio';
 import { parts as p_m6_stdlib } from './m6-stdlib';
 import { parts as p_m6_string } from './m6-string';
 import { parts as p_m6_time_signal } from './m6-time-signal';
+import { parts as p_m7_api } from './m7-api';
+import { m7AvlParts as p_m7_avl } from './m7-avl';
+import { parts as p_m7_bfs } from './m7-bfs';
+import { parts as p_m7_bintree } from './m7-bintree';
+import { m7BstParts as p_m7_bst } from './m7-bst';
+import { parts as p_m7_complexity } from './m7-complexity';
+import { parts as p_m7_containerof } from './m7-containerof';
+import { parts as p_m7_dfs } from './m7-dfs';
+import { parts as p_m7_dlist } from './m7-dlist';
+import { parts as p_m7_dynarray } from './m7-dynarray';
+import { parts as p_m7_funcptr } from './m7-funcptr';
+import { parts as p_m7_graph_rep } from './m7-graph-rep';
+import { parts as p_m7_hash_probe } from './m7-hash-probe';
+import { parts as p_m7_hash } from './m7-hash';
+import { m7HeapParts as p_m7_heap } from './m7-heap';
+import { parts as p_m7_ifqueue } from './m7-ifqueue';
+import { parts as p_m7_queue } from './m7-queue';
+import { parts as p_m7_rec_backtrack } from './m7-rec-backtrack';
+import { parts as p_m7_rec_dc } from './m7-rec-dc';
+import { parts as p_m7_rec_hanoi } from './m7-rec-hanoi';
+import { parts as p_m7_rec_headtail } from './m7-rec-headtail';
+import { parts as p_m7_rec_limits } from './m7-rec-limits';
+import { parts as p_m7_rec_linear } from './m7-rec-linear';
+import { parts as p_m7_rec_memo } from './m7-rec-memo';
+import { parts as p_m7_slist } from './m7-slist';
+import { parts as p_m7_structs } from './m7-structs';
+import { parts as p_m7_topo } from './m7-topo';
+import { parts as p_m7_trie } from './m7-trie';
+import { parts as p_m7_unionfind } from './m7-unionfind';
+import { parts as p_m7_variadic } from './m7-variadic';
 
 // Lessons split into short parts (CURRICULUM_RESTRUCTURING.md, section 9): parent lesson id -> its parts, in order.
 // The parent stays as the overview; the curriculum places the parts straight after it.
@@ -184,4 +214,34 @@ export const PARTS: Record<string, Lesson[]> = {
   'm6-stdlib': p_m6_stdlib,
   'm6-string': p_m6_string,
   'm6-time-signal': p_m6_time_signal,
+  'm7-api': p_m7_api,
+  'm7-avl': p_m7_avl,
+  'm7-bfs': p_m7_bfs,
+  'm7-bintree': p_m7_bintree,
+  'm7-bst': p_m7_bst,
+  'm7-complexity': p_m7_complexity,
+  'm7-containerof': p_m7_containerof,
+  'm7-dfs': p_m7_dfs,
+  'm7-dlist': p_m7_dlist,
+  'm7-dynarray': p_m7_dynarray,
+  'm7-funcptr': p_m7_funcptr,
+  'm7-graph-rep': p_m7_graph_rep,
+  'm7-hash-probe': p_m7_hash_probe,
+  'm7-hash': p_m7_hash,
+  'm7-heap': p_m7_heap,
+  'm7-ifqueue': p_m7_ifqueue,
+  'm7-queue': p_m7_queue,
+  'm7-rec-backtrack': p_m7_rec_backtrack,
+  'm7-rec-dc': p_m7_rec_dc,
+  'm7-rec-hanoi': p_m7_rec_hanoi,
+  'm7-rec-headtail': p_m7_rec_headtail,
+  'm7-rec-limits': p_m7_rec_limits,
+  'm7-rec-linear': p_m7_rec_linear,
+  'm7-rec-memo': p_m7_rec_memo,
+  'm7-slist': p_m7_slist,
+  'm7-structs': p_m7_structs,
+  'm7-topo': p_m7_topo,
+  'm7-trie': p_m7_trie,
+  'm7-unionfind': p_m7_unionfind,
+  'm7-variadic': p_m7_variadic,
 };

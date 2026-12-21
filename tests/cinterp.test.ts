@@ -89,3 +89,10 @@ test('a one-past-the-end pointer belongs to its array: < and - against it are va
   const bad = warnings('#include <stdio.h>\nint main(void) {\n    int a[2] = {1, 2}, b[2] = {3, 4};\n    printf("%d\\n", &b[0] < &a[1]);\n    return 0;\n}\n');
   assert.ok(bad.some(w => /different objects/.test(w)), JSON.stringify(bad));
 });
+
+test('a runtime error or the step limit inside a call made from a loop is reported, not replaced by an internal crash', () => {
+  const nul = runC('#include <stdio.h>\nstruct t { int n; int *slots; };\nint get(struct t *t) { return t->slots[0]; }\nint main(void) {\n    for (int i = 0; i < 2; i++) {\n        printf("%d\\n", get(NULL));\n    }\n    return 0;\n}\n');
+  assert.match(String(nul.snapshots.at(-1)?.error), /NULL pointer/);
+  const spin = runC('#include <stdio.h>\nint f(int n) {\n    int s = 0;\n    for (int i = 0; i < n; i++) s += i;\n    return s;\n}\nint main(void) {\n    long t = 0;\n    for (int i = 0; i < 100000; i++) t += f(50);\n    printf("%ld\\n", t);\n    return 0;\n}\n');
+  assert.match(String(spin.snapshots.at(-1)?.error), /step/i);
+});
