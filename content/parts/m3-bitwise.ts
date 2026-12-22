@@ -10,16 +10,17 @@ const c = String.raw; // C source below is written exactly as the learner sees i
 export const parts: Lesson[] = [
   L({
     id: 'm3-bitwise.1', title: 'Bitwise AND',
-    summary: 'a & b keeps a bit only where both operands have it, which lets you test bits and keep fields.',
+    summary: 'a & b keeps a bit only where both operands have it. Use it to test a bit or keep a field.',
     prerequisites: ['m1-bitmask', 'm3-functions'],
     intro: [
-      'C has operators that work on the individual bits of an integer, all bits in parallel. The first is **bitwise AND**, `&`: each result bit is 1 only if that bit is 1 in both operands (the AND gate from m1-gates, applied to every bit).',
-      'Its main use is with a **mask**, a constant that has 1s only in the bits you care about. `perms & 0x4` is non-zero exactly when bit 2 of perms is on, so it tests that bit. `x & 0xF` keeps the low 4 bits and clears the rest.',
+      'Bitwise operators work on every bit of an integer at once. The first is **bitwise AND**, `&`: **each result bit is 1 only if that bit is 1 in both operands**. It is the AND gate from m1-gates, applied to every bit.',
+      'Its main partner is a **mask**: a constant with 1s only in the bits you care about. Think of a stencil. `perms & 0x4` is non-zero exactly when bit 2 of perms is on, so it tests that bit. `x & 0xF` keeps the low 4 bits and clears the rest.',
+      'Here perms is a **flag word**: each bit is its own on/off setting. The program prints results with `%x`, which shows an unsigned int in hex.',
       'Do not confuse `&` with `&&`. `&&` (m3-logic) asks whether both sides are non-zero and gives 0 or 1. `6 & 1` is 0 (6 is binary 110, its lowest bit is 0), but `6 && 1` is 1.',
     ],
     terms: [
       { term: 'Bitwise AND (&)', meaning: 'Gives 1 in each bit position where both operands have a 1.' },
-      { term: 'Mask', meaning: 'A constant whose 1-bits select the bits an operation should look at or change.' },
+      { term: 'Mask', meaning: 'A constant whose 1-bits pick the bits an operation looks at or changes.' },
       { term: 'Flag word', meaning: 'An integer in which each bit is an independent on/off setting.' },
       { term: '%x', meaning: 'The printf specifier that prints an unsigned int in hexadecimal.' },
     ],
@@ -35,14 +36,14 @@ int main(void) {
 }
 `, note: 'perms is a flag word: bit 2 (0x4) and bit 1 (0x2) are on. Testing bit 2 gives 0x4 (non-zero: on); testing bit 0 gives 0 (off). 0xAB & 0xF keeps only the last hex digit, b. The last line shows & and && giving different answers for the same operands.' },
     internals: [
-      'An unsigned int is 32 bits on x86-64 Linux, and & compiles to one and instruction that combines all 32 pairs of bits at once.',
-      'The result of x & mask is the masked bits themselves, not 0 or 1. perms & 0x4 is 4 when the bit is on. In an if, any non-zero value counts as true, so if (perms & 0x4) works; to get exactly 1, write (perms & 0x4) != 0.',
-      'Bit operators are best used on unsigned types: every bit then has a plain value (bit n is worth 2ⁿ), with no sign bit to think about.',
+      '**One instruction.** An unsigned int is 32 bits on x86-64 Linux. `&` compiles to one `and` instruction that combines all 32 pairs of bits at once.',
+      '**Result is bits, not 0/1.** `x & mask` gives the masked bits themselves. `perms & 0x4` is 4 when the bit is on. In an if, any non-zero value is true, so `if (perms & 0x4)` works. To get exactly 1, write `(perms & 0x4) != 0`.',
+      '**Use unsigned.** On unsigned types every bit has a plain value (bit n is worth 2ⁿ), with no sign bit to think about.',
     ],
     experiments: [
       'Example 1: `0xC & 0xA` is `0x8`. In binary 1100 & 1010 = 1000: only bit 3 is on in both.',
       'Example 2: `unsigned int x = 13;` then `printf("%u\\n", x & 1);` prints `1`. Bit 0 is 1 exactly for odd numbers, so x & 1 tests whether x is odd.',
-      'Example 3: `unsigned int perms = 0x6;` then `if (perms & 0x4) printf("can read\\n");` prints `can read`, because perms & 0x4 is 4, which is non-zero.',
+      'Example 3: `unsigned int perms = 0x6;` then `if (perms & 0x4) printf("can read\\n");` prints `can read`. perms & 0x4 is 4, which is non-zero.',
     ],
     debug: { brief: 'perms has bit 2 (0x4) on, but the program prints `no read`. gcc -Wall also warns about the if line.', code: c`#include <stdio.h>
 
@@ -67,12 +68,12 @@ printf("%u\n", x & 1);`, options: ['1', '13', '0', '14'], answer: 0, explain: '1
 
   L({
     id: 'm3-bitwise.2', title: 'Bitwise OR',
-    summary: 'a | b sets a bit where either operand has it, which turns flags on without touching the others.',
+    summary: 'a | b gives 1 where either operand has a 1. Use it to turn flags on without touching the others.',
     prerequisites: ['m3-bitwise.1'],
     intro: [
-      '**Bitwise OR**, `|`, gives 1 in each bit position where at least one operand has a 1. ORing with a mask therefore **sets** the mask\'s bits and leaves every other bit as it was.',
-      'That is how flags are turned on: `perms = perms | 0x2;`, or with the compound form, `perms |= 0x2;`. Setting a bit that is already on changes nothing, so |= is safe to repeat.',
-      'As with &, keep `|` and `||` apart: `5 | 3` is 7 (101 | 011 = 111), while `5 || 3` is just 1, "at least one side is non-zero".',
+      '**Bitwise OR**, `|`, gives 1 in each bit position where at least one operand has a 1. So **OR with a mask turns the mask\'s bits on and leaves every other bit alone**. Like flipping on light switches: the ones already on stay on.',
+      'To **set a bit** (make it 1), write `perms = perms | 0x2;`, or the short form `perms |= 0x2;`. Setting a bit that is already on changes nothing, so `|=` is safe to repeat.',
+      'As with &, keep `|` and `||` apart. `5 | 3` is 7 (101 | 011 = 111). `5 || 3` is just 1: "at least one side is non-zero".',
     ],
     terms: [
       { term: 'Bitwise OR (|)', meaning: 'Gives 1 in each bit position where either operand has a 1.' },
@@ -94,14 +95,14 @@ int main(void) {
 }
 `, note: 'Each printf shows perms in hex after one step (%x, as in m3-bitwise.1). Watch the bits gather: 0x4 (100), 0x6 (110), 0x7 (111). The last OR sets a bit that is already on, so the value stays 0x7.' },
     internals: [
-      'The or instruction combines all 32 bit pairs at once, just like and. perms |= 0x2 compiles to a single or of the constant into perms.',
-      'Because OR only adds 1-bits, the order of the |= lines does not matter: 0x4 | 0x2 | 0x1 is 0x7 in any order.',
-      'Distinct flags are usually one bit each (0x1, 0x2, 0x4, 0x8 …), so ORing them together combines settings without collisions. The open() flags in Linux are combined the same way: O_WRONLY | O_CREAT.',
+      '**One instruction.** The `or` instruction combines all 32 bit pairs at once, just like `and`. `perms |= 0x2` compiles to a single `or` of the constant into perms.',
+      '**Order does not matter.** OR only adds 1-bits, so the order of the `|=` lines does not matter: `0x4 | 0x2 | 0x1` is 0x7 in any order.',
+      '**One bit per flag.** Distinct flags are usually one bit each (0x1, 0x2, 0x4, 0x8 …), so ORing them combines settings without collisions. Linux `open()` flags work the same way: `O_WRONLY | O_CREAT`.',
     ],
     experiments: [
       'Example 1: `0xF0 | 0x0F` is `0xFF`. Each nibble is filled from one side, so every bit of the byte ends up on.',
       'Example 2: `unsigned int perms = 0x4;` then `perms |= 0x4;` leaves perms at `0x4`. The bit was already on.',
-      'Example 3: `printf("%d %d\\n", 5 | 3, 5 || 3);` prints `7 1`. Bitwise OR combines the bits (101 | 011 = 111); logical OR only reports "true".',
+      'Example 3: `printf("%d %d\\n", 5 | 3, 5 || 3);` prints `7 1`. Bitwise OR combines the bits (101 | 011 = 111). Logical OR only reports "true".',
     ],
     debug: { brief: 'perms starts with read (0x4) on. After adding write (0x2) it should be 0x6, but it prints `perms = 0x2`.', code: c`#include <stdio.h>
 
@@ -122,12 +123,12 @@ int main(void) {
 
   L({
     id: 'm3-bitwise.3', title: 'XOR',
-    summary: 'a ^ b sets a bit where the operands differ, which toggles flags and finds differences.',
+    summary: 'a ^ b gives 1 where the operands differ. Use it to toggle flags and to find differences.',
     prerequisites: ['m3-bitwise.2'],
     intro: [
-      '**Bitwise XOR** (exclusive OR), `^`, gives 1 in each bit position where the operands differ, and 0 where they are the same.',
-      'XORing with a mask **toggles** the mask\'s bits: a 0 becomes 1 and a 1 becomes 0, while bits outside the mask stay. Doing the same XOR twice gets the original value back.',
-      'Two more facts follow: `a ^ a` is always 0, and `a ^ b` has 1s exactly where a and b disagree. Note that `^` is not "to the power of": in C, `2 ^ 3` is 1.',
+      '**Bitwise XOR** (exclusive OR), `^`, asks "are these two bits different?" **1 where the bits differ, 0 where they match.**',
+      'XOR with a mask is a **toggle**: each mask bit flips, 0 to 1 and 1 to 0, and bits outside the mask stay. Do the same XOR twice and you get the original value back.',
+      'Two more facts follow. `a ^ a` is always 0. `a ^ b` has 1s exactly where a and b disagree. And `^` is not "to the power of": in C, `2 ^ 3` is 1.',
     ],
     terms: [
       { term: 'Bitwise XOR (^)', meaning: 'Gives 1 in each bit position where exactly one operand has a 1.' },
@@ -148,11 +149,11 @@ int main(void) {
 }
 `, note: 'led is a row of four lights stored as bits. The first XOR turns light 0 off (0x5 → 0x4) and the second turns it back on (0x4 → 0x5); light 2 is never touched. a ^ b = 0110: bits 1 and 2 are the ones where 1100 and 1010 disagree. Anything XORed with itself is 0.' },
     internals: [
-      'XOR compiles to the xor instruction. Compilers often write xor eax, eax to set a register to 0, because x ^ x is 0 and the instruction is short.',
-      'XOR is its own inverse: (x ^ m) ^ m == x for any m. Simple checksums and parity bits use this: XOR all the bytes together, and a changed bit shows up as a changed result.',
+      '**One instruction.** `^` compiles to the `xor` instruction. Compilers often write `xor eax, eax` to set a register to 0: x ^ x is 0 and the instruction is short.',
+      '**Its own inverse.** `(x ^ m) ^ m == x` for any m. Simple checksums and parity bits use this: XOR all the bytes together, and a changed bit shows up as a changed result.',
     ],
     experiments: [
-      'Example 1: `0xC ^ 0xA` is `0x6`. 1100 ^ 1010 = 0110: bits 1 and 2 differ, bit 3 (on in both) and bit 0 (off in both) give 0.',
+      'Example 1: `0xC ^ 0xA` is `0x6`. 1100 ^ 1010 = 0110: bits 1 and 2 differ. Bit 3 (on in both) and bit 0 (off in both) give 0.',
       'Example 2: `unsigned int v = 0x9;` then `v ^= 0x8;` gives 0x1, and a second `v ^= 0x8;` gives 0x9 again. Toggling twice undoes it.',
       'Example 3: `printf("%d\\n", 2 ^ 3);` prints `1`, not 8. 10 ^ 11 = 01. C has no power operator; ^ is XOR.',
     ],
@@ -179,11 +180,11 @@ printf("0x%x\n", v);`, options: ['0x9', '0x1', '0x11', '0x0'], answer: 0, explai
 
   L({
     id: 'm3-bitwise.4', title: 'Complement',
-    summary: '~x flips every bit of x; combined with &, it clears chosen bits.',
+    summary: '~x flips every bit of x. Combined with &, it clears chosen bits.',
     prerequisites: ['m3-bitwise.3'],
     intro: [
-      'The **bitwise complement**, `~x`, flips every bit of x: each 0 becomes 1 and each 1 becomes 0. It takes one operand, like the minus in -x.',
-      'Its common job is clearing bits. `~0x2u` is a mask with every bit on except bit 1, so `perms &= ~0x2u;` turns bit 1 off and keeps all the others. Set with |=, toggle with ^=, clear with &= ~.',
+      'The **bitwise complement**, `~x`, is a photo negative: every 0 becomes 1 and every 1 becomes 0. It takes one operand, like the minus in -x.',
+      'Its common job is to **clear a bit**. `~0x2u` is a mask with every bit on except bit 1, so `perms &= ~0x2u;` turns bit 1 off and keeps all the others. **Set with |=, toggle with ^=, clear with &= ~.**',
       'Watch two traps. `!` is logical NOT and gives only 0 or 1 (`!0x2` is 0), so `&= !mask` wipes everything. And ~ promotes small types first (m3-overflow.1): for an unsigned char, `~` flips all 32 bits of an int.',
     ],
     terms: [
@@ -204,9 +205,9 @@ int main(void) {
 }
 `, note: 'The first line shows the whole 32-bit mask: all 1s except bit 1 (hex d is 1101). ANDing perms with it clears bit 1: 0x7 becomes 0x5. small is promoted to int, so ~small flips all 32 bits and the int is negative, -16. Cast back to unsigned char, only the low 8 bits remain: 0xF0 = 240.' },
     internals: [
-      '~ compiles to the not instruction. For a 32-bit unsigned int, ~x equals UINT_MAX - x, so ~0u is 4294967295.',
-      'The u suffix in 0x2u makes the constant unsigned int, so ~0x2u is an unsigned value with a plain meaning. ~0x2 (no u) is the int -3, which has the same bits but is negative.',
-      'In two\'s complement, ~x equals -x - 1 for an int x. That is why ~small, with small = 15 promoted to int, is -16.',
+      '**One instruction.** `~` compiles to the `not` instruction. For a 32-bit unsigned int, `~x` equals `UINT_MAX - x`, so `~0u` is 4294967295.',
+      '**The u suffix.** `0x2u` is an unsigned int constant, so `~0x2u` is an unsigned value with a plain meaning. `~0x2` (no u) is the int -3: the same bits, read as negative.',
+      '**Signed values.** In two\'s complement, `~x` equals `-x - 1` for an int x. That is why `~small`, with small = 15 promoted to int, is -16.',
     ],
     experiments: [
       'Example 1: `unsigned int p = 0x6;` then `p &= ~0x2u;` gives `0x4`. ~0x2u has every bit on except bit 1, so only bit 1 is cleared.',
@@ -236,16 +237,17 @@ printf("%d\n", ~s);`, options: ['-16', '240', '0', '15'], answer: 0, explain: 's
 
   L({
     id: 'm3-bitwise.5', title: 'Shifts in C',
-    summary: 'x << n and x >> n move bits left and right, building masks and pulling fields out of a word.',
+    summary: 'x << n and x >> n slide bits left and right. Use them to build masks and pull fields out of a word.',
     prerequisites: ['m3-bitwise.4'],
     intro: [
-      'The **shift** operators move every bit of a value. `x << n` moves the bits n places left, filling with 0s (for unsigned x that is x × 2ⁿ, as long as no 1-bit falls off the top). `x >> n` moves them right, dropping the low n bits (for unsigned x, x / 2ⁿ).',
-      '`1u << n` is the mask for bit n, which is clearer than writing hex by hand: `perms |= 1u << 1;` sets bit 1. `(x >> n) & 1u` reads bit n.',
+      'The **shift** operators slide every bit of a value along, like beads on a wire. `x << n` moves the bits n places left and fills with 0s. For unsigned x that is x × 2ⁿ, as long as no 1-bit falls off the top. `x >> n` moves them right and drops the low n bits: for unsigned x, x / 2ⁿ.',
+      '`1u << n` is **the mask for bit n**. It is clearer than hex by hand: `perms |= 1u << 1;` sets bit 1. `(x >> n) & 1u` reads bit n.',
       'Shift and mask together pack several small fields into one word and take them apart again. An IPv4 address is four 8-bit numbers in one 32-bit value: `(ip >> 16) & 0xffu` pulls out the second one.',
+      'Testing bit 0 and shifting, again and again, counts the 1-bits in a value. That count is its **popcount**, and the program\'s `count_bits` computes it.',
     ],
     terms: [
-      { term: 'Left shift (<<)', meaning: 'Moves bits towards the high end; the low positions fill with 0.' },
-      { term: 'Right shift (>>)', meaning: 'Moves bits towards the low end; the low bits fall off.' },
+      { term: 'Left shift (<<)', meaning: 'Moves bits towards the high end. The low positions fill with 0.' },
+      { term: 'Right shift (>>)', meaning: 'Moves bits towards the low end. The low bits fall off.' },
       { term: 'popcount', meaning: 'The number of 1-bits in a value.' },
     ],
     program: { code: c`#include <stdio.h>
@@ -269,9 +271,10 @@ int main(void) {
 }
 `, note: 'Step into count_bits: each loop pass tests the lowest bit with & 1 and shifts the next bit down, until v is 0. The last two lines pack 192.168.1.10 into one 32-bit unsigned int (each octet shifted into its own byte) and unpack it with shift-then-mask.' },
     internals: [
-      'Shifts compile to the shl and shr instructions. A shift by a constant is one instruction, which is why compilers turn unsigned x / 8 into x >> 3.',
-      'Shifting by a negative amount, or by the width of the type or more (1u << 32 for a 32-bit unsigned int), is undefined behavior. So is a left shift that pushes a 1 into or past the sign bit of a signed int, which is one reason to shift unsigned values.',
-      'Details (optional): right-shifting a negative signed value is implementation-defined; gcc copies the sign bit in (an arithmetic shift), so -8 >> 1 is -4. x86-64 also has a popcnt instruction that does count_bits in one step; gcc exposes it as __builtin_popcount.',
+      '**One instruction.** Shifts compile to the `shl` and `shr` instructions. A shift by a constant is one instruction, which is why compilers turn unsigned `x / 8` into `x >> 3`.',
+      '**Stay in range.** Shifting by a negative amount, or by the width of the type or more (`1u << 32` for a 32-bit unsigned int), is undefined behavior. So is a left shift that pushes a 1 into or past the sign bit of a signed int. That is one reason to shift unsigned values.',
+      '**Signed right shift.** Right-shifting a negative signed value is implementation-defined. gcc copies the sign bit in (an arithmetic shift), so `-8 >> 1` is -4.',
+      '**Hardware popcount.** x86-64 has a `popcnt` instruction that does count_bits in one step. gcc exposes it as `__builtin_popcount`.',
     ],
     experiments: [
       'Example 1: `printf("%u\\n", 1u << 3);` prints `8`. The single 1-bit moves from bit 0 to bit 3, which is worth 2³.',

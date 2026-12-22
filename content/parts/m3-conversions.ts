@@ -10,9 +10,10 @@ export const parts: Lesson[] = [
     summary: 'When values of different types meet, C converts them to a common type without being asked.',
     prerequisites: ['m3-overflow', 'm1-float'],
     intro: [
-      'When an operator gets operands of different types, C first converts them to one **common type** and then computes in that type. Nobody writes this conversion: it is **implicit**. In `7 / 2.0` the int 7 is converted to the double 7.0, so the division is done in floating point and gives 3.5.',
-      'The rules, simplified (the **usual arithmetic conversions**): if either operand is a double, the other becomes a double. Otherwise, char and short are first widened to int (**integer promotion**), and if one operand is int and the other unsigned int, the int is converted to unsigned int.',
-      'Assignment converts too: the value is converted to the type of the variable that receives it. `int n = 3.99;` stores 3, because converting a floating value to an integer drops the fraction. And `double d = 7 / 2;` stores 3.0: both operands are int, so the division is an int division (3), and only its result is converted.',
+      'When an operator gets operands of different types, C first converts them to one **common type**, then computes in that type. Nobody writes this step. It is an **implicit conversion**. In `7 / 2.0` the int 7 becomes the double 7.0, so the division is done in floating point: 3.5.',
+      'The rules, simplified, are the **usual arithmetic conversions**. **If either operand is a double, the other becomes a double.** Otherwise char and short are first widened to int (**integer promotion**). And if one operand is int and the other unsigned int, the int becomes unsigned int.',
+      'Assignment converts too, to the type of the receiving variable. `int n = 3.99;` stores 3: converting a floating value to an integer drops the fraction.',
+      'Watch the order. `double d = 7 / 2;` stores 3.0. Both operands are int, so the division is an int division (3). Only its result is converted.',
     ],
     terms: [
       { term: 'Implicit conversion', meaning: 'A type change C makes on its own, without any code asking for it.' },
@@ -36,14 +37,14 @@ int main(void) {
 }
 `, note: 'Every line converts something, and none of them says so. Compare a and b: the only difference is 2.0 instead of count, and that decides whether the division is done in int or in double. n shows assignment dropping the fraction. sum is 2147483648 because big is a long (64 bits on x86-64 Linux), so 1 is converted to long and nothing overflows. The program prints 3.0 3.5 3 66 2147483648.' },
     internals: [
-      'A conversion between int and double is a real machine instruction on x86-64: cvtsi2sd turns an int into a double, and cvttsd2si turns a double into an int by truncation ("convert with truncation"), which is why the fraction is dropped.',
-      'Integer promotion follows how the CPU works: arithmetic is done in full registers, so a char is loaded and widened to 32 bits before the add. char is signed on x86-64 Linux, so it is sign-extended.',
+      '**Promote.** Arithmetic is done in full registers, so a char is loaded and widened to 32 bits before the add. char is signed on x86-64 Linux, so it is sign-extended.',
+      '**Convert.** A conversion between int and double is a real machine instruction on x86-64. cvtsi2sd turns an int into a double. cvttsd2si turns a double into an int by truncation ("convert with truncation"), which is why the fraction is dropped.',
       'Details (optional): when an int meets an unsigned int, the int is converted to unsigned. -1 becomes 4294967295 (UINT_MAX), so -1 < 1u is false. gcc -Wextra warns about such comparisons with -Wsign-compare.',
     ],
     experiments: [
-      'Example 1: `7 / 2` is 3, but `7 / 2.0` and `7.0 / 2` are both 3.5. One double operand is enough to make the whole division floating point.',
-      'Example 2: `int n = -3.99;` stores -3, not -4. Converting to an integer drops the fraction, which moves the value toward zero.',
-      'Example 3: `-1 < 1u` is 0 (false). The int -1 is converted to unsigned int, where it becomes 4294967295, and that is not less than 1. gcc -Wextra warns "comparison of integer expressions of different signedness".',
+      'Example 1: `7 / 2` is 3, but `7 / 2.0` and `7.0 / 2` are both 3.5. One double operand makes the whole division floating point.',
+      'Example 2: `int n = -3.99;` stores -3, not -4. Dropping the fraction moves the value toward zero.',
+      'Example 3: `-1 < 1u` is 0 (false). The int -1 becomes the unsigned int 4294967295, which is not less than 1. gcc -Wextra warns "comparison of integer expressions of different signedness".',
       'Change both long variables to int (and %ld to %d). big + 1 is now computed in int and overflows: undefined behaviour, as in m3-overflow.',
     ],
     debug: { brief: 'Challenge (compiler warning): balance is -1 and limit is 1, so the program should print `below the limit`. It prints `not below the limit`, and gcc -Wextra warns about the if line.', code: `#include <stdio.h>
@@ -69,12 +70,13 @@ int main(void) {
 
   L({
     id: 'm3-conversions.2', title: 'Cast',
-    summary: 'A cast, (type)expression, converts a value on purpose, and where you put it decides when the conversion happens.',
+    summary: 'A cast, (type)expression, converts a value on purpose. Where you put it decides when the conversion happens.',
     prerequisites: ['m3-conversions.1'],
     intro: [
-      'A **cast** converts a value explicitly: `(double)total` gives the value of total as a double. total itself is not changed; the cast produces a new value of the new type.',
-      'A cast is a unary operator, so it binds tighter than `/`. `(double)total / count` converts total first and then divides in floating point: 3.5. `(double)(total / count)` divides two ints first (3) and converts afterwards: 3.0. The position of the cast decides when the conversion happens.',
-      'What a cast does to the value: floating to integer **truncates toward zero** (`(int)3.99` is 3, `(int)-3.99` is -3). To an unsigned type that is too small, the value wraps around: `(unsigned char)300` is 300 − 256 = 44. To a signed type that cannot hold the value, the result is **implementation-defined**: gcc wraps it the same way.',
+      'A **cast** converts a value on purpose. `(double)total` gives the value of total as a double. total itself is not changed; the cast produces a new value of the new type.',
+      'A cast is a unary operator, so it binds tighter than `/`. `(double)total / count` converts total first, then divides in floating point: 3.5. `(double)(total / count)` divides two ints first (3), then converts: 3.0. **Where the cast sits decides when the conversion happens.**',
+      'Floating to integer drops the fraction: **truncation toward zero**. `(int)3.99` is 3 and `(int)-3.99` is -3.',
+      'To an unsigned type that is too small, the value wraps around: `(unsigned char)300` is 300 − 256 = 44. To a signed type that cannot hold the value, the result is **implementation-defined**. gcc wraps it the same way.',
     ],
     terms: [
       { term: 'Cast', meaning: '(type)expression: an explicit conversion written in the code.' },
@@ -97,14 +99,15 @@ int main(void) {
 }
 `, note: 'avg1 and avg2 differ only in where the cast sits. t1 and t2 show truncation toward zero for both signs. low keeps only the lowest 8 bits of 300 (binary 1 0010 1100), which is 44. s is 3000000000 − 2³² = −1294967296, gcc\'s documented choice. The program prints 3.0 3.5 3 -3 44 -1294967296.' },
     internals: [
-      'A cast generates the same instructions as the matching implicit conversion. (int)d for a double variable d uses cvttsd2si, which truncates. (unsigned char)300 keeps the low byte; (int)u does not change any bits at all on x86-64: the same 32 bits are simply read as a signed number.',
-      'The gcc manual documents its choice for a value that does not fit a signed integer type: the value is reduced modulo 2ᴺ to fit. C never saturates integer conversions to the largest value.',
+      '**Compile.** A cast generates the same instructions as the matching implicit conversion. (int)d for a double variable d uses cvttsd2si, which truncates.',
+      '**Keep the bits.** (unsigned char)300 keeps the low byte. (int)u changes no bits at all on x86-64: the same 32 bits are simply read as a signed number.',
+      '**Documented choice.** The gcc manual documents what happens when a value does not fit a signed integer type: it is reduced modulo 2ᴺ to fit. C never saturates integer conversions to the largest value.',
       'Details (optional): converting a floating value that does not fit the integer type at all, such as (int)1e10, is undefined behaviour, not implementation-defined. A cast also silences some warnings without making the conversion safe.',
     ],
     experiments: [
-      'Example 1: `(int)2.5` is 2 and `(int)-2.5` is -2. A cast to int neither rounds to nearest nor rounds down: it drops the fraction.',
+      'Example 1: `(int)2.5` is 2 and `(int)-2.5` is -2. A cast to int neither rounds to nearest nor rounds down. It drops the fraction.',
       'Example 2: `(double)(7 / 2)` is 3.0, but `(double)7 / 2` is 3.5. In the first, the parentheses make the int division happen before the cast.',
-      'Example 3: `(unsigned char)256` is 0 and `(unsigned char)-1` is 255. Conversion to an unsigned type works modulo 256 for an 8-bit type.',
+      'Example 3: `(unsigned char)256` is 0 and `(unsigned char)-1` is 255. Conversion to an 8-bit unsigned type works modulo 256.',
     ],
     debug: { brief: 'A price of 0.29 should become 29 cents, but the program prints `28 cents`.', code: `#include <stdio.h>
 

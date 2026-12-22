@@ -11,9 +11,10 @@ export const parts: Lesson[] = [
     summary: 'All members of a union start at the same address and share the same bytes.',
     prerequisites: ['m3-struct', 'm1-endian'],
     intro: [
-      'A **union** is written like a struct, but its members do not sit one after another: they all start at offset 0 and **overlap**. Writing one member changes the bytes every other member reads.',
-      '`union reg32 { uint32_t word; uint8_t bytes[4]; };` gives two views of the same 4 bytes: as one 32-bit number, or as four separate bytes. Its size is the size of its largest member, rounded up to the largest alignment: 4 here.',
-      'Reading a different member from the one last written **reinterprets** the bytes as the other type; this is called **type punning**, and C allows it through a union. What you see depends on how the CPU stores numbers: on x86-64 (little-endian, m1-endian) bytes[0] is the least significant byte of word.',
+      'A **union** is written like a struct, but its members do not sit one after another. **Every member starts at offset 0, so all members overlap.** Writing one member changes the bytes every other member reads.',
+      'Think of one window with several lenses. `union reg32 { uint32_t word; uint8_t bytes[4]; };` gives two views of the same 4 bytes: one 32-bit number, or four separate bytes. Its size is its largest member, rounded up to the largest alignment: 4 here.',
+      'Reading a different member from the one last written **reinterprets** the bytes as the other type. This is **type punning**, and C allows it through a union.',
+      'What you see depends on how the CPU stores numbers. x86-64 is little-endian (m1-endian), so bytes[0] is the least significant byte of word.',
     ],
     terms: [
       { term: 'Union', meaning: 'A type whose members all start at the same address and share the same bytes.' },
@@ -39,14 +40,15 @@ int main(void) {
 }
 `, note: 'One store to r.word fills all 4 bytes, and r.bytes reads them back one by one. On x86-64 (little-endian) the output is 44 33 22 11: the low byte comes first. Writing bytes[0] then changes the low byte of word, giving 0x112233ff.' },
     internals: [
-      'A union reserves room for its largest member only. Every member has offset 0, so r.word and r.bytes are two names for the same memory.',
-      'The byte order is the CPU\'s, not the union\'s. On a big-endian CPU the same program would print 11 22 33 44 and 0xff223344.',
-      'Details (optional): C allows reading a union member other than the last one written; the bytes are reinterpreted. C++ does not allow this, which matters when C headers are shared with C++ code.',
+      '**Reserve.** A union reserves room for its largest member only.',
+      '**Overlap.** Every member has offset 0, so r.word and r.bytes are two names for the same memory.',
+      '**Byte order.** The order is the CPU\'s, not the union\'s. On a big-endian CPU the same program would print 11 22 33 44 and 0xff223344.',
+      '**C vs C++.** C allows reading a union member other than the last one written; the bytes are reinterpreted. C++ does not allow this, which matters when C headers are shared with C++ code.',
     ],
     experiments: [
-      'Example 1: `union { char c; int i; double d; } u;` has sizeof 8 with gcc on x86-64: the largest member, the double, decides the size. A struct with the same members would need 16.',
+      'Example 1: `union { char c; int i; double d; } u;` has sizeof 8 with gcc on x86-64. The largest member, the double, decides the size. A struct with the same members would need 16.',
       'Example 2: on x86-64 (little-endian), after `r.word = 0x11223344; r.bytes[3] = 0;`, r.word is 0x00223344. bytes[3] is the most significant byte.',
-      'Example 3: on x86-64 (little-endian), `r.word = 0x01;` makes bytes[0] 1 and bytes[1], bytes[2], bytes[3] 0. That is a common way to test a machine\'s byte order.',
+      'Example 3: on x86-64 (little-endian), `r.word = 0x01;` makes bytes[0] 1 and bytes[1], bytes[2], bytes[3] 0. This is a common way to test a machine\'s byte order.',
     ],
     debug: { brief: 'A driver wants the TOP byte of word (0x11) and prints r.bytes[0], but on x86-64 it gets 44.', code: `#include <stdio.h>
 #include <stdint.h>
@@ -71,12 +73,12 @@ int main(void) {
 
   L({
     id: 'm3-union.2', title: 'Tagged union',
-    summary: 'A tagged union pairs a union with an enum tag that records which member currently holds a valid value.',
+    summary: 'A tagged union pairs a union with an enum tag. The tag records which member holds a valid value.',
     prerequisites: ['m3-union.1'],
     intro: [
-      'A union is also used to save memory when a value is ONE of several alternatives: an int or a double, never both. But C does not remember which member was written last. Reading the wrong one reinterprets bytes and gives nonsense.',
-      'A **tagged union** solves this by keeping a **tag** next to the union in a struct: an enum (m3-enum) that records which member is valid. `struct value { enum kind kind; union { int i; double d; } as; };`',
-      'The tag is only a convention. C never checks it. Your code must set the tag and the matching member together, and test the tag before reading a member.',
+      'A union also saves memory when a value is ONE of several alternatives: an int or a double, never both. But C does not remember which member was written last. Read the wrong one and the bytes are reinterpreted into nonsense.',
+      'A **tagged union** fixes this with a label on the box. A struct holds a **tag** next to the union: an enum (m3-enum) that records which member is valid. `struct value { enum kind kind; union { int i; double d; } as; };`',
+      'The tag is only a convention. **C never checks the tag.** Your code must set the tag and the matching member together, and test the tag before reading a member.',
     ],
     terms: [
       { term: 'Tagged union', meaning: 'A struct holding a tag plus a union; the tag says which member of the union is valid.' },
@@ -106,13 +108,13 @@ int main(void) {
 }
 `, note: 'Each value sets its tag and the matching member together; .i = 42 and .d = 2.5 are designated initializers that pick the union member. show tests the tag before it reads, so each value is printed with the right type. The struct is 16 bytes on x86-64: a 4-byte tag, 4 padding bytes, and the 8-byte union.' },
     internals: [
-      'struct value is laid out like any struct (m3-struct.3): kind at offset 0, then padding so the union, which contains a double, starts at offset 8. The union itself is 8 bytes, the size of its largest member.',
-      'The memory saving grows with the number of alternatives: a struct holding an int, a double and a 16-byte array side by side would need room for all three, while a union needs room for the largest only.',
-      'Tagged unions are common in systems code: Netlink attributes and many protocol parsers carry a type field that says how to read the bytes that follow.',
+      '**Layout.** struct value is laid out like any struct (m3-struct.3): kind at offset 0, then padding so the union, which contains a double, starts at offset 8. The union itself is 8 bytes, the size of its largest member.',
+      '**Saving.** The saving grows with the number of alternatives. A struct holding an int, a double and a 16-byte array side by side needs room for all three; a union needs room for the largest only.',
+      '**In the wild.** Tagged unions are common in systems code. Netlink attributes and many protocol parsers carry a type field that says how to read the bytes that follow.',
     ],
     experiments: [
       'Example 1: `struct value v = { V_INT, { .i = 7 } };` and `show(v);` print `int 7`. The tag and the member agree.',
-      'Example 2: `v.kind = V_DOUBLE; v.as.d = 0.5;` turns v into a double; `show(v);` prints `double 0.50`. Change the member and the tag together.',
+      'Example 2: `v.kind = V_DOUBLE; v.as.d = 0.5;` turns v into a double, and `show(v);` prints `double 0.50`. Change the member and the tag together.',
       'Example 3: with gcc on x86-64, sizeof(struct value) is 16: kind (4) + padding (4) + union (8). Storing int and double side by side in a struct instead would need 4 + 4 + 8 = 16 too, but adding a third alternative, say char name[16], makes the union 16 and the struct value 24, while side by side would need 32.',
     ],
     debug: { brief: 'The program should print `int 42`, but it prints a meaningless double.', code: `#include <stdio.h>

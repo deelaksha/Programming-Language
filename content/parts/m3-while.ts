@@ -7,28 +7,29 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-while.1', title: 'while',
-    summary: 'A while loop repeats its body for as long as its condition is true, checking before every iteration.',
+    summary: 'A while loop checks its condition, runs the body if it is true, and repeats. It stops the first time the check finds the condition false.',
     prerequisites: ['m3-for'],
     intro: [
-      '`while (condition) { body }` checks the condition FIRST. If it is true, the body runs, and then the condition is checked again. As soon as the check finds it false, the loop ends and execution continues after the closing brace.',
-      'Because the check comes before the body, a while loop whose condition is false at the start runs its body zero times. A loop like this is called a **pre-test loop**; the for loop is one too.',
-      'Use while when you do not know in advance how many iterations you need, for example "keep dividing by 10 until nothing is left". Something in the body must eventually make the condition false, or the loop never ends: an **infinite loop**.',
+      'A **while loop** is an if that goes back to the top. `while (condition) { body }` checks the condition FIRST. True: the body runs, then the condition is checked again. False: the loop ends and execution continues after the closing brace.',
+      'The check comes before the body, so **a while loop whose condition is false at the start runs its body zero times**. That makes it a **pre-test loop**. The for loop is one too.',
+      'Use while when you do not know in advance how many iterations you need: "keep dividing by 10 until nothing is left". Something in the body must eventually make the condition false. If nothing does, you have an **infinite loop**.',
     ],
     terms: [
-      { term: 'while loop', meaning: 'while (condition) { body }: repeat the body as long as the condition is true.' },
-      { term: 'Pre-test loop', meaning: 'A loop that checks its condition before each iteration (while, for).' },
+      { term: 'while loop', meaning: 'while (condition) { body }: repeats the body as long as the condition is true.' },
+      { term: 'Pre-test loop', meaning: 'Checks its condition before each iteration, so it can run zero times (while, for).' },
       { term: 'Infinite loop', meaning: 'A loop whose condition never becomes false.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int n = 40960;\n    int digits = 0;\n    while (n > 0) {\n        n = n / 10;         // drop the last digit\n        digits++;\n        printf("n=%d digits=%d\\n", n, digits);\n    }\n    printf("digits = %d\\n", digits);\n    return 0;\n}\n`, note: 'The loop counts the digits of 40960. Watch n lose one digit per iteration: 4096, 409, 40, 4, 0. When n reaches 0 the check n > 0 is false, so the loop ends after 5 iterations.' },
     internals: [
-      'A while loop compiles to a condition test and a conditional jump back to the body. Without optimization, gcc places the test after the body and adds one jump to it at the start, so each iteration costs one test and one jump. Loops are just jumps.',
-      'A for loop is a while loop with the init and the update written in its header: `for (init; cond; update) body` behaves like `init; while (cond) { body update }` (the difference appears with continue, met in m3-break).',
-      'The simulator stops a program after 3000 steps to protect against infinite loops. A real sandbox uses a CPU-time limit for the same reason.',
+      '**Test and jump back.** A while loop compiles to a condition test and a conditional jump back to the body. **Loops are just jumps.**',
+      '**Layout.** Without optimization, gcc places the test after the body and adds one jump to it at the start. Each iteration then costs one test and one jump.',
+      '**for is a while.** `for (init; cond; update) body` behaves like `init; while (cond) { body update }`. The one difference appears with continue, met in m3-break.',
+      '**Safety limit.** The simulator stops a program after 3000 steps to protect against infinite loops. A real sandbox uses a CPU-time limit for the same reason.',
     ],
     experiments: [
-      'Example 1: set `n = 0`. The body never runs, because 0 > 0 is false at the first check, so the program prints only `digits = 0`. A pre-test loop can run zero times.',
+      'Example 1: set `n = 0`. The body never runs: 0 > 0 is false at the first check, so the program prints only `digits = 0`. A pre-test loop can run zero times.',
       'Example 2: `int i = 0; while (i < 3) { printf("%d ", i); i++; }` prints `0 1 2 `. It does the same as `for (int i = 0; i < 3; i++)`, with init and update written outside the header.',
-      'Example 3: `int n = 100, steps = 0; while (n > 1) { n = n / 2; steps++; }` leaves steps at 6: n goes 100, 50, 25, 12, 6, 3, 1. The number of iterations was not written anywhere; the condition decided it.',
+      'Example 3: `int n = 100, steps = 0; while (n > 1) { n = n / 2; steps++; }` leaves steps at 6: n goes 100, 50, 25, 12, 6, 3, 1. The count of iterations is written nowhere. The condition decided it.',
     ],
     debug: { brief: 'This countdown never ends. Step it and watch n.', code: `#include <stdio.h>\n\nint main(void) {\n    int n = 5;\n    while (n > 0) {\n        printf("%d\\n", n);\n    }\n    printf("liftoff\\n");\n    return 0;\n}\n`, hint: 'What changes n inside the body?', rootCause: 'Nothing in the body changes n, so n > 0 stays true forever. The simulator stops at its step limit.', fix: 'Add n--; inside the loop, after the printf.' },
     quiz: [
@@ -42,26 +43,27 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-while.2', title: 'do while',
-    summary: 'A do-while loop runs its body first and checks its condition afterwards, so the body runs at least once.',
+    summary: 'A do-while loop runs its body first and checks the condition after. The body always runs at least once.',
     prerequisites: ['m3-while.1'],
     intro: [
-      '`do { body } while (condition);` runs the body FIRST and checks the condition afterwards. If the condition is true, it goes round again; if false, the loop ends. Note the semicolon after the closing parenthesis: it is required.',
-      'Because the check comes after the body, the body always runs at least once, even when the condition is false from the start. This is a **post-test loop**.',
-      'Use do-while when the body must happen before there is anything to test, such as "count at least one digit, even for the number 0" or "show a menu, then ask whether to show it again".',
+      'A **do-while loop** acts first and asks later. `do { body } while (condition);` runs the body FIRST, then checks. True: go round again. False: the loop ends. The semicolon after the closing parenthesis is required.',
+      'The check comes after the body, so **the body always runs at least once**, even when the condition is false from the start. This is a **post-test loop**.',
+      'Use do-while when the body must happen before there is anything to test: "count at least one digit, even for the number 0", or "show a menu, then ask whether to show it again".',
     ],
     terms: [
       { term: 'do-while loop', meaning: 'do { body } while (condition); runs the body, then repeats while the condition is true.' },
-      { term: 'Post-test loop', meaning: 'A loop that checks its condition after each iteration, so its body runs at least once.' },
+      { term: 'Post-test loop', meaning: 'Checks its condition after each iteration, so its body runs at least once.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int tries = 5;\n    do {\n        printf("attempt %d\\n", tries);\n        tries++;\n    } while (tries < 3);    // false, but only checked after the body\n\n    int n = 0;\n    int digits = 0;\n    do {\n        n = n / 10;\n        digits++;\n    } while (n > 0);\n    printf("digits of 0 = %d\\n", digits);\n    return 0;\n}\n`, note: 'In the first loop, 5 < 3 is false, yet attempt 5 is printed: the condition is checked only after the body. The second loop counts the digits of 0 and gets 1, the right answer; the while version from the previous part gave 0.' },
     internals: [
-      'A do-while loop compiles to the body, the condition test, and a conditional jump back to the start of the body. There is no test before the first iteration, which is exactly what makes it run at least once.',
-      'Like while, nothing is special about the loop variable: the condition can test anything the body changes.',
+      '**Body.** The compiled code starts with the body. There is no test before the first iteration, which is exactly what makes it run at least once.',
+      '**Test.** After the body comes the condition test. Like while, nothing is special about the loop variable: the condition can test anything the body changes.',
+      '**Jump back.** A conditional jump returns to the start of the body while the condition is true.',
     ],
     experiments: [
       'Example 1: set `tries = 1`. The program prints `attempt 1` and `attempt 2`. After the second iteration tries is 3, and 3 < 3 is false.',
-      'Example 2: `int x = 10; do { x++; } while (x < 5);` leaves x at 11. The body ran once before the false condition was seen. The same loop written with while would leave x at 10.',
-      'Example 3: delete the `;` after `while (tries < 3)`. The program no longer compiles: gcc reports "expected \';\'" because a do-while statement must end with a semicolon.',
+      'Example 2: `int x = 10; do { x++; } while (x < 5);` leaves x at 11. The body ran once before the false condition was seen. Written with while, the same loop would leave x at 10.',
+      'Example 3: delete the `;` after `while (tries < 3)`. The program no longer compiles. gcc reports "expected \';\'": a do-while statement must end with a semicolon.',
     ],
     debug: { brief: 'With items = 0 the program should print nothing, but it prints `item 0`. Step it.', code: `#include <stdio.h>\n\nint main(void) {\n    int items = 0;\n    int i = 0;\n    do {\n        printf("item %d\\n", i);\n        i++;\n    } while (i < items);\n    return 0;\n}\n`, hint: 'When is i < items checked for the first time?', rootCause: 'A do-while runs its body before the first check, so item 0 is printed even though there are no items. Only then is 1 < 0 found false.', fix: 'Use a pre-test loop: while (i < items) { printf("item %d\\n", i); i++; }' },
     quiz: [

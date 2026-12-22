@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m3LiteralsParts: Lesson[] = [
   L({
     id: 'm3-literals.1', title: 'Literal forms',
-    summary: 'How you spell a literal, 255, 0377, 0xFF, 10UL, \'A\' or "eth0", decides its type and its size.',
+    summary: 'How you spell a literal (255, 0377, 0xFF, 10UL, \'A\' or "eth0") decides its type and its size.',
     prerequisites: ['m3-printf', 'm3-strings', 'm3-fixedwidth'],
     intro: [
-      'A **literal** is a value written directly in the source code: `42`, `0x2A`, `\'*\'`, `"eth0"`. The C standard calls the numbers and characters **constants** and text in double quotes **string literals**. Every literal has a **type**, just like a variable, and the compiler decides it from how you spelled it.',
-      '**Integer constants** can be written in decimal (`255`), **octal** with a leading zero (`0377`) or **hexadecimal** with `0x` (`0xFF`): all three are the same number. A **suffix** asks for a wider or unsigned type: `u` for unsigned, `l` for long, `ll` for long long, combined as `ul` or `ull` in either case. Without a suffix the compiler picks the first type that can hold the value: `2147483647` is an int, but `2147483648` does not fit in a 32-bit int and becomes a long.',
-      'A **character constant** such as `\'A\'` is just a small number, 65 in ASCII, and in C its type is **int**: `sizeof \'A\'` is 4 on x86-64 Linux. A **string literal** such as `"eth0"` is an array of char with a `\\0` added at the end, so it takes 5 bytes. Two string literals written next to each other are joined into one: `"eth" "0"` is the same as `"eth0"`.',
+      'A literal is a value written directly in the source code: `42`, `0x2A`, `\'*\'`, `"eth0"`. The C standard calls the numbers and characters constants, and text in double quotes string literals. **Every literal has a type, and the spelling decides it.**',
+      'Integer constants can be written in decimal (`255`), octal with a leading zero (`0377`) or hexadecimal with `0x` (`0xFF`). All three are the same number. A suffix asks for a wider or unsigned type: `u` for unsigned, `l` for long, `ll` for long long, combined as `ul` or `ull` in either case. Without a suffix the compiler picks the first type that can hold the value: `2147483647` is an int, but `2147483648` does not fit in a 32-bit int and becomes a long.',
+      'A character constant such as `\'A\'` is just a small number, 65 in ASCII. **In C its type is int**, so `sizeof \'A\'` is 4 on x86-64 Linux. A string literal such as `"eth0"` is an array of char with a `\\0` added at the end, so it takes 5 bytes.',
+      'String literal concatenation joins two string literals written next to each other into one: `"eth" "0"` is the same as `"eth0"`.',
     ],
     terms: [
       { term: 'Literal', meaning: 'A value written directly in the source: 42, \'A\', "text". The standard calls the numeric and character ones constants.' },
@@ -41,14 +42,14 @@ int main(void) {
 }
 ` },
     internals: [
-      '**How the type of an integer constant is chosen** (C17 6.4.4.1). The compiler walks a list and takes the first type that can hold the value. Decimal without suffix: int, long, long long. Octal or hex without suffix: int, unsigned int, long, unsigned long, long long, unsigned long long. With `u`: only the unsigned types; with `l` or `ll`: start at long or long long. On x86-64 Linux int is 4 bytes and long is 8, so `2147483648` is a long but `0x80000000` is an unsigned int.',
-      '**There are no negative literals.** `-2147483648` is the minus operator applied to the constant `2147483648`, which is a long, so the whole expression is a long, not an int. That is why `<limits.h>` defines INT_MIN as `(-INT_MAX - 1)`. Likewise `1 << 31` shifts into the sign bit of an int, which is undefined behaviour in C17, while `1u << 31` is a well-defined unsigned value; use `1ULL << n` for shifts of 32 or more.',
-      '**String literals are read-only.** A string literal exists for the whole run, and modifying it is undefined behaviour; gcc puts it in the read-only `.rodata` section, so `char *p = "hello"; p[0] = \'H\';` compiles without a warning and is killed by SIGSEGV on x86-64 Linux. Write `const char *p = "hello";` so the compiler rejects the write, or `char a[] = "hello";` to get your own writable copy.',
+      '**Pick a type** (C17 6.4.4.1). The compiler walks a list and takes the first type that can hold the value. Decimal without suffix: int, long, long long. Octal or hex without suffix: int, unsigned int, long, unsigned long, long long, unsigned long long. With `u`: only the unsigned types. With `l` or `ll`: start at long or long long. On x86-64 Linux int is 4 bytes and long is 8, so `2147483648` is a long but `0x80000000` is an unsigned int.',
+      '**Apply operators.** There are no negative literals. `-2147483648` is the minus operator applied to the constant `2147483648`, which is a long, so the whole expression is a long, not an int. That is why `<limits.h>` defines INT_MIN as `(-INT_MAX - 1)`. Likewise `1 << 31` shifts into the sign bit of an int, which is undefined behaviour in C17. `1u << 31` is a well-defined unsigned value; use `1ULL << n` for shifts of 32 or more.',
+      '**Store strings.** A string literal exists for the whole run, and modifying it is undefined behaviour. gcc puts it in the read-only `.rodata` section, so `char *p = "hello"; p[0] = \'H\';` compiles without a warning and is killed by SIGSEGV on x86-64 Linux. Write `const char *p = "hello";` so the compiler rejects the write, or `char a[] = "hello";` to get your own writable copy.',
     ],
     experiments: [
       'Example 1: `printf("%d\\n", 010 + 0x10);` prints `24`. The leading 0 makes 010 octal (eight), and 0x10 is sixteen.',
-      'Example 2: `0x80000000` and `2147483648` are the same number with different types on x86-64 Linux: the hex one is an unsigned int (4 bytes), the decimal one a long (8 bytes), because decimal constants never become unsigned without a `u`. `2147483648u` is an unsigned int again.',
-      'Example 3: `printf("%zu %zu\\n", sizeof \'A\', sizeof "A");` prints `4 2`. \'A\' is an int; "A" is a char array holding \'A\' and the terminating \\0.',
+      'Example 2: `0x80000000` and `2147483648` are the same number with different types on x86-64 Linux. The hex one is an unsigned int (4 bytes); the decimal one is a long (8 bytes), because a decimal constant never becomes unsigned without a `u`. `2147483648u` is an unsigned int again.',
+      'Example 3: `printf("%zu %zu\\n", sizeof \'A\', sizeof "A");` prints `4 2`. \'A\' is an int. "A" is a char array holding \'A\' and the terminating \\0.',
     ],
     debug: { brief: 'A timer should print `45:10` (45 minutes, 10 seconds). It prints `37:8`.', code: `#include <stdio.h>
 
@@ -70,12 +71,12 @@ int main(void) {
 
   L({
     id: 'm3-literals.2', title: 'Advanced escapes',
-    summary: 'Octal and hex escapes write any byte, each becomes exactly one char, and the traps are in where they end.',
+    summary: 'Octal and hex escapes write any byte. Each becomes exactly one char; the traps are in where they end.',
     prerequisites: ['m3-literals.1'],
     intro: [
-      'An **escape sequence** writes a character you cannot type directly. You already know the simple ones: `\\n` newline, `\\t` tab, `\\\\` backslash, `\\"` and `\\\'` quotes, `\\0` the zero byte. Two more forms take a number, so they can write any byte: an **octal escape** `\\101` (one to three octal digits) and a **hex escape** `\\x41` (`\\x` and hex digits). Both of these are \'A\'.',
-      'However it is written, every escape becomes **exactly one** char. `"A\\x42\\103D"` is 4 characters plus the \\0.',
-      'The traps are in where an escape ends. An octal escape stops after at most three digits, so `"\\0123"` is `\\012` (a newline) followed by `\'3\'`. A hex escape takes **every** hex digit that follows, so `"\\x41BAD"` is one escape with the value 0x41BAD, not \'A\' then "BAD". Close the literal to stop it: `"\\x41" "BAD"`.',
+      'An escape sequence writes a character you cannot type directly. You know the simple ones: `\\n` newline, `\\t` tab, `\\\\` backslash, `\\"` and `\\\'` quotes, `\\0` the zero byte. Two more forms take a number, so they can write any byte: an octal escape `\\101` (one to three octal digits) and a hex escape `\\x41` (`\\x` and hex digits). Both of these are \'A\'.',
+      '**However it is written, every escape becomes exactly one char.** `"A\\x42\\103D"` is 4 characters plus the \\0.',
+      'The traps are in where an escape ends. **Octal stops after three digits; hex never stops while hex digits follow.** So `"\\0123"` is `\\012` (a newline) followed by `\'3\'`, and `"\\x41BAD"` is one escape with the value 0x41BAD, not \'A\' then "BAD". Close the literal to stop it: `"\\x41" "BAD"`.',
     ],
     terms: [
       { term: 'Escape sequence', meaning: 'A backslash followed by characters that together stand for one character, such as \\n or \\x41.' },
@@ -103,14 +104,14 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Escapes are decoded before literals are joined.** The standard describes translation in phases: phase 5 converts escapes to bytes, phase 6 joins adjacent string literals, and only then is the single \\0 appended. So in `"\\x41" "BAD"` the hex escape ends at the closing quote and you get 0x41 \'B\' \'A\' \'D\' \\0.',
-      '**Out-of-range escapes.** In `"\\x41BAD"` the value 0x41BAD does not fit in a char. C17 makes that a constraint violation; gcc warns "hex escape sequence out of range" and keeps the low 8 bits (0xad). An escape the standard does not define, like `\\q`, is undefined behaviour; gcc warns and uses \'q\'. `\\e` (ESC) is a gcc extension, not standard C: write `\\x1b` or `\\033`.',
-      '**Escapes in character constants.** `\'\\101\'` is 65, like \'A\'. The value of a one-char constant is that char converted to int, so the signedness of char matters: char is signed on x86-64 Linux (implementation-defined; it is unsigned on ARM64 Linux), and `\'\\xff\'` is -1 there.',
+      '**Decode, then join.** The standard describes translation in phases. Phase 5 converts escapes to bytes, phase 6 joins adjacent string literals, and only then is the single \\0 appended. So in `"\\x41" "BAD"` the hex escape ends at the closing quote and you get 0x41 \'B\' \'A\' \'D\' \\0.',
+      '**Range-check.** In `"\\x41BAD"` the value 0x41BAD does not fit in a char. C17 makes that a constraint violation; gcc warns "hex escape sequence out of range" and keeps the low 8 bits (0xad). An escape the standard does not define, like `\\q`, is undefined behaviour; gcc warns and uses \'q\'. `\\e` (ESC) is a gcc extension, not standard C: write `\\x1b` or `\\033`.',
+      '**Convert to int.** In a character constant, `\'\\101\'` is 65, like \'A\'. A one-char constant\'s value is that char converted to int, so the signedness of char matters. char is signed on x86-64 Linux (implementation-defined; it is unsigned on ARM64 Linux), and `\'\\xff\'` is -1 there.',
     ],
     experiments: [
       'Example 1: `char s[] = "\\0123" "4";` gives `sizeof s` = 4: \\012 (one byte, newline), \'3\', \'4\' from the second literal, then the \\0.',
-      'Example 2: `printf("%zu %zu\\n", strlen("a\\0b"), sizeof "a\\0b");` prints `1 4`. The \\0 escape is a real zero byte inside the array, so strlen stops at it, while sizeof counts all four bytes: a, \\0, b and the terminator.',
-      'Example 3: `printf("%d\\n", \'\\xff\');` prints `-1` on x86-64 Linux with gcc: the byte 0xff stored in a signed char is -1, and the constant has that value as an int.',
+      'Example 2: `printf("%zu %zu\\n", strlen("a\\0b"), sizeof "a\\0b");` prints `1 4`. The \\0 escape is a real zero byte inside the array. strlen stops at it; sizeof counts all four bytes: a, \\0, b and the terminator.',
+      'Example 3: `printf("%d\\n", \'\\xff\');` prints `-1` on x86-64 Linux with gcc. The byte 0xff stored in a signed char is -1, and the constant has that value as an int.',
     ],
     debug: {
       brief: 'This program wants the byte 0x41 followed by the text "BAD" (4 bytes). It prints "1 byte(s): ad" and gcc prints a warning. Read the warning and find out where the escape ends.',

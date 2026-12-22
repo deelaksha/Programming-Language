@@ -7,29 +7,30 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-switch.1', title: 'Select a case',
-    summary: 'switch compares one integer value with constant case labels and jumps to the one that matches.',
+    summary: 'switch works out one integer value, then jumps straight to the case label with that value.',
     prerequisites: ['m3-if'],
     intro: [
-      'An `if` / `else if` chain that keeps testing the same variable against fixed numbers can be written as a **switch**. `switch (day)` works out the value of `day` once, then jumps straight to the **case label** with that value, such as `case 3:`.',
-      'The statements under the matching label run. `break;` then leaves the switch, and execution continues after its closing brace. Write a `break;` at the end of every case for now; the third part of this lesson shows what happens without one.',
-      'Each case label must be an **integer constant**: a number such as `3`, or a character such as `\'A\'` (a character constant is a small integer, its ASCII code). A variable is not allowed as a label, and two labels may not have the same value.',
+      'A **switch** is a row of numbered doors. When an `if` / `else if` chain keeps testing one variable against fixed numbers, write it as a switch. `switch (day)` works out `day` once, then jumps straight to the **case label** with that value, such as `case 3:`.',
+      'The value in the parentheses is the **controlling expression**. It must be an integer; char counts, because a character is a small integer.',
+      'The statements under the matching label run. Then **break** leaves the switch, and execution continues after its closing brace. End **every case** with `break;` for now. The third part of this lesson shows what happens without one.',
+      'Each case label must be an **integer constant**: a number such as `3`, or a character such as `\'A\'` (a character constant is its ASCII code). A variable is not allowed as a label, and two labels may not have the same value.',
     ],
     terms: [
-      { term: 'switch', meaning: 'A statement that jumps to one of several labelled places, chosen by an integer value.' },
-      { term: 'Controlling expression', meaning: 'The value in the parentheses after switch. It must have an integer type (char and int both count).' },
+      { term: 'switch', meaning: 'Jumps to one of several labelled places, chosen by an integer value.' },
+      { term: 'Controlling expression', meaning: 'The value in ( ) after switch. It must have an integer type; char and int both count.' },
       { term: 'case label', meaning: 'An entry point in a switch for one constant value: case 3:' },
-      { term: 'break', meaning: 'Leaves the switch; execution continues after its closing brace.' },
+      { term: 'break', meaning: 'Leaves the switch. Execution continues after its closing brace.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int day = 3;\n    switch (day) {\n    case 1:\n        printf("Monday\\n");\n        break;\n    case 2:\n        printf("Tuesday\\n");\n        break;\n    case 3:\n        printf("Wednesday\\n");\n        break;\n    }\n    printf("done\\n");\n    return 0;\n}\n`, note: 'Step the switch line: execution jumps straight to case 3 and never visits case 1 or case 2. After Wednesday is printed, break jumps to the line after the closing brace, which prints done.' },
     internals: [
-      'The compiler is free to choose how it finds the matching label. With a few cases it usually emits a compare and a conditional jump per case, like an if / else if chain. With many cases whose values are close together it often builds a **jump table**: an array of code addresses indexed by the value, so one indirect jump replaces many comparisons.',
-      'Both strategies need every label value at compile time. That is why a label must be a constant: gcc rejects `case x:` with "case label does not reduce to an integer constant", and two equal labels with "duplicate case value".',
-      'Details (optional): the controlling expression goes through the integer promotions (a char becomes an int), and each case constant is converted to that type before comparing. A double is not allowed: gcc reports "switch quantity not an integer".',
+      '**Evaluate once.** The controlling expression is computed one time. It goes through the integer promotions (a char becomes an int), and each case constant is converted to that type before comparing. A double is not allowed: gcc reports "switch quantity not an integer".',
+      '**Find the label.** The compiler chooses how. With a few cases it usually emits a compare and a conditional jump per case, like an if / else if chain. With many cases whose values are close together it often builds a **jump table**: an array of code addresses indexed by the value, so one indirect jump replaces many comparisons.',
+      '**Known at compile time.** Both strategies need every label value before the program runs. That is why a label must be a constant: gcc rejects `case x:` with "case label does not reduce to an integer constant", and two equal labels with "duplicate case value".',
     ],
     experiments: [
-      'Example 1: set `day = 1`. The program prints `Monday` and then `done`. switch jumps to case 1, and its break skips the other cases.',
+      'Example 1: set `day = 1`. The program prints `Monday` and then `done`. switch jumps to case 1, and its break skips the rest.',
       'Example 2: `char grade = \'B\';` then `switch (grade) { case \'A\': printf("top\\n"); break; case \'B\': printf("good\\n"); break; }` prints `good`. Character constants are integers, so they make valid labels.',
-      'Example 3: add `int x = 2;` and change `case 2:` to `case x:`. The program no longer compiles: gcc says "case label does not reduce to an integer constant", because a variable\'s value is not known when the program is compiled.',
+      'Example 3: add `int x = 2;` and change `case 2:` to `case x:`. The program no longer compiles. gcc says "case label does not reduce to an integer constant": a variable\'s value is not known when the program is compiled.',
     ],
     debug: { brief: 'The program should print `two`, but it prints only `done`. Step the switch line and look at where it jumps.', code: `#include <stdio.h>\n\nint main(void) {\n    int n = 2;\n    switch (n) {\n    case '1':\n        printf("one\\n");\n        break;\n    case '2':\n        printf("two\\n");\n        break;\n    }\n    printf("done\\n");\n    return 0;\n}\n`, hint: 'What integer value does the character constant \'2\' have?', rootCause: 'The labels are character constants. \'2\' is the ASCII code of the digit 2, which is 50, not 2. No label equals 2, so the whole switch body is skipped.', fix: 'Use number labels: case 1: and case 2:' },
     quiz: [
@@ -43,25 +44,25 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-switch.2', title: 'Default case',
-    summary: 'default: is where switch goes when no case label matches.',
+    summary: 'default: is where switch goes when no case label matches. It is the switch version of the final else.',
     prerequisites: ['m3-switch.1'],
     intro: [
-      'When the value matches none of the case labels, switch goes to the **default label**, `default:`, if there is one. It is the switch version of the final `else`.',
-      'Without a default, a value that matches no case skips the whole switch body. This is legal C, not an error: execution simply continues after the closing brace.',
-      'A switch can have at most one default. By convention it is written last, but switch never tests it early: default is chosen only after no case matches, wherever it is placed.',
+      'When the value matches no case label, switch goes to the **default label**, `default:`, if there is one. It is the catch-all door, like the final `else` of a chain.',
+      'Without a default, a value that matches no case skips the whole switch body. That is legal C, not an error: execution just continues after the closing brace.',
+      'A switch can have at most one default. By convention it goes last, but its position does not matter: **default is chosen only after no case matches**, wherever it is placed.',
     ],
     terms: [
       { term: 'default label', meaning: 'default: inside a switch. Execution goes there when no case label equals the value.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int code = 7;\n    switch (code) {\n    case 0:\n        printf("OK\\n");\n        break;\n    case 1:\n        printf("WARNING\\n");\n        break;\n    default:\n        printf("unknown code %d\\n", code);\n        break;\n    }\n    printf("done\\n");\n    return 0;\n}\n`, note: 'No case equals 7, so stepping the switch line jumps straight to default, which prints unknown code 7. The break after default is not required when default is last, but writing it keeps every branch the same shape.' },
     internals: [
-      'The compiler tests the case values first. Only if all of them fail does it jump to default; without a default, that final jump goes to the end of the switch instead.',
-      'In a jump table, the slots for values between the labels that have no case hold the address of default (or of the end of the switch), and values outside the table\'s range are sent there by one range check.',
+      '**Cases first.** The compiler tests the case values first. Only if all of them fail does it jump to default. Without a default, that final jump goes to the end of the switch instead.',
+      '**Jump table gaps.** In a jump table, the slots for values between the labels that have no case hold the address of default (or of the end of the switch). Values outside the table\'s range are sent there by one range check.',
     ],
     experiments: [
       'Example 1: set `code = 1`. The program prints `WARNING` and `done`. A case matched, so default is not used.',
       'Example 2: delete the default label and its two lines, keep `code = 7`. The program prints only `done`: no case matches and there is no default, so the switch body is skipped.',
-      'Example 3: `switch (x) { default: printf("other\\n"); break; case 1: printf("one\\n"); break; }` with `x = 1` prints `one`. default is written first, but it is only used when no case matches.',
+      'Example 3: `switch (x) { default: printf("other\\n"); break; case 1: printf("one\\n"); break; }` with `x = 1` prints `one`. default is written first, but it is used only when no case matches.',
     ],
     debug: { brief: 'The program should print a message for every code, but for code 9 it prints nothing at all. Step it.', code: `#include <stdio.h>\n\nint main(void) {\n    int code = 9;\n    switch (code) {\n    case 0:\n        printf("OK\\n");\n        break;\n    case 1:\n        printf("WARNING\\n");\n        break;\n    }\n    return 0;\n}\n`, hint: 'Which label does 9 match? What happens when none matches?', rootCause: 'No case equals 9 and the switch has no default, so the whole body is skipped and nothing is printed.', fix: 'Add default: printf("unknown code %d\\n", code); break; at the end of the switch.' },
     quiz: [
@@ -75,21 +76,23 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-switch.3', title: 'Fall-through',
-    summary: 'Without break, execution continues into the next case\'s statements.',
+    summary: 'Without break, execution runs on into the next case\'s statements. That is fall-through.',
     prerequisites: ['m3-switch.2'],
     intro: [
-      'A case label is only an entry point. It does not end the statements above it. After the matching case\'s statements, execution keeps going DOWN through the following labels until it reaches a `break;` or the end of the switch. This is called **fall-through**.',
-      'Forgetting a break is a classic bug. Deliberate fall-through is useful, though. Labels written directly one above the other, such as `case 1:` and `case 2:`, share the same statements. A case can also do its own work and then continue into the next case.',
-      'When a case falls through on purpose after doing some work, mark it with a `// fall through` comment just before the next label. gcc\'s -Wextra warns "this statement may fall through" for an unmarked one, and the comment tells both gcc and the reader that the missing break is intended.',
+      'A case label is a door in, not a wall. It does not end the statements above it. After the matching case\'s statements, execution keeps going DOWN through the following labels until it reaches a `break;` or the end of the switch. This is **fall-through**.',
+      'Forgetting a break is a classic bug. Deliberate fall-through is useful, though. Labels stacked directly one above the other, such as `case 1:` and `case 2:`, share the same statements. A case can also do its own work and then continue into the next case.',
+      'When a case does some work and then falls through on purpose, put a `// fall through` comment just before the next label. gcc -Wextra warns "this statement may fall through" for an unmarked one. The comment tells gcc and the reader that the missing break is intended.',
     ],
     terms: [
-      { term: 'Fall-through', meaning: 'Continuing into the next case\'s statements because there was no break.' },
+      { term: 'Fall-through', meaning: 'Running on into the next case\'s statements because there was no break.' },
       { term: '// fall through', meaning: 'A comment gcc recognises as "this fall-through is deliberate"; it silences -Wimplicit-fallthrough.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int level = 2;\n    switch (level) {\n    case 3:\n        printf("full access\\n");\n        // fall through\n    case 2:\n        printf("write access\\n");\n        // fall through\n    case 1:\n        printf("read access\\n");\n        break;\n    default:\n        printf("no access\\n");\n    }\n    return 0;\n}\n`, note: 'switch jumps to case 2 and prints write access. There is no break, so execution walks past the case 1 label and prints read access too, then break leaves. Each level grants its own access plus every lower one. The // fall through comments mark the missing breaks as deliberate.' },
     internals: [
-      'In the compiled code a case label is just an address that the switch may jump to. The statements of all cases are laid out one after another, so falling through is simply the CPU carrying on to the next instruction. break is an unconditional jump to the end of the switch.',
-      'Details (optional): -Wimplicit-fallthrough is enabled by -Wextra. At its default level gcc accepts comments such as `// fall through`, `/* FALLTHRU */` or `// falls through` placed right before the next label. C23 adds the attribute `[[fallthrough]];` for the same purpose; in C17, gcc offers `__attribute__((fallthrough));`.',
+      '**Labels are addresses.** In the compiled code a case label is just an address the switch may jump to.',
+      '**Code is laid out in order.** The statements of all cases sit one after another, so falling through is just the CPU carrying on to the next instruction.',
+      '**break is a jump.** `break` compiles to an unconditional `jmp` to the end of the switch.',
+      '**The warning.** -Wimplicit-fallthrough is enabled by -Wextra. At its default level gcc accepts comments such as `// fall through`, `/* FALLTHRU */` or `// falls through` placed right before the next label. C23 adds the attribute `[[fallthrough]];` for the same purpose; in C17, gcc offers `__attribute__((fallthrough));`.',
     ],
     experiments: [
       'Example 1: set `level = 3`. The program prints `full access`, `write access` and `read access`: it enters at case 3 and falls through two labels before the break.',

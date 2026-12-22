@@ -11,12 +11,12 @@ export const parts: Lesson[] = [
     summary: 'goto label; makes execution continue at label: in the same function.',
     prerequisites: ['m3-functions', 'm3-if'],
     intro: [
-      'A **label** is a name followed by a colon, written in front of a statement: `found:`. The statement `goto found;` makes execution continue at that label. The label must be in the same function as the goto; it may be above it or below it.',
-      'A label does nothing by itself. When execution reaches it in the normal way, it simply carries on with the statement after it. Only a goto makes a jump.',
-      'Jumping around freely makes code hard to follow, so loops, if and break are used for ordinary control flow. One place where goto is accepted is leaving nested loops in one step: break leaves only the innermost loop, but a goto can jump past all of them.',
+      'A **label** is a name and a colon in front of a statement: `found:`. It is a signpost in the code. `goto found;` makes execution continue at that signpost. **The label must be in the same function as the goto**, above it or below it.',
+      'A label does nothing by itself. When execution reaches it normally, it carries on with the next statement. Only a goto makes a jump.',
+      'Free jumping makes code hard to follow, so use loops, if and break for ordinary control flow. One accepted use of goto is leaving **nested loops** in one step. break leaves only the innermost loop; a goto jumps past all of them.',
     ],
     terms: [
-      { term: 'Label', meaning: 'name: in front of a statement, a target for goto inside one function.' },
+      { term: 'Label', meaning: 'name: in front of a statement. A target for goto inside one function.' },
       { term: 'goto', meaning: 'goto name; continues execution at the label name in the same function.' },
       { term: 'Nested loops', meaning: 'A loop inside the body of another loop.' },
     ],
@@ -36,14 +36,15 @@ found:                             // a label: a name, then a colon
 }
 `, note: 'Step until i * j == 42 (i = 6, j = 7). The goto jumps straight to found:, skipping the rest of both loops and the "no pair" lines, and i and j still hold 6 and 7. It prints first pair: 6 x 7.' },
     internals: [
-      'goto compiles to a single unconditional jmp instruction, the same instruction that loops, break and continue use to move around inside a function. The label itself produces no instruction: it is only an address in the code.',
-      'A label has function scope: it can be used anywhere in its function, even above the line where it is written. Label names are separate from variable names, so a label and a variable may share a name (but it confuses readers).',
-      'Details (optional): C allows a goto to jump past the declaration of an ordinary variable (C++ does not), but then the initialization is skipped. Jumping into the scope of a variable-length array is not allowed.',
+      '**Label.** The label itself produces no instruction. It is only an address in the code.',
+      '**Jump.** goto compiles to one unconditional `jmp`, the same instruction loops, break and continue use to move around inside a function.',
+      '**Scope.** A label has function scope: usable anywhere in its function, even above where it is written. Label names are separate from variable names, so a label and a variable may share a name (but it confuses readers).',
+      '**Skipped setup.** C allows a goto to jump past the declaration of an ordinary variable (C++ does not), but the initialization is then skipped. Jumping into the scope of a variable-length array is not allowed.',
     ],
     experiments: [
-      'Example 1: `goto end; printf("A\\n"); end: printf("B\\n");` prints only `B`. The jump skips the first printf completely.',
-      'Example 2: `start: printf("a\\n");` with no goto anywhere just prints `a`: execution walks through the label. gcc -Wall warns "label \'start\' defined but not used".',
-      'Example 3: replace `goto found;` with `break;`. break leaves only the inner j loop, so the i loop keeps going, and after both loops finish the program prints `no pair` even though a pair exists.',
+      'Example 1: `goto end; printf("A\\n"); end: printf("B\\n");` prints only `B`. The jump skips the first printf.',
+      'Example 2: `start: printf("a\\n");` with no goto anywhere just prints `a`. Execution walks straight through the label. gcc -Wall warns "label \'start\' defined but not used".',
+      'Example 3: replace `goto found;` with `break;`. break leaves only the inner j loop, so the i loop keeps going. After both loops finish the program prints `no pair`, even though a pair exists.',
       'Change 42 to 81 and run it: the first pair is now 9 x 9. Change it to 97 (a prime above 9): no pair is found, and the label is never reached.',
     ],
     debug: { brief: 'This main prints an unpredictable number instead of `value = 42`: `int n = 0; if (n == 0) goto done; int value = 42; done: printf("value = %d\\n", value);`. Why? (The simulator does not run goto; try it with gcc.)', hint: 'Which statements does the jump skip?', rootCause: 'The goto jumps over int value = 42;. The variable value exists (its storage is in main\'s frame), but the initialization never runs, so printf reads an indeterminate value. gcc -O2 -Wall warns "\'value\' is used uninitialized".', fix: 'Never jump over an initialization that is used later: declare and initialize value before the goto.' },
@@ -58,12 +59,13 @@ found:                             // a label: a name, then a colon
 
   L({
     id: 'm3-goto.2', title: 'Shared cleanup',
-    summary: 'On failure, jump to a label that releases what was acquired so far, in reverse order, through one exit path.',
+    summary: 'On failure, jump to a label that releases what was acquired so far, in reverse order. Every path leaves through one exit.',
     prerequisites: ['m3-goto.1'],
     intro: [
-      'Real functions often acquire several **resources** in turn, such as memory, open files or locks, and every one must be released again. `malloc(16)` asks for 16 bytes of memory and gives back where they are, or NULL if it fails; `free` gives the memory back. (The `char *` type that holds the result is taught with pointers; here, read `a` as a handle to the memory.)',
-      'If step 3 fails, steps 1 and 2 must be undone. Writing the right frees at each failure point repeats code and is easy to get wrong. The **error-cleanup pattern** puts the release steps once, at the end of the function, in reverse order of acquisition, each under its own label. A failure at step N jumps to the label that releases step N−1, and execution then falls through the labels below it, releasing everything acquired earlier.',
-      'The success path runs through the same release code, so the function has one exit path and nothing is forgotten. This is the standard style for error handling in C, and the Linux kernel uses it throughout.',
+      'Real functions acquire several resources in turn: memory, open files, locks. **Every resource acquired must be released.** Memory uses the pair malloc / free. `malloc(16)` asks for 16 bytes and gives back where they are, or NULL if it fails. `free` gives the memory back. (The `char *` type that holds the result comes with pointers; here, read `a` as a handle to the memory.)',
+      'If step 3 fails, steps 1 and 2 must be undone. Writing the right frees at every failure point repeats code and invites mistakes. The **error-cleanup pattern** writes the release steps once, at the end, in **reverse order of acquisition**, each under its own label.',
+      'A failure at step N jumps to the label that releases step N−1. Execution then continues down: the labels are only jump targets, so it will fall through each one below, releasing everything acquired earlier. Think of a staircase: you step on at the right stair and walk down to the exit.',
+      'The success path runs through the same release code. One exit path, nothing forgotten. This is the standard error-handling style in C, and the Linux kernel uses it throughout.',
     ],
     terms: [
       { term: 'Resource', meaning: 'Anything that must be released after use: memory, files, locks, devices.' },
@@ -97,14 +99,15 @@ int main(void) {
 }
 `, note: 'fail_at makes one allocation "fail" by using NULL instead of calling malloc, so every error path can be seen. Step into setup(2) and setup(3): watch the goto land on a label and then fall through the frees below it, releasing exactly what was acquired. Only setup(0) succeeds; it prints setup(0) = 0, then -1 for f = 1, 2 and 3.' },
     internals: [
-      'Nothing about the labels is special at run time: each goto is a jmp into the middle of the release code, and from there the frees run one after another. The order of the labels is what makes the pattern correct.',
-      'Linux kernel probe() functions use exactly this pattern, with labels such as err_free_irq:, err_unmap: and err_disable: (Module 14).',
-      'Details (optional): free(NULL) does nothing, so some code sets every handle to NULL at the start and uses a single cleanup label that frees them all. Building with gcc -fsanitize=address reports any block that was never freed when the program exits.',
+      '**Jump in.** Each goto is a `jmp` into the middle of the release code. Nothing about the labels is special at run time.',
+      '**Fall through.** From the landing point, the frees run one after another. The order of the labels is what makes the pattern correct.',
+      '**In the kernel.** Linux kernel probe() functions use exactly this pattern, with labels such as err_free_irq:, err_unmap: and err_disable: (Module 14).',
+      '**Variants and checks.** free(NULL) does nothing, so some code sets every handle to NULL at the start and uses a single cleanup label that frees them all. Building with gcc -fsanitize=address reports any block never freed when the program exits.',
     ],
     experiments: [
-      'Example 1: setup(2): b "fails", so `goto free_a` runs free(a), passes the out: label and returns -1. b is never freed because it was never allocated.',
-      'Example 2: setup(3): c fails, so `goto free_b` runs free(b) and then falls through to free(a). Two frees, in reverse order of the mallocs.',
-      'Example 3: setup(0): all three succeed, rc becomes 0, and the code runs free(c), free(b), free(a) on the way out: the success path shares the same release code.',
+      'Example 1: setup(2): b "fails", so `goto free_a` runs free(a), passes the out: label and returns -1. b is never freed, because it was never allocated.',
+      'Example 2: setup(3): c fails, so `goto free_b` runs free(b), then falls through to free(a). Two frees, in reverse order of the mallocs.',
+      'Example 3: setup(0): all three succeed and rc becomes 0. On the way out the code runs free(c), free(b), free(a). The success path shares the same release code.',
       'Add a fourth resource d with fail_at == 4, a free_c: label above free_b:, and a goto free_c; when d fails. Extend the loop in main to 4.',
     ],
     debug: { brief: 'In setup, the line `if (!c) goto free_b;` was changed to `if (!c) goto free_a;`. The output is unchanged, but building with gcc -fsanitize=address reports "Direct leak of 16 byte(s) in 1 object(s)". What is wrong? (The simulator does not run goto; try it with gcc.)', hint: 'When c fails, which allocations succeeded, and which frees does free_a: run?', rootCause: 'When c fails, a and b were both allocated. Jumping to free_a skips free(b), so b\'s 16 bytes are never released: a memory leak.', fix: 'Jump to the label that releases the last thing that succeeded: if (!c) goto free_b;' },

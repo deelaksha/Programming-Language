@@ -7,28 +7,28 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-functions.1', title: 'Define a function',
-    summary: 'A function definition gives a block of code a name, a return type and a parameter list.',
+    summary: 'A function definition gives a block of code a name, a return type and a parameter list. It runs only when called.',
     prerequisites: ['m3-for'],
     intro: [
-      'A **function** is a named block of code. You have already written one: `main`. A **definition** has a header and a body: `void say_hello(void) { printf("hello\\n"); }`.',
-      'Read the header from left to right. `void` before the name is the **return type**: this function gives no value back. `say_hello` is the name. `(void)` is the **parameter list**: void here means the function takes no inputs. The body between `{` and `}` holds the statements.',
-      'A definition on its own does nothing. Its body runs only when some other code **calls** it by writing its name followed by parentheses: `say_hello();`. The program in this lesson defines two functions but calls only one, so only one of them ever prints.',
+      'A **function** is a named recipe: a block of code you can run by name. You have already written one, `main`. A **definition** has a header and a body: `void say_hello(void) { printf("hello\\n"); }`.',
+      'Read the header left to right. `void` before the name is the **return type**: this function gives no value back. `say_hello` is the name. `(void)` is the **parameter list**: here, no inputs. The **body** between `{` and `}` holds the statements.',
+      '**A definition on its own does nothing.** Its body runs only when other code **calls** it by name with parentheses: `say_hello();`. The program defines two functions but calls only one, so only one of them prints.',
     ],
     terms: [
       { term: 'Function', meaning: 'A named block of code that runs when it is called.' },
       { term: 'Definition', meaning: 'The header and body of a function: the code it runs.' },
-      { term: 'Return type', meaning: 'The type written before the name; void means the function gives no value back.' },
-      { term: 'Parameter list', meaning: 'The part in parentheses after the name; (void) means no inputs.' },
+      { term: 'Return type', meaning: 'The type written before the name. void means no value comes back.' },
+      { term: 'Parameter list', meaning: 'The part in parentheses after the name. (void) means no inputs.' },
       { term: 'Body', meaning: 'The statements between the function\'s { and }.' },
     ],
     program: { code: `#include <stdio.h>\n\nvoid say_hello(void) {          // definition: runs only when called\n    printf("hello\\n");\n}\n\nvoid say_bye(void) {            // defined, but never called\n    printf("bye\\n");\n}\n\nint main(void) {\n    say_hello();                // run say_hello's body once\n    printf("done\\n");\n    return 0;\n}\n`, note: 'Two functions are defined above main, but the program still starts at main. The line say_hello(); runs say_hello\'s body, which prints hello. say_bye is never called, so bye is never printed: a definition alone does not run anything.' },
     internals: [
-      'The compiler turns each function body into a block of machine instructions with the function\'s name as its label. Defining a function costs no time while the program runs; only calling it does.',
-      'Execution always starts at main, wherever main appears in the file. Other functions run only when a call reaches them.',
-      'Function definitions sit at file level, outside every other function. Standard C does not allow a function to be defined inside another function\'s body.',
+      '**Compile.** The compiler turns each function body into a block of machine instructions labelled with the function\'s name. Defining a function costs no time while the program runs; only calling it does.',
+      '**Start at main.** Execution always starts at main, wherever main appears in the file. Other functions run only when a call reaches them.',
+      '**File level only.** Function definitions sit at file level, outside every other function. Standard C does not allow a function to be defined inside another function\'s body.',
     ],
     experiments: [
-      'Example 1: `void beep(void) { printf("beep\\n"); }` defined above main, with no call anywhere, prints nothing. The body is there, but nothing asks it to run.',
+      'Example 1: `void beep(void) { printf("beep\\n"); }` defined above main, with no call anywhere, prints nothing. The recipe is written, but nobody asks for it.',
       'Example 2: add `say_bye();` below `say_hello();` in main. The program now prints `hello`, `bye`, `done`: each function runs when its call is reached.',
       'Example 3: `void stars(void) { printf("***\\n"); printf("***\\n"); }` holds two statements in its body. One call, `stars();`, runs both and prints two lines of `***`.',
     ],
@@ -43,23 +43,24 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-functions.2', title: 'Call a function',
-    summary: 'A call jumps into a function\'s body and, when the body ends, comes back to the line after the call.',
+    summary: 'A call jumps into a function\'s body. When the body ends, execution comes back to just after the call.',
     prerequisites: ['m3-functions.1'],
     intro: [
-      'A **call** is the function\'s name followed by parentheses and a semicolon: `line();`. When the call runs, execution jumps to the first statement of `line`\'s body. When the body ends, execution comes back to main and carries on right after the call.',
-      'The **caller** is the function that makes the call (here main); the **callee** is the function being called (here line). While the callee runs, the caller waits.',
-      'A function can be called as many times as you like, from anywhere below its definition. Each call runs the whole body again. This is why functions exist: write the code once, use it many times.',
+      'A **call** is the function\'s name, parentheses and a semicolon: `line();`. It is a detour. Execution jumps to the first statement of `line`\'s body. When the body ends, execution comes back to main and carries on right after the call.',
+      'The **caller** makes the call (here main). The **callee** is the function being called (here line). **While the callee runs, the caller waits.**',
+      'You can call a function as many times as you like, from anywhere below its definition. Each call runs the whole body again. Write the code once, use it many times: that is why functions exist.',
     ],
     terms: [
-      { term: 'Call', meaning: 'Running a function by writing its name and parentheses: line();' },
+      { term: 'Call', meaning: 'Runs a function: its name, then parentheses. line();' },
       { term: 'Caller', meaning: 'The function that contains the call.' },
       { term: 'Callee', meaning: 'The function being called.' },
     ],
     program: { code: `#include <stdio.h>\n\nvoid line(void) {\n    printf("--------\\n");\n}\n\nint main(void) {\n    line();                     // jump into line, then come back\n    printf("  MENU\\n");\n    line();\n    printf("1. start\\n");\n    printf("2. quit\\n");\n    line();\n    return 0;\n}\n`, note: 'Use "Step into" on a line(); call: execution moves into line\'s body, prints the dashes, and returns to the next line of main. line is defined once and called three times, so the dashes appear three times.' },
     internals: [
-      'At the machine level a call saves the address of the next instruction in the caller (the **return address**) and jumps to the callee. When the callee finishes, it jumps back to that saved address. That is how execution knows where to come back to.',
-      'Each call gets fresh room in memory for the callee\'s own variables, and that room is released when the call ends. The simulator shows this as a new frame in the Call stack panel; m3-callstack looks at it closely.',
-      'A function can call another function. The inner call finishes first, then the outer function carries on after it.',
+      '**Save the way back.** At the machine level a call saves the address of the next instruction in the caller, the **return address**, then jumps to the callee.',
+      '**Fresh room.** Each call gets fresh memory for the callee\'s own variables, released when the call ends. The simulator shows this as a new frame in the Call stack panel; m3-callstack looks at it closely.',
+      '**Jump back.** When the callee finishes, it jumps back to the saved return address. That is how execution knows where to come back to.',
+      '**Calls inside calls.** A function can call another function. The inner call finishes first, then the outer function carries on after it.',
     ],
     experiments: [
       'Example 1: with `line` from the program, `line(); line();` prints two rows of dashes. Each call runs the whole body once.',
@@ -78,23 +79,24 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-functions.3', title: 'Parameters',
-    summary: 'A parameter is a variable that receives a copy of the argument passed in the call.',
+    summary: 'A parameter is a variable that receives a copy of the argument written in the call.',
     prerequisites: ['m3-functions.2'],
     intro: [
-      'A **parameter** is a variable listed in the function\'s header: in `void show_sum(int a, int b)`, a and b are parameters. They let the caller hand values in, so one function can work on different numbers each time.',
-      'The values written in the call are the **arguments**. In `show_sum(2, 3)` the arguments are 2 and 3: the first argument goes into the first parameter (a = 2), the second into the second (b = 3). The number of arguments must match the number of parameters.',
-      'C passes arguments **by value**: each parameter is a new variable holding a COPY of the argument. If the function changes its parameter, only the copy changes. The caller\'s variable keeps its value.',
+      'A **parameter** is a variable in the function\'s header: in `void show_sum(int a, int b)`, a and b are parameters. They are input slots, so one function can work on different numbers each time.',
+      'Each value written in the call is an **argument**. In `show_sum(2, 3)` the arguments are 2 and 3. **Arguments match parameters by position**: the first goes into a (a = 2), the second into b (b = 3). The counts must match.',
+      'C uses **pass by value**: each parameter is a new variable holding a COPY of the argument, like a photocopy handed over the counter. If the function changes its parameter, only the copy changes. The caller\'s variable keeps its value.',
     ],
     terms: [
       { term: 'Parameter', meaning: 'A variable in the function header that receives a value from the call.' },
       { term: 'Argument', meaning: 'A value written in the call, such as 2 in show_sum(2, 3).' },
-      { term: 'Pass by value', meaning: 'The callee receives a copy of each argument, never the caller\'s variable itself.' },
+      { term: 'Pass by value', meaning: 'The callee gets a copy of each argument, never the caller\'s variable itself.' },
     ],
     program: { code: `#include <stdio.h>\n\nvoid show_sum(int a, int b) {   // two int parameters\n    printf("%d + %d = %d\\n", a, b, a + b);\n}\n\nvoid try_change(int v) {\n    v = 999;                    // changes only the copy\n    printf("inside: v=%d\\n", v);\n}\n\nint main(void) {\n    int keep = 7;\n    show_sum(2, 3);\n    show_sum(keep, 10);         // the value of keep is copied in\n    try_change(keep);\n    printf("after: keep=%d\\n", keep);\n    return 0;\n}\n`, note: 'Step into show_sum: a and b appear in its frame holding 2 and 3, then 7 and 10 on the second call. Step into try_change: v starts as a copy of keep (7) and becomes 999, but after the call keep in main still holds 7.' },
     internals: [
-      'A parameter is a local variable of the function that starts with the argument\'s value. It is created when the call starts and disappears when the call ends.',
-      'On x86-64 Linux (the System V calling convention), the first six integer arguments travel in the registers rdi, rsi, rdx, rcx, r8 and r9. Without optimization, gcc then stores them into the callee\'s own memory, which is why the simulator shows parameters inside the function\'s frame.',
-      'An argument can be any expression of the right type: a number, a variable, or a calculation such as keep + 1. It is worked out first, then its value is copied into the parameter.',
+      '**Evaluate.** An argument can be any expression of the right type: a number, a variable, or a calculation such as `keep + 1`. It is worked out first.',
+      '**Pass.** On x86-64 Linux (the System V calling convention), the first six integer arguments travel in the registers rdi, rsi, rdx, rcx, r8 and r9.',
+      '**Store.** Without optimization, gcc then stores them into the callee\'s own memory. That is why the simulator shows parameters inside the function\'s frame.',
+      '**Live and die.** A parameter is a local variable of the function that starts with the argument\'s value. It is created when the call starts and disappears when the call ends.',
     ],
     experiments: [
       'Example 1: `show_sum(4, 5);` prints `4 + 5 = 9`. a receives 4 and b receives 5, matched by position.',
@@ -113,12 +115,12 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-functions.4', title: 'Return value',
-    summary: 'return hands one value back to the caller, and the call expression takes that value.',
+    summary: 'return hands one value back to the caller. The call expression then stands for that value.',
     prerequisites: ['m3-functions.3'],
     intro: [
-      'A function can give one value back to its caller. The return type before the name says which type: `int add(int a, int b)` returns an int. Inside the body, `return result;` ends the function and hands result back.',
-      'The **return value** takes the place of the call in the caller\'s expression. In `int s = add(2, 3);`, the call add(2, 3) is worked out to 5, and s is initialized with 5. A call can be used anywhere a value of that type fits: in a printf, in a calculation, or as an argument of another call.',
-      'Printing is not returning. A printf inside the function shows text on the screen; only return hands a value back to the caller. A `void` function returns nothing, so its call cannot be used as a value.',
+      'A function can give one value back to its caller. The return type says which type: `int add(int a, int b)` returns an int. Inside the body, a **return statement** such as `return result;` ends the function and hands result back.',
+      'The **return value** takes the place of the call. In `int s = add(2, 3);`, the call add(2, 3) becomes 5, and s starts at 5. A call can go anywhere a value of that type fits: in a printf, in a calculation, or as an argument of another call.',
+      '**Printing is not returning.** A printf inside the function shows text on the screen. Only return hands a value back to the caller. A `void` function returns nothing, so its call cannot be used as a value.',
     ],
     terms: [
       { term: 'Return value', meaning: 'The value a function hands back to its caller with return.' },
@@ -126,14 +128,14 @@ export const parts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint add(int a, int b) {\n    int result = a + b;\n    return result;              // hand the sum back\n}\n\nint square(int x) {\n    return x * x;\n}\n\nint main(void) {\n    int s = add(2, 3);          // the call becomes 5\n    int q = square(4);\n    printf("s=%d q=%d\\n", s, q);\n    printf("nested: %d\\n", add(add(1, 2), 3));\n    printf("mixed: %d\\n", square(add(1, 1)) + 1);\n    return 0;\n}\n`, note: 'Step into add: when return runs, the frame disappears and s in main receives 5. On the nested line the inner add(1, 2) runs first and its result 3 becomes the first argument of the outer call. The last line squares 2 and adds 1.' },
     internals: [
-      'On x86-64 Linux an int return value travels back in the register eax (the low half of rax). The caller reads it from there right after the call.',
-      'return ends the function at once: statements after a return that runs are skipped. A function may contain several return statements, for example one in each branch of an if.',
-      'If a function with a non-void return type reaches its closing } without a return, and the caller uses the result, the behaviour is undefined. gcc -Wall warns: "control reaches end of non-void function".',
+      '**Return ends the call.** return ends the function at once: statements after a return that runs are skipped. A function may contain several return statements, for example one in each branch of an if.',
+      '**Hand back in a register.** On x86-64 Linux an int return value travels back in the register eax (the low half of rax). The caller reads it from there right after the call.',
+      '**Missing return.** If a function with a non-void return type reaches its closing } without a return, and the caller uses the result, the behaviour is undefined. gcc -Wall warns: "control reaches end of non-void function".',
     ],
     experiments: [
-      'Example 1: `int d = add(10, 20) * 2;` sets d to 60. The call is worked out to 30 first, then multiplied.',
+      'Example 1: `int d = add(10, 20) * 2;` sets d to 60. The call becomes 30 first, then it is multiplied.',
       'Example 2: `int twice(int x) { printf("%d\\n", x * 2); return x; }` then `int r = twice(5);` prints 10 but r is 5. The printf shows a value; only return hands one back.',
-      'Example 3: `int sign(int n) { if (n < 0) return -1; return 1; }` then `printf("%d\\n", sign(-7));` prints `-1`. The first return runs and the function ends; the second is never reached.',
+      'Example 3: `int sign(int n) { if (n < 0) return -1; return 1; }` then `printf("%d\\n", sign(-7));` prints `-1`. The first return runs and the function ends. The second is never reached.',
     ],
     debug: { brief: 'Challenge (missing return): max should return the larger value, but for max(3, 3) the result cannot be trusted. Step it with a = 3, b = 3.', code: `#include <stdio.h>\n\nint max(int a, int b) {\n    if (a > b) return a;\n    if (b > a) return b;\n}\n\nint main(void) {\n    int m = max(3, 3);\n    printf("%d\\n", m);\n    return 0;\n}\n`, hint: 'Which return runs when a == b?', rootCause: 'Neither condition is true, so control reaches the end of an int function without a return. Using that missing value is undefined behaviour; the simulator warns, and gcc -Wall reports "control reaches end of non-void function [-Wreturn-type]".', fix: 'Make sure every path returns: if (a > b) return a; return b;' },
     quiz: [
@@ -147,28 +149,28 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-functions.5', title: 'Prototype',
-    summary: 'A prototype declares a function\'s name and types so it can be called above its definition.',
+    summary: 'A prototype tells the compiler a function\'s name and types, so you can call it above its definition.',
     prerequisites: ['m3-functions.4'],
     intro: [
-      'The compiler reads a file from top to bottom. When it reaches a call, it must already know the function\'s return type and parameter types, so it can check the arguments and use the result. So far every function was defined above main.',
-      'A **prototype** (a function **declaration**) is the header alone, ending in a semicolon: `int square(int x);`. It tells the compiler "square exists, takes one int and returns an int". The full definition can then come later, even after main.',
-      'Prototypes let you put main first so the file reads from the top down, and they are what header files such as stdio.h contain: `#include <stdio.h>` brings in the prototype of printf. The prototype and the definition must agree on the return type and the parameter types.',
+      'The compiler reads a file once, top to bottom. **When it reaches a call, it must already know the function\'s return type and parameter types**, to check the arguments and use the result. So far every function was defined above main.',
+      'A **prototype** (a function **declaration**) is the header alone, ending in a semicolon: `int square(int x);`. It is a promise: "square exists, takes one int and returns an int". The full **definition** can then come later, even after main.',
+      'Prototypes let you put main first, so the file reads from the top down. They are also what header files contain: `#include <stdio.h>` brings in the prototype of printf. The prototype and the definition must agree on the return type and the parameter types.',
     ],
     terms: [
       { term: 'Prototype', meaning: 'A declaration of a function\'s name, return type and parameter types, ending in ;' },
-      { term: 'Declaration', meaning: 'Tells the compiler a name and its type; for a function, without the body.' },
+      { term: 'Declaration', meaning: 'Tells the compiler a name and its type. For a function: the header, no body.' },
       { term: 'Definition', meaning: 'The declaration plus the body: the code that runs.' },
     ],
     program: { code: `#include <stdio.h>\n\nint square(int x);              // prototype: square is defined below\nint cube(int);                  // parameter names are optional here\n\nint main(void) {\n    printf("square(4) = %d\\n", square(4));\n    printf("cube(3) = %d\\n", cube(3));\n    return 0;\n}\n\nint square(int x) {             // definition\n    return x * x;\n}\n\nint cube(int x) {\n    return x * square(x);\n}\n`, note: 'main comes first and calls square and cube before their definitions. The two prototypes at the top make that legal: when gcc reaches the calls it already knows both take an int and return an int. Step into cube: it calls square too.' },
     internals: [
-      'A prototype produces no machine code. It only gives the compiler the types it needs to check each call and to pass arguments and read the result correctly. The definition produces the code.',
-      'In a prototype the parameter names are optional and only document the meaning: int cube(int); and int cube(int x); declare the same thing.',
-      'Details (optional): calling a function with no declaration in sight is not valid C17. gcc 13 compiles it with "warning: implicit declaration of function" and guesses that it returns int; gcc 14 and later reject it with an error. Never rely on the guess.',
+      '**No code.** A prototype produces no machine code. It only gives the compiler the types it needs to check each call, pass the arguments and read the result. The definition produces the code.',
+      '**Names optional.** In a prototype the parameter names only document the meaning: `int cube(int);` and `int cube(int x);` declare the same thing.',
+      '**No declaration.** Calling a function with no declaration in sight is not valid C17. gcc 13 compiles it with "warning: implicit declaration of function" and guesses that it returns int; gcc 14 and later reject it with an error. Never rely on the guess.',
     ],
     experiments: [
-      'Example 1: delete the line `int square(int x);`. gcc 13 now warns "implicit declaration of function \'square\'" at the call in main, because it has not yet seen square when it reaches that line.',
+      'Example 1: delete the line `int square(int x);`. gcc 13 now warns "implicit declaration of function \'square\'" at the call in main: it has not yet seen square when it reaches that line.',
       'Example 2: change the prototype to `int square(int x, int y);` while the definition keeps one parameter. gcc stops with "conflicting types for \'square\'": the declaration and the definition must match.',
-      'Example 3: move the definition of square above main. The program still compiles with or without the prototype, because the definition also declares the function.',
+      'Example 3: move the definition of square above main. The program compiles with or without the prototype: a definition is also a declaration.',
     ],
     debug: { brief: 'Challenge (compiler warning): this program prints `9`, but `gcc -Wall` warns about the call in main, and gcc 14 refuses to compile it. What is missing?', code: `#include <stdio.h>\n\nint main(void) {\n    printf("%d\\n", square(3));\n    return 0;\n}\n\nint square(int x) {\n    return x * x;\n}\n`, hint: 'When gcc reaches line 4, what does it know about square?', rootCause: 'square is called before any declaration of it. gcc 13 warns "implicit declaration of function \'square\' [-Wimplicit-function-declaration]" and guesses it returns int; gcc 14 and later treat this as an error. It happens to work here only because the guess is right.', fix: 'Add the prototype int square(int x); above main (or move the definition above main).' },
     quiz: [

@@ -8,18 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const module3b: Lesson[] = [
   L({
     id: 'm3-fixedwidth', title: 'Fixed-width integer types, limits.h and inttypes.h',
-    summary: 'Exact sizes for protocols and hardware, and how to print them portably.',
+    summary: 'Integer types with exact sizes for protocols and hardware, and how to print them portably.',
     prerequisites: ['m3-vars', 'm1-signed'],
     intro: [
-      'The C standard only gives MINIMUM sizes for int and long, so their real sizes differ between platforms. `<stdint.h>` adds types with EXACT sizes: `int8_t`, `uint8_t`, `int16_t`, `uint16_t`, `int32_t`, `uint32_t`, `int64_t` and `uint64_t`.',
-      '`<limits.h>` gives the ranges of the basic types (INT_MAX, CHAR_BIT …), and `<stdint.h>` gives those of the fixed-width types (UINT8_MAX, INT64_MIN …).',
-      'printf has no letter for "uint32_t". `<inttypes.h>` provides macros such as `PRIu32` and `PRId64`, which expand to the right letters for the platform: `printf("%" PRIu32, x)`.',
+      'The C standard gives only MINIMUM sizes for int and long, so their real sizes differ between platforms. `<stdint.h>` adds types with EXACT sizes, named uintN_t / intN_t: `int8_t`, `uint8_t`, `int16_t`, `uint16_t`, `int32_t`, `uint32_t`, `int64_t` and `uint64_t`. **A uint32_t is 32 bits on every platform that has one.**',
+      '`<limits.h>` gives the limits of the basic types, such as INT_MAX and CHAR_BIT, the number of bits in a byte. `<stdint.h>` gives the ranges of the fixed-width types, such as UINT8_MAX and INT64_MIN.',
+      'printf has no letter for "uint32_t". `<inttypes.h>` provides macros such as PRId64, PRIu32, PRIX32, which expand to the right letters for the platform. They work through **string-literal concatenation**: in `printf("%" PRIu32, x)`, the compiler joins `"%"` and the macro\'s string into one format.',
     ],
     terms: [
       { term: 'uintN_t / intN_t', meaning: 'Exactly N bits, unsigned / two\'s-complement signed.' },
       { term: 'CHAR_BIT', meaning: 'Bits in a byte (8 on every mainstream platform).' },
       { term: 'PRId64, PRIu32, PRIX32', meaning: 'String macros from <inttypes.h> for printf formats.' },
-      { term: 'String-literal concatenation', meaning: '"%" PRIu32 "\\n" — adjacent literals are joined by the compiler.' },
+      { term: 'String-literal concatenation', meaning: '"%" PRIu32 "\\n": the compiler joins adjacent string literals into one.' },
     ],
     program: { realOnly: true, note: 'Look at the Memory tab: each variable occupies exactly the number of bytes its type promises.', code: `#include <stdio.h>
 #include <stdint.h>
@@ -40,7 +40,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['On glibc x86-64, int64_t is a typedef for long, so PRId64 expands to "ld". On 32-bit platforms it is long long, so PRId64 is "lld". The macro hides this difference.', 'Network headers (Module 11) and kernel/driver code (Modules 12–14) use fixed-width types (or the kernel\'s u8/u16/u32/__be16) because the size on the wire or in a register is fixed.'],
+    internals: ['**Typedef.** On glibc x86-64, int64_t is a typedef for long, so PRId64 expands to "ld". On 32-bit platforms it is long long, so PRId64 is "lld". The macro hides the difference.', '**Wire and register.** Network headers (Module 11) and kernel/driver code (Modules 12–14) use fixed-width types, or the kernel\'s u8/u16/u32/__be16, because the size on the wire or in a register is fixed.'],
     experiments: ['Print bytes with %d instead of PRId64 and read gcc\'s warning in the Build & run tab.', 'Assign 300 to port and step past it.'],
     debug: {
       brief: 'The byte counter prints 705032704 instead of 5000000000. Run it and read the compiler warning.',
@@ -69,12 +69,13 @@ int main(void) {
 
   L({
     id: 'm3-precedence', title: 'Operator precedence and associativity',
-    summary: 'Which operator groups first — and the traps that cause real bugs.', level: 'beginner',
+    summary: 'Which operator groups first, and the traps that cause real bugs.', level: 'beginner',
     prerequisites: ['m3-logic', 'm1-bitmask'],
     intro: [
-      '**Precedence** decides which operator binds tighter: `a + b * c` is `a + (b * c)`. **Associativity** decides grouping between equal-precedence operators: `20 - 6 - 4` is `(20 - 6) - 4` (left to right), but `x = y = 7` is `x = (y = 7)` (right to left).',
+      '**Precedence** decides which operator binds tighter: `a + b * c` is `a + (b * c)`. **Associativity** decides the grouping between operators of equal precedence. `20 - 6 - 4` is `(20 - 6) - 4`, left to right. `x = y = 7` is `x = (y = 7)`, right to left.',
       'From tightest to loosest (simplified): postfix `() [] ++ --` → unary `! ~ - * & ++ -- (cast) sizeof` → `* / %` → `+ -` → `<< >>` → `< <= > >=` → `== !=` → `&` → `^` → `|` → `&&` → `||` → `?:` → assignments → comma.',
-      'Two famous traps: `==` binds tighter than `&`, and `+` binds tighter than `<<`. When mixing bit operators with comparisons or arithmetic, **use parentheses**.',
+      'Two famous traps: `==` binds tighter than `&`, and `+` binds tighter than `<<`. **When bit operators meet comparisons or arithmetic, use parentheses.**',
+      'Precedence is not the **order of evaluation**. It fixes how an expression is grouped, not which operand is computed first. That order is mostly unspecified in C.',
     ],
     terms: [{ term: 'Precedence', meaning: 'Priority of an operator when grouping an expression.' }, { term: 'Associativity', meaning: 'Grouping direction for operators of equal precedence.' }, { term: 'Order of evaluation', meaning: 'A DIFFERENT idea: which operand is computed first. Mostly unspecified in C (see the UB lesson).' }],
     program: { note: 'Runs in the simulator too: step each line and read how the expression was grouped. gcc warns about r4 and r6 (-Wparentheses).', code: `#include <stdio.h>
@@ -94,7 +95,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['Precedence is part of the C grammar: the parser builds a tree from it, and the compiler generates instructions from that tree. Parentheses change the tree, not the speed.'],
+    internals: ['**Parse.** Precedence is part of the C grammar: the parser builds a tree from it.', '**Generate.** The compiler generates instructions from that tree. Parentheses change the tree, not the speed.'],
     experiments: ['Add parentheses to r4 and r6 so they compute what the comments intended.', 'Predict a - b - c with a=10, b=5, c=2 before running.'],
     debug: {
       brief: 'The code should increment the first counter, but counts[0] stays 5. Step it in Real mode and watch p and counts.',
@@ -127,9 +128,9 @@ int main(void) {
     summary: 'When C changes a value\'s type for you, and how a cast changes it on purpose.',
     prerequisites: ['m3-overflow', 'm1-float'],
     intro: [
-      'C converts values automatically (**implicit conversion**) when types meet: in arithmetic (the usual arithmetic conversions), in assignment, and when passing arguments.',
-      'A **cast** `(type)expr` converts explicitly. `(double)total / count` converts total BEFORE dividing, so the division is done in floating point.',
-      'Conversion rules to remember: floating → integer **truncates toward zero** ((int)3.99 = 3, (int)-3.99 = −3); integer → smaller integer keeps the low bits for unsigned targets; a value that does not fit a SIGNED target gives an implementation-defined result; double → float may lose precision.',
+      'When values of different types meet, C converts them for you. This is **implicit conversion**. It happens in arithmetic (the usual arithmetic conversions), in assignment, and when passing arguments.',
+      'A **cast**, `(type)expr`, converts on purpose. `(double)total / count` converts total BEFORE dividing, so the division is done in floating point.',
+      'Rules to remember. Floating to integer uses **truncation toward zero**: (int)3.99 is 3 and (int)-3.99 is −3. Integer to a smaller unsigned integer keeps the low bits. A value that does not fit a SIGNED target gives an implementation-defined result. Between the double / float types, double to float may lose precision.',
     ],
     terms: [{ term: 'Cast', meaning: '(type)expression: an explicit conversion.' }, { term: 'Truncation toward zero', meaning: 'Dropping the fractional part: 3.99 → 3, −3.99 → −3.' }, { term: 'double / float', meaning: 'IEEE 754 binary64 / binary32 floating-point types (Module 1).' }],
     program: { realOnly: true, note: 'avg1 and avg2 differ only by where the conversion happens. Watch both in the Variables tab.', code: `#include <stdio.h>
@@ -150,7 +151,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['int → double uses the cvtsi2sd instruction; double → int uses cvttsd2si ("convert with truncation"). Open the Registers / Asm tab on those lines.', 'GCC documents its implementation-defined choice for out-of-range signed conversion: the value is reduced modulo 2ᴺ, so 3000000000 becomes −1294967296.'],
+    internals: ['**Convert.** int → double uses the cvtsi2sd instruction. double → int uses cvttsd2si, "convert with truncation". Open the Registers / Asm tab on those lines.', '**Out of range.** GCC documents its implementation-defined choice for out-of-range signed conversion: the value is reduced modulo 2ᴺ, so 3000000000 becomes −1294967296.'],
     experiments: ['Change avg1 to use 1.0 * total / count.', 'Print (int)2.5 and (int)-2.5.'],
     debug: {
       brief: 'A price of 0.29 becomes 28 cents. Run it and look at the value of the multiplication.',
@@ -182,10 +183,11 @@ int main(void) {
     summary: 'The one place goto is widely used: unwinding resources on error.',
     prerequisites: ['m3-functions', 'm3-if'],
     intro: [
-      '`goto label;` jumps to `label:` in the same function. Jumping around freely makes code hard to follow, so goto is avoided for loops and ordinary branching.',
-      'It is the standard tool for **error cleanup** in C, especially in the Linux kernel: when step N fails, jump to a label that undoes steps N−1 … 1 in reverse order. There is one exit path, so no resource is forgotten.',
+      '`goto label;` jumps to the **label** `label:` in the same function. Free jumping makes code hard to follow, so goto is avoided for loops and ordinary branching.',
+      'Its one common use is **error cleanup**, especially in the Linux kernel. Each setup step acquires a **resource**: memory, a file, a lock. In the program, malloc / free stand for "acquire" and "release".',
+      'When step N fails, the code jumps to a label that undoes steps N−1 … 1 in reverse order, like taking plates off a stack. **One exit path, so no resource is forgotten.**',
     ],
-    terms: [{ term: 'Label', meaning: 'name: — a jump target inside a function.' }, { term: 'malloc / free', meaning: 'Request / release heap memory (Module 5). Here they stand for "acquire" and "release".' }, { term: 'Resource', meaning: 'Anything that must be released: memory, files, locks, devices.' }],
+    terms: [{ term: 'Label', meaning: 'A name followed by a colon, name:, that marks a jump target inside a function.' }, { term: 'malloc / free', meaning: 'Request / release heap memory (Module 5). Here they stand for "acquire" and "release".' }, { term: 'Resource', meaning: 'Anything that must be released: memory, files, locks, devices.' }],
     program: { realOnly: true, note: 'Step into setup(2) and setup(3): watch execution jump to the cleanup labels and release exactly what was acquired.', code: `#include <stdio.h>
 #include <stdlib.h>
 
@@ -216,7 +218,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['goto compiles to a single unconditional jmp instruction — the same instruction that loops, break and continue use.', 'Linux kernel probe() functions use exactly this pattern: err_free_irq:, err_unmap:, err_disable: … (Module 14).'],
+    internals: ['**Compile.** goto compiles to a single unconditional jmp instruction, the same instruction that loops, break and continue use.', '**In the kernel.** Linux kernel probe() functions use exactly this pattern: err_free_irq:, err_unmap:, err_disable: … (Module 14).'],
     experiments: ['Add a fourth resource d and its cleanup label.', 'Look at the heap pointers in the Memory tab while stepping.'],
     debug: {
       brief: 'The program prints a garbage value. Run it in Real mode and look at value at the printf line.',
@@ -250,9 +252,9 @@ done:
     summary: 'Which names other .c files can see, and how declarations differ from definitions.',
     prerequisites: ['m3-scope'],
     intro: [
-      'A **declaration** says a name exists (`extern int counter;`, `int bump(void);`). A **definition** creates it (`int counter = 10;`, a function with a body). A name can be declared many times but defined only ONCE.',
-      '**External linkage**: a global variable or function is visible to other .c files by default. **Internal linkage**: `static` at file scope makes a name private to its file.',
-      '`extern` declares a variable defined somewhere else — later in this file or in another file. Multi-file builds and the linker are covered in Module 4.',
+      'A **declaration** says a name exists: `extern int counter;`, `int bump(void);`. A **definition** creates it: `int counter = 10;`, or a function with a body. **A name can be declared many times but defined only ONCE.** That is the One Definition Rule.',
+      '**Linkage** decides whether the same name in different files means the same thing. A global variable or function has **external linkage** by default: other .c files can see it. `static` at file scope gives **internal linkage**: the name is private to its file.',
+      'The keyword extern declares a variable without defining it. The definition is somewhere else: later in this file or in another file. Multi-file builds and the linker are covered in Module 4.',
     ],
     terms: [{ term: 'Linkage', meaning: 'Whether a name in different files refers to the same object (external), only within one file (internal), or not at all (none: locals).' }, { term: 'extern', meaning: 'Declares without defining.' }, { term: 'One Definition Rule', meaning: 'Each object or function with external linkage must be defined exactly once in the whole program.' }],
     program: { realOnly: true, note: 'shared_counter is used before its definition appears — the extern declaration makes that legal.', code: `#include <stdio.h>
@@ -279,7 +281,7 @@ static int helper(int x) {
     return x * 2;
 }
 ` },
-    internals: ['The symbol table of the object file records shared_counter and bump as GLOBAL symbols and helper as LOCAL (try nm in Module 4: T bump, t helper, D shared_counter).'],
+    internals: ['**Compile.** Each .c file becomes an object file with a symbol table. It records shared_counter and bump as GLOBAL symbols and helper as LOCAL.', '**Inspect.** nm lists them (Module 4): T bump, t helper, D shared_counter. Upper case means global, lower case means local.'],
     experiments: ['Remove the extern line. What error does gcc give?', 'Make bump static and check it still works in this single file.'],
     debug: {
       brief: 'This does not compile. Read the error.',
@@ -310,12 +312,12 @@ int limit = 20;
 
   L({
     id: 'm3-storage', title: 'auto, register, const, volatile and restrict',
-    summary: 'Storage-class specifiers and type qualifiers — what each one promises.',
+    summary: 'Storage-class specifiers and type qualifiers: what each one promises.',
     prerequisites: ['m3-scope', 'm3-functions'],
     intro: [
-      '`auto` is the default storage for local variables (in C, not the C++/C23 type-deduction meaning). `register` is a hint to keep a variable in a CPU register; compilers decide for themselves today, but you still may not take `&` of a register variable.',
-      '`const` means "not modified through this name". `volatile` means "every read and write must really happen, in order", because something outside the program\'s normal flow may change or observe it: a hardware register, a signal handler, or memory shared with a device.',
-      '`restrict` on a pointer is a promise that, during its lifetime, the object it points to is accessed only through that pointer, so the compiler may optimize as if there were no overlap.',
+      'A **storage-class specifier** describes how a variable is stored. `auto` is the default for local variables (the C meaning, not the C++/C23 type deduction). `register` is a hint to keep a variable in a CPU register. Compilers decide for themselves today, but you still may not take `&` of a register variable.',
+      'A **type qualifier** adds a promise about access. `const` means "not modified through this name". `volatile` means "every read and write must really happen, in order", because something outside the normal flow may change or observe the value: a hardware register, a signal handler, or memory shared with a device.',
+      '`restrict` on a pointer promises no **aliasing**: while the pointer lives, the object it points to is accessed only through that pointer. The compiler may then optimize as if there were no overlap.',
     ],
     terms: [{ term: 'Storage-class specifier', meaning: 'auto, register, static, extern (and _Thread_local).' }, { term: 'Type qualifier', meaning: 'const, volatile, restrict (and _Atomic).' }, { term: 'Aliasing', meaning: 'Two names or pointers referring to the same memory.' }],
     program: { realOnly: true, note: 'At -O0 every access happens anyway; volatile matters at -O2 and above, and for device registers (Module 14).', code: `#include <stdio.h>
@@ -340,7 +342,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['Without volatile, an optimizing compiler may delete "status = 1;" because it is immediately overwritten — correct for normal memory, wrong for a device register where each write is a command.', 'volatile does NOT make code thread-safe: it gives no atomicity and no ordering between CPUs. Use atomics and locks (Module 9).'],
+    internals: ['**Optimize.** Without volatile, an optimizing compiler may delete "status = 1;" because it is overwritten at once. That is correct for normal memory and wrong for a device register, where each write is a command.', '**Not a lock.** volatile does NOT make code thread-safe: it gives no atomicity and no ordering between CPUs. Use atomics and locks (Module 9).'],
     experiments: ['Look at the Registers / Asm tab on the status lines: each store is one mov instruction.', 'Try to modify limit and read the error.'],
     debug: {
       brief: 'This does not compile. Why?',
@@ -372,9 +374,9 @@ int main(void) {
     summary: 'Named integer constants for states and options.',
     prerequisites: ['m3-switch'],
     intro: [
-      '`enum port_state { PORT_DOWN, PORT_TESTING, PORT_UP };` creates named constants 0, 1, 2. You can assign values explicitly; the next unassigned name continues counting from the previous one.',
-      'Enums make code readable (`if (st == PORT_UP)` instead of `if (st == 2)`) and let gcc warn when a switch misses a case (-Wswitch, part of -Wall).',
-      'In C, an enum variable is just an integer: nothing stops you from storing 7 in it.',
+      '`enum port_state { PORT_DOWN, PORT_TESTING, PORT_UP };` creates named constants 0, 1, 2. Each name is an **enumerator**. You can assign values explicitly, and the next unassigned name counts on from the previous one.',
+      'Enums make code readable: `if (st == PORT_UP)` instead of `if (st == 2)`. They also let gcc warn when a switch misses a case (-Wswitch, part of -Wall).',
+      '**In C, an enum variable is just an integer.** Its **underlying type** here is int-sized, and nothing stops you from storing 7 in it.',
     ],
     terms: [{ term: 'Enumerator', meaning: 'One named constant inside an enum.' }, { term: 'Underlying type', meaning: 'The integer type the compiler uses for the enum (int-sized here).' }],
     program: { realOnly: true, note: 'gdb shows enum variables by NAME (PORT_UP) in the Variables tab, while the Memory tab shows the raw integer bytes.', code: `#include <stdio.h>
@@ -402,7 +404,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['Enumerators are compile-time constants: they take no memory, like #define, but they have scope and gdb knows their names (from the debug info).', 'SONiC and SAI use enums everywhere, for example sai_packet_action_t (FORWARD, DROP, TRAP…) — Module 16.'],
+    internals: ['**Compile.** Enumerators are compile-time constants. Like #define, they take no memory, but they have scope, and gdb knows their names from the debug info.', '**In SONiC.** SONiC and SAI use enums everywhere, for example sai_packet_action_t (FORWARD, DROP, TRAP…) in Module 16.'],
     experiments: ['Add PORT_ERROR without a case in the switch and read the warning in Build & run.', 'Give PORT_DOWN the value 10. What are the others now?'],
     debug: {
       brief: 'A port in the TESTING state is reported as "?". Run it and read the compiler warning.',
@@ -442,9 +444,9 @@ int main(void) {
     summary: 'Readable aliases for integers, structs and function pointers.',
     prerequisites: ['m3-fixedwidth'],
     intro: [
-      '`typedef existing_type new_name;` creates an alias. It does not create a new type — `ipv4_addr_t` and `uint32_t` are interchangeable — but it documents intent.',
-      'Common uses: naming a struct so you can write `mac_addr_t m;` instead of `struct mac_addr m;`, and naming complicated types such as function pointers: `typedef int (*binop_t)(int, int);`.',
-      'Convention: many projects suffix typedef names with `_t` (POSIX reserves that suffix for itself, so large codebases sometimes avoid it). The Linux kernel style discourages typedefs for structs.',
+      '`typedef existing_type new_name;` creates an **alias**: a second name for a type. **It does not create a new type.** `ipv4_addr_t` and `uint32_t` are interchangeable, but the alias documents intent.',
+      'Common uses: naming a struct, so you can write `mac_addr_t m;` instead of `struct mac_addr m;`, and naming complicated types such as a **function pointer**: `typedef int (*binop_t)(int, int);`.',
+      'Convention: many projects end typedef names with `_t`. POSIX reserves that suffix for itself, so some large codebases avoid it. The Linux kernel style discourages typedefs for structs.',
     ],
     terms: [{ term: 'Alias', meaning: 'A second name for the same type.' }, { term: 'Function pointer', meaning: 'A variable holding the address of a function (Module 7).' }],
     program: { realOnly: true, note: 'gdb shows each variable with its typedef name; sizeof shows that nothing changed underneath.', code: `#include <stdio.h>
@@ -466,7 +468,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['typedef exists only at compile time and in the debug info; the machine code is identical with or without it.'],
+    internals: ['**Compile.** typedef exists only at compile time and in the debug info. The machine code is identical with or without it.'],
     experiments: ['Look at op in the Variables tab: it holds the address of add, which lies in the .text section.', 'Add typedef enum { OFF, ON } switch_t;'],
     debug: {
       brief: 'The programmer thinks a and b are both pointers. Run it and read the warning.',
@@ -500,9 +502,9 @@ int main(void) {
     summary: 'Grouping fields, the . and -> operators, and padding you can see in real memory.',
     prerequisites: ['m3-arrays', 'm3-callstack'],
     intro: [
-      'A **structure** groups named fields of different types into one object: `struct packet_stats { char name[8]; int rx; int tx; };`.',
-      'Access members with `.` on a struct (`eth0.rx`) and with `->` through a pointer (`s->rx`, which means `(*s).rx`). Structs can be copied with `=` and passed to functions — by value (a copy) unless you pass a pointer.',
-      'The CPU accesses data fastest at addresses that are a multiple of its size (**alignment**). The compiler inserts unused **padding** bytes between members to keep each member aligned, so a struct can be larger than the sum of its members. Ordering members from largest to smallest often removes padding.',
+      'A **structure** groups named fields of different types into one object: `struct packet_stats { char name[8]; int rx; int tx; };`. Each part is a member / field with its own name and type.',
+      'Use `.` on a struct (`eth0.rx`) and `->` through a pointer (`s->rx`, which means `(*s).rx`). Structs can be copied with `=` and passed to functions. **A struct is passed by value, as a copy, unless you pass a pointer.**',
+      'The CPU reads data fastest at addresses that are a multiple of its size. This is **alignment**. To keep each member aligned, the compiler inserts unused **padding** bytes, so a struct can be larger than the sum of its members. Ordering members from largest to smallest often removes padding.',
     ],
     terms: [{ term: 'Member / field', meaning: 'A named part of a struct.' }, { term: '. and ->', meaning: 'Member access on an object / through a pointer.' }, { term: 'Alignment', meaning: 'The address multiple a type must start at (double: 8 on x86-64).' }, { term: 'Padding', meaning: 'Unused bytes inserted to satisfy alignment.' }, { term: 'offsetof(type, member)', meaning: '<stddef.h> macro: byte offset of a member inside a struct.' }],
     program: { realOnly: true, note: 'Real memory: in the Memory tab, eth0\'s raw bytes show name, rx and tx side by side. Step into count_rx and watch s point at eth0.', code: `#include <stdio.h>
@@ -534,7 +536,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['struct padded: a at offset 0, 7 padding bytes, b at 8, c at 16, then 7 tail padding bytes so that in an array every element\'s b stays 8-byte aligned: 24 bytes. reordered: b 0, a 8, c 9, 6 bytes padding = 16.', 'Packed structures (__attribute__((packed))) remove padding for wire formats, at the cost of slower or even faulting unaligned access on some CPUs (Module 7).', 'Copying a struct compiles to plain memory moves (mov or a memcpy call for large structs).'],
+    internals: ['**Layout.** struct padded: a at offset 0, 7 padding bytes, b at 8, c at 16, then 7 tail padding bytes so that in an array every element\'s b stays 8-byte aligned: 24 bytes. reordered: b at 0, a at 8, c at 9, 6 bytes padding = 16.', '**Packing.** Packed structures (__attribute__((packed))) remove padding for wire formats, at the cost of slower or even faulting unaligned access on some CPUs (Module 7).', '**Copy.** Copying a struct compiles to plain memory moves: mov instructions, or a memcpy call for large structs.'],
     experiments: ['Reorder struct padded yourself and predict sizeof before running.', 'Pass eth0 by value to a function that increments rx. Does the caller see the change?'],
     debug: {
       brief: 'This does not compile. Read the error.',
@@ -568,9 +570,9 @@ int main(void) {
     summary: 'Several members sharing the same bytes.',
     prerequisites: ['m3-struct', 'm1-endian'],
     intro: [
-      'A **union** looks like a struct, but all its members start at the SAME address and share the same bytes. Its size is the size of its largest member (plus padding).',
-      'Uses: viewing the same bytes in different ways (a 32-bit register as 4 bytes), and saving memory when only one of several alternatives is used at a time.',
-      'A **tagged union** pairs the union with an enum tag that records which member is currently valid. C does not check the tag — you must.',
+      'A **union** looks like a struct, but all its members start at the SAME address and share the same bytes: one box with several labels. Its size is the size of its largest member, plus padding.',
+      'Two uses. First, viewing the same bytes in different ways, such as a 32-bit register as 4 bytes. This is **type punning**. Second, saving memory when only one of several alternatives is in use at a time.',
+      'A **tagged union** pairs the union with an enum tag that records which member is currently valid. **C does not check the tag: you must.**',
     ],
     terms: [{ term: 'Union', meaning: 'A type whose members overlap in memory.' }, { term: 'Tagged union', meaning: 'A struct holding a tag plus a union; the tag says which member is valid.' }, { term: 'Type punning', meaning: 'Reading bytes written as one type through another type. Allowed through a union in C (not in C++).' }],
     program: { realOnly: true, note: 'Memory tab: r.word and r.bytes are the same 4 bytes. Little-endian x86-64 puts 0x44 at the lowest address.', code: `#include <stdio.h>
@@ -604,7 +606,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['The byte order you see in r.bytes is the CPU\'s endianness (Module 1). The same code on a big-endian CPU prints 11 22 33 44.', 'Netlink attributes and many protocol parsers use tagged unions; the kernel\'s sk_buff contains several unions (Module 13).'],
+    internals: ['**Byte order.** The byte order you see in r.bytes is the CPU\'s endianness (Module 1). The same code on a big-endian CPU prints 11 22 33 44.', '**In the kernel.** Netlink attributes and many protocol parsers use tagged unions. The kernel\'s sk_buff contains several unions (Module 13).'],
     experiments: ['Write r.bytes[3] = 0 and predict r.word.', 'Add a double member to the inner union and check sizeof(struct value).'],
     debug: {
       brief: 'This crashes with a signal. Run it in Real mode and read the call stack at the crash.',
@@ -639,12 +641,12 @@ int main(void) {
 
   L({
     id: 'm3-bitfields', title: 'Bit fields',
-    summary: 'Struct members measured in bits — and why protocol code often avoids them.',
+    summary: 'Struct members measured in bits, and why protocol code often avoids them.',
     prerequisites: ['m3-struct', 'm1-bitmask'],
     intro: [
-      'A **bit field** declares a struct member with an explicit width in bits: `unsigned vid : 12;`. The compiler packs adjacent bit fields into a storage unit and generates the shifting and masking for you.',
-      'A value that does not fit is truncated to the field\'s width (for unsigned fields, modulo 2ⁿ).',
-      'The ORDER of bit fields inside the storage unit, and the unit size, are implementation-defined. That makes bit fields fine for in-memory flags but risky for wire formats and hardware registers, where the exact bit positions matter. Portable code uses shifts and masks.',
+      'A **bit field** is a struct member with an explicit width in bits: `unsigned vid : 12;`. The compiler packs neighbouring bit fields into one **storage unit** and writes the shifting and masking for you.',
+      'A value that does not fit is cut to the field\'s width. For unsigned fields that means modulo 2ⁿ: 9 in a 3-bit field is stored as 1.',
+      'The ORDER of bit fields inside the storage unit, and the unit size, are implementation-defined. That makes bit fields fine for in-memory flags but risky for wire formats and hardware registers, where exact bit positions matter. **Portable code uses shifts and masks.**',
     ],
     terms: [{ term: 'Bit field', meaning: 'A struct member with a width in bits.' }, { term: 'Storage unit', meaning: 'The underlying integer the compiler packs bit fields into.' }],
     program: { realOnly: true, note: 'The Memory tab shows t\'s raw bytes: on x86-64 gcc, vid occupies the LOW 12 bits, so the bytes read 64 a0 00 00.', code: `#include <stdio.h>
@@ -674,7 +676,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['Reading t.pcp compiles to a load, a shift and an AND — exactly the field extraction from Module 1 — which you can see in the Registers / Asm tab.', 'sizeof is 4 because gcc uses the declared type (unsigned int) as the storage unit.'],
+    internals: ['**Extract.** Reading t.pcp compiles to a load, a shift and an AND: exactly the field extraction from Module 1. You can see it in the Registers / Asm tab.', '**Size.** sizeof is 4 because gcc uses the declared type, unsigned int, as the storage unit.'],
     experiments: ['Change vid\'s type to uint16_t and check sizeof.', 'Compare the raw bytes of t with the value of manual.'],
     debug: {
       brief: 'VLAN 4096 shows up as VLAN 0. Run it and read the warning.',
@@ -705,12 +707,13 @@ int main(void) {
 
   L({
     id: 'm3-ub', title: 'Undefined, unspecified and implementation-defined behavior',
-    summary: 'The three kinds of "it depends" in C — and how sanitizers catch the dangerous one.',
+    summary: 'The three kinds of "it depends" in C, and how sanitizers catch the dangerous one.',
     prerequisites: ['m3-overflow', 'm3-arrays'],
     intro: [
-      '**Implementation-defined**: the compiler must pick a behavior and DOCUMENT it (the size of long, right-shifting a negative number, whether plain char is signed).',
-      '**Unspecified**: one of several allowed outcomes, not necessarily documented and possibly different each time (the order in which the operands of + are evaluated).',
-      '**Undefined behavior (UB)**: the standard places NO requirements. Examples: signed overflow, out-of-bounds access, using an uninitialized variable, dereferencing NULL, use-after-free. The program may seem to work, crash, or be "optimized" into something surprising — and the result can change with the compiler version or flags.',
+      '**Implementation-defined**: the compiler must pick a behavior and DOCUMENT it. Examples: the size of long, right-shifting a negative number, whether plain char is signed.',
+      '**Unspecified**: one of several allowed outcomes, not necessarily documented and possibly different each time. Example: the order in which the operands of + are evaluated.',
+      '**Undefined behavior (UB)**: the standard places NO requirements. Examples: signed overflow, out-of-bounds access, using an uninitialized variable, dereferencing NULL, use-after-free. The program may seem to work, crash, or be "optimized" into something surprising. The result can change with the compiler version or flags.',
+      'A **sanitizer** catches UB at run time. Tick "ASan+UBSan" in the toolbar to compile with `-fsanitize=address,undefined`, and the errors are reported as they happen.',
     ],
     terms: [{ term: 'Sanitizer', meaning: 'A compiler feature that adds run-time checks: AddressSanitizer (memory errors) and UndefinedBehaviorSanitizer (UB such as overflow).' }, { term: '-fsanitize=address,undefined', meaning: 'The gcc/clang flags that enable them. Tick "ASan+UBSan" in the toolbar.' }],
     program: { realOnly: true, note: 'Run normally first: it "works" and prints wrong values silently. Then tick ASan+UBSan, re-run, and open the Build & run tab to read the reports.', code: `#include <stdio.h>
@@ -733,7 +736,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['Sanitizers instrument the code: UBSan adds overflow and bounds checks around operations; ASan surrounds objects with poisoned "red zones" and checks every memory access against a shadow map. They slow the program down (ASan ~2×), so they are used in testing.', 'Compilers use UB to optimize: because signed overflow "cannot happen", gcc -O2 may turn `x + 1 > x` into `1`.'],
+    internals: ['**Instrument.** Sanitizers add checks to the code. UBSan puts overflow and bounds checks around operations. ASan surrounds objects with poisoned "red zones" and checks every memory access against a shadow map.', '**Cost.** The checks slow the program down (ASan ~2×), so sanitizers are used in testing.', '**Optimize.** Compilers use UB to optimize: because signed overflow "cannot happen", gcc -O2 may turn `x + 1 > x` into `1`.'],
     experiments: ['Run with and without ASan+UBSan and compare the outputs.', 'Change idx to 3 and confirm the bounds report disappears.'],
     debug: {
       brief: 'The sum is sometimes wrong. Run with ASan+UBSan ticked and read the report in Build & run.',
@@ -768,8 +771,9 @@ int main(void) {
     summary: 'What each standard added, and how code can check which one it is compiled with.',
     prerequisites: ['m3-ub'],
     intro: [
-      '**C89/C90**: the first ISO standard. **C99**: // comments, declarations anywhere (including in for), `<stdint.h>`, `bool` via `<stdbool.h>`, designated initializers (`.vid = 100`), variable-length arrays. **C11**: `_Static_assert`, `_Alignas`/`_Alignof`, anonymous structs/unions, threads and `<stdatomic.h>`. **C17**: a bug-fix release of C11 (the default for this course). **C23**: `bool`/`true`/`false`/`nullptr` as keywords, `static_assert` without a header, binary literals `0b…`, `typeof`, attributes `[[…]]`, and two\'s complement required.',
-      'The predefined macro `__STDC_VERSION__` tells code which standard the compiler is using, so it can enable features conditionally with `#if`.',
+      '**C89/C90**: the first ISO standard. **C99**: // comments, declarations anywhere (including in for), `<stdint.h>`, `bool` via `<stdbool.h>`, designated initializers (`.vid = 100`), variable-length arrays. **C11**: `_Static_assert`, `_Alignas`/`_Alignof`, anonymous structs/unions, threads and `<stdatomic.h>`.',
+      '**C17**: a bug-fix release of C11, and the default for this course (`-std=c17`). **C23**: `bool`/`true`/`false`/`nullptr` as keywords, `static_assert` without a header, binary literals `0b…`, `typeof`, attributes `[[…]]`, and two\'s complement required.',
+      'The predefined macro __STDC_VERSION__ tells code which standard the compiler is using, so it can enable features with `#if`. Its value is the year and month of the standard: 201710L for C17.',
     ],
     terms: [{ term: '-std=c17', meaning: 'The gcc flag that selects the language standard. Change it with the toolbar menu in Real mode.' }, { term: '__STDC_VERSION__', meaning: 'A long constant: 199901L (C99), 201112L (C11), 201710L (C17), 202311L (C23).' }],
     program: { realOnly: true, note: 'Use the standard selector in the toolbar (c99, c11, c17, c2x) and re-run. With gcc 12, -std=c2x reports the provisional value 202000L, because C23 was not final when gcc 12 was released.', code: `#include <stdio.h>
@@ -789,7 +793,7 @@ int main(void) {
     return 0;
 }
 ` },
-    internals: ['The Linux kernel moved from gnu89 to gnu11 in 2022 (Linux 5.18). GNU dialects (gnu11, gnu17) add GCC extensions on top of the ISO standard.'],
+    internals: ['**Dialects.** GNU dialects (gnu11, gnu17) add GCC extensions on top of the ISO standard.', '**In the kernel.** The Linux kernel moved from gnu89 to gnu11 in 2022 (Linux 5.18).'],
     experiments: ['Run under c99, c11, c17 and c2x and compare the first line.', 'Add #include <stdbool.h> and use bool.'],
     debug: {
       brief: 'This compile-time check fails. Read the error and explain what it protects against.',

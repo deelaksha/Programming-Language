@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m3StandardsParts: Lesson[] = [
   L({
     id: 'm3-standards.1', title: 'Select a language version',
-    summary: 'gcc compiles against one C standard, chosen with -std=, and code can check which one with __STDC_VERSION__.',
+    summary: 'gcc compiles against one C standard, chosen with -std=. Code can check which one with __STDC_VERSION__.',
     prerequisites: ['m3-ub'],
     intro: [
-      'C has been revised several times. Each revision is a **standard** named after its year: C89, C99, C11, C17 and C23. A compiler always compiles against one of them, and the same source file can be accepted under one standard and rejected under another.',
-      'With gcc you choose the standard with the **-std=** option. This course compiles with `-std=c17`: strict ISO C17. `-std=gnu17` is the **GNU dialect**: C17 plus GCC\'s own extensions. When you give no -std option, gcc 13 uses gnu17.',
-      'Code can ask which standard it is being compiled under. The predefined macro `__STDC_VERSION__` holds the year and month of the standard as a long constant: `201710L` for C17. The preprocessor lines `#if`, `#elif`, `#else` and `#endif` compare it and keep only the lines that match.',
+      'C has been revised several times. Each revision is a **standard** named after its year: C89, C99, C11, C17 and C23. A compiler always compiles against one of them. The same source file can be accepted under one standard and rejected under another.',
+      'With gcc you pick the standard with the **-std=** option. This course uses `-std=c17`: strict ISO C17. `-std=gnu17` is the **GNU dialect**: C17 plus GCC\'s own extensions. **With no -std option, gcc 13 uses gnu17.**',
+      'Code can ask which standard it is compiled under. The predefined macro __STDC_VERSION__ holds the year and month of the standard as a long constant: `201710L` for C17. It is the date stamp on the rulebook.',
+      'The preprocessor lines `#if`, `#elif`, `#else` and `#endif` compare that number and keep only the lines that match.',
     ],
     terms: [
       { term: 'Standard', meaning: 'The official definition of the C language, published by ISO. Named by year: C89, C99, C11, C17, C23.' },
@@ -41,13 +42,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The preprocessor runs before the compiler proper. It evaluates each `#if` with the value of `__STDC_VERSION__` for the selected -std and passes on only the lines of the branch that matched; the other branches are dropped and never compiled. The finished program contains one printf for the version, not five.',
-      'In an `#if`, a name that is not a defined macro counts as 0, silently. A misspelt macro name therefore does not stop the build: it just picks the wrong branch. `-Wundef` makes gcc warn about it.',
-      'Details (optional): C89 did not define `__STDC_VERSION__` at all, so under -std=c89 using it in ordinary code is an error, and in `#if` it counts as 0. `-std=c18` is another name for c17 (same value, 201710L). The GNU dialects report the same `__STDC_VERSION__` as their ISO standard: gnu17 also gives 201710L. The Linux kernel moved from gnu89 to gnu11 in Linux 5.18 (2022).',
+      '**Set.** The -std option fixes the value of `__STDC_VERSION__` before any line is read.',
+      '**Preprocess.** The preprocessor runs before the compiler proper. It evaluates each `#if` with that value and passes on only the lines of the branch that matched. The other branches are dropped and never compiled.',
+      '**Compile.** The finished program contains one printf for the version, not five.',
+      '**Silent zero.** In an `#if`, a name that is not a defined macro counts as 0, silently. A misspelt macro name does not stop the build; it just picks the wrong branch. `-Wundef` makes gcc warn about it.',
+      '**Edge cases.** C89 did not define `__STDC_VERSION__` at all, so under -std=c89 using it in ordinary code is an error, and in `#if` it counts as 0. `-std=c18` is another name for c17 (same value, 201710L). The GNU dialects report the same `__STDC_VERSION__` as their ISO standard: gnu17 also gives 201710L. The Linux kernel moved from gnu89 to gnu11 in Linux 5.18 (2022).',
     ],
     experiments: [
-      'Example 1: select c99 and re-run. The program prints `__STDC_VERSION__ = 199901L` and then `C99`: the #elif that compares with 199901L is now the branch that is kept.',
-      'Example 2: compile with -std=gnu17 instead of -std=c17. The output is the same, `201710L` and `C17`: the dialect adds GCC extensions, but the standard underneath, and so the number, is C17.',
+      'Example 1: select c99 and re-run. The program prints `__STDC_VERSION__ = 199901L` and then `C99`. The #elif that compares with 199901L is now the branch that is kept.',
+      'Example 2: compile with -std=gnu17 instead of -std=c17. The output is the same, `201710L` and `C17`. The dialect adds GCC extensions, but the standard underneath, and so the number, is C17.',
       'Example 3: compile with -std=c89. gcc stops with "\'__STDC_VERSION__\' undeclared": C89 does not define it, so the printf line fails. Code that must also build as C89 wraps such a line in `#ifdef __STDC_VERSION__` … `#endif`.',
     ],
     debug: { brief: 'Compiled with -std=c17, this program should print `C11 or later`. It prints `before C11`, and gcc -Wall -Wextra says nothing.', code: `#include <stdio.h>
@@ -72,13 +75,13 @@ int main(void) {
 
   L({
     id: 'm3-standards.2', title: 'Read a version table',
-    summary: 'Each C standard adds features; a version table says which standard a feature needs.',
+    summary: 'Each C standard adds features. A version table says which standard a feature needs.',
     prerequisites: ['m3-standards.1'],
     intro: [
-      'A **version table** lists, for each standard, what it added. A feature can be used under its own standard and the later ones. The rows that matter in practice:',
-      '**C89/C90**: the first standard (ANSI 1989, adopted by ISO in 1990); it has no `__STDC_VERSION__`. **C99** (199901L): `//` comments, declarations anywhere in a block (including in `for`), `long long`, `<stdint.h>` (int32_t, uint8_t…), `bool` via `<stdbool.h>`, designated initializers (`.id = 20`), variable-length arrays. **C11** (201112L): `_Static_assert` (with a `static_assert` macro in `<assert.h>`), `_Alignas`/`_Alignof`, anonymous structs and unions, `_Generic`, `<threads.h>` and `<stdatomic.h>`.',
-      '**C17** (201710L): a bug-fix release of C11 with no new features; it is the standard this course uses. **C23** (202311L): `bool`, `true`, `false`, `nullptr` and `static_assert` become keywords (no header needed), binary constants `0b1010`, `typeof`, attributes such as `[[nodiscard]]`, and two\'s complement is required for signed integers.',
-      'To read the table, find the row of the feature and compare it with the -std you compile with. Under -std=c17, everything in the C99 and C11 rows is available; nothing in the C23 row is.',
+      'A **version table** lists what each standard added. Read it like a timeline. **A feature works under its own standard and every later one.** The rows that matter in practice:',
+      '**C89/C90**: the first standard (ANSI 1989, adopted by ISO in 1990). It has no `__STDC_VERSION__`. **C99** (199901L): `//` comments, declarations anywhere in a block (including in `for`), `long long`, `<stdint.h>` (int32_t, uint8_t…), `bool` via `<stdbool.h>`, the designated initializer (`.id = 20`), variable-length arrays. **C11** (201112L): _Static_assert (with a `static_assert` macro in `<assert.h>`), `_Alignas`/`_Alignof`, anonymous structs and unions, `_Generic`, `<threads.h>` and `<stdatomic.h>`.',
+      '**C17** (201710L): a bug-fix release of C11 with no new features. It is the standard this course uses. **C23** (202311L): `bool`, `true`, `false`, `nullptr` and `static_assert` become keywords (no header needed). It adds binary constants `0b1010`, `typeof`, attributes such as `[[nodiscard]]`, and requires two\'s complement for signed integers.',
+      'To read the table, find the feature\'s row and compare it with your -std. Under -std=c17, everything in the C99 and C11 rows is available; nothing in the C23 row is.',
     ],
     terms: [
       { term: 'Version table', meaning: 'A list of standards with the features each one added.' },
@@ -107,14 +110,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'New standards try not to break old programs. That is why C99 and C11 named their new keywords with an underscore and a capital letter (`_Bool`, `_Static_assert`, `_Alignof`): such names were already reserved, so no existing program could be using them. The friendly lowercase names (`bool`, `static_assert`, `alignof`) came as macros from headers. C23, decades later, made the lowercase names keywords.',
-      'A row is not always permanent: C11 made variable-length arrays an optional feature (a compiler without them defines `__STDC_NO_VLA__`). gcc supports them.',
-      'Details (optional): gcc accepts many later features in earlier modes as GCC extensions. With -Wpedantic it warns instead of staying silent: `int m = 0b1010;` under -std=c17 -Wpedantic gives "binary constants are a C2X feature or GCC extension". That is why this course compiles with -Wpedantic: the warning tells you a line needs a later row of the table.',
+      '**Reserved names.** New standards try not to break old programs. So C99 and C11 named their new keywords with an underscore and a capital letter (`_Bool`, `_Static_assert`, `_Alignof`). Such names were already reserved, so no existing program could be using them.',
+      '**Friendly macros.** The lowercase names (`bool`, `static_assert`, `alignof`) came as macros from headers. C23, decades later, made the lowercase names keywords.',
+      '**Optional rows.** A row is not always permanent. C11 made variable-length arrays optional (a compiler without them defines `__STDC_NO_VLA__`). gcc supports them.',
+      '**Pedantic warnings.** gcc accepts many later features in earlier modes as GCC extensions. With -Wpedantic it warns instead of staying silent: `int m = 0b1010;` under -std=c17 -Wpedantic gives "binary constants are a C2X feature or GCC extension". That is why this course compiles with -Wpedantic: the warning tells you a line needs a later row of the table.',
     ],
     experiments: [
-      'Example 1: `for (int i = 0; i < 2; i++)` is in the C99 row. Under -std=c17 it compiles; under -std=c89 gcc stops with "\'for\' loop initial declarations are only allowed in C99 or C11 mode".',
-      'Example 2: `bool` is in two rows. In C99 to C17 it comes from `<stdbool.h>`; remove the #include and gcc -std=c17 reports "unknown type name \'bool\'". In C23 it is a keyword, so the same file compiles with -std=c2x without the header.',
-      'Example 3: `int m = 0b1010;` is in the C23 row. Under -std=c17 -Wpedantic gcc warns "binary constants are a C2X feature or GCC extension"; in C17 write the value as `0xA` or `10` instead.',
+      'Example 1: `for (int i = 0; i < 2; i++)` is in the C99 row. Under -std=c17 it compiles. Under -std=c89 gcc stops with "\'for\' loop initial declarations are only allowed in C99 or C11 mode".',
+      'Example 2: `bool` is in two rows. In C99 to C17 it comes from `<stdbool.h>`: remove the #include and gcc -std=c17 reports "unknown type name \'bool\'". In C23 it is a keyword, so the same file compiles with -std=c2x without the header.',
+      'Example 3: `int m = 0b1010;` is in the C23 row. Under -std=c17 -Wpedantic gcc warns "binary constants are a C2X feature or GCC extension". In C17, write the value as `0xA` or `10`.',
     ],
     debug: { brief: 'Compiled with gcc -std=c17, this program fails with "unknown type name \'bool\'" and "\'true\' undeclared". (The simulator accepts it; use Real gcc to see the errors.)', code: `#include <stdio.h>
 

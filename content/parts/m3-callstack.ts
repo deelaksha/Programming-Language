@@ -7,12 +7,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-callstack.1', title: 'Nested calls',
-    summary: 'When a function calls another, the caller pauses and resumes right after the call once the callee returns.',
+    summary: 'When a function calls another, the caller pauses. Once the callee returns, the caller resumes right after the call.',
     prerequisites: ['m3-functions'],
     intro: [
-      'A function can call another function, which can call a third: main calls sum_of_squares, and sum_of_squares calls square. These are **nested calls**.',
-      'When a function makes a call, it **pauses** at that point. The called function (the **callee**) runs to its return. Then the calling function (the **caller**) **resumes** exactly where it left off, with the returned value in hand, and goes on to its next statement.',
-      'A return always goes back one level, to the function that made the call, never straight to main. So square returns to sum_of_squares, and only sum_of_squares returns to main.',
+      'A function can call another function, which can call a third: main calls sum_of_squares, and sum_of_squares calls square. Each one is a **nested call**.',
+      'Think of a bookmark. When a function makes a call, it **pauses** at that point. The called function, the **callee**, runs to its return. Then the calling function, the **caller**, **resumes** exactly where it left off, with the returned value in hand.',
+      '**A return always goes back one level**, to the function that made the call, never straight to main. So square returns to sum_of_squares, and only sum_of_squares returns to main.',
     ],
     terms: [
       { term: 'Nested call', meaning: 'A call made from inside a function that was itself called.' },
@@ -21,11 +21,12 @@ export const parts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint square(int x) {\n    printf("    square(%d)\\n", x);\n    return x * x;\n}\n\nint sum_of_squares(int a, int b) {\n    printf("  sum_of_squares starts\\n");\n    int sa = square(a);\n    int sb = square(b);\n    printf("  sum_of_squares returns %d\\n", sa + sb);\n    return sa + sb;\n}\n\nint main(void) {\n    int r = sum_of_squares(3, 4);\n    printf("main got %d\\n", r);\n    return 0;\n}\n`, note: 'Use Step into at each call. The output shows the order: sum_of_squares starts, pauses while square(3) runs, resumes to store 9 in sa, pauses again for square(4), then finishes and returns 25 to main. The indentation in the text is only there to show the call level.' },
     internals: [
-      'A call instruction (call on x86-64) saves the **return address**, the address of the instruction right after the call, and jumps to the callee. The callee\'s ret instruction jumps back to that saved address. That is how the caller resumes at exactly the right place.',
-      'Each call saves its own return address, so a chain of calls can always unwind one level at a time, in reverse order. The next part shows where these addresses are kept.',
+      '**Call.** The `call` instruction on x86-64 saves the **return address**, the address of the instruction right after the call, then jumps to the callee.',
+      '**Return.** The callee\'s `ret` instruction jumps back to that saved address. That is how the caller resumes at exactly the right place.',
+      '**Unwind.** Each call saves its own return address, so a chain of calls always unwinds one level at a time, in reverse order. The next part shows where these addresses are kept.',
     ],
     experiments: [
-      'Example 1: in main, call `sum_of_squares(1, 2)` instead. The output shows the same shape of calls; main now gets 1 + 4 = 5.',
+      'Example 1: in main, call `sum_of_squares(1, 2)` instead. The calls have the same shape. main now gets 1 + 4 = 5.',
       'Example 2: `void b(void) { printf("b "); }` and `void a(void) { printf("a1 "); b(); printf("a2 "); }`. Calling a() prints `a1 b a2 `: a pauses while b runs, then resumes and prints a2.',
       'Example 3: `printf("%d\\n", square(square(2)));` prints `16`. The inner call returns 4 first, and that value becomes the argument of the outer call, square(4).',
     ],
@@ -41,12 +42,13 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-callstack.2', title: 'Call stack',
-    summary: 'Every active call has its own stack frame, and the frames pile up as a stack: the newest on top.',
+    summary: 'Every active call has its own stack frame. The frames pile up like a stack of plates, newest on top.',
     prerequisites: ['m3-callstack.1'],
     intro: [
-      'While square runs, sum_of_squares and main are still active: both are paused, waiting. The **call stack** records all the active calls in order: main at the bottom, square at the top. Only the function at the top is running.',
-      'Each active call has its own **stack frame**: memory for its parameters, its local variables and its return address. A call pushes a new frame on top; a return removes the top frame and execution continues in the frame below. The last call made is the first to finish, which is why it is called a stack.',
-      'Because every call has its own frame, two functions can each have a variable called x without affecting each other, and a function called twice gets a fresh frame each time.',
+      'While square runs, sum_of_squares and main are still active, both paused. The **call stack** records the active calls in order: main at the bottom, square at the top. **Only the function at the top is running.**',
+      'Each active call has its own **stack frame**: memory for its parameters, its local variables and its **return address**. A call puts a new frame on top, like a plate on a pile. A return removes the top frame, and execution continues in the frame below. The last call made is the first to finish.',
+      'Every call has its own frame. So two functions can each have a variable called x without affecting each other, and a function called twice gets a fresh frame each time.',
+      'A debugger can print the whole pile. That printout is a **backtrace**: gdb\'s `bt` lists the frames from the top down.',
     ],
     terms: [
       { term: 'Call stack', meaning: 'The list of active function calls, newest on top.' },
@@ -56,9 +58,9 @@ export const parts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint square(int x) {\n    int result = x * x;\n    return result;\n}\n\nint sum_of_squares(int a, int b) {\n    int sa = square(a);\n    int sb = square(b);\n    return sa + sb;\n}\n\nint main(void) {\n    int r = sum_of_squares(3, 4);\n    printf("3^2 + 4^2 = %d\\n", r);\n    return 0;\n}\n`, note: 'Step into each call and watch the Call stack panel. At the deepest point it holds main → sum_of_squares → square, each frame with its own variables. When square returns, its frame disappears, and a new one is made for square(4). Use Step out to finish the current function.' },
     internals: [
-      'On x86-64 Linux the stack grows toward LOWER addresses: each new frame sits below its caller\'s frame. The rsp register (stack pointer) marks the current top; a call moves it down, a return moves it back up.',
-      'A real debugger shows the same thing. Stopped inside square, gdb\'s bt prints #0 square, #1 sum_of_squares, #2 main: frame #0 is the top of the stack.',
-      'Removing a frame does not clear its memory; the space is simply reused by the next call. That is why square(4) can get the very same memory square(3) used.',
+      '**Push.** On x86-64 Linux the stack grows toward LOWER addresses: each new frame sits below its caller\'s frame. The rsp register (stack pointer) marks the current top. A call moves it down.',
+      '**Pop.** A return moves rsp back up. Removing a frame does not clear its memory; the next call simply reuses the space. That is why square(4) can get the very same memory square(3) used.',
+      '**Inspect.** A real debugger shows the same pile. Stopped inside square, gdb\'s bt prints #0 square, #1 sum_of_squares, #2 main. Frame #0 is the top of the stack.',
     ],
     experiments: [
       'Example 1: stop inside square(3). The stack holds 3 frames: main, sum_of_squares (a = 3, b = 4, sb not yet set) and square (x = 3). That is the deepest this program goes.',

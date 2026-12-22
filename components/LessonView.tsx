@@ -32,6 +32,8 @@ const ArchMap = dynamic(() => import('./ArchMap'), { ssr: false, loading: () => 
 
 type Def = { term: string; meaning: string };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// whole-word match that also works for terms starting or ending with a symbol (%d, <stdint.h>, Member (field))
+const wordRe = (alt: string) => new RegExp(`(?<!\\w)(${alt})(?!\\w)`, 'i');
 
 /** A new term in the text: press it to read its definition in place. */
 function TermRef({ word, meaning }: { word: string; meaning: string }) {
@@ -43,10 +45,10 @@ function TermRef({ word, meaning }: { word: string; meaning: string }) {
 }
 
 /** Plain text with the first mention of each defined term made expandable. */
-function withDefs(text: string, defs: Def[] | undefined, key: number): React.ReactNode {
+function withDefs(text: string, defs: Def[] | undefined, key: number, used = new Set<string>()): React.ReactNode {
   if (!defs?.length) return text;
-  const re = new RegExp(`\\b(${defs.map(d => esc(d.term)).join('|')})\\b`, 'i');
-  const out: React.ReactNode[] = []; let rest = text; let k = 0; const used = new Set<string>();
+  const re = wordRe(defs.map(d => esc(d.term)).join('|'));
+  const out: React.ReactNode[] = []; let rest = text; let k = 0;
   for (let m = re.exec(rest); m; m = re.exec(rest)) {
     const d = defs.find(x => x.term.toLowerCase() === m![1].toLowerCase())!;
     if (used.has(d.term)) { out.push(rest.slice(0, m.index + m[1].length)); rest = rest.slice(m.index + m[1].length); continue; }
@@ -61,7 +63,8 @@ function withDefs(text: string, defs: Def[] | undefined, key: number): React.Rea
 /** Renders `code` and **bold** inside lesson text; `defs` are terms to make expandable on first mention. */
 function Inline({ text, defs }: { text: string; defs?: Def[] }) {
   const parts = text.split(/(`[^`\n]+`|\*\*[^*]+\*\*)/g);
-  return <>{parts.map((p, i) => p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : withDefs(p, defs, i))}</>;
+  const used = new Set<string>();
+  return <>{parts.map((p, i) => p.startsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith('**') ? <b key={i}>{withDefs(p.slice(2, -2), defs, i, used)}</b> : withDefs(p, defs, i, used))}</>;
 }
 
 /** Inline `code` and **bold**; text with line breaks may also hold listings: a ```fenced``` block, or
@@ -328,7 +331,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const firstDefs = useMemo(() => {
     const out: Def[][] = lesson.intro.map(() => []);
     for (const t of lesson.terms ?? []) {
-      const re = new RegExp(`\\b${esc(t.term)}\\b`, 'i');
+      const re = wordRe(esc(t.term));
       const i = lesson.intro.findIndex(p => re.test(p.replace(/`[^`]*`/g, '')));
       if (i >= 0) out[i].push(t);
     }

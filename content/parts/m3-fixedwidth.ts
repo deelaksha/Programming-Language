@@ -12,9 +12,10 @@ export const parts: Lesson[] = [
     summary: '<stdint.h> provides integer types with an exact number of bits, such as uint8_t and int64_t.',
     prerequisites: ['m3-vars', 'm1-signed'],
     intro: [
-      'The C standard only gives minimum sizes for short, int and long, so their real sizes differ between platforms: long is 8 bytes on x86-64 Linux but 4 on 64-bit Windows. Protocol headers and hardware registers need sizes that never change.',
-      '`<stdint.h>` provides **fixed-width integer types** with an exact number of bits: `int8_t`, `int16_t`, `int32_t`, `int64_t` (signed, two\'s complement) and `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` (unsigned). The number is the width in bits.',
-      'Exact width means an exact range. A uint16_t holds 0 to 65535 everywhere; 65535 + 1 stored into it wraps to 0, like any unsigned type (m3-overflow.3).',
+      'The C standard gives only minimum sizes for short, int and long. Their real sizes differ between platforms: long is 8 bytes on x86-64 Linux but 4 on 64-bit Windows. Protocol headers and hardware registers need sizes that never change.',
+      '`<stdint.h>` provides **fixed-width integer types**, named uintN_t / intN_t. **The number in the name is the width in bits.** `int8_t`, `int16_t`, `int32_t`, `int64_t` are signed, two\'s complement. `uint8_t`, `uint16_t`, `uint32_t`, `uint64_t` are unsigned.',
+      'Each one is a **typedef**: a new name for a basic type that already has that size.',
+      'Exact width means an exact range. A uint16_t holds 0 to 65535 everywhere. Store 65535 + 1 into it and it wraps to 0, like any unsigned type (m3-overflow.3).',
     ],
     terms: [
       { term: 'uintN_t / intN_t', meaning: 'Exactly N bits, unsigned / two\'s-complement signed (N = 8, 16, 32 or 64).' },
@@ -38,15 +39,15 @@ int main(void) {
 }
 `, note: 'Watch the Memory panel: each variable takes exactly the bytes its type promises, 1, 2, 4 and 8. port and temp are printed with %d because, being smaller than int, they are promoted to int (m3-overflow.1). The 64-bit and 32-bit values need special printf formats, shown in m3-fixedwidth.3. count wraps from 65535 to 0.' },
     internals: [
-      'The fixed-width types are typedefs for the basic types that happen to have that size. On x86-64 Linux with glibc: int8_t is signed char, int16_t is short, int32_t is int, and int64_t is long.',
-      'Because they are typedefs, they cost nothing: a uint32_t is an unsigned int to the compiler on this platform.',
+      '**Include.** <stdint.h> maps each fixed-width name to a basic type of that size. On x86-64 Linux with glibc: int8_t is signed char, int16_t is short, int32_t is int, and int64_t is long.',
+      '**Compile.** Because they are typedefs, they cost nothing. To the compiler on this platform, a uint32_t simply is an unsigned int.',
       'Details (optional): the exact-width types are optional in the standard (a machine without, say, 8-bit bytes cannot provide them). <stdint.h> also has types that always exist, such as uint_least16_t (at least 16 bits) and uint_fast32_t (the fastest type of at least 32 bits).',
     ],
     experiments: [
-      'Example 1: `printf("%zu\\n", sizeof(int64_t));` prints `8` on every platform that has int64_t: 64 bits is 8 bytes.',
-      'Example 2: `uint16_t a = 65535;` then `a = a + 1;` gives a = 0. The int 65536 does not fit in 16 bits, and the unsigned store keeps 65536 modulo 2¹⁶.',
-      'Example 3: `int8_t t = 127;` is the largest int8_t; the range is -128 to 127, the 8-bit two\'s-complement range from m1-signed.',
-      'Assign 300 to port and run: it prints 44, and gcc warns that the conversion changes the value.',
+      'Example 1: `printf("%zu\\n", sizeof(int64_t));` prints `8` on every platform that has int64_t. 64 bits is 8 bytes.',
+      'Example 2: `uint16_t a = 65535;` then `a = a + 1;` gives a = 0. The int 65536 does not fit in 16 bits; the unsigned store keeps 65536 modulo 2¹⁶.',
+      'Example 3: `int8_t t = 127;` is the largest int8_t. The range is -128 to 127, the 8-bit two\'s-complement range from m1-signed.',
+      'Assign 300 to port and run. It prints 44, and gcc warns that the conversion changes the value.',
     ],
     debug: { brief: 'The packet counter should show 300, but it prints `packets: 44`.', code: c`#include <stdio.h>
 #include <stdint.h>
@@ -74,8 +75,9 @@ printf("%u\n", (unsigned)a);`, options: ['0', '65536', '65535', '-1'], answer: 0
     summary: '<limits.h> and <stdint.h> name the smallest and largest value of each integer type.',
     prerequisites: ['m3-fixedwidth.1'],
     intro: [
-      'Every integer type has a smallest and a largest value. Instead of writing 2147483647 by hand, use the named **limit macros**. `<limits.h>` has them for the basic types: `CHAR_BIT` (bits in a byte), `INT_MIN`, `INT_MAX`, `UINT_MAX`, `LONG_MAX` and so on.',
-      '`<stdint.h>` has the limits of the fixed-width types: `INT8_MIN`, `INT8_MAX`, `UINT16_MAX`, `INT64_MIN`, `UINT32_MAX` and the rest. Unsigned types have no _MIN macro: their minimum is always 0.',
+      'Every integer type has a floor and a ceiling. Do not type 2147483647 by hand: use the named limit. Each limit is a **macro**, a name the preprocessor swaps for its number.',
+      '`<limits.h>` has the limits of the basic types: CHAR_BIT (bits in a byte), `INT_MIN`, `INT_MAX`, `UINT_MAX`, `LONG_MAX` and so on.',
+      '`<stdint.h>` has the limits of the fixed-width types: `INT8_MIN`, `INT8_MAX`, `UINT16_MAX`, `INT64_MIN`, `UINT32_MAX` and the rest. **Unsigned types have no _MIN macro: their minimum is always 0.**',
       'Limits are how you guard against overflow. Before adding a positive y to x, the test `x > INT_MAX - y` says whether the sum would fit, without ever computing it (m3-overflow.3).',
     ],
     terms: [
@@ -103,14 +105,14 @@ int main(void) {
 }
 `, note: 'Each line prints one limit with the specifier for its type: %d for int, %u for unsigned int, %ld for long. INT_MIN is one further from 0 than INT_MAX (two\'s complement, m1-twos). The last lines use INT_MAX as a guard: x + y would be 2500000000, too big for an int, so the program says so instead of computing it.' },
     internals: [
-      'The limits are plain macros: the preprocessor pastes in the number, so using INT_MAX costs nothing at run time.',
-      'Their values describe the platform the program is compiled for. On x86-64 Linux with gcc, INT_MAX is 2³¹ − 1 and LONG_MAX is 2⁶³ − 1; on 64-bit Windows LONG_MAX is 2³¹ − 1. The fixed-width limits (INT32_MAX and so on) are the same everywhere.',
+      '**Preprocess.** The limits are plain macros. The preprocessor pastes in the number, so using INT_MAX costs nothing at run time.',
+      '**Target.** Their values describe the platform the program is compiled for. On x86-64 Linux with gcc, INT_MAX is 2³¹ − 1 and LONG_MAX is 2⁶³ − 1; on 64-bit Windows LONG_MAX is 2³¹ − 1. The fixed-width limits (INT32_MAX and so on) are the same everywhere.',
       'Details (optional): each limit macro has the type of the values it describes after promotion. UINT_MAX is an unsigned int (print it with %u), LONG_MAX a long (%ld). UINT8_MAX and UINT16_MAX are plain int constants on glibc, so %d is correct for them.',
     ],
     experiments: [
       'Example 1: `printf("%d\\n", INT_MIN + INT_MAX);` prints `-1`. -2147483648 + 2147483647: the negative range is one larger than the positive one.',
       'Example 2: `printf("%d\\n", INT16_MAX);` prints `32767`, which is 2¹⁵ − 1, on every platform with int16_t.',
-      'Example 3: `int x = 2000000000, y = 500000000;` then `x > INT_MAX - y` is true: INT_MAX - y is 1647483647, so x + y would overflow. The check never computes x + y.',
+      'Example 3: `int x = 2000000000, y = 500000000;` then `x > INT_MAX - y` is true. INT_MAX - y is 1647483647, so x + y would overflow. The check never computes x + y.',
     ],
     debug: { brief: 'The disk size should be 3000000000 bytes, but the program prints `disk: -1294967296 bytes`, and gcc warns about line 4.', code: c`#include <stdio.h>
 
@@ -134,9 +136,9 @@ int main(void) {
     summary: '<inttypes.h> macros such as PRIu32 and PRId64 give printf the right format for each fixed-width type.',
     prerequisites: ['m3-fixedwidth.2'],
     intro: [
-      'printf has no letter for "int64_t". On x86-64 Linux int64_t is a long and needs `%ld`; on 32-bit Linux it is a long long and needs `%lld`. A hard-coded letter is correct on one platform and wrong on another.',
-      '`<inttypes.h>` (which also includes `<stdint.h>`) solves this with **format macros**: `PRId64` for an int64_t, `PRIu32` for a uint32_t, `PRIX32` for a uint32_t in upper-case hex, and so on (PRI, then d/u/x/X, then the width). Each is a string literal holding the right letters for the platform.',
-      'You write it between two pieces of the format string: `printf("bytes = %" PRId64 "\\n", bytes);`. The compiler joins adjacent string literals into one, so this becomes `"bytes = %ld\\n"` on x86-64 Linux.',
+      'printf has no letter for "int64_t". On x86-64 Linux int64_t is a long and needs `%ld`; on 32-bit Linux it is a long long and needs `%lld`. A hard-coded letter is right on one platform and wrong on another.',
+      '`<inttypes.h>` (which also includes `<stdint.h>`) fixes this with **format macros**: PRId64, PRIu32, PRIX32 and the rest. The name spells the job: PRI, then d/u/x/X, then the width. `PRIX32` is a uint32_t in upper-case hex. Each macro is a string literal holding the right letters for the platform.',
+      'You place it between two pieces of the format string: `printf("bytes = %" PRId64 "\\n", bytes);`. **String-literal concatenation** does the rest: **adjacent string literals are joined into one.** On x86-64 Linux this becomes `"bytes = %ld\\n"`.',
     ],
     terms: [
       { term: '<inttypes.h>', meaning: 'Header with printf/scanf format macros for the fixed-width types; it includes <stdint.h>.' },
@@ -157,14 +159,15 @@ int main(void) {
 }
 `, note: 'Each "%" PRI… piece is glued to its neighbours to make one format string. The last line prints the macros themselves with %s, so you can see what they expand to on this platform: "ld" and "u".' },
     internals: [
-      'The macros exist only for the compiler: after the preprocessor and concatenation, the format string in the program is just "bytes = %ld\\n". Nothing is decided at run time.',
-      'A wrong letter is not just untidy. printf finds its arguments by the format: %d with an int64_t is undefined behavior. On x86-64 it reads only the low 32 bits of the register, so 5000000000 prints as 705032704. gcc -Wall warns about the mismatch.',
+      '**Expand.** The preprocessor replaces PRId64 with its string, "ld" on x86-64 Linux.',
+      '**Join.** The compiler glues the adjacent literals, so the format string in the program is just "bytes = %ld\\n". Nothing is decided at run time.',
+      '**Print.** printf finds its arguments by the format, so a wrong letter is a real bug. %d with an int64_t is undefined behavior. On x86-64 it reads only the low 32 bits of the register, so 5000000000 prints as 705032704. gcc -Wall warns about the mismatch.',
       'Details (optional): there are matching SCN macros for scanf, such as SCNu32. The 8- and 16-bit types are promoted to int when passed to printf, which is why %d also works for a uint8_t or int16_t.',
     ],
     experiments: [
-      'Example 1: `printf("%s\\n", PRId64);` prints `ld` on x86-64 Linux with glibc: int64_t is a long there.',
-      'Example 2: `"%" PRIu32 "\\n"` becomes the single literal `"%u\\n"` on x86-64 Linux: three adjacent literals joined by the compiler.',
-      'Example 3: `uint32_t ip = 0xC0A8010A;` then `printf("0x%" PRIx32 "\\n", ip);` prints `0xc0a8010a`; with PRIX32 the hex digits are upper case: `0xC0A8010A`.',
+      'Example 1: `printf("%s\\n", PRId64);` prints `ld` on x86-64 Linux with glibc. int64_t is a long there.',
+      'Example 2: `"%" PRIu32 "\\n"` becomes the single literal `"%u\\n"` on x86-64 Linux. Three adjacent literals, joined by the compiler.',
+      'Example 3: `uint32_t ip = 0xC0A8010A;` then `printf("0x%" PRIx32 "\\n", ip);` prints `0xc0a8010a`. With PRIX32 the hex digits are upper case: `0xC0A8010A`.',
     ],
     debug: { brief: 'The byte counter prints 705032704 instead of 5000000000 when compiled with gcc, and gcc -Wall warns about the printf line. The simulator refuses to guess and prints `?`.', code: c`#include <stdio.h>
 #include <stdint.h>

@@ -8,29 +8,29 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m3VarsParts: Lesson[] = [
   L({
     id: 'm3-vars.1', title: 'What is a variable',
-    summary: 'A variable is a named box in memory that holds one value.',
+    summary: 'A variable is a named box in memory. It holds one value, which the program can read or replace.',
     prerequisites: ['m3-first'],
     intro: [
-      'A **variable** is a named box in the computer\'s memory that holds one value. **Memory** (RAM) is where a running program keeps its data. You choose the name; the program can read the value in the box, and later put a new value in.',
-      'In `int score = 10;` the box is named `score`, it holds a whole number (that is what `int` means), and it starts with the value 10. The next lessons take this line apart piece by piece. For now, read it as "make a box called score and put 10 in it".',
-      'Why use one? A name lets you use the same value in many places. In `printf("score: %d\\n", score);` the `%d` is a **placeholder**: printf prints the text around it as written and replaces `%d` with the value stored in `score`.',
+      'A **variable** is a labelled box. You choose the label, its name. Inside sits one **value**, such as the number 10. The program can read what is in the box, and later put a new value in.',
+      'The boxes live in **memory** (RAM), where a running program keeps its data. In `int score = 10;` the box is named `score`, holds a whole number (that is what `int` means) and starts at 10. The next lessons take this line apart. For now, read it as "make a box called score and put 10 in it".',
+      'A name lets you use the same value in many places. In `printf("score: %d\\n", score);` the `%d` is a **placeholder**: printf prints the text around it as written and puts the value of `score` in its place.',
     ],
     terms: [
-      { term: 'Variable', meaning: 'A named piece of memory that holds one value.' },
-      { term: 'Value', meaning: 'The data stored in a variable, such as the number 10.' },
+      { term: 'Variable', meaning: 'A named box in memory. It holds exactly one value at a time.' },
+      { term: 'Value', meaning: 'The data inside a variable, such as the number 10.' },
       { term: 'Memory (RAM)', meaning: 'Where a running program keeps its data.' },
-      { term: '%d', meaning: 'A placeholder in printf\'s text: it is replaced by the value of the next whole-number argument.' },
+      { term: '%d', meaning: 'A printf placeholder: replaced by the next whole-number value in the list.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int score = 10;                 // a box named score, holding 10\n    printf("score: %d\\n", score);\n    printf("again: %d\\n", score);\n    return 0;\n}\n`, note: 'The two printf lines are the prefilled output shell: each prints its label, and %d is replaced by the number stored in score. The only new line is int score = 10;. Step it and watch score appear in the Variables panel with the value 10. Both printf lines read the same box, so both print 10.' },
     internals: [
-      'The compiler sets aside room for score in main\'s **stack frame**, the area of memory a running function uses for its own variables. m3-vars.11 looks at that memory byte by byte.',
-      'The name score exists only in your source code. The compiled machine code refers to the box by its position in memory. (Compiling with -g keeps the names in a separate table so a debugger can show them.)',
-      'Reading a variable does not empty it: printf receives a copy of the value, so score still holds 10 after both printf calls.',
+      '**Reserve.** The compiler sets aside room for score in main\'s **stack frame**, the area of memory a running function uses for its own variables. m3-vars.11 looks at that memory byte by byte.',
+      '**Name to position.** The name score exists only in your source code. The machine code refers to the box by its position in memory. (Compiling with -g keeps the names in a side table so a debugger can show them.)',
+      '**Read.** Reading a variable does not empty it. printf receives a copy of the value, so score still holds 10 after both printf calls.',
     ],
     experiments: [
-      'Example 1: `int score = 10;` then `printf("%d\\n", score);` prints `10`. printf looks in the box named score and prints the number it finds there.',
-      'Example 2: `int lives = 3;` then `printf("lives: %d\\n", lives);` prints `lives: 3`. The text outside %d is printed exactly as written; %d becomes the value.',
-      'Example 3: `int a = 4;` and `int b = 9;` then `printf("%d %d\\n", a, b);` prints `4 9`. Two names, two separate boxes, two values. Each %d takes the next value after the text, in order.',
+      'Example 1: `int score = 10;` then `printf("%d\\n", score);` prints `10`. printf looks in the box named score and prints what it finds.',
+      'Example 2: `int lives = 3;` then `printf("lives: %d\\n", lives);` prints `lives: 3`. Text outside %d prints exactly as written; %d becomes the value.',
+      'Example 3: `int a = 4;` and `int b = 9;` then `printf("%d %d\\n", a, b);` prints `4 9`. Two names, two boxes, two values. Each %d takes the next value in the list, in order.',
     ],
     debug: { brief: 'The program should print `score: 10`, but it prints `score: 3`.', code: `#include <stdio.h>\n\nint main(void) {\n    int score = 10;\n    int lives = 3;\n    printf("score: %d\\n", lives);\n    return 0;\n}\n`, hint: 'Which variable does printf receive after the text?', rootCause: 'The label says score, but the value given to printf after the text is lives, so %d is replaced by 3. printf does not read the label: it only uses the values listed after the text. gcc -Wall gives a clue: "unused variable \'score\'", because score is never read.', fix: 'printf("score: %d\\n", score);' },
     quiz: [
@@ -43,29 +43,30 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.2', title: 'Declaration',
-    summary: 'A declaration gives a variable its type and name before it is used.',
+    summary: 'A declaration creates a variable by giving it a type and a name. It must come before the first use.',
     prerequisites: ['m3-vars.1'],
     intro: [
-      'A **declaration** creates a variable: it gives the box a **type** and a name. `int lives;` reads "make a box for one whole number and call it lives". Like every statement, it ends with a semicolon.',
-      'A declaration alone puts no known value in the box. To store one, write the name, `=`, the value and `;`: `lives = 3;`. In C, `=` means "store the value on the right into the variable on the left"; it is not the "equals" of mathematics.',
-      'A variable must be declared above the first line that uses it. Several variables of the same type can be declared in one statement: `int width, height;`.',
+      'A **declaration** creates the box. It gives the box a **type**, the kind of value that fits, and a name, its **identifier**. `int lives;` reads "make a box for one whole number and call it lives". Like every statement, it ends with `;`.',
+      'A declaration alone puts no known value in the box. To store one, use **assignment**: `lives = 3;`. In C, **= means store, not equals**: the value on the right goes into the variable on the left.',
+      'Declare first, use after. **A variable must be declared above the first line that uses it.** Several variables of the same type can share one declaration: `int width, height;`.',
     ],
     terms: [
-      { term: 'Declaration', meaning: 'A statement that introduces a variable\'s type and name: int lives;' },
-      { term: 'Type', meaning: 'What kind of value a variable holds. int means a whole number (m3-vars.6 says more).' },
+      { term: 'Declaration', meaning: 'Introduces a variable\'s type and name: int lives;' },
+      { term: 'Type', meaning: 'What kind of value a variable holds. int means a whole number (more in m3-vars.6).' },
       { term: 'Identifier', meaning: 'The name you give a variable, such as lives.' },
-      { term: 'Assignment', meaning: 'Storing a value into a variable that already exists, with =: lives = 3;' },
+      { term: 'Assignment', meaning: 'Stores a value into a variable that already exists, with =: lives = 3;' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int lives;                  // declaration: type int, name lives\n    lives = 3;                  // store a first value in the box\n    printf("lives: %d\\n", lives);\n    return 0;\n}\n`, note: 'The printf line is the output shell from m3-vars.1: it prints the label, and %d becomes the value of lives. Step the first line: lives exists but has no value yet (the Variables panel shows "?"). The next step stores 3, and only then does printf read it.' },
     internals: [
-      'A declaration inside main is not an action that runs: the space for all of main\'s variables is set aside when main starts. The declaration tells the compiler which name and type to use from that line on.',
-      'Until something is stored, the box holds whatever bytes were already in that memory. Its value is **indeterminate**, and reading it is a bug. m3-vars.3 shows the habit that avoids this.',
-      'gcc reads the file from top to bottom. If a line uses lives above its declaration, gcc stops with "error: \'lives\' undeclared (first use in this function)".',
+      '**Check order.** gcc reads the file top to bottom. If a line uses lives above its declaration, gcc stops with "error: \'lives\' undeclared (first use in this function)".',
+      '**Compile, not run.** A declaration inside main is not an action that runs. It tells the compiler which name and type to use from that line on.',
+      '**Reserve.** The space for all of main\'s variables is set aside when main starts.',
+      '**Before the first store.** Until something is stored, the box holds whatever bytes were already in that memory. Its value is **indeterminate**, and reading it is a bug. m3-vars.3 shows the habit that avoids this.',
     ],
     experiments: [
       'Example 1: `int coins;` then `coins = 50;` then `printf("%d\\n", coins);` prints `50`. The declaration makes the box; the assignment fills it.',
       'Example 2: `int width, height;` declares two int variables in one statement. After `width = 4;` and `height = 2;`, `printf("%d x %d\\n", width, height);` prints `4 x 2`.',
-      'Example 3: `lives = 3;` written above `int lives;` prints nothing at all: the program does not compile. gcc reports "\'lives\' undeclared", because the name does not exist until its declaration line.',
+      'Example 3: `lives = 3;` written above `int lives;` prints nothing: the program does not compile. gcc reports "\'lives\' undeclared". The name does not exist until its declaration line.',
     ],
     debug: { brief: 'Challenge (compiler warning): this program runs and prints `lives: 3`, but `gcc -Wall` prints a warning. Which line does it complain about, and why?', code: `#include <stdio.h>\n\nint main(void) {\n    int lives;\n    int coins;\n    lives = 3;\n    printf("lives: %d\\n", lives);\n    return 0;\n}\n`, hint: 'Look for a variable that is declared and then never used.', rootCause: 'coins is declared on line 5 but never given a value or read. gcc -Wall reports "warning: unused variable \'coins\' [-Wunused-variable]". It is a warning, not an error, but it usually means a forgotten line or a leftover name.', fix: 'Delete int coins;, or use it: coins = 50; and print it.' },
     quiz: [
@@ -79,28 +80,28 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.3', title: 'Initialization',
-    summary: 'Initialization gives a variable its first value in the same statement that declares it.',
+    summary: 'Initialization gives a variable its first value in the same statement that declares it. It is the safe default.',
     prerequisites: ['m3-vars.2'],
     intro: [
-      '**Initialization** gives a variable its first value in the statement that declares it: `int lives = 3;`. It does the job of `int lives;` and `lives = 3;` in one line. The value after `=` is the **initializer**.',
-      'Initializing is the safest habit. A variable declared inside a function without a value holds leftover bytes: its value is **indeterminate**. It is not 0, and reading it is a bug that can give different results on different runs.',
-      'An initializer can be another variable that already has a value: `int start = lives;` copies the value 3 into a new, separate box.',
+      '**Initialization** fills the box the moment it is made. `int lives = 3;` does the job of `int lives;` plus `lives = 3;` in one line. The value after `=` is the **initializer**.',
+      'A **local variable**, one declared inside a function such as main, does not start at 0. Without an initializer it holds leftover bytes: an **indeterminate value**. Reading it is a bug that can give different results on different runs. **Always initialize local variables.**',
+      'An initializer can be another variable that already has a value. `int start = lives;` copies 3 into a new, separate box.',
     ],
     terms: [
-      { term: 'Initialization', meaning: 'Giving a variable its first value as part of its declaration: int lives = 3;' },
+      { term: 'Initialization', meaning: 'Giving a variable its first value in its declaration: int lives = 3;' },
       { term: 'Initializer', meaning: 'The value after = in a declaration.' },
-      { term: 'Indeterminate value', meaning: 'The unpredictable contents of a variable that was never given a value. Reading it is a bug.' },
-      { term: 'Local variable', meaning: 'A variable declared inside a function, such as main.' },
+      { term: 'Indeterminate value', meaning: 'The leftover contents of a variable never given a value. Reading it is a bug.' },
+      { term: 'Local variable', meaning: 'A variable declared inside a function, such as main. It does not start at 0.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int lives = 3;              // declare and initialize\n    int coins = 50;\n    int start = lives;          // initialized from another variable\n    printf("lives: %d\\n", lives);\n    printf("coins: %d\\n", coins);\n    printf("start: %d\\n", start);\n    return 0;\n}\n`, note: 'The three printf lines are the output shell: label, then %d replaced by the value. The new idea is in the three declarations: each variable has its value from the moment it exists, so there is never a "?" to read. start receives a copy of lives\' value, 3.' },
     internals: [
-      'For a local variable, the initializer is stored each time execution reaches the declaration. Without optimization, gcc on x86-64 compiles int lives = 3; to one instruction that writes 3 into lives\' place in the stack frame.',
-      'Variables declared outside every function (globals, met in m3-scope) start at 0 when they have no initializer. Local variables do not: nothing is written into them.',
-      'gcc -Wall can warn "\'x\' is used uninitialized", but it does not catch every case. Initializing every variable is a better defence than relying on the warning.',
+      '**Store.** For a local variable, the initializer is stored each time execution reaches the declaration. Without optimization, gcc on x86-64 compiles int lives = 3; to one instruction that writes 3 into lives\' slot in the stack frame.',
+      '**Globals differ.** Variables declared outside every function (globals, met in m3-scope) start at 0 when they have no initializer. Local variables do not: nothing is written into them.',
+      '**Warn.** gcc -Wall can warn "\'x\' is used uninitialized", but it does not catch every case. Initializing every variable is a better defence than the warning.',
     ],
     experiments: [
-      'Example 1: `int lives = 3;` then `printf("%d\\n", lives);` prints `3`. The variable is declared and given its value in one statement.',
-      'Example 2: `int a = 5;` then `int b = a;` then `printf("%d %d\\n", a, b);` prints `5 5`. b is initialized with a copy of a\'s value.',
+      'Example 1: `int lives = 3;` then `printf("%d\\n", lives);` prints `3`. Declared and filled in one statement.',
+      'Example 2: `int a = 5;` then `int b = a;` then `printf("%d %d\\n", a, b);` prints `5 5`. b starts with a copy of a\'s value.',
       'Example 3: `int x = 1, y = 2;` initializes two variables in one statement; `printf("%d %d\\n", x, y);` prints `1 2`. Watch out: `int x, y = 2;` initializes only y. x is left indeterminate.',
     ],
     debug: { brief: 'Challenge (uninitialized variable): the program is meant to print `total: 0`, but the number it prints cannot be trusted. Step it and look at total before the printf line.', code: `#include <stdio.h>\n\nint main(void) {\n    int total;\n    printf("total: %d\\n", total);\n    return 0;\n}\n`, hint: 'What value was ever stored in total?', rootCause: 'total is declared without an initializer, so printf reads an indeterminate value. The simulator warns that total is read before it was given a value; gcc -Wall warns "\'total\' is used uninitialized".', fix: 'int total = 0;' },
@@ -115,28 +116,28 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.4', title: 'Updating a value',
-    summary: 'Assignment replaces a variable\'s value, and the right side is worked out before the store.',
+    summary: 'Assignment replaces a variable\'s value. The right side is worked out first, then stored on the left.',
     prerequisites: ['m3-vars.3'],
     intro: [
-      'A variable can change while the program runs. **Assignment** stores a new value into a variable that already exists: `score = 25;`. The old value is **overwritten**: it is gone, and nothing remembers it.',
-      'The right side of `=` is worked out first, then the result is stored on the left. So `score = score + 5;` reads the current score, adds 5, and stores the sum back into score. It is an instruction, not an equation.',
+      'A variable can change while the program runs. **Assignment** stores a new value into a variable that already exists: `score = 25;`. The new value will **overwrite** the old one. The old value is gone, and nothing remembers it.',
+      'The right side of = is an **expression**, something C works out to a value. **Right side first, then store.** So `score = score + 5;` reads the current score, adds 5 and stores the sum back into score. It is an instruction, not an equation.',
       'Assigning from another variable copies the value at that moment. After `best = score;`, changing score later does not change best.',
     ],
     terms: [
-      { term: 'Assignment', meaning: 'Storing a new value into an existing variable: score = 25;' },
-      { term: 'Overwrite', meaning: 'Replace a stored value; the old one is lost.' },
-      { term: 'Expression', meaning: 'Something C works out to a value, such as 25, score or score + 5.' },
+      { term: 'Assignment', meaning: 'Stores a new value into an existing variable: score = 25;' },
+      { term: 'Overwrite', meaning: 'Replace a stored value. The old one is lost.' },
+      { term: 'Expression', meaning: 'Anything C works out to a value: 25, score, score + 5.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int score = 10;\n    printf("start: %d\\n", score);\n    score = 25;                 // overwrite with a new value\n    printf("after: %d\\n", score);\n    score = score + 5;          // read 25, add 5, store 30\n    printf("bonus: %d\\n", score);\n    return 0;\n}\n`, note: 'The printf lines are the output shell; they are the same line with different labels. Each one prints score as it is at that moment. The new idea is the two assignments: step them and watch score in the Variables panel change from 10 to 25 to 30.' },
     internals: [
-      'A variable holds exactly one value at a time. When 25 is stored, the bits that meant 10 are replaced; nothing keeps a history.',
-      'Order matters: in score = score + 5; the right side is computed with the current value (25) before anything is stored, so the result is 30.',
-      'A printf shows the value at the moment it runs. Moving a printf above or below an assignment changes what it prints.',
+      '**Evaluate.** In score = score + 5; the right side is computed first, with the current value (25). Nothing is stored yet.',
+      '**Store.** The result, 30, is written into score. A variable holds exactly one value: the bits that meant 25 are replaced, and nothing keeps a history.',
+      '**Read later.** A printf shows the value at the moment it runs. Moving a printf above or below an assignment changes what it prints.',
     ],
     experiments: [
       'Example 1: `int n = 1;` then `n = 8;` then `printf("%d\\n", n);` prints `8`. The 1 is overwritten.',
       'Example 2: `int n = 1;` then `n = n + 1;` twice, then `printf("%d\\n", n);` prints `3`. Each line reads the current value and stores one more.',
-      'Example 3: `int a = 5;` then `int b = a;` then `a = 9;` then `printf("%d %d\\n", a, b);` prints `9 5`. b received a copy of 5; assigning to a later does not touch b.',
+      'Example 3: `int a = 5;` then `int b = a;` then `a = 9;` then `printf("%d %d\\n", a, b);` prints `9 5`. b got a copy of 5. Assigning to a later does not touch b.',
     ],
     debug: { brief: 'The program should print `start: 10` and then `bonus: 15`, but it prints 15 on both lines.', code: `#include <stdio.h>\n\nint main(void) {\n    int score = 10;\n    score = score + 5;\n    printf("start: %d\\n", score);\n    printf("bonus: %d\\n", score);\n    return 0;\n}\n`, hint: 'What does score hold when the first printf runs?', rootCause: 'The update on line 5 runs before the first printf, so both printf lines read the new value 15. printf shows the value at the moment it runs.', fix: 'Move score = score + 5; between the two printf lines.' },
     quiz: [
@@ -149,24 +150,24 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.5', title: 'Naming rules',
-    summary: 'Identifiers use letters, digits and underscores, cannot start with a digit or be a keyword, and are case-sensitive.',
+    summary: 'Names use letters, digits and _, never start with a digit, are never keywords, and are case-sensitive.',
     prerequisites: ['m3-vars.4'],
     intro: [
-      'A variable\'s name is an **identifier**. C allows letters (a–z, A–Z), digits (0–9) and the underscore `_`. The first character must not be a digit, and spaces, hyphens and other symbols are not allowed.',
-      'A name cannot be a **keyword**, a word C reserves for itself, such as `int`, `return`, `if` or `while`. C is also **case-sensitive**: `score`, `Score` and `SCORE` are three different names.',
-      'Within the rules, choose names that say what the value means: `lives_left` is clearer than `x`. Avoid names that start with an underscore followed by a capital letter or a second underscore (`_Total`, `__count`): C reserves those for the compiler and the library.',
+      'A variable\'s name is an **identifier**. The rule: **letters, digits and _ only, and never a digit first**. Letters are a–z and A–Z. Spaces, hyphens and other symbols are not allowed.',
+      'A name cannot be a **keyword**, a word C keeps for itself, such as `int`, `return`, `if` or `while`. C is also **case-sensitive**: `score`, `Score` and `SCORE` are three different names.',
+      'Within the rules, pick names that say what the value means: `lives_left` is clearer than `x`. Joining words with underscores is called **snake_case**, the usual C style. Avoid names that start with _ followed by a capital or a second _ (`_Total`, `__count`): C reserves those for the compiler and the library.',
     ],
     terms: [
-      { term: 'Identifier', meaning: 'A name you choose for a variable (and later for functions and other things).' },
-      { term: 'Keyword', meaning: 'A word reserved by C, such as int, char, return, if, while. It cannot be used as a name.' },
-      { term: 'Case-sensitive', meaning: 'Capital and small letters count as different: total and Total are different names.' },
-      { term: 'snake_case', meaning: 'Words joined by underscores, a common C naming style: max_speed.' },
+      { term: 'Identifier', meaning: 'A name you choose for a variable (later also for functions and other things).' },
+      { term: 'Keyword', meaning: 'A word reserved by C, such as int, char, return, if, while. Never usable as a name.' },
+      { term: 'Case-sensitive', meaning: 'Capital and small letters differ: total and Total are two different names.' },
+      { term: 'snake_case', meaning: 'Words joined by underscores, the usual C naming style: max_speed.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int lives_left = 3;         // letters and _\n    int level2 = 7;             // a digit, but not first\n    int Level2 = 8;             // capital L: a different name\n    printf("lives_left: %d\\n", lives_left);\n    printf("level2: %d\\n", level2);\n    printf("Level2: %d\\n", Level2);\n    return 0;\n}\n`, note: 'The printf lines are the output shell. The new idea is in the names: all three are valid, and level2 and Level2 are two separate variables because C is case-sensitive. The Variables panel lists both.' },
     internals: [
-      'The rules are checked when gcc reads the source, before any code runs. 2fast is not even read as a name: gcc sees the number 2 followed by letters and reports "invalid suffix "fast" on integer constant".',
-      'Names exist only in the source. The machine code refers to memory positions, so a long descriptive name costs nothing when the program runs.',
-      'C17 guarantees that at least the first 63 characters of a local name are significant; gcc compares names in full.',
+      '**Compile time.** The rules are checked when gcc reads the source, before any code runs. 2fast is not even read as a name: gcc sees the number 2 followed by letters and reports "invalid suffix "fast" on integer constant".',
+      '**Run time.** Names exist only in the source. The machine code refers to memory positions, so a long, clear name costs nothing when the program runs.',
+      '**Length.** C17 guarantees that at least the first 63 characters of a local name are significant; gcc compares names in full.',
     ],
     experiments: [
       'Example 1: `int max_speed = 120;` is valid: letters and underscores. `printf("%d\\n", max_speed);` prints `120`.',
@@ -185,15 +186,15 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.6', title: 'What is a type',
-    summary: 'A type says what kind of value a variable holds, how much memory it uses and how it is printed.',
+    summary: 'A type says what kind of value a variable holds, how many bytes it uses and how printf must show it.',
     prerequisites: ['m3-vars.5'],
     intro: [
-      'A **type** tells the compiler what kind of value a variable holds and how much memory to set aside for it. `int` holds whole numbers; `char` holds one character, such as `\'A\'`; `double` holds numbers with a fractional part, such as 2.75.',
-      'The type is fixed when the variable is declared and never changes. It also decides how printf must print the value: `%d` for an int, `%c` for a char.',
-      'Why it matters: memory only holds bits. The type is what tells the program to treat them as a whole number, a letter or a fraction. The next three lessons look at integer, floating and character types one at a time.',
+      'A **type** is the shape of the box. It tells the compiler what kind of value fits and how much memory to set aside. An int holds whole numbers, such as 12. A char holds one character, such as `\'A\'`. A double holds numbers with a fractional part, such as 2.75.',
+      'The type is fixed when the variable is declared and never changes. It also picks the **format specifier** printf needs: `%d` for an int, `%c` for a char. **Match the specifier to the type.**',
+      'Memory only holds bits. The type is what tells the program to read them as a whole number, a letter or a fraction. The next three lessons cover integer, floating and character types one at a time.',
     ],
     terms: [
-      { term: 'Type', meaning: 'What kind of value a variable holds, which fixes its size and how it is used.' },
+      { term: 'Type', meaning: 'What kind of value a variable holds. It fixes the size and how the value is used.' },
       { term: 'int', meaning: 'A whole number, such as 12 or -3.' },
       { term: 'char', meaning: 'One character, written in single quotes: \'A\'.' },
       { term: 'double', meaning: 'A number that can have a fractional part, such as 2.75 (m3-vars.8).' },
@@ -201,14 +202,14 @@ export const m3VarsParts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int apples = 12;            // a whole number\n    char initial = 'A';         // one character, in single quotes\n    printf("apples: %d\\n", apples);\n    printf("initial: %c\\n", initial);\n    return 0;\n}\n`, note: 'The printf lines are the output shell. %d prints an int as a number; %c (new here) prints a char as the character itself. The new idea is that the two variables have different types, int and char, and each is printed with the specifier that matches its type.' },
     internals: [
-      'Types exist when compiling. gcc uses them to choose the size of each variable and the machine instructions that work on it; the running program does not store a type label next to the value.',
-      'On x86-64 Linux with gcc, a char takes 1 byte, an int 4 bytes and a double 8 bytes. A **byte** is a group of 8 bits. m3-vars.12 shows how to measure these sizes yourself.',
-      'Storing a value of a different kind converts it. int price = 2.75; stores 2: the fraction is dropped. gcc compiles that without a warning under -Wall -Wextra; adding -Wconversion makes it warn.',
+      '**Compile.** Types exist only when compiling. gcc uses them to pick each variable\'s size and the machine instructions that work on it. The running program stores no type label next to the value.',
+      '**Size.** On x86-64 Linux with gcc, a char takes 1 byte, an int 4 bytes and a double 8 bytes. A **byte** is 8 bits. m3-vars.12 shows how to measure these sizes yourself.',
+      '**Convert.** Storing a value of a different kind converts it. int price = 2.75; stores 2: the fraction is dropped, not rounded. gcc compiles that without a warning under -Wall -Wextra; adding -Wconversion makes it warn.',
     ],
     experiments: [
-      'Example 1: `int count = 3;` then `printf("%d\\n", count);` prints `3`. An int holds a whole number and is printed with %d.',
+      'Example 1: `int count = 3;` then `printf("%d\\n", count);` prints `3`. An int holds a whole number and prints with %d.',
       'Example 2: `char letter = \'x\';` then `printf("%c\\n", letter);` prints `x`. A char holds one character, and %c prints it as that character.',
-      'Example 3: `int price = 2.75;` then `printf("%d\\n", price);` prints `2`. An int cannot hold a fraction, so .75 is dropped. A floating type (m3-vars.8) keeps it.',
+      'Example 3: `int price = 2.75;` then `printf("%d\\n", price);` prints `2`. An int has no room for a fraction, so .75 is dropped. A floating type (m3-vars.8) keeps it.',
     ],
     debug: { brief: 'The program should show a temperature of 21.5, but it prints `temperature: 21`.', code: `#include <stdio.h>\n\nint main(void) {\n    int temperature = 21.5;\n    printf("temperature: %d\\n", temperature);\n    return 0;\n}\n`, hint: 'What kind of value can an int hold?', rootCause: 'temperature has type int, which holds only whole numbers. The initializer 21.5 is converted to int, which drops the fraction and stores 21. gcc -Wall -Wextra does not warn; -Wconversion does.', fix: 'Use a floating type: double temperature = 21.5; and print it with %f, which m3-vars.8 teaches.' },
     quiz: [
@@ -222,11 +223,11 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.7', title: 'Integer types',
-    summary: 'short, int, long and their unsigned forms hold whole numbers in different sizes and ranges.',
+    summary: 'short, int, long and their unsigned forms all hold whole numbers. They differ in size, and so in range.',
     prerequisites: ['m3-vars.6'],
     intro: [
-      'C has several **integer types**, all for whole numbers. They differ in size, and so in their **range**, the smallest to largest value they can hold. On x86-64 Linux with gcc: `short` is 2 bytes (−32768 to 32767), `int` is 4 bytes (−2147483648 to 2147483647), `long` is 8 bytes (about ±9.2 × 10^18).',
-      'Each one is **signed** by default (negative and positive values). Written with `unsigned` in front it holds only zero and positive values, up to about twice as high: `unsigned int` holds 0 to 4294967295, and `unsigned char` (1 byte) holds 0 to 255.',
+      'C has several **integer types**, all for whole numbers. Think of boxes of different widths. Each **bit** is one binary digit, and a **byte** is 8 bits. More bytes give a wider **range**, from the smallest to the largest value the type can hold. On x86-64 Linux with gcc: `short` is 2 bytes (−32768 to 32767), `int` is 4 bytes (−2147483648 to 2147483647), `long` is 8 bytes (about ±9.2 × 10^18).',
+      'Each integer type comes in two forms, **signed / unsigned**. Plain short, int and long are signed: they hold negative and positive values. With `unsigned` in front, the same bits hold only 0 and up, reaching about twice as high: `unsigned int` holds 0 to 4294967295, and `unsigned char` (1 byte) holds 0 to 255.',
       'Use `int` for everyday counting. Choose `long` when a value can pass about 2 billion. Each type has its own printf specifier: `%d` for int (and short), `%ld` for long, `%u` for unsigned int.',
     ],
     terms: [
@@ -234,15 +235,15 @@ export const m3VarsParts: Lesson[] = [
       { term: 'Byte', meaning: '8 bits. Type sizes are counted in bytes.' },
       { term: 'Integer type', meaning: 'A type for whole numbers: char, short, int, long, long long.' },
       { term: 'Range', meaning: 'The smallest to largest value a type can hold.' },
-      { term: 'Signed / unsigned', meaning: 'Signed types hold negative and positive values; unsigned types hold only 0 and positive values.' },
+      { term: 'Signed / unsigned', meaning: 'Signed holds negative and positive values; unsigned holds only 0 and up.' },
     ],
     lab: { id: 'bits', props: { width: 8 }, caption: 'Each type is a fixed number of bits. Press "all 1s" to see the largest unsigned value of a width: 8 bits (unsigned char) reach 255, 16 bits (unsigned short) 65535. The "Signed" row shows the signed reading of the same bits. Ignore the hex and octal rows for now.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    short year = 2025;\n    int population = 2000000000;        // 2 billion fits in int\n    long distance = 5000000000;         // 5 billion needs long\n    unsigned int big_count = 4000000000; // 0 to 4294967295\n    printf("year: %d\\n", year);\n    printf("population: %d\\n", population);\n    printf("distance: %ld\\n", distance);\n    printf("big_count: %u\\n", big_count);\n    return 0;\n}\n`, note: 'The output shell is prefilled with the specifier that matches each type: %d for short and int, %ld (the l means long) for long, %u for unsigned int. The new idea is the four declarations: each value is chosen to fit its type\'s range. 5000000000 is too big for an int but fits in a long.' },
     internals: [
-      'A type with n bits has 2^n different bit patterns. 16 bits give 65536 patterns: unsigned short uses them for 0 to 65535, short for −32768 to 32767.',
-      'The C standard only sets minimum ranges (an int must reach at least 32767). The sizes here are those of x86-64 Linux with gcc, where int is 32 bits and long 64 bits. On 64-bit Windows, long is only 4 bytes.',
-      'A whole-number constant too big for int, such as 5000000000, automatically gets a larger type (long on x86-64 Linux), so long distance = 5000000000; stores it exactly.',
-      'Going past a range: an unsigned type wraps around (255 + 1 stored in an unsigned char becomes 0), but overflowing a signed int is undefined behaviour (m3-overflow).',
+      '**Count patterns.** A type with n bits has 2^n bit patterns. 16 bits give 65536: unsigned short uses them for 0 to 65535, short for −32768 to 32767.',
+      '**Platform sizes.** The C standard only sets minimum ranges (an int must reach at least 32767). The sizes here are those of x86-64 Linux with gcc, where int is 32 bits and long 64 bits. On 64-bit Windows, long is only 4 bytes.',
+      '**Big constants.** A whole-number constant too big for int, such as 5000000000, automatically gets a larger type (long on x86-64 Linux). So long distance = 5000000000; stores it exactly.',
+      '**Past the range.** An unsigned type wraps around: 255 + 1 stored in an unsigned char becomes 0. Overflowing a signed int is undefined behaviour (m3-overflow).',
     ],
     experiments: [
       'Example 1: `short s = 32767;` then `printf("%d\\n", s);` prints `32767`, the largest short on x86-64 Linux with gcc. A short given to printf is converted to int, so %d is correct.',
@@ -261,25 +262,25 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.8', title: 'Floating types',
-    summary: 'float and double hold numbers with fractions, printed with %f, and are usually close approximations.',
+    summary: 'float and double hold numbers with fractions. printf shows them with %f, and most values are close approximations.',
     prerequisites: ['m3-vars.7'],
     intro: [
-      '**Floating-point** types hold numbers with a fractional part, such as 2.75 or −0.5. C has `float` (4 bytes on x86-64), `double` (8 bytes) and `long double`. Use `double` unless you have a reason not to: it keeps about 15–16 significant decimal digits, a float only about 6–7.',
+      '**Floating-point** types hold numbers with a fractional part, such as 2.75 or −0.5. C has float (4 bytes on x86-64), double (8 bytes) and `long double`. **Use double unless you have a reason not to.** It keeps about 15–16 **significant digits**; a float keeps only about 6–7.',
       'A number written with a decimal point, such as `2.75`, is a double constant. printf prints a double with `%f`, which shows 6 digits after the point: 2.75 prints as `2.750000`. `%.2f` prints exactly 2 digits after the point: `2.75`.',
-      'Floating values are stored in binary, so many decimal fractions are not exact. 0.1 is stored as the nearest double, which is slightly more than 0.1; printing only a few digits hides the tiny difference.',
+      'Floating values are stored in binary, so many decimal fractions are not exact. 0.1 is stored as the nearest double, which is slightly more than 0.1. Printing only a few digits hides the tiny difference.',
     ],
     terms: [
       { term: 'Floating-point', meaning: 'A number stored as binary digits plus an exponent, so it can have a fractional part.' },
       { term: 'double', meaning: 'The usual floating type: 8 bytes, about 15–16 significant decimal digits.' },
       { term: 'float', meaning: 'A smaller floating type: 4 bytes, about 6–7 significant digits.' },
-      { term: '%f / %.2f', meaning: 'printf specifiers for a floating value: 6 digits after the point, or the number given after the dot.' },
-      { term: 'Significant digits', meaning: 'The digits of a number that carry its value, counted from the first non-zero digit.' },
+      { term: '%f / %.2f', meaning: 'printf specifiers for a floating value: 6 digits after the point, or as many as the number after the dot.' },
+      { term: 'Significant digits', meaning: 'The digits that carry a number\'s value, counted from the first non-zero digit.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    double price = 2.75;\n    double temperature = -3.5;\n    printf("price: %f\\n", price);\n    printf("price: %.2f\\n", price);\n    printf("temperature: %.1f\\n", temperature);\n    return 0;\n}\n`, note: 'The output shell is prefilled: %f prints a double with 6 digits after the point, and %.2f and %.1f print 2 and 1 digits. The new idea is the type double, which keeps the fractional part that an int would drop.' },
     internals: [
-      'On x86-64 a double uses the IEEE 754 binary64 format: 1 sign bit, 11 exponent bits and 52 fraction bits. A float is binary32: 1, 8 and 23 bits. m1-float shows the layout.',
-      'When a float is given to printf it is converted to double, so %f works for both float and double.',
-      '2.75 and −3.5 are exact in binary (2 + 1/2 + 1/4 and −(3 + 1/2)), so this program\'s output has no rounding surprise. 0.1 has no exact binary form.',
+      '**Encode.** On x86-64 a double uses the IEEE 754 binary64 format: 1 sign bit, 11 exponent bits and 52 fraction bits. A float is binary32: 1, 8 and 23 bits. m1-float shows the layout.',
+      '**Pass to printf.** A float given to printf is converted to double, so %f works for both float and double.',
+      '**Exact or not.** 2.75 and −3.5 are exact in binary (2 + 1/2 + 1/4 and −(3 + 1/2)), so this program prints no rounding surprise. 0.1 has no exact binary form.',
     ],
     experiments: [
       'Example 1: `double half = 0.5;` then `printf("%f\\n", half);` prints `0.500000`. %f always shows 6 digits after the point.',
@@ -298,25 +299,25 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.9', title: 'Characters',
-    summary: 'A char stores a character as its numeric code: %c prints the character and %d prints the code.',
+    summary: 'A char stores a character as its numeric code. %c prints the character; %d prints the code.',
     prerequisites: ['m3-vars.8'],
     intro: [
-      'A `char` holds one character: a letter, a digit or a punctuation mark. A **character constant** is written in single quotes: `\'A\'`, `\'7\'`, `\'?\'`. Double quotes, `"A"`, make a string instead, which is a different thing (m3-strings).',
-      'Inside the computer a character is a small number, its **character code**. In ASCII, `\'A\'` is 65, `\'B\'` is 66, `\'a\'` is 97, and the digit `\'7\'` is 55, not 7. A char variable stores that number in 1 byte.',
+      'A char holds one character: a letter, a digit or a punctuation mark. A **character constant** is written in single quotes: `\'A\'`, `\'7\'`, `\'?\'`. Double quotes, `"A"`, make a string instead, which is a different thing (m3-strings).',
+      '**A character is a small number.** That number is its **character code**. In **ASCII**, `\'A\'` is 65, `\'B\'` is 66, `\'a\'` is 97, and the digit `\'7\'` is 55, not 7. A char variable stores that number in 1 byte.',
       'printf decides how to show it: `%c` prints the character, `%d` prints its code. Same box, two views.',
     ],
     terms: [
       { term: 'char', meaning: 'The 1-byte type that holds one character code.' },
       { term: 'Character constant', meaning: 'A character in single quotes, such as \'A\'. Its value is the character\'s code.' },
-      { term: 'ASCII', meaning: 'The standard table of codes for English letters, digits and symbols (0 to 127).' },
+      { term: 'ASCII', meaning: 'The standard code table for English letters, digits and symbols (0 to 127).' },
       { term: 'Character code', meaning: 'The number that stands for a character: \'A\' is 65 in ASCII.' },
     ],
     lab: { id: 'text', caption: 'Delete the text in the box and type a few letters and digits. Read the "char" and "decimal" columns: the decimal number is exactly what a char variable stores. You can ignore the other columns for now.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    char letter = 'A';\n    char digit = '7';\n    printf("letter: %c\\n", letter);\n    printf("code: %d\\n", letter);\n    printf("digit: %c\\n", digit);\n    printf("code: %d\\n", digit);\n    return 0;\n}\n`, note: 'The output shell prints each variable twice: %c shows the character, %d shows the number stored in the byte. The new idea is that a char is a number: letter holds 65 and digit holds 55, the ASCII code of the character 7.' },
     internals: [
-      'A char is 1 byte. On x86-64 Linux with gcc, plain char is signed (−128 to 127); on 64-bit ARM Linux it is unsigned (0 to 255). ASCII codes 0 to 127 fit either way.',
-      '\'A\' and 65 are the same value to the compiler: char letter = 65; stores exactly the same byte as char letter = \'A\';.',
-      'A char given to printf is converted to int, which is why %d can print its code.',
+      '**Store.** A char is 1 byte. On x86-64 Linux with gcc, plain char is signed (−128 to 127); on 64-bit ARM Linux it is unsigned (0 to 255). ASCII codes 0 to 127 fit either way.',
+      '**Same value.** To the compiler, \'A\' and 65 are the same: char letter = 65; stores exactly the same byte as char letter = \'A\';.',
+      '**Print.** A char given to printf is converted to int, which is why %d can print its code.',
     ],
     experiments: [
       'Example 1: `char c = \'B\';` then `printf("%c %d\\n", c, c);` prints `B 66`. The same variable, printed as a character and as a number.',
@@ -335,24 +336,24 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.10', title: 'Constants',
-    summary: 'Literals are fixed values in the code, and const makes a named variable read-only.',
+    summary: 'A literal is a fixed value written in the code. const makes a named variable read-only.',
     prerequisites: ['m3-vars.9'],
     intro: [
-      'A **constant** is a value that does not change while the program runs. You have used **literal** constants already: `3`, `2.75` and `\'A\'` are values written directly in the code.',
-      'Writing `const` before the type makes a variable **read-only**: `const int max_lives = 5;`. It must get its value in the declaration, and any later line that assigns to it is a compile error.',
-      'Give a fixed value a name when it has a meaning: `const int days_per_week = 7;` explains itself, and if the value ever needs to change you edit one line.',
+      'A **constant** is a value that does not change while the program runs. You have used **literal** constants already: `3`, `2.75` and `\'A\'` are values written straight into the code.',
+      'Put const before the type and the variable becomes **read-only**: `const int max_lives = 5;`. It must get its value in the declaration. **Any later assignment to it is a compile error.**',
+      'Name a fixed value when it has a meaning. `const int days_per_week = 7;` explains itself, and if the value ever changes you edit one line.',
     ],
     terms: [
       { term: 'Constant', meaning: 'A value that does not change while the program runs.' },
       { term: 'Literal', meaning: 'A value written directly in the code: 42, 2.75, \'A\'.' },
       { term: 'const', meaning: 'A qualifier: the variable cannot be assigned after its initialization.' },
-      { term: 'Read-only', meaning: 'Can be read but not changed.' },
+      { term: 'Read-only', meaning: 'Can be read, never changed.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    const int max_lives = 5;    // read-only after this line\n    int lives = 3;\n    printf("lives: %d\\n", lives);\n    printf("max: %d\\n", max_lives);\n    lives = max_lives;          // reading a const is fine\n    printf("lives: %d\\n", lives);\n    return 0;\n}\n`, note: 'The printf lines are the output shell. The new idea is const: max_lives is initialized once and then only read. Copying it into lives is allowed, because that changes lives, not max_lives.' },
     internals: [
-      'const is checked by the compiler. max_lives = 6; is rejected with "error: assignment of read-only variable \'max_lives\'". Nothing extra runs when the program runs.',
-      'A const local variable still has its own place in memory, like any variable (unless the optimizer removes it). The compiler only refuses assignments to it.',
-      'Another way to name a constant is #define MAX_LIVES 5. That is not a variable: the preprocessor (the same step that handles #include) replaces the name with the text 5 before compiling.',
+      '**Preprocess.** Another way to name a constant is #define MAX_LIVES 5. That is not a variable: the preprocessor (the same step that handles #include) replaces the name with the text 5 before compiling.',
+      '**Compile.** const is checked by the compiler. max_lives = 6; is rejected with "error: assignment of read-only variable \'max_lives\'". Nothing extra runs when the program runs.',
+      '**Memory.** A const local variable still has its own place in memory, like any variable (unless the optimizer removes it). The compiler only refuses assignments to it.',
     ],
     experiments: [
       'Example 1: `const int days = 7;` then `printf("%d\\n", days);` prints `7`. Reading a const works like reading any variable.',
@@ -371,24 +372,24 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.11', title: 'Variables in memory',
-    summary: 'Each variable occupies a run of bytes whose count comes from its type and whose bits encode its value.',
+    summary: 'Each variable occupies a run of bytes. The type sets how many; the bits in them encode the value.',
     prerequisites: ['m3-vars.10', 'm1-bits'],
     intro: [
-      'Memory is a long row of **bytes** (8 bits each), and every byte has a number called its **address**. A variable occupies one or more neighbouring bytes; its address is the address of its first byte.',
-      'The type decides how many bytes: on x86-64 Linux with gcc a char uses 1, an int 4 and a double 8. The value is stored as a bit pattern across those bytes. The int 300 is 1 × 256 + 44, so its bytes are 44, 1, 0, 0 (in hexadecimal 2C 01 00 00). x86-64 stores the lowest byte first: this is called **little-endian**.',
-      'Changing a variable rewrites its bytes in place. The address stays the same; only the bit pattern changes.',
+      'Memory is a long street of numbered houses. Each house is one **byte** (8 bits), and its house number is its **address**. A variable occupies one or more neighbouring bytes; its address is the address of its first byte. A running function keeps its local variables together in its **stack frame**.',
+      'The type sets how many bytes: on x86-64 Linux with gcc a char uses 1, an int 4 and a double 8. The value is stored as a bit pattern across those bytes. The int 300 is 1 × 256 + 44, so its bytes are 44, 1, 0, 0 (in hexadecimal 2C 01 00 00). x86-64 stores the lowest byte first. That order is called **little-endian**.',
+      '**Changing a variable rewrites its bytes in place.** The address stays the same; only the bit pattern changes.',
     ],
     terms: [
-      { term: 'Byte', meaning: '8 bits, the smallest unit of memory that has its own address.' },
+      { term: 'Byte', meaning: '8 bits, the smallest unit of memory with its own address.' },
       { term: 'Address', meaning: 'The number of a byte in memory. A variable\'s address is that of its first byte.' },
-      { term: 'Little-endian', meaning: 'Storing the lowest byte of a value at the lowest address, as x86-64 does.' },
+      { term: 'Little-endian', meaning: 'The lowest byte of a value goes at the lowest address, as on x86-64.' },
       { term: 'Stack frame', meaning: 'The block of memory a running function uses for its local variables.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    char grade = 'B';           // 1 byte\n    int score = 300;            // 4 bytes: 2C 01 00 00\n    double ratio = 0.5;         // 8 bytes\n    printf("grade: %c\\n", grade);\n    printf("score: %d\\n", score);\n    printf("ratio: %.1f\\n", ratio);\n    score = 301;                // same 4 bytes, new pattern\n    printf("score: %d\\n", score);\n    return 0;\n}\n`, note: 'The printf lines are the usual output shell. Open the Memory tab and step: each variable gets a block of bytes at an address. The addresses are illustrative (a real run uses different ones), but the byte counts are those of x86-64. Watch score\'s first byte change from 2C to 2D when 301 is stored.' },
     internals: [
-      'Local variables live in main\'s stack frame. gcc chooses their positions; it may reorder them or leave unused gap bytes so each one starts at an address that suits its type. On x86-64 a double starts at an address that is a multiple of 8.',
-      'Real addresses change from run to run because Linux places the stack at a random position each time (address space layout randomization, ASLR). That is why this lesson shows byte counts and byte values, not addresses.',
-      '0.5 as a double is the bit pattern 0x3FE0000000000000; stored lowest byte first its 8 bytes are 00 00 00 00 00 00 E0 3F.',
+      '**Place.** Local variables live in main\'s stack frame. gcc chooses their positions. It may reorder them or leave unused gap bytes so each one starts at an address that suits its type: on x86-64 a double starts at a multiple of 8.',
+      '**Encode.** 0.5 as a double is the bit pattern 0x3FE0000000000000. Stored lowest byte first, its 8 bytes are 00 00 00 00 00 00 E0 3F.',
+      '**Randomize.** Real addresses change from run to run because Linux places the stack at a random position each time (address space layout randomization, ASLR). That is why this lesson shows byte counts and byte values, not addresses.',
     ],
     experiments: [
       'Example 1: `char c = \'A\';` occupies 1 byte holding 65 (hex 41). `printf("%d\\n", c);` prints `65`, the number in that byte.',
@@ -407,12 +408,12 @@ export const m3VarsParts: Lesson[] = [
 
   L({
     id: 'm3-vars.12', title: 'Measure with sizeof',
-    summary: 'sizeof gives the size in bytes of a type or variable, as a size_t printed with %zu.',
+    summary: 'sizeof gives the size in bytes of a type or a variable. The result is a size_t, printed with %zu.',
     prerequisites: ['m3-vars.11'],
     intro: [
-      '`sizeof` is an **operator** that gives the size in bytes of a type or a variable. `sizeof(int)` is 4 on x86-64 Linux with gcc. For a variable you can write `sizeof(score)` or `sizeof score`; for a type the parentheses are required.',
-      'The result has type `size_t`, an unsigned integer type for sizes. printf prints a size_t with `%zu`.',
-      'sizeof is worked out by the compiler from the type. It does not read the variable\'s value, so `sizeof(score)` is 4 whether score holds 0 or 2000000000.',
+      'sizeof is a ruler for boxes. It is an **operator** that gives the size in bytes of a type or a variable: `sizeof(int)` is 4 on x86-64 Linux with gcc. For a variable you can write `sizeof(score)` or `sizeof score`. **For a type the parentheses are required.**',
+      'The result has type size_t, an unsigned integer type for sizes. printf prints a size_t with `%zu`.',
+      'The compiler works sizeof out from the type alone. It never reads the value, so `sizeof(score)` is 4 whether score holds 0 or 2000000000.',
     ],
     terms: [
       { term: 'Operator', meaning: 'A symbol or keyword that computes a value, such as +, = or sizeof.' },
@@ -422,9 +423,9 @@ export const m3VarsParts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int score = 300;\n    double ratio = 0.5;\n    printf("char: %zu\\n", sizeof(char));\n    printf("int: %zu\\n", sizeof(int));\n    printf("long: %zu\\n", sizeof(long));\n    printf("score: %zu\\n", sizeof(score));\n    printf("ratio: %zu\\n", sizeof(ratio));\n    return 0;\n}\n`, note: 'The output shell uses %zu, the specifier for a sizeof result. The new idea is sizeof itself: three lines measure types, two measure variables. The sizes match the byte counts you saw in the Memory tab in m3-vars.11.' },
     internals: [
-      'sizeof(char) is 1 by definition in C. Every other size is counted in units of char.',
-      'On x86-64 Linux with gcc: short 2, int 4, long 8, long long 8, float 4, double 8, long double 16 (an 80-bit value plus padding bytes).',
-      'Because sizeof is worked out by the compiler, its operand is not evaluated (variable-length arrays, met much later, are the one exception): sizeof(n = 7) gives 4 and leaves n unchanged.',
+      '**Unit.** sizeof(char) is 1 by definition in C. Every other size is counted in units of char.',
+      '**Sizes.** On x86-64 Linux with gcc: short 2, int 4, long 8, long long 8, float 4, double 8, long double 16 (an 80-bit value plus padding bytes).',
+      '**Compile time.** sizeof is worked out by the compiler, so its operand is not evaluated (variable-length arrays, met much later, are the one exception). sizeof(n = 7) gives 4 and leaves n unchanged.',
     ],
     experiments: [
       'Example 1: `printf("%zu\\n", sizeof(short));` prints `2` on x86-64 Linux with gcc.',

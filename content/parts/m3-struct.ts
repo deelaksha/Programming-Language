@@ -8,18 +8,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-struct.1', title: 'Define a structure',
-    summary: 'A structure type groups named members of different types into one object.',
+    summary: 'A structure type groups named members, possibly of different types, into one object.',
     prerequisites: ['m3-arrays', 'm3-callstack'],
     intro: [
-      'An array holds many values of ONE type. A **structure** groups several values of possibly DIFFERENT types under one name, for example the name, received count and sent count of a network port.',
-      '`struct packet_stats { char name[8]; int rx; int tx; };` defines a new type called `struct packet_stats`. Each line inside the braces declares a **member**. The definition creates no variable and uses no memory; it describes a shape. Note the semicolon after the closing brace.',
-      'A variable of the new type is declared like any other: `struct packet_stats eth0 = { "eth0", 10, 4 };`. The values in the braces initialize the members in the order they were declared. Members you leave out of the list are set to zero.',
+      'An array holds many values of ONE type. A **structure** groups several values of possibly DIFFERENT types under one name. Think of a form with labelled boxes: a port\'s name, its received count, its sent count.',
+      '`struct packet_stats { char name[8]; int rx; int tx; };` defines a new type, `struct packet_stats`. The word after struct, packet_stats, is the structure tag. Each line inside the braces declares a **member**. **A struct definition is a blueprint: it creates no variable and uses no memory.** Note the semicolon after the closing brace.',
+      'Declare a variable of the new type like any other: `struct packet_stats eth0 = { "eth0", 10, 4 };`. The values fill the members in declaration order. Members left out of the list are set to zero.',
+      'A designated initializer names the members instead: `{ .name = "eth1", .tx = 2 }`. Order no longer matters, and rx, not named, becomes 0.',
     ],
     terms: [
       { term: 'Structure (struct)', meaning: 'A type made of named members, which may have different types.' },
       { term: 'Member (field)', meaning: 'One named part of a structure, such as rx.' },
       { term: 'Structure tag', meaning: 'The name after struct (packet_stats). The full type name is struct packet_stats.' },
-      { term: 'Designated initializer', meaning: 'An initializer that names the member: { .rx = 10 }. Members not named become 0.' },
+      { term: 'Designated initializer', meaning: 'Names the member it sets: { .rx = 10 }. Members not named become 0.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -39,14 +40,14 @@ int main(void) {
 }
 `, note: 'The definition at the top only describes the shape; eth0 and eth1 are two separate objects with that shape. eth0 is initialized in member order; eth1 names its members, and rx, which is not named, becomes 0. eth0.name reads one member (the dot is explained in the next part).' },
     internals: [
-      'The members are stored in memory in the order they are declared: name (8 bytes), then rx (4), then tx (4). With gcc on x86-64 no gaps are needed here, so sizeof(struct packet_stats) is 16.',
-      'A structure type exists only for the compiler. The machine code knows each member as an offset from the start of the object: in this struct, rx starts 8 bytes in and tx 12 bytes in.',
-      'Writing struct each time is required in C. m3-typedef showed how typedef gives the type a one-word name, as in typedef struct { ... } mac_addr_t;.',
+      '**Layout.** Members are stored in declaration order: name (8 bytes), then rx (4), then tx (4). With gcc on x86-64 no gaps are needed here, so sizeof(struct packet_stats) is 16.',
+      '**Offsets.** A structure type exists only for the compiler. The machine code knows each member as an offset from the start of the object: rx starts 8 bytes in, tx 12 bytes in.',
+      '**Naming.** In C you must write struct every time. m3-typedef showed how typedef gives the type a one-word name, as in typedef struct { ... } mac_addr_t;.',
     ],
     experiments: [
-      'Example 1: `struct point { int x; int y; };` then `struct point p = { 3, 4 };` gives p.x the value 3 and p.y the value 4: values go to members in declaration order.',
-      'Example 2: `struct point q = { .y = 9 };` sets q.y to 9 and q.x to 0. A designated initializer names the member, and anything not named is zero.',
-      'Example 3: `struct point;` followed by a variable is not enough: a struct type needs its member list before you can make variables of it. Without the definition gcc reports "storage size of \'p\' isn\'t known".',
+      'Example 1: `struct point { int x; int y; };` then `struct point p = { 3, 4 };` gives p.x the value 3 and p.y the value 4. Values go to members in declaration order.',
+      'Example 2: `struct point q = { .y = 9 };` sets q.y to 9 and q.x to 0. The designated initializer names y; anything not named is zero.',
+      'Example 3: `struct point;` followed by a variable is not enough. A struct type needs its member list before you can make variables of it. Without the definition gcc reports "storage size of \'p\' isn\'t known".',
     ],
     debug: { brief: 'eth0 received 10 packets and sent 4, but the program prints `eth0 rx=4 tx=10`.', code: `#include <stdio.h>
 
@@ -73,12 +74,12 @@ int main(void) {
 
   L({
     id: 'm3-struct.2', title: 'Member access',
-    summary: 'The dot operator reads and writes one member, and a whole structure is copied by = and by function calls.',
+    summary: 'The dot operator reads and writes one member. = and function calls copy a whole structure.',
     prerequisites: ['m3-struct.1'],
     intro: [
-      'The **dot operator** selects one member: `eth0.rx` is the rx member of eth0. It can be read like any int, and assigned: `eth0.tx = 5;` changes only tx.',
-      'A whole structure can be copied with `=`: `saved = eth0;` copies every member, arrays inside it included. Afterwards the two are independent; changing eth0 does not change saved.',
-      'A structure is passed to a function **by value**: the parameter is a copy, like an int parameter (m3-functions). Changes the function makes to its copy are lost unless it **returns** the structure and the caller stores the result.',
+      'The **dot operator** selects one member: `eth0.rx` is the rx member of eth0. Read it like any int, or assign to it: `eth0.tx = 5;` changes only tx.',
+      'Structure assignment copies the whole thing: `saved = eth0;` copies every member, arrays inside included. Afterwards the two are independent. Changing eth0 does not change saved.',
+      'C uses pass by value for structures too: the parameter is a copy, like an int parameter (m3-functions). The function works on a photocopy. **Changes to the copy are lost unless the function returns the structure and the caller stores it.**',
     ],
     terms: [
       { term: 'Dot operator (.)', meaning: 'Selects a member of a structure object: eth0.rx.' },
@@ -107,14 +108,15 @@ int main(void) {
 }
 `, note: 'Watch three copies. saved is a copy made before tx changed, so it still shows 10 and 4. The first bump(eth0) changes only its own copy c, and the result is thrown away, so eth0.rx stays 10. eth0 = bump(eth0); stores the returned copy, so rx becomes 11.' },
     internals: [
-      'eth0.rx compiles to a read at a fixed offset from the start of eth0; the compiler knows the offset from the struct definition. There is no lookup by name while the program runs.',
-      'Copying a structure is a plain copy of its bytes. For a small struct gcc emits a few mov instructions; for a large one it may call memcpy. Passing and returning a struct copy it the same way, so very large structs are costly to pass by value.',
-      'C has no == or != for structures: `if (a == b)` is a compile error ("invalid operands to binary =="). Compare the members one by one.',
+      '**Access.** eth0.rx compiles to a read at a fixed offset from the start of eth0. The compiler knows the offset from the struct definition. There is no lookup by name at run time.',
+      '**Copy.** Copying a structure is a plain copy of its bytes. For a small struct gcc emits a few mov instructions; for a large one it may call memcpy.',
+      '**Call and return.** Passing and returning a struct copy it the same way, so very large structs are costly to pass by value.',
+      '**No compare.** C has no == or != for structures: `if (a == b)` is a compile error ("invalid operands to binary =="). Compare the members one by one.',
     ],
     experiments: [
       'Example 1: `struct counter c = { 1, 2 }; c.tx = c.tx + 10;` leaves c.rx at 1 and c.tx at 12. The dot picks one member; the other is untouched.',
-      'Example 2: `struct counter a = { 1, 2 }; struct counter b = a; a.rx = 9;` then `printf("%d\\n", b.rx);` prints `1`. b received a copy; it is a separate object.',
-      'Example 3: `void reset(struct counter c) { c.rx = 0; }` called as `reset(eth0);` leaves eth0.rx unchanged: reset only zeroed its own copy. Returning the struct (`eth0 = reset2(eth0);`) is one way to keep the change.',
+      'Example 2: `struct counter a = { 1, 2 }; struct counter b = a; a.rx = 9;` then `printf("%d\\n", b.rx);` prints `1`. b received a copy. It is a separate object.',
+      'Example 3: `void reset(struct counter c) { c.rx = 0; }` called as `reset(eth0);` leaves eth0.rx unchanged. reset only zeroed its own copy. Returning the struct (`eth0 = reset2(eth0);`) is one way to keep the change.',
     ],
     debug: { brief: 'The program should print `rx=11`, but it prints `rx=10`.', code: `#include <stdio.h>
 
@@ -143,12 +145,13 @@ int main(void) {
 
   L({
     id: 'm3-struct.3', title: 'Alignment',
-    summary: 'Each member must start at a multiple of its alignment, so the compiler adds padding and the member order changes sizeof.',
+    summary: 'Each member must start at a multiple of its alignment. The compiler adds padding to make that true, so member order changes sizeof.',
     prerequisites: ['m3-struct.2'],
     intro: [
-      'Every type has an **alignment**: the number its address must be a multiple of. With gcc on x86-64 a char can start anywhere (alignment 1), an int at a multiple of 4, and a double at a multiple of 8. `_Alignof(type)` reports it. The processor reads aligned data in one step.',
-      'Inside a structure the compiler keeps every member aligned by inserting unused **padding** bytes. In `struct padded { char a; double b; char c; };`, a takes 1 byte, then 7 padding bytes so b starts at offset 8, then c at offset 16. The struct then gets **tail padding** to 24 bytes, so that in an array the next element\'s b is aligned too.',
-      'The same three members ordered largest first, `struct reordered { double b; char a; char c; };`, need only 6 tail padding bytes: 16 bytes in total. Member order is your choice, and it decides how much memory is wasted.',
+      'Every type has an **alignment**: the number its address must be a multiple of. With gcc on x86-64 a char can start anywhere (alignment 1), an int at a multiple of 4, a double at a multiple of 8. `_Alignof(type)` reports it. The processor reads aligned data in one step.',
+      'Inside a structure the compiler keeps every member aligned by inserting unused **padding** bytes. Think of parking spaces that only start at certain marks. In `struct padded { char a; double b; char c; };`, a takes 1 byte, then 7 padding bytes so b starts at offset 8. c sits at offset 16.',
+      'Then comes **tail padding**, up to 24 bytes, so the next element\'s b is aligned too when the struct sits in an array. **sizeof a struct is always a multiple of its largest member alignment.**',
+      'Order largest first, `struct reordered { double b; char a; char c; };`, and only 6 tail padding bytes remain: 16 bytes in total. Member order is your choice, and it decides how much memory is wasted.',
     ],
     terms: [
       { term: 'Alignment', meaning: 'The number a type\'s address must be a multiple of (double: 8 with gcc on x86-64).' },
@@ -174,13 +177,15 @@ int main(void) {
 }
 `, note: 'Both structs hold the same three members, 10 bytes of data. padded is 24 bytes (1 + 7 padding + 8 + 1 + 7 tail padding); reordered is 16 (8 + 1 + 1 + 6 tail padding). The padding is invisible to member access: p.a, p.b and p.c read normally.' },
     internals: [
-      'The compiler places members in declaration order; C does not let it reorder them. For each member it rounds the offset up to that member\'s alignment, and at the end it rounds the total size up to the largest alignment of any member.',
-      'Padding bytes belong to the struct but to no member. Their contents are unspecified, which is one reason C has no == for structs and comparing two structs byte by byte can fail even when every member is equal.',
-      'Details (optional): offsetof(type, member) from <stddef.h> gives a member\'s offset. With gcc on x86-64, offsetof(struct padded, b) is 8 and offsetof(struct padded, c) is 16. Packed layouts without padding, used for wire formats, come in Module 7.',
+      '**Place.** The compiler places members in declaration order. C does not let it reorder them.',
+      '**Align.** For each member it rounds the offset up to that member\'s alignment, filling the gap with padding.',
+      '**Round up.** At the end it rounds the total size up to the largest alignment of any member: that is the tail padding.',
+      '**Leftover bytes.** Padding bytes belong to the struct but to no member. Their contents are unspecified, which is one reason C has no == for structs, and comparing two structs byte by byte can fail even when every member is equal.',
+      '**Measure.** offsetof(type, member) from <stddef.h> gives a member\'s offset. With gcc on x86-64, offsetof(struct padded, b) is 8 and offsetof(struct padded, c) is 16. Packed layouts without padding, used for wire formats, come in Module 7.',
     ],
     experiments: [
       'Example 1: `struct s1 { char c; int i; };` is 8 bytes with gcc on x86-64: c at offset 0, 3 padding bytes, i at offset 4.',
-      'Example 2: `struct s3 { int i; char c; };` is also 8 bytes: i at 0, c at 4, then 3 bytes of tail padding so an array of s3 keeps every i 4-aligned.',
+      'Example 2: `struct s3 { int i; char c; };` is also 8 bytes: i at 0, c at 4, then 3 bytes of tail padding. An array of s3 keeps every i 4-aligned.',
       'Example 3: `struct s2 { char a; short s; int i; };` is 8 bytes: a at 0, 1 padding byte, s at 2, i at 4. An array of three is 24 bytes.',
     ],
     debug: { brief: 'A programmer estimates that 1000 records take 10000 bytes (1 + 8 + 1 bytes each), but the program reports 24000. Which is right, and how can it be reduced?', code: `#include <stdio.h>

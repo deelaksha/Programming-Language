@@ -9,12 +9,12 @@ const c = String.raw; // C source below is written exactly as the learner sees i
 export const parts: Lesson[] = [
   L({
     id: 'm3-strings.1', title: 'Character array',
-    summary: 'Text in C is stored as an array of char, one character code per element.',
+    summary: 'C stores text in an array of char, one character code per element.',
     prerequisites: ['m3-arrays', 'm1-text'],
     intro: [
-      'C has no special type for text. Text is kept in a **character array**: an array of `char`, one character per element. `char name[4] = {\'e\', \'t\', \'h\', \'0\'};` makes four boxes side by side holding e, t, h and 0.',
-      'Each element is a small number: the character\'s code (m1-text). `\'e\'` is 101 and the digit `\'0\'` is 48. printf shows the same byte as a letter with `%c` and as a number with `%d`.',
-      'It is an ordinary array: elements are numbered from 0, you read and change them with `name[i]`, and a for loop can visit them one by one.',
+      'C has no special type for text. Text lives in a **character array**: an array of **char**, one character per box. `char name[4] = {\'e\', \'t\', \'h\', \'0\'};` makes four boxes side by side holding e, t, h and 0.',
+      'Each box holds a small number, the character\'s code (m1-text). A **character constant** in single quotes is that number: `\'e\'` is 101 and the digit `\'0\'` is 48. **A char is a number; the letter is only how printf shows it.** `%c` shows the byte as a letter, `%d` as a number.',
+      'Otherwise it is an ordinary array. Elements are numbered from 0, `name[i]` reads or changes one, and a for loop visits them in turn.',
     ],
     terms: [
       { term: 'char', meaning: 'The C type for one byte, used to hold one character code.' },
@@ -35,15 +35,16 @@ int main(void) {
 }
 `, note: 'The printf inside the loop prints each element twice: %c shows it as a character and %d shows the number actually stored. Step the loop and watch i move through 0 to 3. The digit \'0\' is stored as 48, not 0. The last line shows that an element can be replaced like any array element.' },
     internals: [
-      'A char is exactly one byte, so char name[4] uses 4 bytes in a row in main\'s stack frame. name[0] is the first byte, name[3] the last.',
-      'A character constant such as \'e\' has type int in C; storing it into a char keeps its code, 101. Nothing records that the byte "is a letter": %c and %d are two ways printf can show the same number.',
+      '**Compile.** A character constant such as \'e\' has type int in C. Storing it into a char keeps its code, 101.',
+      '**Store.** A char is exactly one byte, so char name[4] is 4 bytes in a row in main\'s stack frame. name[0] is the first byte, name[3] the last. Nothing records that a byte "is a letter".',
+      '**Print.** %c and %d are two ways printf can show the same number.',
       'Details (optional): gcc on x86-64 Linux treats plain char as signed (-128 to 127). Plain ASCII text uses only 0 to 127, so this makes no difference here.',
     ],
     experiments: [
       'Example 1: `char v[3] = {\'a\', \'b\', \'c\'};` then `printf("%c\\n", v[1]);` prints `b`. Index 1 is the second element.',
-      'Example 2: `char ch = \'A\';` then `printf("%c %d\\n", ch, ch);` prints `A 65`. The same byte, shown as a character and as its code.',
-      'Example 3: `char d = \'7\';` then `printf("%d\\n", d - \'0\');` prints `7`. The digit characters \'0\' to \'9\' have consecutive codes (48 to 57), so subtracting \'0\' gives the digit\'s value.',
-      'Change the loop to print only `%c` with no newline, then print one `\\n` after the loop: the four characters appear together as eth0.',
+      'Example 2: `char ch = \'A\';` then `printf("%c %d\\n", ch, ch);` prints `A 65`. One byte, shown as a character and as its code.',
+      'Example 3: `char d = \'7\';` then `printf("%d\\n", d - \'0\');` prints `7`. The digits \'0\' to \'9\' have consecutive codes (48 to 57), so subtracting \'0\' gives the digit\'s value.',
+      'Change the loop to print only `%c` with no newline, then print one `\\n` after the loop. The four characters appear together: eth0.',
     ],
     debug: { brief: 'The program should print `cat`, but it prints `9997116`.', code: c`#include <stdio.h>
 
@@ -71,9 +72,9 @@ printf("%d\n", ch);`, options: ['65', 'A', '\'A\'', '0'], answer: 0, explain: '%
     summary: 'A C string is a char array whose text ends with the byte 0, the null terminator.',
     prerequisites: ['m3-strings.1'],
     intro: [
-      'An array does not record how much of it is text. C marks the end with a special byte: `\'\\0\'`, the byte with value 0, called the **null terminator**. A **string** is a run of characters followed by \\0.',
-      'A **string literal** in double quotes adds the terminator for you. `char ifname[] = "eth0";` creates a 5-byte array: e, t, h, 0 and \\0. With empty brackets the compiler counts the bytes, so `sizeof ifname` is 5.',
-      '`printf("%s", ifname)` prints characters one by one until it reaches \\0. Store \\0 earlier in the array and the string ends there, even though the array keeps its size.',
+      'An array does not record how much of it is text. C marks the end with a stop sign: `\'\\0\'`, the byte with value 0, called the **null terminator**. **A string is characters followed by \\0.**',
+      'A **string literal** in double quotes adds the terminator for you. `char ifname[] = "eth0";` makes a 5-byte array: e, t, h, 0 and \\0. With empty brackets the compiler counts the bytes, so `sizeof ifname` is 5.',
+      '`printf("%s", ifname)` prints one character after another until it reaches \\0. Store \\0 earlier and the string ends there. The array keeps its size.',
     ],
     terms: [
       { term: 'Null terminator', meaning: 'The byte 0, written \'\\0\', that marks the end of a C string.' },
@@ -95,15 +96,15 @@ int main(void) {
 }
 `, note: '%s prints the text up to the terminator; %zu prints a sizeof result (m3-vars.12). Watch the Memory panel: ifname has 5 bytes and the last one is 0. After ifname[2] = \'\\0\' the string reads "et", but sizeof still says 5.' },
     internals: [
-      '\'\\0\' is the byte with value 0. It is not the digit \'0\', whose code is 48. Every byte after the first \\0 is ignored by %s, even if it still holds letters: after ifname[2] = \'\\0\', the bytes \'1\' and \\0 are still in the array.',
-      'sizeof is worked out by the compiler from the array\'s declared size. Writing a \\0 changes the contents, never the size.',
-      'printf("%s") has no idea how big the array is. It keeps reading bytes until it meets a 0. An array with no terminator makes it read past the end, which is undefined behavior.',
+      '**Compile.** The compiler sizes the array from the literal, terminator included, and sizeof is fixed then. Writing a \\0 later changes the contents, never the size.',
+      '**Store.** \'\\0\' is the byte with value 0. It is not the digit \'0\', whose code is 48.',
+      '**Print.** printf("%s") does not know how big the array is. It reads bytes until it meets a 0, and ignores everything after it: after ifname[2] = \'\\0\', the bytes \'1\' and \\0 are still in the array, unseen. With no terminator at all, it reads past the end: undefined behavior.',
     ],
     experiments: [
-      'Example 1: `char s[] = "abc";` then `printf("%zu\\n", sizeof s);` prints `4`: three letters plus the terminator.',
+      'Example 1: `char s[] = "abc";` then `printf("%zu\\n", sizeof s);` prints `4`. Three letters plus the terminator.',
       'Example 2: `char s[] = "eth0";` then `s[3] = \'\\0\';` then `printf("%s\\n", s);` prints `eth`. The terminator now sits where the 0 was.',
       'Example 3: `printf("%d %d\\n", \'\\0\', \'0\');` prints `0 48`. The terminator is the value 0; the digit character 0 has code 48.',
-      'Declare `char s[10] = "hi";` and print `sizeof s`: 10. Bytes after the initializer are filled with 0, so s is still a valid string.',
+      'Declare `char s[10] = "hi";` and print `sizeof s`: 10. The bytes after the initializer are filled with 0, so s is still a valid string.',
     ],
     debug: { brief: 'This prints `eth0` on one machine, but the program is wrong: printf may print extra junk, and the simulator warns. Why?', code: c`#include <stdio.h>
 
@@ -127,12 +128,12 @@ printf("%s\n", s);`, options: ['eth', 'eth0', 'et', 'eth\\0'], answer: 0, explai
 
   L({
     id: 'm3-strings.3', title: 'Measure length',
-    summary: 'The length of a string is found by counting characters until the \\0: that is what strlen does.',
+    summary: 'A string\'s length is found by counting characters up to the \\0. That is what strlen does.',
     prerequisites: ['m3-strings.2'],
     intro: [
-      'The **length** of a string is the number of characters before the \\0. Nothing stores it: the only way to know is to walk the array from index 0 and count until the terminator.',
-      'You can write that loop yourself. `int my_strlen(const char s[])` takes the array (`const` promises the function will not change it), starts n at 0 and adds 1 while `s[n] != \'\\0\'`. When the loop stops, n is the length.',
-      'The standard library already has this function: `strlen`, from `<string.h>`. It returns a `size_t`, printed with `%zu`. Length and size are different: strlen("eth0") is 4, but the array holding it is 5 bytes.',
+      'The **length** of a string is the number of characters before the \\0. Nothing stores it. You find it by walking the array from index 0 and counting until you hit the terminator.',
+      'You can write that walk yourself. `int my_strlen(const char s[])` takes the array; `const` promises the function will not change it. It starts n at 0 and adds 1 while `s[n] != \'\\0\'`. When the loop stops, n is the length.',
+      'The standard library already has it: **strlen**, from `<string.h>`. It returns a `size_t`, printed with `%zu`. **Length is not size:** strlen("eth0") is 4, but the array holding it is 5 bytes.',
     ],
     terms: [
       { term: 'Length', meaning: 'The number of characters before the \\0. The terminator is not counted.' },
@@ -162,14 +163,14 @@ int main(void) {
 }
 `, note: 'Step into my_strlen and watch n count up while s[n] is compared with \'\\0\'. my_strlen and strlen agree (4); sizeof says 5 because it counts the terminator\'s byte too. After ifname[2] = \'\\0\' the length drops to 2.' },
     internals: [
-      'An array passed to a function is not copied: s refers to the caller\'s own ifname. That is why the second call sees the \\0 that main stored at index 2.',
-      'strlen must look at every byte up to the terminator, so its time grows with the length of the string. Code that calls strlen inside a loop over the same string repeats that work every time.',
+      '**Pass.** An array passed to a function is not copied: s refers to the caller\'s own ifname. That is why the second call sees the \\0 that main stored at index 2.',
+      '**Walk.** strlen must look at every byte up to the terminator, so its time grows with the string\'s length. Calling strlen inside a loop over the same string repeats that walk every pass.',
       'Details (optional): glibc\'s strlen gives the same answer as my_strlen, but on x86-64 it is hand-written assembly that tests 16 or more bytes per step with SIMD instructions. The generic C version is string/strlen.c in the glibc source.',
     ],
     experiments: [
-      'Example 1: `char s[] = "ab\\0cd";` then `printf("%zu %zu\\n", strlen(s), sizeof s);` prints `2 6`. strlen stops at the first \\0; sizeof counts all 5 characters plus the terminator the literal adds.',
+      'Example 1: `char s[] = "ab\\0cd";` then `printf("%zu %zu\\n", strlen(s), sizeof s);` prints `2 6`. strlen stops at the first \\0. sizeof counts all 5 characters plus the terminator the literal adds.',
       'Example 2: `char s[] = "";` then `printf("%zu %zu\\n", strlen(s), sizeof s);` prints `0 1`. An empty string is just the terminator.',
-      'Example 3: for "eth0", my_strlen compares 5 times: s[0] to s[3] are letters (n goes 1, 2, 3, 4), and s[4] is \\0, which ends the loop with n = 4.',
+      'Example 3: for "eth0", my_strlen compares 5 times. s[0] to s[3] are letters (n goes 1, 2, 3, 4); s[4] is \\0 and ends the loop with n = 4.',
     ],
     debug: { brief: 'my_strlen("eth0") should return 4, but it returns 3.', code: c`#include <stdio.h>
 

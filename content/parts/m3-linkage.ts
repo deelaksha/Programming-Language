@@ -8,19 +8,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-linkage.1', title: 'External linkage',
-    summary: 'A global variable or function without static can be used from every file of the program, through a declaration.',
+    summary: 'A global variable or function without static is shared by every file of the program. Other files reach it through a declaration.',
     prerequisites: ['m3-scope'],
     intro: [
-      'A larger program is split into several .c files. Each one is compiled on its own, and then the **linker** joins the results into one program. **Linkage** decides whether the same name used in different files means the same thing.',
-      'A function, or a global variable defined outside every function, without `static`, has **external linkage**: every file of the program can use it by name. A file that uses it needs a **declaration** first. For a function that is its prototype, `int bump(void);`. For a variable it is `extern int counter;`.',
-      'A declaration says "this name exists and has this type". A **definition** creates the thing: `int counter = 10;` reserves the memory, and a function with its body `{ … }` is a definition. This lesson keeps everything in one file and places the definitions at the bottom, so the declarations at the top do the same job they would do in a second file.',
+      'A larger program is split into several .c files. gcc compiles each one on its own. Then the **linker** joins the pieces into one program. **Linkage** decides whether the same name in two files means the same thing.',
+      'A function or global variable without `static` has **external linkage**. It is a public name: every file of the program can use it. A file that uses it needs a **declaration** first. For a function that is the prototype, `int bump(void);`. For a variable it uses the keyword extern: `extern int counter;`.',
+      'A declaration is a promise: "this name exists and has this type". A **definition** keeps the promise. `int counter = 10;` reserves the memory, and a function with its body `{ … }` is a definition. **Declare as often as you like; define once.**',
+      'This lesson keeps everything in one file with the definitions at the bottom. The declarations at the top do the same job they would do in a second file.',
     ],
     terms: [
-      { term: 'Linkage', meaning: 'Whether the same name in different files refers to the same variable or function.' },
+      { term: 'Linkage', meaning: 'Decides whether the same name in different files is the same variable or function.' },
       { term: 'External linkage', meaning: 'The name can be used from every file of the program.' },
       { term: 'Declaration', meaning: 'Announces a name and its type: extern int counter; or int bump(void);' },
-      { term: 'Definition', meaning: 'Creates the variable or function: int counter = 10; or a function with its body.' },
-      { term: 'extern', meaning: 'Declares a variable without defining it: the definition is somewhere else.' },
+      { term: 'Definition', meaning: 'Creates the thing: int counter = 10; or a function with its body.' },
+      { term: 'extern', meaning: 'Declares a variable without defining it. The definition is somewhere else.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -42,13 +43,15 @@ int bump(void) {               // definition: the function with its body
 }
 `, note: 'main uses counter and bump before their definitions appear: the two declarations at the top make that legal. In a two-file program, the bottom part would be its own counter.c and the top part main.c, with exactly the same declarations. Each bump adds 1 to the one shared counter, so it prints counter = 12.' },
     internals: [
-      'When gcc compiles a file that only declares counter, it leaves a reference to the name in the object file. The linker then finds the one file that defines counter and fills in its address. nm shows this: in main.o, `U counter` and `U bump` (undefined here); in counter.o, `D counter` (initialized data) and `T bump` (code).',
-      'Details (optional): functions have external linkage by default, so `extern int bump(void);` means the same as `int bump(void);`. For variables the extern matters: without it, `int counter;` at file scope is a definition, not just a declaration.',
+      '**Compile.** gcc compiles main.c, which only declares counter. It cannot know the address yet, so it leaves a reference to the name in the object file.',
+      '**Record.** nm shows what each object file holds. In main.o: `U counter` and `U bump` (undefined here). In counter.o: `D counter` (initialized data) and `T bump` (code).',
+      '**Link.** The linker matches each `U` to the one file that defines the name and fills in its address.',
+      '**Defaults.** Functions have external linkage by default, so `extern int bump(void);` means the same as `int bump(void);`. For variables the extern matters: without it, `int counter;` at file scope is a definition, not just a declaration.',
     ],
     experiments: [
-      'Example 1: put the top part (with main) in main.c and the bottom part in counter.c, then build with `gcc main.c counter.c -o app`. Running ./app prints `counter = 12`, the same as the one-file version.',
-      'Example 2: delete the line `extern int counter;`. gcc stops at the printf line with "\'counter\' undeclared (first use in this function)", because the definition comes later in the file.',
-      'Example 3: `extern int counter = 10;` at file scope is not a declaration only: the initializer makes it a definition. gcc compiles it but warns "\'counter\' initialized and declared \'extern\'".',
+      'Example 1: put the top part (with main) in main.c and the bottom part in counter.c. Build with `gcc main.c counter.c -o app`. Running ./app prints `counter = 12`, same as the one-file version.',
+      'Example 2: delete the line `extern int counter;`. gcc stops at the printf line with "\'counter\' undeclared (first use in this function)". The definition comes later in the file, too late.',
+      'Example 3: `extern int counter = 10;` at file scope is not just a declaration. The initializer makes it a definition. gcc compiles it but warns "\'counter\' initialized and declared \'extern\'".',
     ],
     debug: { brief: 'This file declares total and uses it, but the program cannot be built: the link fails.', code: `#include <stdio.h>
 
@@ -73,13 +76,13 @@ int main(void) {
     summary: 'static at file scope makes a function or global variable private to its own file.',
     prerequisites: ['m3-linkage.1'],
     intro: [
-      'Not every function in a file is meant for other files. Writing `static` in front of a function or a global variable gives it **internal linkage**: it can be used anywhere in its own file, but no other file can reach it, not even with extern.',
-      'Because the name stays inside its file, two files can each have their own `static int count;` without any clash: they are two separate variables that happen to share a name. Making helpers static keeps a file\'s private details private, and only the functions meant for others keep external linkage.',
-      'This is a different use of `static` from the static local variable in m3-scope. Inside a function, static changes how long a variable lives. At file scope, it changes who can see the name. A local variable has **no linkage** at all: it cannot be named from anywhere outside its block.',
+      'Not every function in a file is meant for other files. `static` in front of a function or global variable gives it **internal linkage**. The name works anywhere in its own file. No other file can reach it, not even with extern. **static at file scope = private to this file.**',
+      'Think of it as a private room. Two files can each have their own `static int count;` with no clash: two separate variables that share a name. Make helpers static, and keep external linkage only for the functions other files need.',
+      'This is a different job from the static local in m3-scope. Inside a function, static changes how long a variable lives. At **file scope**, outside every function, it changes who can see the name. A local variable has **no linkage** at all: nothing outside its block can name it.',
     ],
     terms: [
       { term: 'Internal linkage', meaning: 'The name can be used only within its own file: static at file scope.' },
-      { term: 'No linkage', meaning: 'The name refers only to itself in its own block: local variables.' },
+      { term: 'No linkage', meaning: 'The name can be used only inside its own block: local variables.' },
       { term: 'File scope', meaning: 'Outside every function: visible from that point to the end of the file.' },
     ],
     program: { code: `#include <stdio.h>
@@ -103,13 +106,15 @@ int main(void) {
 }
 `, note: 'Inside this file, static changes nothing you can see: main, next_even and twice all use calls freely. The difference is for other files: they could call next_even, but not twice, and could not reach calls. Each next_even call adds 1 to calls and returns twice that value, so the program prints 2, 4 and calls = 2.' },
     internals: [
-      'The object file still contains the static names, but marked as local symbols, which the linker never matches against other files. nm shows the difference by letter case: `T next_even` (global code) against `t twice` (local code), and `b calls` (local, zero-initialized data in .bss).',
-      'Details (optional): gcc -Wall warns "defined but not used" for a static function that its file never calls. It cannot warn for a non-static one, because another file might call it.',
+      '**Compile.** The object file still contains the static names, but marked as local symbols.',
+      '**Record.** nm shows the difference by letter case: `T next_even` (global code) against `t twice` (local code), and `b calls` (local, zero-initialized data in .bss).',
+      '**Link.** The linker never matches a local symbol against other files. Lowercase names stay in their own file.',
+      '**Warn.** gcc -Wall warns "defined but not used" for a static function its file never calls. It cannot warn for a non-static one: another file might call it.',
     ],
     experiments: [
-      'Example 1: another file writes `extern int calls;` and uses it. The link fails with "undefined reference to `calls\'": the only definition is static, so the linker does not offer it to other files.',
-      'Example 2: a.c has `static int count = 1;` and b.c has `static int count = 2;`. The program links fine, and each file sees its own count: 1 in a.c, 2 in b.c.',
-      'Example 3: remove `static` from twice. The program still prints the same, but now other files can call twice, and another file defining its own function named twice would clash when linking.',
+      'Example 1: another file writes `extern int calls;` and uses it. The link fails with "undefined reference to `calls\'". The only definition is static, so the linker does not offer it to other files.',
+      'Example 2: a.c has `static int count = 1;` and b.c has `static int count = 2;`. The program links fine. Each file sees its own count: 1 in a.c, 2 in b.c.',
+      'Example 3: remove `static` from twice. The program prints the same. But now other files can call twice, and another file with its own function named twice would clash at link time.',
     ],
     debug: { brief: 'This file is linked with helpers.c, which contains `static int calls = 0;` and the functions that update it. The link fails with "undefined reference to `calls\'".', code: `#include <stdio.h>
 
@@ -132,12 +137,12 @@ int main(void) {
 
   L({
     id: 'm3-linkage.3', title: 'One definition',
-    summary: 'A name with external linkage may be declared many times but must be defined exactly once in the whole program.',
+    summary: 'A name with external linkage may be declared many times. It must be defined exactly once in the whole program.',
     prerequisites: ['m3-linkage.2'],
     intro: [
-      'A name with external linkage can be declared as often as needed, typically once in every file that uses it, as long as all the declarations agree on the type. But the whole program must contain **exactly one definition** of it. This is the **one-definition rule**.',
-      'Zero definitions gives the linker error from m3-linkage.1: "undefined reference". Two definitions in one file is a compile error, "redefinition". Two definitions in different files compile fine one by one, and then the linker sees both and reports "multiple definition".',
-      'The usual layout follows from the rule: the definition `int limit = 20;` sits in one .c file, and the declaration `extern int limit;` goes in a **header** (.h) file that every user of limit includes with `#include`.',
+      'A name with external linkage can be declared as often as needed, usually once in each file that uses it. All the declarations must agree on the type. But the whole program holds **exactly one definition**. This is the **one-definition rule**.',
+      'Break it and you get one of three errors. Zero definitions: the linker says "undefined reference". Two in one file: the compiler says "redefinition". Two in different files: each file compiles, then the linker sees both and reports "**multiple definition**".',
+      'The usual layout follows from the rule. The definition `int limit = 20;` sits in one .c file. The declaration `extern int limit;` goes in a **header file** (.h) that every user of limit pulls in with `#include`.',
     ],
     terms: [
       { term: 'One-definition rule', meaning: 'Each variable or function with external linkage is defined exactly once in the whole program.' },
@@ -165,14 +170,15 @@ void report(void) {            // the one definition of report
 }
 `, note: 'Every name is declared twice and defined once, and gcc accepts it without a warning. All the declarations and the definition refer to the same single limit, so the change made in main is what report prints the second time: limit = 20, then limit = 30.' },
     internals: [
-      'The linker builds a table of every external name each object file defines. A second definition of a name already in the table is the "multiple definition" error; a reference with no entry is "undefined reference".',
-      'The linker only matches names, not types. If one file declares `extern long limit;` but limit is defined as an int, the program links, and using it is undefined behaviour. A shared header is what keeps the declarations and the definition in agreement.',
-      'Details (optional): `int limit;` with no initializer at file scope is a **tentative definition**. Within one file, several can be repeated (even next to `int limit = 20;`) and they merge into one definition. Across files, gcc 10 and later (default -fno-common) reports a multiple definition for them.',
+      '**Collect.** The linker builds a table of every external name each object file defines.',
+      '**Check.** A second definition of a name already in the table is "multiple definition". A reference with no entry is "undefined reference".',
+      '**Names only.** The linker matches names, not types. If one file declares `extern long limit;` but limit is defined as an int, the program links, and using it is undefined behaviour. A shared header keeps declarations and definition in agreement.',
+      '**Tentative definitions.** `int limit;` with no initializer at file scope is a **tentative definition**. Within one file, several can repeat (even next to `int limit = 20;`) and they merge into one definition. Across files, gcc 10 and later (default -fno-common) reports a multiple definition for them.',
     ],
     experiments: [
-      'Example 1: add a second line `int limit = 50;` below `int limit = 20;`. gcc stops with "redefinition of \'limit\'": one file, two definitions.',
-      'Example 2: a.c and b.c both contain `int limit = 10;`. Each file compiles, but `gcc a.c b.c` fails at the link: "multiple definition of `limit\'". The fix is `extern int limit;` in one of them.',
-      'Example 3: `int limit;` followed by `int limit = 20;` in one file compiles cleanly. The first line is a tentative definition, and it merges with the real definition into one limit, which holds 20.',
+      'Example 1: add a second line `int limit = 50;` below `int limit = 20;`. gcc stops with "redefinition of \'limit\'". One file, two definitions.',
+      'Example 2: a.c and b.c both contain `int limit = 10;`. Each file compiles, but `gcc a.c b.c` fails at the link: "multiple definition of `limit\'". The fix: `extern int limit;` in one of them.',
+      'Example 3: `int limit;` followed by `int limit = 20;` in one file compiles cleanly. The first line is a tentative definition. It merges with the real one into a single limit, which holds 20.',
     ],
     debug: { brief: 'gcc refuses this file and reports an error on the last line. Run it and read the error.', code: `#include <stdio.h>
 

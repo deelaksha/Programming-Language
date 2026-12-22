@@ -7,24 +7,24 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-scope.1', title: 'Block scope',
-    summary: 'A name declared inside a block can be used only from its declaration to the block\'s closing brace.',
+    summary: 'A name declared inside a block can be used only from its declaration down to that block\'s closing brace.',
     prerequisites: ['m3-callstack'],
     intro: [
       'A **block** is the code between a `{` and its matching `}`: a function body, a loop body, the branches of an if, or a bare pair of braces. The **scope** of a name is the part of the program where that name can be used.',
-      'A variable declared inside a block has **block scope**: it can be used from its declaration down to the closing `}` of that block, and nowhere else. A variable declared in the header of a for loop, as in `for (int i = 0; ...)`, belongs to the loop: it is gone after the loop ends.',
-      'An inner block can declare a variable with the same name as one in an outer block. Inside the inner block the new name **shadows** (hides) the outer one; the two are separate variables. Two different functions can also use the same local name without any clash.',
+      'A variable declared inside a block has **block scope**. Think of a room: the name works from where it is declared down to the closing `}`, and nowhere outside. A variable declared in a for header, as in `for (int i = 0; ...)`, belongs to the loop and is gone after it.',
+      'An inner block can declare a variable with the same name as one outside it. Inside the inner block the new name hides the outer one. That is **shadowing**: two separate variables, one name. Two different functions can also use the same local name without any clash.',
     ],
     terms: [
       { term: 'Block', meaning: 'The statements between a { and its matching }.' },
       { term: 'Scope', meaning: 'The region of code where a name can be used.' },
-      { term: 'Block scope', meaning: 'The scope of a name declared inside a block: up to that block\'s closing }.' },
-      { term: 'Shadowing', meaning: 'An inner declaration with the same name hides the outer one inside the inner block.' },
+      { term: 'Block scope', meaning: 'A name declared inside a block can be used up to that block\'s closing }.' },
+      { term: 'Shadowing', meaning: 'Inside an inner block, a declaration with the same name hides the outer one.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int total = 0;\n    for (int i = 1; i <= 3; i++) {\n        int doubled = i * 2;    // exists only inside the loop body\n        total += doubled;\n    }\n    // i and doubled cannot be used here\n    printf("total=%d\\n", total);\n    {\n        int total = 100;        // a different variable: shadows the outer total\n        printf("inner total=%d\\n", total);\n    }\n    printf("outer total=%d\\n", total);\n    return 0;\n}\n`, note: 'Step through the loop and watch doubled appear in the Variables panel on each pass and vanish when the body ends. The bare { } block declares its own total: inside it, total means the new variable (100); after the closing brace, total means the outer one again (12).' },
     internals: [
-      'Scope is a compile-time idea. When gcc meets a name, it looks for a declaration in the innermost block first, then in each enclosing block in turn. The first match wins, which is how shadowing works.',
-      'Once compiled, names are gone: each variable is just a place in the function\'s stack frame. gcc may reuse the same bytes for variables whose blocks never overlap.',
-      'gcc does not warn about shadowing with -Wall or -Wextra. The extra option -Wshadow does: "declaration of \'total\' shadows a previous local".',
+      '**Look up.** Scope is a compile-time idea. When gcc meets a name, it looks for a declaration in the innermost block first, then in each enclosing block in turn. **The first match wins**, which is how shadowing works.',
+      '**Names vanish.** Once compiled, names are gone: each variable is just a place in the function\'s stack frame. gcc may reuse the same bytes for variables whose blocks never overlap.',
+      '**Warnings.** gcc does not warn about shadowing with -Wall or -Wextra. The extra option -Wshadow does: "declaration of \'total\' shadows a previous local".',
     ],
     experiments: [
       'Example 1: add `printf("%d\\n", i);` below the loop. gcc stops with "\'i\' undeclared": i belongs to the for loop and does not exist after it.',
@@ -42,27 +42,27 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-scope.2', title: 'File scope',
-    summary: 'A variable declared outside every function has file scope: every function below it can use it.',
+    summary: 'A variable declared outside every function has file scope. Every function below it can use it.',
     prerequisites: ['m3-scope.1'],
     intro: [
-      'A variable declared outside every function, at the top level of the file, has **file scope**. It is called a **global** variable. Every function written below its declaration can read and change it.',
-      'That makes a global a way to share one value between functions without passing it as an argument. It is also a risk: any function can change it, so when its value is wrong, every function is a suspect. Prefer parameters and return values; use globals sparingly.',
-      'A global declared without an initializer starts at 0, unlike a local. A local with the same name as a global shadows it inside that function, just like an inner block shadows an outer one.',
+      'A variable declared outside every function, at the top level of the file, has **file scope**. It is a **global variable**. Every function written below its declaration can read and change it.',
+      'A global is a shared whiteboard: functions can share one value without passing it as an argument. It is also a risk. Any function can change it, so when its value is wrong, every function is a suspect. Prefer parameters and return values; use globals sparingly.',
+      '**A global with no initializer starts at 0**, unlike a local. A local with the same name as a global shadows it inside that function, just as an inner block shadows an outer one.',
     ],
     terms: [
-      { term: 'File scope', meaning: 'The scope of a name declared outside every function: from its declaration to the end of the file.' },
+      { term: 'File scope', meaning: 'A name declared outside every function can be used from its declaration to the end of the file.' },
       { term: 'Global variable', meaning: 'A variable with file scope, shared by every function below it.' },
     ],
     program: { code: `#include <stdio.h>\n\nint calls;                  // file scope, no initializer: starts at 0\nint limit = 3;              // file scope, starts at 3\n\nvoid tick(void) {\n    calls++;                // tick changes the shared global\n}\n\nint main(void) {\n    printf("before: calls=%d\\n", calls);\n    for (int i = 0; i < limit; i++) {\n        tick();\n    }\n    printf("after: calls=%d\\n", calls);\n    return 0;\n}\n`, note: 'calls and limit are declared above both functions, so tick and main can both use them by name. calls has no initializer, yet the first line prints 0. Each tick() call adds 1 to the same variable that main later prints.' },
     internals: [
-      'The compiler finds a name by searching the current block, then each enclosing block, then file scope last. That order is why a local with the same name hides the global.',
-      'A file-scope variable is not stored in any function\'s stack frame: it has one fixed place in the program\'s memory, shared by all functions. The next lesson, m3-scope.3, looks at how long that memory lasts.',
-      'The scope of a global starts at its declaration, not at the top of the file. A function written above the declaration cannot use the name.',
+      '**Look up.** The compiler finds a name by searching the current block, then each enclosing block, then file scope last. That order is why a local with the same name hides the global.',
+      '**Starts at the declaration.** The scope of a global starts at its declaration, not at the top of the file. A function written above the declaration cannot use the name.',
+      '**One fixed place.** A file-scope variable is not stored in any function\'s stack frame. It has one fixed place in the program\'s memory, shared by all functions. The next lesson, m3-scope.3, looks at how long that memory lasts.',
     ],
     experiments: [
       'Example 1: `int g;` at file level, then `printf("%d\\n", g);` in main prints `0`. A global with no initializer starts at zero.',
       'Example 2: `int level = 1;` at file level, `void up(void) { level++; }`, then in main `up(); up(); printf("%d\\n", level);` prints `3`. up and main share one variable.',
-      'Example 3: with a global `int x = 5;`, a main that declares `int x = 9;` and prints x prints `9`. The local x shadows the global inside main; the global still holds 5.',
+      'Example 3: with a global `int x = 5;`, a main that declares `int x = 9;` and prints x prints `9`. The local x shadows the global inside main. The global still holds 5.',
     ],
     debug: { brief: 'tick() runs three times, but main prints `calls=0`.', code: `#include <stdio.h>\n\nint calls = 0;\n\nvoid tick(void) {\n    calls++;\n}\n\nint main(void) {\n    int calls = 0;\n    tick();\n    tick();\n    tick();\n    printf("calls=%d\\n", calls);\n    return 0;\n}\n`, hint: 'Inside main, which calls does the printf read?', rootCause: 'main declares a local int calls = 0; that shadows the global. tick increments the global, but main\'s printf reads its own local, which is still 0.', fix: 'Delete int calls = 0; from main so the name refers to the global.' },
     quiz: [
@@ -76,12 +76,12 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-scope.3', title: 'Object lifetime',
-    summary: 'A local lives only while its block runs; a global lives for the whole run of the program.',
+    summary: 'A local lives only while its block runs. A global lives for the whole run of the program.',
     prerequisites: ['m3-scope.2'],
     intro: [
-      'Scope is about where a NAME can be used. **Lifetime** is about how long the MEMORY behind it exists. C calls this a variable\'s **storage duration**.',
-      'A local variable has **automatic** storage duration: its memory is created each time execution enters its block and released when the block ends. A function\'s local starts over on every call; nothing is kept from the previous call.',
-      'A global has **static** storage duration: its memory exists for the whole run of the program, before main starts until the program ends. Its initializer is applied once, before main runs, and the value carries over from call to call.',
+      '**Scope is WHERE a name can be used. Lifetime is HOW LONG its memory exists.** C calls lifetime a variable\'s **storage duration**.',
+      'A local has **automatic storage**: its memory is created each time execution enters its block and released when the block ends. Like chalk wiped after each lesson, a function\'s local starts over on every call. Nothing is kept from the previous call.',
+      'A global has **static storage**: its memory exists for the whole run, from before main starts until the program ends. Its initializer is applied once, before main runs, and the value carries over from call to call. On Linux that memory sits in the .data or .bss area of the program.',
     ],
     terms: [
       { term: 'Lifetime (storage duration)', meaning: 'How long a variable\'s memory exists while the program runs.' },
@@ -91,14 +91,15 @@ export const parts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nint total = 0;             // static storage: lives for the whole run\n\nvoid add_point(void) {\n    int fresh = 0;          // automatic: created again on every call\n    fresh++;\n    total++;\n    printf("fresh=%d total=%d\\n", fresh, total);\n}\n\nint main(void) {\n    add_point();\n    add_point();\n    add_point();\n    return 0;\n}\n`, note: 'Step into each call. fresh appears in a new frame, starts at 0 and reaches 1, then disappears when add_point returns, so it prints 1 every time. total sits outside any frame in the Memory tab and keeps counting: 1, 2, 3.' },
     internals: [
-      'Automatic variables live in the function\'s stack frame. The frame is set up when the call starts and dropped when it returns, so the same bytes may be reused by the next call or by a different function.',
-      'Static-storage variables get a fixed place chosen when the program is built. On Linux, those with a non-zero initializer go in the .data section, whose values are stored in the executable file; those with no initializer or 0 go in .bss, which the system fills with zeros when the program starts. That is why a global with no initializer starts at 0.',
-      'Using a local after its block ends is impossible by name (its scope has ended too). Later, with pointers, you will meet ways to reach dead memory by mistake; that is undefined behaviour.',
+      '**Automatic: the stack.** Automatic variables live in the function\'s stack frame. The frame is set up when the call starts and dropped when it returns, so the same bytes may be reused by the next call or by a different function.',
+      '**Static: a fixed place.** Static-storage variables get a fixed place chosen when the program is built. On Linux, those with a non-zero initializer go in the .data section, whose values are stored in the executable file.',
+      '**Zero-filled .bss.** Those with no initializer or 0 go in .bss, which the system fills with zeros when the program starts. That is why a global with no initializer starts at 0.',
+      '**After the end.** Using a local after its block ends is impossible by name: its scope has ended too. Later, with pointers, you will meet ways to reach dead memory by mistake; that is undefined behaviour.',
     ],
     experiments: [
       'Example 1: `void f(void) { int n = 0; n++; printf("%d\\n", n); }` called three times prints `1` three times. n is created and set to 0 on every call.',
       'Example 2: with a global `int g = 0;`, `void f(void) { g++; printf("%d\\n", g); }` called three times prints `1`, `2`, `3`. g lives for the whole run, so each call sees the last value.',
-      'Example 3: `void f(void) { int n; printf("%d\\n", n); }` prints a value nobody can predict: a new automatic variable is not set to anything, so it holds leftover bytes. gcc -Wall warns that n is used uninitialized.',
+      'Example 3: `void f(void) { int n; printf("%d\\n", n); }` prints a value nobody can predict. A new automatic variable is not set to anything, so it holds leftover bytes. gcc -Wall warns that n is used uninitialized.',
     ],
     debug: { brief: 'The ID generator should return 1, 2, 3, but it prints `1 1 1`. Step it.', code: `#include <stdio.h>\n\nint next_id(void) {\n    int id = 0;\n    id++;\n    return id;\n}\n\nint main(void) {\n    printf("%d ", next_id());\n    printf("%d ", next_id());\n    printf("%d\\n", next_id());\n    return 0;\n}\n`, hint: 'What happens to id when next_id returns, and what is it set to on the next call?', rootCause: 'id has automatic storage: it is created and set to 0 on every call and destroyed on return, so each call returns 1.', fix: 'The counter needs memory that outlives the call. Move it to file scope (int id = 0; above next_id, without the local declaration). The next lesson, m3-scope.4, shows a way to do this while keeping the name private to the function.' },
     quiz: [
@@ -112,12 +113,12 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-scope.4', title: 'Static local',
-    summary: 'A static local is visible only inside its function but lives for the whole program and keeps its value between calls.',
+    summary: 'A static local is visible only inside its function, but it lives for the whole program and keeps its value between calls.',
     prerequisites: ['m3-scope.3'],
     intro: [
-      'Writing `static` in front of a local declaration, as in `static int count = 0;`, changes its LIFETIME but not its SCOPE. The name can still be used only inside its block, like any local, but the memory lasts for the whole program, like a global.',
-      'A static local is initialized ONCE, before the program starts, not each time the declaration is reached. Every call of the function sees the value the previous call left behind.',
-      'This gives you a counter or a memory that belongs to one function: no other function can name it or change it, which is safer than a global. Its initializer must be a constant, such as 0 or 10, because it is applied before any code runs.',
+      'Writing **static** in front of a local declaration, as in `static int count = 0;`, **changes its LIFETIME but not its SCOPE**. The name works only inside its block, like any local. The memory lasts for the whole program, like a global.',
+      'A **static local** is initialized ONCE, before the program starts, not each time the declaration is reached. Every call of the function sees the value the previous call left behind.',
+      'That gives one function its own private notebook: a counter or memory that no other function can name or change. It is safer than a global. Its initializer must be a constant, such as 0 or 10, because it is applied before any code runs.',
     ],
     terms: [
       { term: 'Static local', meaning: 'A local declared with static: function-only scope, whole-program lifetime.' },
@@ -125,14 +126,15 @@ export const parts: Lesson[] = [
     ],
     program: { code: `#include <stdio.h>\n\nvoid counter(void) {\n    static int count = 0;   // initialized once, keeps its value\n    int normal = 0;         // re-created on every call\n    count++;\n    normal++;\n    printf("count=%d normal=%d\\n", count, normal);\n}\n\nint main(void) {\n    for (int i = 0; i < 3; i++) {\n        counter();\n    }\n    return 0;\n}\n`, note: 'Step into counter on each pass. normal appears in the new frame starting at 0 every time. count lives with the globals in the Memory tab, not in the frame: the line static int count = 0; does not reset it, so it shows 1, 2, 3.' },
     internals: [
-      'gcc places a static local in .data or .bss exactly like a global; only the name is restricted to its function. Its initial value is set when the program is loaded, so the declaration line does no work at run time.',
-      'Because there is only one copy, every call shares it. A function with a static local behaves differently depending on its earlier calls, so its results depend on history.',
-      'Details (optional): `static` written on a file-scope declaration means something different: the name is private to that .c file (internal linkage). Module 4 covers that use.',
+      '**Placed like a global.** gcc puts a static local in .data or .bss exactly like a global; only the name is restricted to its function.',
+      '**Set at load.** Its initial value is set when the program is loaded, so the declaration line does no work at run time.',
+      '**One shared copy.** There is only one copy, and every call shares it. A function with a static local can behave differently depending on its earlier calls: its results depend on history.',
+      '**At file scope.** `static` written on a file-scope declaration means something different: the name is private to that .c file (internal linkage). Module 4 covers that use.',
     ],
     experiments: [
-      'Example 1: remove `static` from count and run. Every line prints `count=1 normal=1`: count is now automatic and starts over on every call.',
+      'Example 1: remove `static` from count and run. Every line prints `count=1 normal=1`. count is now automatic and starts over on every call.',
       'Example 2: `int f(void) { static int s = 10; return s++; }` called three times returns 10, 11, 12. The initializer 10 is applied once; each call then adds 1.',
-      'Example 3: `void f(int n) { static int s = n; }` does not compile: gcc reports "initializer element is not constant". A static local\'s initializer must be known before the program runs.',
+      'Example 3: `void f(int n) { static int s = n; }` does not compile. gcc reports "initializer element is not constant": a static local\'s initializer must be known before the program runs.',
     ],
     debug: { brief: 'next_id should return 1, 2, 3 and uses a static local, yet it still prints `1 1 1`.', code: `#include <stdio.h>\n\nint next_id(void) {\n    static int id;\n    id = 0;\n    id++;\n    return id;\n}\n\nint main(void) {\n    printf("%d ", next_id());\n    printf("%d ", next_id());\n    printf("%d\\n", next_id());\n    return 0;\n}\n`, hint: 'Which line runs once, and which line runs on every call?', rootCause: 'id = 0; is an assignment, not an initializer: it is a statement that runs on every call and wipes the saved value. Only an initializer written in the declaration is applied once.', fix: 'static int id = 0; (and delete the line id = 0;).' },
     quiz: [
