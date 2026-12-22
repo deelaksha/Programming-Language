@@ -1,0 +1,152 @@
+/* Shared guide palette. Keep the semantic warning and error colours in the lab. */
+:root,[data-theme=light] {
+  --bg:#fff; --surface:#fff; --surface-2:#f4f7f5; --surface-3:#e1f3e9;
+  --sidebar:#f7fbf8; --code-bg:#f4f7f5; --border:#d9e3dd; --border-strong:#9eb5a9;
+  --text:#0b0b10; --text-2:#4a4f57; --text-3:#53625a;
+  --accent:#00a862; --accent-text:#007846; --accent-hover:#05683e; --accent-soft:#eafaf2;
+  --btn-primary:#0b0b10; --btn-primary-hover:#20352a; --on-accent:#fff;
+  --data:#1d5bd8; --cpu:#c81063; --term-bg:#07130d;
+  --pink:#c81063; --stage-shadow:#008a51; --heading:var(--font-heading,system-ui),var(--sans);
+}
+[data-theme=dark] {
+  --bg:#07130d; --surface:#0b1a12; --surface-2:#0f2419; --surface-3:#193828;
+  --sidebar:#0b1a12; --code-bg:#0f2419; --border:#244333; --border-strong:#527662;
+  --text:#e8f3ec; --text-2:#a9bdb1; --text-3:#acc6b6;
+  --accent:#3ad08f; --accent-text:#3ad08f; --accent-hover:#85edbb; --accent-soft:#0d291c;
+  --btn-primary:#e8f3ec; --btn-primary-hover:#bff6d6; --on-accent:#07130d;
+  --data:#7fa6ff; --cpu:#ff6aa8; --term-bg:#06140d;
+  --pink:#ff6aa8; --stage-shadow:#003a22;
+}
+h1,h2,h3,.brand-name,.unit summary b,.cc-title { font-family:var(--heading); letter-spacing:-.025em }
+h1,h2,h3,.unit summary b { font-weight:500; line-height:1.14 }
+:focus-visible { outline-color:var(--pink) }
+.brand-mark { background:#0b0b10; color:#43e9a0 }
+.skip,.lab-tabs button[aria-pressed=true] { color:var(--on-accent) }
+.primary-nav a,.stage-nav a,.guide-jumps a,.lab-tabs button,.ex-tools button {
+  border-radius:999px; padding:7px 13px; border:1px solid var(--border); color:var(--text);
+  font-size:14px; line-height:1.5; font-weight:500; height:auto; background:var(--surface);
+}
+.primary-nav { gap:6px }
+.primary-nav a.on::after { display:none }
+.primary-nav a.on,.stage-nav a.on,.ex-tools button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-text); border-color:var(--accent) }
+.primary-nav a:hover,.guide-jumps a:hover,.stage-nav a:hover { border-color:var(--accent); text-decoration:none }
+.stage-nav { padding-block:9px }
+.stage-nav ol { gap:6px }
+.guide-band { padding:clamp(32px,4vw,64px) max(5vw,16px) }
+.guide-in { max-width:1240px; margin:auto }
+.guide-lead { background:#00a862; color:#04150c }
+.guide-intro,.run-grid,.systems-intro { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(20px,3vw,44px); align-items:center }
+.guide-intro { margin-bottom:24px; align-items:end }
+.guide-intro h1 { font-size:clamp(34px,5vw,52px); line-height:1.06; color:#04150c; margin:0 }
+.guide-intro p { font-size:18px; color:#042414; line-height:1.55; margin:0; max-width:56ch }
+.guide-home h2 { font-size:clamp(26px,3.4vw,38px); margin:0 }
+.first-run { border-radius:14px; padding:clamp(16px,2vw,28px); color:var(--text); background:var(--surface); box-shadow:0 10px 0 var(--stage-shadow) }
+.demo-title,.demo-result,.first-run label,.guide-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
+.demo-title { font-size:14px; margin-bottom:10px; color:var(--text-2) }
+.demo-title b { font:600 15px var(--mono); color:var(--text) }
+.run-preview { display:grid; gap:22px; min-width:0 }
+.first-run label { font-weight:600 }
+.first-run input { flex:1; min-width:100px; max-width:100%; padding:10px 12px; background:var(--code-bg); border:1px solid var(--border-strong); border-radius:8px; color:var(--text); font:16px var(--mono) }
+.flow-line { display:flex; margin:0; padding:0; list-style:none; align-items:center }
+.flow-line li { flex:1; min-width:0; position:relative }
+.flow-line li+li { margin-left:clamp(18px,2vw,36px) }
+.flow-line li+li::before { content:'→'; position:absolute; right:100%; top:50%; transform:translateY(-50%); width:clamp(18px,2vw,36px); text-align:center; font-size:18px }
+.flow-line button { width:100%; padding:13px 2px; display:grid; gap:6px; background:var(--surface); border:2px solid var(--text); border-radius:10px }
+.flow-line button[aria-current] { background:var(--accent-soft); border-color:var(--accent-text); color:var(--accent-text) }
+.flow-line span { font:500 15px var(--heading) }
+.flow-line b { font:600 14px var(--mono) }
+.demo-result { background:var(--accent-soft); border-radius:10px; padding:18px; color:var(--accent-text) }
+.demo-result strong { font:600 18px var(--mono); overflow-wrap:anywhere }
+.walk-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding-top:18px; margin-top:20px; border-top:1px solid var(--border) }
+.walk-buttons button { min-height:44px; padding:0 18px; border-radius:10px; font-weight:600; border:2px solid var(--btn-primary) }
+.walk-buttons button:not(.primary) { background:var(--surface) }
+.walk-buttons a { margin-left:auto; font-size:14px }
+.walk-dots { display:flex; gap:6px; padding:0 6px }
+.walk-dots i { width:12px; height:12px; background:var(--text); opacity:.22; border-radius:50% }
+.walk-dots i.current { opacity:1 }
+.first-run p { margin:12px 0 0; line-height:1.55; min-height:3.1em }
+.guide-jumps { border-bottom:1px solid var(--border); padding:10px max(5vw,16px); background:var(--bg); overflow-x:auto }
+.guide-jumps .guide-in { display:flex; gap:6px; white-space:nowrap }
+.guide-jumps a { flex:none; text-decoration:none }
+.guide-band[id] { scroll-margin-top:calc(var(--topbar-h) + 64px) }
+@media(min-width:900px) { .guide-jumps { position:sticky; top:var(--topbar-h); z-index:19 } }
+.mint-band { background:var(--accent-soft) }
+.guide-row .hero-actions { margin:0 }
+.guide-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; margin-top:22px }
+.guide-cards a { display:flex; flex-direction:column; color:var(--text); padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface) }
+.guide-cards a:hover { border-color:var(--accent); text-decoration:none }
+.guide-cards h3 { margin:0; font-size:20px }
+.guide-cards span,.unit-no { font:600 14px var(--mono); color:var(--accent-text); margin-right:10px }
+.guide-cards p,.systems-intro p,.worked p { color:var(--text-2); line-height:1.6; margin:10px 0 16px }
+.guide-cards b { margin-top:auto; font-size:14px; color:var(--accent-text) }
+.guide-home .more-ex { margin-top:24px }
+.guide-home .search.hero { margin:20px 0 }
+
+/* Keep teaching examples legible on paper and in the dark theme. */
+.read-code,.snippet,.bit-board { color-scheme:inherit; background:var(--code-bg); color:var(--text); box-shadow:none; border:1px solid var(--border); border-radius:10px }
+.read-code pre { font-size:14px; padding:12px 14px; line-height:1.5 }
+.read-code pre>span { min-height:1.5em }
+.read-code pre .is-line,.snippet .executed { background:var(--accent-soft); color:var(--text); box-shadow:-4px 0 var(--accent) }
+.read-code pre .tok-type,.read-code pre .tok-kw { color:var(--data) }
+.read-code pre .tok-num { color:var(--pink) }
+.read-code pre .tok-str,.read-code pre .tok-char { color:var(--accent-text) }
+.read-code pre .tok-pp,.read-code pre .tok-cmt { color:var(--text-2) }
+.read-code>div { background:var(--surface); color:var(--text-2); padding:9px 14px; border-top:1px solid var(--border); font-size:13px }
+.bit-board p,.bit-line>span { color:var(--text-2) }
+.bit-board button,.snippet button,.bit-line b { background:var(--surface); border-color:var(--border-strong); color:var(--text) }
+.bit-board button:hover,.snippet button:hover { background:var(--surface-3); border-color:var(--accent) }
+.bit-board button[aria-pressed=true],.snippet button[aria-pressed=true],.bit-line b.lit,.quick-top button[aria-pressed=true],.trace-bits .lit { background:var(--btn-primary); color:var(--on-accent) }
+.bit-bottom strong,.bit-bottom a { color:var(--accent-text) }
+.bit-line.answer,.snippet-bar,.demo-switch { border-color:var(--border-strong) }
+.snippet pre { color:var(--text) }
+.study .page-head,.practice .page-head,.ref-page .page-head { background:var(--accent-soft); padding:clamp(18px,3vw,36px); border-radius:14px }
+.page-head h1,.syntax-lab h1,.basics-page h2,.lesson-head h1 { font-size:clamp(30px,3.4vw,42px); letter-spacing:-.03em; line-height:1.12 }
+.study h2 { font-size:clamp(26px,3vw,36px) }
+.study .studio-label,.basics-page .studio-label { margin-bottom:8px }
+.study .unit[open] summary,.worked,.lab-work>div:first-child { background:var(--accent-soft) }
+.unit summary b { font-weight:600 }
+.task-panel,.quick-card { background:var(--surface); border-radius:12px }
+.task-panel textarea,.lab-work textarea { background:var(--code-bg); border:1px solid var(--border-strong); border-radius:8px }
+.ex-output { background:var(--accent-soft) }
+.path-footer,.quick-actions,.guess-row { row-gap:10px }
+.guess-row button,.path-footer .primary,.quick-actions .btn { min-height:44px; border-radius:10px; font-weight:600 }
+@media(min-width:1024px) and (max-width:1200px) {
+  .primary-nav { gap:3px; margin-left:0 }
+  .primary-nav a { padding-inline:8px; font-size:13px }
+  .topnav { padding-inline:12px; gap:8px }
+}
+@media(max-width:900px) {
+  .guide-intro,.run-grid,.systems-intro { grid-template-columns:minmax(0,1fr); gap:16px }
+  .guide-intro h1 br { display:none }
+  .guide-intro p { font-size:16px }
+  .guide-lead { padding-top:24px }
+  .guide-intro { margin-bottom:16px }
+  .run-preview { gap:12px }
+  .demo-result { padding:12px }
+  .walk-buttons { gap:8px; margin-top:14px; padding-top:12px }
+  .walk-buttons a { margin-left:0 }
+  .walk-buttons button { padding-inline:12px }
+  .first-run p { font-size:15px }
+  .guide-jumps a { padding-block:9px }
+  .ex-tools button { padding:7px 10px }
+}
+@media(max-width:480px) {
+  .flow-line b { font-size:12px }
+  .flow-line span { font-size:13px }
+  .flow-line button { padding-block:9px }
+  .first-run { padding:12px }
+  .first-run input { padding:7px 9px; width:100px }
+  .first-run label { font-size:14px }
+  .first-run .read-code pre { font-size:12px; padding:9px }
+  .first-run .read-code pre>span { white-space:pre-wrap; overflow-wrap:anywhere; width:100% }
+  .first-run .read-code pre button { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100% }
+  .walk-dots { padding:0; gap:4px }
+  .walk-dots i { width:9px; height:9px }
+  .walk-buttons a { width:100% }
+  .bit-line button { padding-inline:0 }
+  .guide-row .hero-actions { max-width:100% }
+  .guide-row .btn { max-width:100%; overflow-wrap:anywhere }
+}
+.sample-pair { background:var(--code-bg); color:var(--text); border:1px solid var(--border) }
+.sample-pair div { background:var(--accent-soft) }
+.sample-pair strong { color:var(--accent-text) }

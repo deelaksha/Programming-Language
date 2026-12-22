@@ -48,12 +48,34 @@ function LiveGreeting() {
   const safe = name.replace(/[^A-Za-z0-9 .,'-]/g, '').slice(0, 24) || 'world';
   const program = `#include <stdio.h>\n\nint main(void) {\n    printf("Hello, ${safe}!\\n");\n    return 0;\n}\n`;
   const run = useMemo(() => runC(program), [program]);
+  const [step, setStep] = useState(0);
+  const steps = [
+    {line:3, name:'main', label:'Start', text:'C starts running your instructions inside main. The opening brace marks the start of its body.'},
+    {line:4, name:'printf', label:'Print', text:'printf writes the greeting to standard output. The two characters \\n tell C to start a new line.'},
+    {line:5, name:'return 0', label:'Finish', text:'Returning zero tells the operating system the program finished successfully.'},
+  ];
+  const active=steps[step];
   return <div className="first-run">
-    <div className="demo-title"><span>hello.c</span><span>● Live output</span></div>
-    <ReadCode code={program}/>
-    <label>Change the name<input aria-describedby="greet-out" value={name} onChange={e=>setName(e.target.value.replace(/[^A-Za-z0-9 .,'-]/g,''))} maxLength={24}/></label>
-    <div className="demo-result"><span>Output</span><strong id="greet-out" aria-live="polite">{run.output || run.compileError?.message}</strong></div>
-    <Link href={'/playground?code='+encodeURIComponent(program)}>Step through this program →</Link>
+    <div className="run-grid">
+      <div>
+        <div className="demo-title"><b>hello.c</b><span>C program</span></div>
+        <ReadCode code={program} line={active.line}/>
+      </div>
+      <div className="run-preview">
+        <label>Change the name<input aria-describedby="greet-out" value={name} onChange={e=>setName(e.target.value.replace(/[^A-Za-z0-9 .,'-]/g,''))} maxLength={24}/></label>
+        <ol className="flow-line" aria-label="Program steps">
+          {steps.map((item,i)=><li key={item.name}><button aria-current={step===i?'step':undefined} onClick={()=>setStep(i)}><span>{item.label}</span><b>{item.name}</b></button></li>)}
+        </ol>
+        <div className="demo-result"><span>Live output</span><strong id="greet-out" aria-live="polite">{run.output || run.compileError?.message}</strong></div>
+      </div>
+    </div>
+    <div className="walk-buttons">
+      <button disabled={!step} onClick={()=>setStep(step-1)}>Back</button>
+      <button className="primary" onClick={()=>setStep((step+1)%steps.length)}>{step===2?'Restart':'Next step →'}</button>
+      <span className="walk-dots" aria-hidden>{steps.map((item,i)=><i key={item.name} className={i===step?'current':''}/>)}</span>
+      <Link href={'/playground?code='+encodeURIComponent(program)}>Edit in playground ↗</Link>
+    </div>
+    <p aria-live="polite"><b>Step {step+1} of 3.</b> {active.text}</p>
   </div>;
 }
 
@@ -64,41 +86,55 @@ const steps = [
 ];
 
 export default function HomeView() {
-  return <div className="home">
-    <section className="home-hero" aria-labelledby="home-h">
-      <div className="intro-copy">
-        <span className="studio-label"><Icon name="terminal"/> C &amp; systems programming</span>
-        <h1 id="home-h">Learn C by <em>seeing it run.</em></h1>
-        <p className="lead">Start with a greeting. Change the name and watch <code>printf</code> print your words. No setup needed.</p>
-        <div className="hero-actions"><StartButton/><Link className="btn lg" href="/learn">Learning path</Link></div>
+  return <div className="guide-home">
+    <header className="guide-band guide-lead">
+      <div className="guide-in">
+        <div className="guide-intro">
+          <h1>Learn C, one line<br/> at a time</h1>
+          <p>Change the name to see your first C program in action. Step through the highlighted lines to learn how a greeting reaches the screen.</p>
+        </div>
+        <LiveGreeting/>
+      </div>
+    </header>
+    <nav className="guide-jumps" aria-label="Guide sections">
+      <div className="guide-in">
+        <a href="#start">Learning path</a><a href="#bits">Bits &amp; bytes</a><a href="#systems">Systems</a>
+        <Link href="/learn#courses">All courses</Link><Link href="/syntax">Syntax lab</Link><Link href="/learn#projects">Projects</Link>
+      </div>
+    </nav>
+    <section id="start" className="guide-band mint-band">
+      <div className="guide-in">
+        <div className="guide-row"><h2>Start with the basics</h2><div className="hero-actions"><StartButton/></div></div>
         <RecentLesson/>
+        <div className="guide-cards">{steps.map(([n,title,goal,label,path])=><Link key={n} href={path}>
+          <h3><span>{n}</span>{title}</h3><p>{goal}</p><b>{label} →</b>
+        </Link>)}</div>
       </div>
-      <LiveGreeting/>
     </section>
-    <section className="journey">
-      <h2>Where to go next</h2>
-      <div>{steps.map(([n,title,goal,label,path])=><Link key={n} href={path}>
-        <span>{n}</span><h3>{title}</h3><p>{goal}</p><b>{label} →</b>
-      </Link>)}</div>
-    </section>
-    <section className="systems-intro">
-      <div className="intro-copy">
-        <span className="studio-label">Beyond the basics</span>
-        <h2>How do numbers become bits?</h2>
-        <p>Each switch represents a value. From left to right they are 8, 4, 2 and 1. Turn bits on in either row to see how OR combines them.</p>
-        <Link href="/courses/binary">Learn binary and hexadecimal →</Link>
+    <section id="bits" className="guide-band">
+      <div className="guide-in">
+        <div className="systems-intro">
+          <div>
+            <h2>How do bits make a number?</h2>
+            <p>Each column is worth 8, 4, 2 or 1. Add the values of the columns that are on.</p>
+            <p>For example, <code>0101</code> means 4 + 1, which gives 5. Flip a bit to try another number.</p>
+            <Link href="/courses/binary">Learn binary and hexadecimal →</Link>
+          </div>
+          <BitBoard/>
+        </div>
+        <details className="more-ex"><summary>Trace bitwise operations in C</summary><LiveExample/></details>
       </div>
-      <BitBoard/>
     </section>
-    <details className="more-ex"><summary>Trace bitwise operations in C</summary><LiveExample/></details>
-    <section className="journey">
-      <h2>Explore systems programming</h2>
-      <p>Follow C through memory, Linux, networking and device drivers.</p>
-      <SearchBox variant="hero"/>
-      <nav className="hero-actions" aria-label="Study resources">
-        <Link href="/learn#courses">All courses</Link><Link href="/map">System map</Link>
-        <Link href="/practice?view=labs">Interactive labs</Link><Link href="/reference">C reference</Link>
-      </nav>
+    <section id="systems" className="guide-band mint-band">
+      <div className="guide-in">
+        <h2>From C to hardware</h2>
+        <p>Follow a program through memory, Linux, networking and device drivers.</p>
+        <SearchBox variant="hero"/>
+        <nav className="hero-actions" aria-label="Study resources">
+          <Link href="/learn#courses">All courses</Link><Link href="/map">System map</Link>
+          <Link href="/practice?view=labs">Interactive labs</Link><Link href="/reference">C reference</Link>
+        </nav>
+      </div>
     </section>
   </div>;
 }

@@ -1,7 +1,8 @@
 import './globals.css';
 import './studio.css';
+import './guide.css';
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import Shell from '@/components/Shell';
 import { REFERENCE } from '@/content/reference';
 
@@ -9,6 +10,7 @@ import { REFERENCE } from '@/content/reference';
 import { SITE_URL } from '@/lib/site';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const heading = Space_Grotesk({ subsets: ['latin'], variable: '--font-heading', display: 'swap' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
 
 export const metadata: Metadata = {
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   width: 'device-width', initialScale: 1,
-  themeColor: [{ media: '(prefers-color-scheme: dark)', color: '#0B1120' }, { media: '(prefers-color-scheme: light)', color: '#FFFFFF' }],
+  themeColor: [{ media: '(prefers-color-scheme: dark)', color: '#07130d' }, { media: '(prefers-color-scheme: light)', color: '#FFFFFF' }],
 };
 
 // Applies the saved theme before first paint to avoid a flash.
@@ -26,7 +28,7 @@ const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={`${inter.variable} ${mono.variable}`}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={`${inter.variable} ${mono.variable} ${heading.variable}`}>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body><Shell refIndex={REFERENCE.map(({ id, name, cat, summary, aliases }) => ({ id, name, cat, summary, aliases }))}>{children}</Shell></body>
     </html>

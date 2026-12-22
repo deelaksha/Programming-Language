@@ -21,6 +21,17 @@ try {
   await page.click('.first-run input',{clickCount:3});
   await page.keyboard.type('Alex');
   await page.waitForFunction(()=>document.querySelector('#greet-out').textContent.includes('Alex'));
+  assert.equal(await page.$eval('.flow-line [aria-current]',e=>e.innerText.includes('main')),true);
+  await page.click('.walk-buttons .primary');
+  assert.ok(await page.$eval('.first-run .is-line',e=>e.innerText.includes('printf')));
+  await page.click('.walk-buttons .primary');
+  assert.ok(await page.$eval('.first-run .is-line',e=>e.innerText.includes('return')));
+  await page.click('.walk-buttons .primary');
+  assert.ok(await page.$eval('.walk-buttons button',e=>e.disabled));
+  await page.click('button[aria-label="Switch to dark theme"]');
+  await page.waitForSelector('html[data-theme="dark"]');
+  if(process.env.CAPTURE) await page.screenshot({path:process.env.CAPTURE+'dark.png'});
+  await page.click('button[aria-label="Switch to light theme"]');
   await visit('/learn');
   assert.equal(await page.$$eval('.unit a',a=>a.length),22);
   assert.equal(await page.$$eval('.course-card',a=>a.length),16);

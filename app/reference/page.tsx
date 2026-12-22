@@ -30,10 +30,8 @@ export default function Reference() {
   return (
     <div className="page ref-page">
       <div className="page-head">
-        <h1>Reference</h1>
-        <p>C keywords, operators, data types, printf and scanf format specifiers, standard library functions and Linux system calls. Every entry has the syntax,
-          what it does, working examples, the behavior to know and the common mistakes. Every example was compiled with gcc and its output checked.
-          The Networking, Errors and Glossary views gather the socket calls, every lesson&rsquo;s bug with its cause and fix, and every term the lessons define.</p>
+        <h1>C reference</h1>
+        <p>Look up a symbol, keyword or function. Try an example and see which mistakes to avoid.</p>
       </div>
       <ReferenceIndex rows={rows} errors={errors} terms={terms} />
     </div>
