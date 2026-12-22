@@ -27,6 +27,7 @@ export default function RefEntryPage({ params }: { params: { id: string } }) {
       <nav className="eyebrow" aria-label="Breadcrumb"><Link href="/reference">Reference</Link><Icon name="chevronRight" size={12} /><span>{CAT_LABEL[e.cat]}</span><Icon name="chevronRight" size={12} /><span>{e.group}</span></nav>
       <h1><code className="ref-name">{e.name}</code></h1>
       <p className="lead">{e.summary}</p>
+      <Link href={'/syntax#'+e.id}>Edit and compare examples →</Link>
       <div className="ref-syntax">
         <div className="ref-syntax-h"><span>Syntax</span>{e.header && <code>#include {e.header}</code>}</div>
         <CodeBlock code={e.syntax} label="Syntax" />

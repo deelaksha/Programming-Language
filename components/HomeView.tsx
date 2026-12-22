@@ -24,18 +24,18 @@ function LiveExample() {
   const program = `#include <stdio.h>\n\nint main(void) {\n    ${code}\n    printf("%d\\n", result);\n    return 0;\n}\n`;
   const run = useMemo(() => runC(program), [program]);
   const snap = run.snapshots.find(s => s.line === 4 && s.evals?.length);
-  const clamp = (v: string) => Math.max(0, Math.min(255, Number(v) || 0));
+  const clamp = (v: string) => Math.max(0, Math.min(255, Math.trunc(Number(v)) || 0));
   return (
     <div className="live-ex">
       <div className="live-code">
         <div className="live-inputs" role="group" aria-label="Change the example">
           <code className="kw">int</code><code>result =</code>
           <input type="number" min={0} max={255} value={a} onChange={e => setA(clamp(e.target.value))} aria-label="Left operand" />
-          <select value={op} onChange={e => setOp(e.target.value as typeof op)} aria-label="Operator">{OPS.map(o => <option key={o}>{o}</option>)}</select>
+          <select value={op} onChange={e => { const next=e.target.value as typeof op; setOp(next); if(next==='<<'||next==='>>')setB(Math.min(31,b)); }} aria-label="Operator">{OPS.map(o => <option key={o}>{o}</option>)}</select>
           <input type="number" min={0} max={op === '<<' || op === '>>' ? 31 : 255} value={b} onChange={e => setB(op === '<<' || op === '>>' ? Math.min(31, clamp(e.target.value)) : clamp(e.target.value))} aria-label="Right operand" />
           <code>;</code>
         </div>
-        <p className="small muted">Prints <b className="mono">{run.output.trim() || '…'}</b>. Change a number or the operator: the bits below are recomputed by the same simulator the lessons and the playground use.</p>
+        <p className="small muted">{run.allWarnings[0]?.message || run.snapshots.find(s=>s.error)?.error || ('Prints '+run.output.trim()+'. Change a value to see which bits move.')} </p>
         <Link className="btn" href={`/playground?code=${encodeURIComponent(program)}`}><Icon name="code" size={15} />Open in the playground</Link>
       </div>
       <div className="live-viz">{snap ? <CalcView snap={snap} stepKey={code} /> : <p className="muted small">{run.compileError?.message ?? 'No calculation on this line.'}</p>}</div>
@@ -101,6 +101,7 @@ export default function HomeView() {
             </>}
           </div>
           {cont && contCourse && <p className="small muted">In {contCourse.title}. <Link href="/my">Your plan and progress</Link></p>}
+          <Link href="/syntax">Try operators, conditions and loops →</Link>
           <SearchBox variant="hero" />
         </div>
         <BitBoard />

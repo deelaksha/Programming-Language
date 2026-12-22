@@ -6,6 +6,7 @@ import Icon from './ui/Icon';
 
 export function ReadCode({ code, line }: { code: string; line?: number }) {
   const [meaning, explain] = useState<{title:string; text:string}>();
+  useEffect(()=>explain(undefined),[code]);
   return <div className="read-code">
     <pre>{code.trimEnd().split('\n').map((row,n) => {
       const tokens = tokenize(row);

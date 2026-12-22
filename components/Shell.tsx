@@ -37,7 +37,7 @@ function useNarrow() {
 }
 
 const NAV = [
-  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/c-basics' || p === '/curriculum' || p === '/map' },
+  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/c-basics' || p === '/syntax' || p === '/curriculum' || p === '/map' },
   { href: '/reference', label: 'Reference', match: (p: string) => p.startsWith('/reference') },
   { href: '/practice', label: 'Practice', match: (p: string) => p.startsWith('/practice') || p === '/labs' },
   { href: '/playground', label: 'Playground', match: (p: string) => p === '/playground' },

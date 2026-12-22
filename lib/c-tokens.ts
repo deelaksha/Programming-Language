@@ -11,7 +11,7 @@ const TYPES = new Set(['int', 'char', 'short', 'long', 'unsigned', 'signed', 'vo
   'int8_t', 'int16_t', 'int32_t', 'int64_t', 'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t']);
 const QUALS = new Set(['const', 'volatile', 'static', 'extern', 'register', 'auto', 'restrict', 'inline']);
 const KWS = new Set(['if', 'else', 'while', 'do', 'for', 'return', 'break', 'continue', 'switch', 'case', 'default', 'sizeof',
-  'struct', 'union', 'enum', 'typedef', 'goto', ...QUALS]);
+  'struct', 'union', 'enum', 'typedef', 'goto', '_Alignas', '_Alignof', '_Atomic', '_Generic', '_Noreturn', '_Static_assert', '_Thread_local', '_Complex', '_Imaginary', ...QUALS]);
 const OPS = ['<<=', '>>=', '...', '->', '++', '--', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
   '+', '-', '*', '/', '%', '<', '>', '=', '!', '~', '&', '|', '^', '?', ':', '.'];
 
@@ -23,10 +23,14 @@ export function tokenize(line: string): Tok[] {
   while (i < line.length) {
     const rest = line.slice(i); let m: RegExpMatchArray | null;
     if (/^\s/.test(rest)) { i++; continue; }
-    if (rest.startsWith('//') || rest.startsWith('/*')) { out.push({ text: rest, kind: 'cmt', start: i }); break; }
+    if (rest.startsWith('//') || rest.startsWith('/*')) {
+      const end=rest.startsWith('/*')?rest.indexOf('*/',2):-1;
+      const text=end<0?rest:rest.slice(0,end+2);
+      out.push({text,kind:'cmt',start:i}); i+=text.length; continue;
+    }
     if ((m = rest.match(/^"(\\.|[^"\\])*"?/))) { out.push({ text: m[0], kind: 'str', start: i }); i += m[0].length; continue; }
     if ((m = rest.match(/^'(\\.|[^'\\])*'?/))) { out.push({ text: m[0], kind: 'char', start: i }); i += m[0].length; continue; }
-    if ((m = rest.match(/^(0[xX][0-9a-fA-F]+|0[bB][01]+|\d+\.\d*([eE][-+]?\d+)?|\d+)[uUlLfF]*/))) { out.push({ text: m[0], kind: 'num', start: i }); i += m[0].length; continue; }
+    if ((m = rest.match(/^(0[xX][0-9a-fA-F]+|0[bB][01]+|(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?|\d+[eE][-+]?\d+|\d+)[uUlLfF]*/))) { out.push({ text: m[0], kind: 'num', start: i }); i += m[0].length; continue; }
     if ((m = rest.match(/^[A-Za-z_]\w*/))) { const w = m[0]; out.push({ text: w, kind: TYPES.has(w) ? 'type' : KWS.has(w) ? 'kw' : 'ident', start: i }); i += w.length; continue; }
     const op = OPS.find(o => rest.startsWith(o));
     if (op) { out.push({ text: op, kind: 'op', start: i }); i += op.length; continue; }
@@ -65,6 +69,20 @@ function nameInfo(name: string, ctx: Ctx): string {
 }
 
 const KW_TEXT: Record<string, string> = {
+  _Alignas:'Requests a specific alignment for a declared object.',
+  _Alignof:'Gives the alignment requirement of a type in bytes.',
+  _Atomic:'Marks a type for atomic operations.',
+  _Generic:'Selects an expression according to the type of the controlling expression.',
+  _Noreturn:'Declares that a function never returns to its caller.',
+  _Static_assert:'Stops compilation if a constant condition is false.',
+  _Thread_local:'Gives each thread its own copy of an object.',
+  _Complex:'A number with real and imaginary components.',
+  _Imaginary:'An optional purely imaginary type. GCC uses complex types instead.',
+  _Bool:'Stores 0 for false or 1 for true.', bool:'The C17 stdbool.h name for _Bool.',
+  auto:'Automatic storage duration for a local variable.',
+  register:'A local variable whose address cannot be taken.',
+  inline:'Suggests that calls may be replaced by the function body.',
+  restrict:'A promise about which pointer is used to access a modified object.',
   int: 'Data type: a signed integer, 4 bytes on x86-64 Linux (range −2 147 483 648 to 2 147 483 647).',
   char: 'Data type: one byte. Used for characters (their code numbers) and small integers.',
   short: 'Data type: a short integer, 2 bytes on x86-64 Linux.',
@@ -110,7 +128,10 @@ export function explainToken(toks: Tok[], i: number, ctx: Ctx = {}): { title: st
     case 'cmt': return { title: 'Comment', text: 'Ignored by the compiler.' };
     case 'str': return { title: 'String literal', text: `${t.text.length - 2} character${t.text.length === 3 ? '' : 's'} between the quotes (escape sequences such as \\n count as one), stored with a terminating 0 byte in read-only memory (.rodata). In an expression it becomes the address of its first character.` };
     case 'char': return { title: 'Character constant', text: 'An integer: the character\'s code number (ASCII for these characters). Its type in C is int.' };
-    case 'num': return { title: 'Integer or floating constant', text: /^0[xX]/.test(t.text) ? `Hexadecimal constant: ${t.text} = ${Number.parseInt(t.text.replace(/[uUlL]+$/, ''), 16)} in decimal.` : /\./.test(t.text) ? 'A floating-point constant (type double unless it ends in f).' : /^0\d/.test(t.text) ? `Octal constant (leading 0): ${t.text} = ${Number.parseInt(t.text.replace(/[uUlL]+$/, ''), 8)} in decimal.` : `Decimal constant ${t.text}${/[uU]/.test(t.text) ? ' (unsigned)' : ''}${/[lL]/.test(t.text) ? ' (long)' : ''}.` };
+    case 'num':
+      if (/^0b/i.test(t.text)) return {title:'Binary integer',text:'Binary constant '+t.text+' = '+parseInt(t.text.slice(2),2)+' in decimal. C17 requires a compiler extension for this spelling.'};
+      if (!/^0x/i.test(t.text) && /[.eE]/.test(t.text)) return {title:'Floating constant',text:'Floating-point value of type '+(/f$/i.test(t.text)?'float':/l$/i.test(t.text)?'long double':'double')+'.'};
+      return { title: 'Integer or floating constant', text: /^0[xX]/.test(t.text) ? `Hexadecimal constant: ${t.text} = ${Number.parseInt(t.text.replace(/[uUlL]+$/, ''), 16)} in decimal.` : /\./.test(t.text) ? 'A floating-point constant (type double unless it ends in f).' : /^0\d/.test(t.text) ? `Octal constant (leading 0): ${t.text} = ${Number.parseInt(t.text.replace(/[uUlL]+$/, ''), 8)} in decimal.` : `Decimal constant ${t.text}${/[uU]/.test(t.text) ? ' (unsigned)' : ''}${/[lL]/.test(t.text) ? ' (long)' : ''}.` };
     case 'type': return { title: `${t.text}`, text: KW_TEXT[t.text] ?? `Data type ${t.text}.` };
     case 'kw': return { title: t.text, text: KW_TEXT[t.text] ?? `Keyword ${t.text}.` };
     case 'ident': {
@@ -192,7 +213,11 @@ function explainOp(op: string, toks: Tok[], i: number, ctx: Ctx, inDeclarator: b
     case '>>': return { title: '>> (right shift)', text: 'Shifts bits right: unsigned values fill with zeros; for negative signed values the result is implementation-defined (gcc copies the sign bit).' };
     case '->': return { title: '-> (member through pointer)', text: `p->m is (*p).m: follow the pointer, then take the member.${prev?.kind === 'ident' ? nameInfo(prev.text, ctx) : ''}` };
     case '.': return { title: '. (member)', text: 'Selects a member of the structure on its left.' };
-    case '?': case ':': return { title: '?: (conditional)', text: 'c ? a : b evaluates c; if non-zero the result is a, otherwise b (only one of them is evaluated).' };
+    case ':':
+      if (['case','default'].includes(toks[0]?.text) && !toks.slice(0,i).some(t=>t.text==='?')) return {title:'Switch label',text:'Marks where this switch case begins.'};
+      if (i===1 && prev?.kind==='ident') return {title:'Label',text:'Marks a location for goto.'};
+      // fall through to the conditional operator
+    case '?': return { title: '?: (conditional)', text: 'c ? a : b evaluates c; if non-zero the result is a, otherwise b (only one of them is evaluated).' };
     case '+=': case '-=': case '*=': case '/=': case '%=': case '&=': case '|=': case '^=': case '<<=': case '>>=':
       return { title: `${op} (compound assignment)`, text: `x ${op} y is x = x ${op.slice(0, -1)} y, except that x is evaluated only once.` };
     default: return { title: op, text: 'Operator.' };

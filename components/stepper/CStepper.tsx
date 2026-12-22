@@ -116,7 +116,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
 
   // restore a saved experiment once progress has loaded — unless the learner already typed or loaded an example
   useEffect(() => {
-    if (fromUrl) { if (!loadedSaved) { setLoadedSaved(true); save(initialCode); compile(initialCode, 'sim'); } return; }
+    if (fromUrl) { if (!loadedSaved) { setLoadedSaved(true); save(initialCode); if (execMode==='sim') compile(initialCode, 'sim'); } return; }
     if (!loadedSaved && saved !== undefined) { setCode(saved); setLoadedSaved(true); if (startInRun && execMode === 'sim') compile(saved); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);

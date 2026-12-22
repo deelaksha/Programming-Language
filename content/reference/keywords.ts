@@ -3,6 +3,38 @@ import type { RefEntry } from './types';
 // One entry per C keyword (C17). Every example is a complete program checked by tests/reference.test.ts.
 
 export const ENTRIES: RefEntry[] = [
+  {
+    id:'kw-complex', name:'_Complex', cat:'keyword', group:'Arithmetic types',
+    syntax:'double _Complex z = 3.0 + 4.0 * I;',
+    summary:'A complex number has a real part and an imaginary part.',
+    explain:['Include `<complex.h>` for `I`, `creal` and `cimag`. Change either coefficient to see which component changes.'],
+    examples:[{title:'Read both components', code:String.raw`#include <stdio.h>
+#include <complex.h>
+int main(void) {
+    double _Complex z = 3.0 + 4.0 * I;
+    printf("%.0f %.0f\n", creal(z), cimag(z));
+    return 0;
+}
+`,output:'3 4\n'}],
+    behavior:['C17 implementations can omit complex arithmetic. This example uses GCC.'],
+    mistakes:['Use creal and cimag to print the two components separately.'],related:['kw-imaginary'],
+  },
+  {
+    id:'kw-imaginary', name:'_Imaginary', cat:'keyword', group:'Arithmetic types',
+    syntax:'double _Imaginary y;  /* only with imaginary type support */',
+    summary:'An optional C keyword for purely imaginary values. GCC supports complex numbers but does not implement this separate type.',
+    explain:['For a purely imaginary value with GCC, use `double _Complex` and a zero real component.'],
+    examples:[{title:'GCC alternative with a zero real part', code:String.raw`#include <stdio.h>
+#include <complex.h>
+int main(void) {
+    double _Complex z = 5.0 * I;
+    printf("%.0fi\n", cimag(z));
+    return 0;
+}
+`,output:'5i\n'}],
+    behavior:['The example demonstrates the complex alternative on GCC.'],
+    mistakes:['Including complex.h alone does not make the optional imaginary type available.'], related:['kw-complex'],
+  },
   // ───────────────────────────── Types ─────────────────────────────
   {
     id: 'kw-char',

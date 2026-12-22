@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { basics, projects, drills, source, stdinFor, type Drill } from '@/content/c-basics';
 import { runCase } from '@/lib/drill-run';
 import { useProgress, update, recordPractice, triedPractical, usedHint } from '@/lib/progress';
+import { runC } from '@/lib/cinterp/interp';
 import TraceBook, { ReadCode } from './TraceBook';
 import Icon from './ui/Icon';
 
@@ -28,6 +29,7 @@ export default function Basics() {
     <aside>
       <Link href="/courses/c">← All C lessons</Link>
       <h1>C from scratch</h1>
+      <Link className="drill-link" href="/syntax">Try combinations in the syntax lab →</Link>
       <p>{count} of {basics.length} stages passed</p>
       <progress value={count} max={basics.length} />
       <select className="path-picker" aria-label="Choose exercise" value={d.id} onChange={e=>select(drills.find(x=>x.id===e.target.value)!)}>
@@ -44,6 +46,7 @@ export default function Basics() {
       {retry.length>0 && <div className="retry-row">Revisit {retry.map(x=><button key={x.id} onClick={()=>select(x)}>{x.title}</button>)}</div>}
       <div className="studio-label"><Icon name="terminal"/>{basics.includes(d)?'Stage '+(basics.indexOf(d)+1):'Project '+(projects.indexOf(d)+1)} · C simulator</div>
       <h2>{d.title}</h2><p>{d.idea}</p>
+      {d.id==='hello' && <div className="first-task">Press <b>Run</b> to see what the code prints.</div>}
       <Exercise key={d.id} d={d} />
       <div className="row path-footer">
         <Link href={'/learn/'+d.lesson}>Full lesson &amp; lab</Link>
@@ -60,6 +63,9 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
   const key=keyOf(d);
   const [draft,setDraft]=useState<string>();
   const code=draft ?? prog.code[key] ?? d.starter;
+  const [free,practice]=useState(false);
+  const [custom,setCustom]=useState('');
+  const [customStdin,typeInput]=useState('');
   const [which,choose]=useState(0);
   const [view,setView]=useState('Example');
   const literal = /int\s+(?:score|age)\s*=\s*(-?\d+)\s*;/.exec(code);
@@ -72,15 +78,26 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
   const [solution,showSolution]=useState(false);
   const input=d.cases[which][0];
   const stdin=stdinFor(d,which);
-  const full=source(d,code,input);
+  const full=free ? custom : source(d,code,input);
+  function toggleFree(){
+    if (!free) {setCustom(full);typeInput(stdin);}
+    practice(!free); clear(); setView(free?'Example':'Full program');
+  }
   function clear() { setResult(undefined); setChecks([]); predict(''); }
   function edit(value:string) {
     clear();setDraft(value);update(p=>{p.code[key]=value;});
   }
   function run(check:boolean) {
+    if (free){
+      const run=runC(custom,{stdin:customStdin});
+      const error=run.compileError ? 'Line '+run.compileError.line+' · '+run.compileError.message :
+        run.snapshots.find(s=>s.error)?.error || run.allWarnings[0]?.message || '';
+      setResult({run,code:custom,error,expected:'',failure:error,output:run.output.replace(/\r?\n$/,''),pass:false});
+      setRunId(n=>n+1);return;
+    }
     const selected=runCase(d,code,which);
     setResult(selected); setRunId(n=>n+1);
-    if (!check) return;
+    if (!check) {setChecks([]);return;}
     const failures:string[]=[];
     d.cases.forEach((_,i)=>{
       const r=i===which?selected:runCase(d,code,i);
@@ -92,10 +109,16 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
     if(!failures.length) complete?.();
   }
   return <div className="exercise">
-    <div className="ex-tools">{['Example','Template','Full program'].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v}</button>)}</div>
-    {view==='Template' ? <ReadCode code={d.template}/> : view==='Full program' ? <ReadCode code={full}/> :
-      <ReadCode code={[input,d.starter,d.after].filter(Boolean).join('\n')}/>}
+    <div className="ex-tools">{['Example','Template','Full program'].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v==='Example'?'Your snippet':v}</button>)}
+      <button aria-pressed={free} onClick={toggleFree}>{free?'Back to exercise':'Free play'}</button></div>
+    {view==='Template' ? <><small>Syntax guide · replace the placeholders before running</small><ReadCode code={d.template}/></> : view==='Full program' ? <ReadCode code={full}/> :
+      <ReadCode code={free?custom:[input,code,d.after].filter(Boolean).join('\n')}/>}
     <div className="task-panel">
+      {free ? <>
+        <h3>Free play</h3><p>Change any line, including the inputs. This temporary copy leaves your exercise and score unchanged.</p>
+        <label>Full C program<textarea rows={12} spellCheck={false} value={custom} onChange={e=>{clear();setCustom(e.target.value);}}/></label>
+        <label>Standard input<textarea rows={2} value={customStdin} onChange={e=>{clear();typeInput(e.target.value);}}/></label>
+      </> : <>
       <h3>Try it yourself</h3><p>{d.goal}</p>
       {(d.cases.length>1 || input || stdin) && <div className="row">
         {d.cases.length>1 && <select aria-label="Test case" value={which} onChange={e=>{choose(+e.target.value);clear();}}>
@@ -115,19 +138,20 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
         <small>Initializer · 4 bytes, low byte first</small>
       </div>}
       {d.after && <code className="fixed-code">{d.after}</code>}
+      </>}
       <div className="guess-row">
         <input aria-label="Predict the output" placeholder="Predict the output (optional)" value={guess} onChange={e=>{predict(e.target.value);setResult(undefined);setChecks([]);}}/>
         <button onClick={()=>run(false)}><Icon name="play"/>Run</button>
-        <button className="primary" onClick={()=>run(true)}>Check all cases</button>
+        {!free && <button className="primary" onClick={()=>run(true)}>{d.cases.length===1?'Check answer':'Check all cases'}</button>}
       </div>
       <div className="ex-links">
-        <button onClick={()=>{ if (!hint && complete && !prog.completed[d.lesson]) usedHint(d.lesson); showHint(!hint); }}>{hint?'Hide hint':'Hint'}</button>
+        {!free && <><button onClick={()=>{ if (!hint && complete && !prog.completed[d.lesson]) usedHint(d.lesson); showHint(!hint); }}>{hint?'Hide hint':'Hint'}</button>
         <button onClick={()=>{ if (!solution && complete && !prog.completed[d.lesson]) usedHint(d.lesson); showSolution(!solution); }}>{solution?'Hide solution':'Show solution'}</button>
-        <button onClick={()=>{if(code===d.starter || confirm('Replace your draft with the starter code?'))edit(d.starter);}}>Reset</button>
-        <Link href={'/playground?code='+encodeURIComponent(full)+'&stdin='+encodeURIComponent(stdin)}>Open in playground ↗</Link>
+        <button onClick={()=>{if(code===d.starter || confirm('Replace your draft with the starter code?'))edit(d.starter);}}>Reset</button></>}
+        <Link href={'/playground?code='+encodeURIComponent(full)+'&stdin='+encodeURIComponent(free?customStdin:stdin)}>Open in playground ↗</Link>
       </div>
-      {hint && <p className="callout">{d.hint}</p>}
-      {solution && <ReadCode code={d.solution}/>}
+      {hint && !free && <p className="callout">{d.hint}</p>}
+      {solution && !free && <ReadCode code={d.solution}/>}
       <div aria-live="polite">
         {result && <div className="ex-output">{result.error || 'Output'}<pre>{result.output || 'No output'}</pre>
           {guess && !result.error && (guess===result.output?'Correct prediction!':'You predicted '+guess)}</div>}

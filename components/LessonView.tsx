@@ -1,6 +1,6 @@
 'use client';
 import BitBoard from './BitBoard';
-import { syntaxFor } from '@/content/c-templates';
+import { labTopic, syntaxFor } from '@/content/c-templates';
 import { basics } from '@/content/c-basics';
 import { Exercise } from './Basics';
 import { ReadCode } from './TraceBook';
@@ -209,8 +209,8 @@ function RealBadge({ id }: { id: string }) {
 }
 
 /** "Open in the playground": the learner's edited version of the program if there is one, else the original. */
-function OpenInPlayground({ code }: { code: string }) {
-  return <Link className="btn small" href={`/playground?code=${encodeURIComponent(code)}`}><Icon name="code" size={14} />Open in the playground</Link>;
+function OpenInPlayground({ code, stdin='', real }: { code: string; stdin?:string; real?:boolean }) {
+  return <Link className="btn small" href={'/playground?'+new URLSearchParams({code,stdin,mode:real?'real':'sim'}).toString()}><Icon name="code" size={14} />Open in the playground</Link>;
 }
 
 /** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
@@ -454,6 +454,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
                 <Icon name={x.icon} />{x.id === 'code' ? 'Step through code' : 'Explore visually'}
               </a>)}
           </div>}
+          {lesson.module===3 && <Link className="drill-link" href={'/syntax#'+labTopic(id)}>Try combinations →</Link>}
           {drill && <Link className="drill-link" href={'/c-basics#'+drill.id}>Practice · {drill.title} →</Link>}
           <details className="terms-box reading">
             <summary>Full explanation</summary>
@@ -493,7 +494,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
 
         {lesson.program && (
           <Section s={sec('code')} n={num('code')} hidden={hide('code')}
-            right={<OpenInPlayground code={stepping || prog.code[`${id}:program`] || lesson.program.code} />}>
+            right={<OpenInPlayground stdin={lesson.program.stdin} real={lesson.program.realOnly} code={stepping || prog.code[`${id}:program`] || lesson.program.code} />}>
             {stepping && (stepping!==lesson.program.code || prog.code[`${id}:program`]) ?
               <div className="row lsec-lead">Quick example · temporary workspace
                 <button onClick={()=>setStepping('')}>Return to lesson program</button></div> :

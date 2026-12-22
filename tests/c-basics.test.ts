@@ -25,6 +25,6 @@ test('wrong case, hardcoded answers and invalid code are rejected',()=>{
   const loop=drills.find(d=>d.id==='loops')!;
   assert.ok(!runCase(hello,'puts("i am learning c");',0).pass);
   assert.ok(!runCase(hello,'printf("I am learning C")',0).pass);
-  assert.ok(!runCase(basics[3],'puts("score: 25");',0).pass);
+  assert.ok(!runCase(basics.find(d=>d.id==='variables')!,'puts("score: 25");',0).pass);
   assert.ok(!runCase(loop,'int sum=10;',1).pass);
 });

@@ -191,3 +191,56 @@
 .live-bytes div span { display:grid; gap:4px; padding:10px; background:var(--surface); color:var(--accent-text); border-radius:8px; text-align:center }
 .live-bytes small { color:var(--text-2) }
 @media(max-width:900px) { .basics-page aside .tcp-link { font-size:12px } }
+
+/* Syntax lab */
+.syntax-lab { max-width:1160px }
+.syntax-lab h1 { margin:12px 0 4px; font-size:clamp(30px,4vw,44px); letter-spacing:-.045em }
+.syntax-lab p { margin:6px 0 18px; line-height:1.55; color:var(--text-2) }
+.lab-tabs,.lab-presets,.lab-actions { display:flex; gap:8px; flex-wrap:wrap }
+.lab-tabs { border-bottom:1px solid var(--border); padding:8px 0 16px }
+.lab-tabs button[aria-pressed=true] { background:var(--btn-primary); color:white; border-color:transparent }
+.lab-work { margin-top:24px; display:grid; grid-template-columns:minmax(0, .82fr) minmax(0,1.2fr); align-items:start; gap:clamp(18px,3vw,42px) }
+.lab-work > div { min-width:0; overflow-wrap:anywhere }
+.lab-work > div:first-child { background:var(--surface-2); border:1px solid var(--border); border-radius:16px; padding:20px }
+.lab-work h2 { font-size:20px; letter-spacing:-.02em }
+.lab-work label { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; font-size:14px; font-weight:600; color:var(--text-2); margin-bottom:14px }
+.lab-work :is(select,textarea,input:not([type=range])) { min-width:0; width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:9px; padding:9px; font-size:16px; height:auto }
+.lab-work textarea { font:15px/1.55 var(--mono); resize:vertical }
+.lab-presets { margin:14px 0 }
+.lab-presets button { color:var(--accent-text); font-size:13px; padding:7px 10px; white-space:normal; height:auto }
+.lab-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; padding:0; margin:0; min-width:0; border:none }
+.lab-controls:disabled { opacity:.7 }
+.lab-actions { margin-bottom:12px }
+.lab-actions strong { margin-right:auto }
+.lab-out,.pinned,.first-task { background:var(--accent-soft); border-radius:12px; padding:15px; margin:16px 0; color:var(--accent-text); overflow-wrap:anywhere }
+.pinned { border:1px solid var(--border-strong); background:var(--surface); color:var(--text); margin:12px 0 0 }
+.lab-work > div:first-child pre,.lab-out pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px }
+.lab-out pre,.pinned > pre { background:none; color:inherit; font:600 21px/1.45 var(--mono); padding:0; border:0; margin:8px 0 }
+.lab-work summary { cursor:pointer; font-weight:600; font-size:15px; margin:12px 0 }
+.lab-trace { margin-top:20px; border-top:1px solid var(--border); padding-top:6px }
+.drill-link + .drill-link { margin-inline-start:16px }
+.first-task { font-size:15px; line-height:1.6 }
+@media(max-width:800px) {
+  .lab-work { grid-template-columns:minmax(0,1fr); margin-top:14px }
+  .lab-work > div:first-child { padding:14px }
+  .lab-presets { gap:6px }
+  .lab-tabs { display:grid; grid-template-columns:1fr 1fr }
+  .lab-tabs button { padding-inline:6px }
+  .lab-controls { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)) }
+  .lab-work .read-code pre { max-height:300px }
+  .drill-link + .drill-link { display:flex; margin-left:0 }
+}
+.lab-instant { display:none }
+@media(max-width:800px) {
+  .lab-instant { display:block; background:var(--accent-soft); color:var(--accent-text); font:600 15px/1.4 var(--mono); padding:12px; border-radius:10px; white-space:pre-wrap }
+}
+@media(max-width:900px) {
+  .basics-page aside .tcp-link { display:none }
+  .basics-page .ex-tools { gap:2px }
+  .basics-page .ex-tools button { font-size:13px; padding:8px }
+  .basics-page .first-task { padding:10px 12px; margin:8px 0 }
+}
+.lab-walk { padding:10px 0 14px; border-top:1px solid var(--border-strong); margin:8px 0 }
+.lab-walk > div { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px }
+.lab-walk span { padding:8px 12px; border-radius:8px; background:var(--surface); color:var(--text-2); font:13px var(--mono) }
+.lab-walk b { display:block; color:var(--accent-text); font-size:17px; margin-top:4px }
