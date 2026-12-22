@@ -263,3 +263,12 @@ tr:last-child td { border-bottom: 0; }
 /* dark mode: the light blue / amber / pink circles need dark numbers to stay readable */
 [data-theme="dark"] .lesson .tone-data .lsec-n, [data-theme="dark"] .lesson .tone-cpu .lsec-n, [data-theme="dark"] .lesson .tone-practice .lsec-n,
 [data-theme="dark"] .lesson .tone-err .lsec-n, [data-theme="dark"] .lesson .internals li::before, [data-theme="dark"] .lesson .exp-list li::before { color: var(--hero-ink); }
+
+/* ---- program output canvas (replaces the terminal) ---- */
+.out-canvas { margin: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, var(--bg)); overflow: hidden; }
+.out-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; font: 600 12px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted, var(--text)); background: var(--green-soft); border-bottom: 1px solid var(--border); }
+.out-exit { padding: 2px 10px; border-radius: 999px; font: 600 12px var(--mono); text-transform: none; letter-spacing: 0; }
+.out-exit.ok { background: var(--green-soft); color: var(--green-ink); border: 1px solid var(--green); }
+.out-exit.bad { background: var(--pink-soft); color: var(--pink); border: 1px solid var(--pink); }
+.out-body { margin: 0; padding: 12px 16px; min-height: 64px; max-height: 260px; overflow: auto; font: 14px/1.6 var(--mono); color: var(--text); background: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.out-body .o-err { color: var(--pink); } .out-body .o-warn { color: var(--amber); } .out-body .o-info { color: var(--muted, var(--text)); font-family: var(--sans); }

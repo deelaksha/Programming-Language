@@ -1,0 +1,185 @@
+/* Interactive guides (components/guides): stacked numbered cards with live controls,
+   code panels and an output canvas. Colours come from the theme tokens in theme.css. */
+.ig-band { background: var(--mist); padding: clamp(18px, 3vw, 34px) max(4vw, 16px); }
+.ig { max-width: 1160px; margin: 0 auto; }
+.ig h2 { font-family: var(--heading); font-size: clamp(19px, 2.4vw, 24px); font-weight: 600; line-height: 1.2; margin: 0; }
+.ig code { font-family: var(--mono); }
+.mono { font-family: var(--mono); }
+
+.ig-nav { position: sticky; top: var(--topbar-h, 56px); z-index: 5; display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; padding: 10px 0; margin-bottom: 18px; background: var(--mist); }
+.ig-nav a { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none !important; font: 500 13px var(--sans); }
+.ig-nav a:hover { border-color: var(--green); color: var(--green-ink); }
+
+.ig-stack { display: flex; flex-direction: column; gap: 26px; }
+.ig-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: clamp(16px, 2.4vw, 24px); box-shadow: var(--shadow-card); scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.ig-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ig-title { display: flex; align-items: center; gap: 10px; }
+.ig-num { width: 30px; height: 30px; border-radius: 50%; background: var(--green); color: var(--hero-ink); font: 700 14px/30px var(--heading); text-align: center; flex: none; }
+.ig-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font: 600 12px var(--mono); white-space: nowrap; background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue); }
+.ig-badge.green { background: var(--green-soft); color: var(--green-ink); border-color: var(--green); }
+.ig-badge.pink { background: var(--pink-soft); color: var(--pink); border-color: var(--pink); }
+
+.ig-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 12px 14px; background: var(--mist); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; }
+.ig-ctrl { display: flex; align-items: center; gap: 8px; font-size: 13.5px; margin: 0; }
+.ig-ctrl b { font: 600 13px var(--mono); color: var(--ink); }
+.ig-ctrl input[type="range"] { accent-color: var(--green); width: 126px; cursor: pointer; }
+.ig-ctrl input[type="number"], .ig-ctrl input[type="text"], .ig-ctrl select { font: 600 13px var(--mono); height: 32px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); width: auto; }
+.ig-ctrl input[type="number"] { width: 84px; }
+.ig-ctrl input[type="text"] { width: 150px; }
+.ig-ctrl input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--green); cursor: pointer; }
+
+.ig-grid2 { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .ig-grid2 { grid-template-columns: minmax(0, 1fr); } }
+.ig-panel { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.ig-ptitle { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 11.5px var(--heading); text-transform: uppercase; letter-spacing: .06em; color: var(--soft); margin-bottom: 8px; }
+.ig-ptitle code { text-transform: none; color: var(--ink); }
+
+.ig-code { margin: 0; padding: 11px 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; font: 13px/1.55 var(--mono); overflow-x: auto; color: var(--ink); white-space: pre; }
+.ig-code .h-kw { color: var(--pink); font-weight: 600; }
+.ig-code .h-ty { color: var(--blue); font-weight: 600; }
+.ig-code .h-fn { color: var(--green-ink); font-weight: 600; }
+.ig-code .h-st { color: var(--amber); font-weight: 500; }
+.ig-code .h-cm { color: var(--soft); font-style: italic; }
+
+/* the output canvas */
+.ig-out { background: var(--console-bg); color: #d8f7e6; border-radius: 8px; padding: 11px 12px; font: 13.5px/1.55 var(--mono); overflow-x: auto; border: 1px solid #1d3528; }
+.ig-out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 11px var(--mono); color: #7ea38e; margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid #1d3528; }
+.ig-out-head .ret { color: #3ad08f; font-weight: 600; }
+.ig-out pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; background: none; border: 0; padding: 0; color: inherit; }
+
+.ig-cells { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.ig-cell { min-width: 24px; height: 30px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line); background: var(--code-bg); display: flex; align-items: center; justify-content: center; font: 700 13px var(--mono); color: var(--ink); }
+.ig-cell.space { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+.ig-cell.zero { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.ig-cell.sign, .ig-cell.null { background: var(--pink-soft); border-color: var(--pink); color: var(--pink); }
+.ig-cell.null { font-size: 11px; }
+.ig-cell.data { background: var(--green-soft); border-color: var(--green); color: var(--green-ink); }
+
+.ig-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 14px; }
+.ig-part { flex: 1 1 90px; border: 1px solid var(--line); border-top: 4px solid var(--green); border-radius: 8px; padding: 8px 10px; background: var(--code-bg); text-align: center; }
+.ig-part.blue { border-top-color: var(--blue); } .ig-part.pink { border-top-color: var(--pink); } .ig-part.amber { border-top-color: var(--amber); }
+.ig-part .tok { font: 700 18px var(--mono); color: var(--ink); }
+.ig-part .lbl { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .04em; color: var(--soft); margin-top: 2px; }
+
+.ig-bytes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ig-byte { border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); padding: 4px 7px; text-align: center; min-width: 46px; }
+.ig-byte.null { border-color: var(--pink); background: var(--pink-soft); }
+.ig-byte.hot { border-color: var(--green); background: var(--green-soft); }
+.ig-byte .ch { font: 700 13px var(--mono); color: var(--ink); }
+.ig-byte .hx { font: 500 10.5px var(--mono); color: var(--soft); }
+.ig-mem { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+.ig-mem-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font: 600 12px var(--mono); margin-bottom: 4px; }
+.ig-mem-bin { font: 11.5px/1.4 var(--mono); color: var(--soft); word-break: break-all; }
+
+.ig-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.ig-tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--code-bg); }
+.ig-bar { display: flex; gap: 3px; margin: 8px 0 6px; }
+.ig-slot { height: 16px; flex: 1; max-width: 26px; border-radius: 3px; background: var(--green); }
+.ig-slot.empty { background: transparent; border: 1px dashed var(--line); }
+
+.ig-note { margin: 12px 0 0; padding: 9px 13px; border-left: 4px solid var(--green); background: var(--green-soft); border-radius: 0 8px 8px 0; font-size: 14px; color: var(--ink); }
+.ig-note.warn { border-left-color: var(--pink); background: var(--pink-soft); }
+
+.ig-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-top: 10px; }
+.ig-fcard { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.ig-fcard h3 { margin: 0 0 6px; color: var(--green-ink); font: 600 16px var(--mono); }
+.ig-fcard p { margin: 0; font-size: 13.5px; }
+.ig-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; font-size: 12px; }
+.ig-tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--mist); font: 600 11.5px var(--sans); }
+
+.ig-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--mist); }
+.ig-box { flex: 1 1 150px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--green); border-radius: 8px; padding: 8px 10px; text-align: center; }
+.ig-box b { display: block; font: 600 13px var(--heading); }
+.ig-box small { font: 11.5px var(--mono); color: var(--soft); }
+.ig-arrow { font: 700 18px var(--mono); color: var(--green-ink); }
+
+.ig-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.ig-table table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0; }
+.ig-table th, .ig-table td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ig-table th { font-family: var(--heading); font-weight: 600; background: var(--mist); }
+.ig-table tr:last-child td { border-bottom: none; }
+
+/* g2: if / switch / loops guides */
+.ig-g2-flow { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.ig-g2-chip { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--code-bg); font: 600 12px var(--mono); color: var(--ink); }
+.ig-g2-chip.yes { background: var(--green-soft); border-color: var(--green); color: var(--green-ink); }
+.ig-g2-chip.no { background: var(--pink-soft); border-color: var(--pink); color: var(--pink); }
+.ig-g2-chip.run { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+.ig-g2-chip.hot { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.ig-g2-chip.skip { opacity: .5; border-style: dashed; }
+.ig-box.ig-g2-on { border-top-color: var(--green); }
+.ig-box.ig-g2-off { opacity: .45; border-top-color: var(--line); }
+.ig-g2-tbl { margin-top: 12px; }
+.ig-g2-tbl table { font-size: 13px; }
+.ig-g2-tbl th, .ig-g2-tbl td { padding: 6px 10px; }
+.ig-table tr.ig-g2-hot td { background: var(--green-soft); }
+.ig-table tr.ig-g2-bad td { background: var(--pink-soft); }
+.ig-g2-btn { font: 600 12px var(--mono); height: 28px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.ig-g2-btn:hover { border-color: var(--green); color: var(--green-ink); }
+
+/* g4: heap segment bar (MallocGuide) */
+.ig-g4-bar { display: flex; gap: 3px; margin-top: 10px; min-height: 40px; }
+.ig-g4-seg { min-width: 34px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; background: var(--code-bg); text-align: center; overflow: hidden; }
+.ig-g4-seg b { display: block; font: 600 11.5px var(--mono); color: var(--ink); white-space: nowrap; }
+.ig-g4-seg small { font: 500 10.5px var(--mono); color: var(--soft); white-space: nowrap; }
+.ig-g4-seg.ok { background: var(--green-soft); border-color: var(--green); }
+.ig-g4-seg.hdr { background: var(--blue-soft); border-color: var(--blue); }
+.ig-g4-seg.idle { border-style: dashed; }
+.ig-g4-seg.bad { background: var(--pink-soft); border-color: var(--pink); }
+
+/* g3: arrays, strings, functions guides */
+.ig-byte.ig-g3-fill { border-style: dashed; background: var(--mist); }
+.ig-byte.ig-g3-fill .ch { color: var(--soft); }
+.ig-byte.ig-g3-out { border-style: dashed; opacity: .75; }
+.ig-g3-bytebar { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0 6px; }
+.ig-g3-bytebar .ig-slot { flex: none; width: 14px; }
+.ig-slot.ig-g3-dim { background: var(--green-soft); border: 1px solid var(--green); }
+.ig-g3-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-top: 14px; }
+.ig-g3-grid { display: grid; gap: 4px; }
+.ig-g3-gc { height: 34px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); font: 700 13px var(--mono); color: var(--ink); }
+.ig-g3-gc.row { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+.ig-g3-gc.hot { background: var(--green-soft); border-color: var(--green); color: var(--green-ink); }
+.ig-box.ig-g3-on { border-top-color: var(--pink); background: var(--pink-soft); }
+.ig-g3-stack { display: flex; flex-direction: column; gap: 4px; }
+.ig-g3-frame { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 7px 10px; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 6px; background: var(--code-bg); font-size: 13px; }
+.ig-g3-frame.top { border-left-color: var(--green); background: var(--green-soft); }
+.ig-g3-frame b { font: 700 13px var(--mono); color: var(--ink); }
+.ig-g3-frame small { font: 11.5px var(--sans); color: var(--soft); margin-left: auto; }
+.ig-g3-base { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .04em; color: var(--soft); text-align: center; padding-top: 2px; border-top: 2px solid var(--line); }
+
+/* g5: bitwise, scanf and file I/O guides */
+.ig-g5-grid { display: flex; flex-direction: column; gap: 4px; overflow-x: auto; padding: 8px 10px; margin-bottom: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; }
+.ig-g5-bits { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.ig-g5-lbl { flex: none; min-width: 92px; font: 600 12px var(--mono); color: var(--ink); white-space: nowrap; }
+.ig-g5-byte { display: flex; gap: 2px; flex: none; }
+.ig-g5-bit { width: 20px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font: 700 12px var(--mono); color: var(--soft); }
+.ig-g5-bit.on { background: var(--green-soft); border-color: var(--green); color: var(--green-ink); }
+.ig-g5-bit.hl { box-shadow: inset 0 0 0 2px var(--pink); }
+.ig-g5-bit.idx { border: 0; background: none; font: 500 10px var(--mono); color: var(--soft); height: 14px; }
+button.ig-g5-bit { cursor: pointer; }
+button.ig-g5-bit:hover { border-color: var(--green); }
+.ig-g5-val { flex: none; min-width: 90px; font: 600 12px var(--mono); color: var(--blue); }
+.ig-g5-truth { display: inline-flex; flex-direction: column; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font: 600 12px var(--mono); }
+.ig-g5-truth div { display: flex; }
+.ig-g5-truth span { width: 34px; padding: 3px 0; text-align: center; border-right: 1px solid var(--line); }
+.ig-g5-truth span:last-child { border-right: 0; }
+.ig-g5-truth .head { background: var(--mist); color: var(--green-ink); }
+.ig-g5-flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ig-g5-flag { flex: 1 1 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-align: center; }
+.ig-g5-flag b { display: block; font: 600 12px var(--mono); color: var(--soft); }
+.ig-g5-flag small { font: 11px var(--mono); color: var(--soft); }
+.ig-g5-flag.on { background: var(--green-soft); border-color: var(--green); }
+.ig-g5-flag.on b { color: var(--green-ink); }
+.ig-g5-flag.hl { box-shadow: inset 0 0 0 2px var(--pink); }
+.ig-g5-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 12px var(--mono); cursor: pointer; white-space: pre; }
+.ig-g5-chip:hover { border-color: var(--green); color: var(--green-ink); }
+.ig-g5-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; font: 500 11.5px var(--sans); color: var(--soft); }
+.ig-g5-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--line); background: var(--code-bg); }
+.ig-g5-legend .data::before { background: var(--green-soft); border-color: var(--green); }
+.ig-g5-legend .space::before { background: var(--blue-soft); border-color: var(--blue); }
+.ig-g5-legend .zero::before { background: var(--amber-soft); border-color: var(--amber); }
+.ig-g5-legend .null::before { background: var(--pink-soft); border-color: var(--pink); }
+.ig-g5-filehead { margin: 10px 0 6px; font: 600 11.5px var(--heading); text-transform: uppercase; letter-spacing: .06em; color: var(--soft); }
+.ig-byte.ig-g5-cur { box-shadow: 0 0 0 2px var(--blue); }
+.ig-g5-int { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border: 1px dashed var(--line); border-radius: 8px; align-items: center; }
+.ig-g5-int small { width: 100%; text-align: center; font: 11px var(--mono); color: var(--soft); }

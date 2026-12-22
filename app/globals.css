@@ -630,7 +630,7 @@ table.bits-table td { padding: 6px 8px; }
 .st-sub { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: 13px; }
 .st-sub label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .st-note { font-size: 13px; color: var(--text-2); padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: flex-start; }
-.st-main { display: grid; height: clamp(320px, calc(100vh - 230px - var(--term-h, 180px)), 640px); }
+.st-main { display: grid; height: clamp(320px, calc(100vh - 410px), 640px); }
 .st-main > * { min-height: 0; }
 .src-pane > .code, .src-pane > .editor-wrap { min-height: 0; max-height: none; }
 .stepper.fs .st-main { flex: 1; min-height: 0; height: auto; }
@@ -745,22 +745,6 @@ table.bits-table td { padding: 6px 8px; }
 .mem-region { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 12px 8px 6px; text-transform: uppercase; letter-spacing: .06em; display: flex; justify-content: space-between; }
 .mem-arrows { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .mem-arrows path { fill: none; stroke: var(--warn); stroke-width: 1.6; }
-.term-wrap { border-top: 1px solid var(--border); background: var(--term-bg); }
-.term-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-bottom: 1px solid color-mix(in srgb, var(--term-dim) 25%, transparent); }
-.term-wrap.collapsed .term-head { border-bottom: 0; }
-.term-head button { color: var(--term-dim); }
-.term-head button:hover:not(:disabled) { color: var(--term-text); background: color-mix(in srgb, var(--term-text) 10%, transparent); }
-.term-head .spacer { flex: 1; }
-.term-toggle { gap: 6px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
-.term-toggle .chev { transform: rotate(90deg); transition: transform var(--t-fast); }
-.term-wrap.collapsed .term-toggle .chev { transform: none; }
-.term-legend { display: flex; gap: 10px; font-size: 11px; }
-.term-legend i { font-style: normal; display: inline-flex; align-items: center; gap: 4px; }
-.term-legend i::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
-.term { color: var(--term-text); font-family: var(--mono); font-size: 13px; line-height: 1.55; padding: 8px 14px 10px; height: var(--term-h, 180px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.stepper.term-max .term { height: 60vh; }
-.t-cmd { color: var(--term-cmd); } .t-out { color: var(--term-text); } .t-err { color: var(--term-err); } .t-warn { color: var(--term-warn); } .t-info { color: var(--term-dim); }
-.term .cursor { display: inline-block; width: 7px; background: var(--term-dim); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .timeline { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface); font-size: 13px; flex-wrap: wrap; }
 .timeline input[type=range] { flex: 1; min-width: 120px; }
@@ -906,7 +890,6 @@ table.bits-table td { padding: 6px 8px; }
   .tab-body { max-height: 440px; }
   .lab { padding: var(--s3); }
   .lesson-progress { margin-left: 0; }
-  .term-legend { display: none; }
 }
 @media (hover: none) {
   .code .gutter { width: 56px; }
@@ -1287,10 +1270,7 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 .labs-recent { margin-bottom: var(--s3); }
 
 /* workspace: terminal splitter and focus mode */
-.hsplitter { height: 6px; cursor: row-resize; background: var(--border); touch-action: none; }
-.hsplitter:hover, .hsplitter.drag, .hsplitter:focus-visible { background: var(--accent); }
 .stepper.fs .st-main { height: auto; }
-.stepper.fs .term { height: var(--term-h, 180px); }
 .font-seg button { min-width: 30px; font-size: 12px; }
 @media (max-width: 767px) { .font-seg { display: none; } }
 .ptr-link { font-size: 13px; overflow-wrap: anywhere; }
@@ -2094,7 +2074,6 @@ code.code-block { display: block; white-space: pre; overflow-x: auto; max-width:
 @media (max-width: 767px) { .px-card { padding: var(--s4); } }
 
 /* nothing printed yet: one line, not an empty black box */
-.term.quiet, .stepper.fs .term.quiet { height: auto; min-height: 40px; }
 
 /* touch screens (A20): every control is at least 44 px tall, sliders get a 44 px hit area */
 @media (pointer: coarse) {

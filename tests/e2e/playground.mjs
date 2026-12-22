@@ -15,7 +15,7 @@ const p = await b.newPage();
 const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
 p.on('dialog', d => d.accept());
 const clickText = (sel, text) => p.evaluate((sel, text) => [...document.querySelectorAll(sel)].find(x => x.textContent.trim() === text)?.click(), sel, text);
-const termBottom = () => p.$eval('.term-wrap', t => Math.round(t.getBoundingClientRect().bottom));
+const termBottom = () => p.$eval('.out-canvas', t => Math.round(t.getBoundingClientRect().bottom));
 
 for (const [w, h] of [[1440, 900], [1920, 1080], [1024, 768]]) {
   await p.setViewport({ width: w, height: h });
@@ -25,7 +25,7 @@ for (const [w, h] of [[1440, 900], [1920, 1080], [1024, 768]]) {
   await p.evaluate(() => { const r = document.querySelector('.stepper').getBoundingClientRect(); const bar = document.querySelector('.topnav').offsetHeight; if (r.bottom > innerHeight) window.scrollTo({ top: scrollY + r.top - bar, behavior: 'instant' }); });
   await wait(100);
   const top = await p.$eval('.st-bar', e => Math.round(e.getBoundingClientRect().top));
-  check(await termBottom() <= h && top >= 0, `${w}×${h}: toolbar and terminal inside the window`, `toolbar top ${top}, terminal bottom ${await termBottom()}`);
+  check(await termBottom() <= h && top >= 0, `${w}×${h}: toolbar and output inside the window`, `toolbar top ${top}, output bottom ${await termBottom()}`);
 }
 
 // the default example is the beginner one, stepped in the browser
@@ -64,11 +64,11 @@ check(!!m && parseInt(m[2], 16) - parseInt(m[1], 16) + 1 === Number(m[3]) && m[1
 await clickText('.st-bar button', 'Edit'); await wait(150);
 await p.focus('textarea'); await p.keyboard.press('End'); await p.keyboard.type(' ');
 await wait(150);
-check(/source changed since the last run/.test(await p.$eval('.term', e => e.innerText)), 'editing marks the previous run stale');
+check(/source changed since the last run/.test(await p.$eval('.out-body', e => e.innerText)), 'editing marks the previous run stale');
 await wait(1200);
-const term = await p.$eval('.term', e => e.innerText);
+const term = await p.$eval('.out-body', e => e.innerText);
 check(!/source changed/.test(term) && /total = 16/.test(term), 'simulated mode re-runs in the background after typing stops', term.slice(0, 120));
-check(!/gcc|\$ /.test(term), 'the terminal shows the program\'s output, not compiler commands', term.slice(0, 120));
+check(!/gcc|\$ /.test(term), 'the output shows the program\'s output, not compiler commands', term.slice(0, 120));
 
 // a Real gcc example without an execution service replays its recording
 await p.select('select.ex-pick', 'heap'); await wait(200);

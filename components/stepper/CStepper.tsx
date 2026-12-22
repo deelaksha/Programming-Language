@@ -85,8 +85,6 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   splitRef.current = split;
   useEffect(() => { setSplit(ui.split); }, [ui.split]);
   const [fs, setFs] = useState(false);
-  const [clearedAt, setClearedAt] = useState(0);     // terminal "clear": hide output written before this offset
-  const [termMax, setTermMax] = useState(false);
   const [stopReason, setStopReason] = useState('');
   const [execMode, setExecMode] = useState<ExecMode>(realOnly ? 'real' : exec);
   const [realRaw, setReal] = useState<{ result: RealResult; ms: number } | null>(null);
@@ -123,7 +121,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
 
   const compile = useCallback(async (src: string, how: ExecMode = execMode) => {
     setRanCode(src);
-    setIdx(0); setPlaying(false); setStopReason(''); setRunError(''); setClearedAt(0);
+    setIdx(0); setPlaying(false); setStopReason(''); setRunError('');
     if (how === 'sim') {
       const r = runC(src, { stdin: stdinText }); setRanStdin(stdinText);
       setReal(null); setResult(r); setMode('run');
@@ -186,7 +184,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     const t = setTimeout(() => {
       // show the edited program's complete result: the last step, with all its output
       const r = runC(code, { stdin: stdinText });
-      setRanCode(code); setRanStdin(stdinText); setIdx(Math.max(0, r.snapshots.length - 1)); setPlaying(false); setStopReason(''); setClearedAt(0); setReal(null); setResult(r);
+      setRanCode(code); setRanStdin(stdinText); setIdx(Math.max(0, r.snapshots.length - 1)); setPlaying(false); setStopReason(''); setReal(null); setResult(r);
     }, 700);
     return () => clearTimeout(t);
   }, [code, mode, execMode, ranCode, stdinText, ranStdin]);
@@ -339,7 +337,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
       const root = rootRef.current, main = mainRef.current; if (!root || !main) return;
       if (window.innerWidth < 1024) { setFitH(null); return; }          // stacked layout: the page scrolls
       const top = root.getBoundingClientRect().top + window.scrollY;
-      const chrome = root.offsetHeight - main.offsetHeight;             // toolbar, strips, terminal
+      const chrome = root.offsetHeight - main.offsetHeight;             // toolbar, strips, output
       const below = window.innerHeight - top - chrome - 12;
       // short windows: fill the window under the sticky top bar instead (scrolling to the workspace shows all of it)
       const bar = (document.querySelector('.topbar') as HTMLElement | null)?.offsetHeight ?? 0;
@@ -348,7 +346,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [fitViewport, ui.termHeight, ui.termCollapsed, curEx?.id, mode, loading, runError, stale]);
+  }, [fitViewport, curEx?.id, mode, loading, runError, stale]);
   const setFocus = (on: boolean) => {
     setFs(on);
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -357,12 +355,6 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
   const toggleBrowserFs = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else rootRef.current?.requestFullscreen().catch(() => {}); };
   // the page behind focus mode must not scroll
   useEffect(() => { if (!fs) return; const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o; }; }, [fs]);
-  const dragTerm = (e: React.PointerEvent) => {
-    const y0 = e.clientY, h0 = ui.termHeight; const el = e.currentTarget as HTMLElement; el.classList.add('drag');
-    const move = (ev: PointerEvent) => setUi({ termHeight: Math.max(80, Math.min(window.innerHeight * 0.7, h0 - (ev.clientY - y0))) });
-    const up = () => { el.classList.remove('drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); e.preventDefault();
-  };
 
   const execSrc = execLine ? lines[execLine - 1]?.trim() ?? '' : '';
   // token explanations: the chosen token, explained from its context and the current step's variables
@@ -440,23 +432,12 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
     });
   }, [cur, prev, execSrc, changedSet]);
   const fullOut = ce ? '' : cur?.output ?? '';
-  const shownOut = fullOut.length >= clearedAt ? fullOut.slice(clearedAt) : fullOut;
-  const termText = () => {
-    const parts = ['$ ./a.out'];
-    if (ce) parts.push(ce.message); else parts.push(shownOut);
-    if (cur?.error) parts.push(cur.error);
-    if (cur?.kind === 'end') parts.push(`[exit status ${result?.exitCode}]`);
-    return parts.join('\n');
-  };
-  const copyTerm = async () => {
-    try { await navigator.clipboard.writeText(termText()); toast('Output copied'); } catch { toast('Copy failed: clipboard not available', 'err'); }
-  };
   const ceLines = !ce ? [] : execMode === 'real' ? ce.message.split('\n') : [`prog.c:${ce.line}: error: ${ce.message.split('\n')[0]}`];
   const showInsp = !ui.inspCollapsed;
   const inComment = { v: false };
   return (
-    <div ref={rootRef} className={`stepper ${fs ? 'fs' : ''} ${termMax ? 'term-max' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace"
-      style={{ '--code-fs': `${ui.codeFont}px`, '--term-h': `${ui.termHeight}px` } as React.CSSProperties}>
+    <div ref={rootRef} className={`stepper ${fs ? 'fs' : ''}`} tabIndex={0} onKeyDown={onKey} aria-label="C program workspace"
+      style={{ '--code-fs': `${ui.codeFont}px`} as React.CSSProperties}>
       <div className="st-bar" role="toolbar" aria-label="Workspace controls">
         <div className="tb-group">
           {mode === 'edit'
@@ -520,7 +501,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
             <button onClick={() => setUi({ codeFont: Math.max(12, ui.codeFont - 1) })} disabled={ui.codeFont <= 12} aria-label="Smaller code font" data-tip="Smaller code (Ctrl −)">A−</button>
             <button onClick={() => setUi({ codeFont: Math.min(20, ui.codeFont + 1) })} disabled={ui.codeFont >= 20} aria-label="Larger code font" data-tip="Larger code (Ctrl +)">A+</button>
           </div>
-          <button className="ghost icon-btn" onClick={() => { setUi(WORKSPACE_DEFAULTS); setSplit(WORKSPACE_DEFAULTS.split!); setTermMax(false); toast('Workspace layout restored'); }} data-tip="Restore default layout" data-tip-pos="left" aria-label="Restore default layout"><Icon name="layers" /></button>
+          <button className="ghost icon-btn" onClick={() => { setUi(WORKSPACE_DEFAULTS); setSplit(WORKSPACE_DEFAULTS.split!); toast('Workspace layout restored'); }} data-tip="Restore default layout" data-tip-pos="left" aria-label="Restore default layout"><Icon name="layers" /></button>
           {fs && typeof document !== 'undefined' && document.fullscreenEnabled && <button className="ghost icon-btn" onClick={toggleBrowserFs} data-tip="Browser full screen" data-tip-pos="left" aria-label="Browser full screen"><Icon name="expand" /></button>}
           <div className="seg ws-mode" role="group" aria-label="Workspace mode">
             <button className={!fs && !advanced ? 'on' : ''} aria-pressed={!fs && !advanced} onClick={() => { update(p => { p.settings.advancedPanels = false; }); if (fs) setFocus(false); }}
@@ -564,10 +545,6 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           {mode === 'edit' && <span className="tiny faint">editing</span>}
           <span className="spacer" />
           <button className={`ghost icon-btn sm ${ui.wrap ? 'on' : ''}`} aria-pressed={ui.wrap} onClick={() => setUi({ wrap: !ui.wrap })} aria-label="Wrap long lines" data-tip="Wrap long lines"><Icon name="wrap" size={14} /></button>
-          <button className="ghost icon-btn sm" onClick={() => setUi({ termCollapsed: !ui.termCollapsed })} aria-pressed={!ui.termCollapsed} aria-label={ui.termCollapsed ? 'Show terminal' : 'Hide terminal'} data-tip={ui.termCollapsed ? 'Show terminal' : 'Hide terminal'}>
-            <Icon name={ui.termCollapsed ? 'panelBottomOpen' : 'panelBottomClose'} size={14} /></button>
-          <button className="ghost icon-btn sm" onClick={() => setUi({ inspCollapsed: !ui.inspCollapsed })} aria-pressed={showInsp} aria-label={showInsp ? 'Hide inspector' : 'Show inspector'} data-tip={showInsp ? 'Hide inspector' : 'Show inspector'} data-tip-pos="left">
-            <Icon name={showInsp ? 'panelRightClose' : 'panelRightOpen'} size={14} /></button>
         </div>
         {mode === 'edit' ? (
           <div className="editor-wrap">
@@ -729,7 +706,7 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
                 <table className="vars"><tbody>
                   {diffs.map((d, i) => <tr key={i} className="chg"><td className="nm">{d.name}</td><td className="ty">{d.scope === 'g' ? 'global/static' : d.scope.split('#')[0] + '()'}</td><td>{d.before} → <b>{d.after}</b></td></tr>)}
                 </tbody></table>
-              ) : <p className="empty">No variable changed in this step.{cur.output !== prev?.output ? ' (Output was produced — see the terminal.)' : ''}</p>
+              ) : <p className="empty">No variable changed in this step.{cur.output !== prev?.output ? ' (Output was produced: see Output below.)' : ''}</p>
             )}
             {!ce && tab === 'warnings' && (
               warnCount ? <ul className="warnlist tight">{result!.allWarnings.map((w, i) => <li key={i}><a href="#" onClick={e => { e.preventDefault(); go(w.step); setTab('explain'); }}>step {w.step}, line {w.line}</a>: {w.message}</li>)}</ul>
@@ -763,9 +740,6 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           </div>
         </div></>}
       </div>
-      {!ui.termCollapsed && <div className="hsplitter" role="separator" aria-orientation="horizontal" aria-label="Resize terminal" tabIndex={0}
-        aria-valuenow={ui.termHeight} aria-valuemin={80} aria-valuemax={800} onPointerDown={dragTerm}
-        onKeyDown={e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { setUi({ termHeight: Math.max(80, Math.min(800, ui.termHeight + (e.key === 'ArrowUp' ? 24 : -24))) }); e.preventDefault(); e.stopPropagation(); } }} />}
       {running && (
         <div className="timeline">
           <span className="muted small">Timeline</span>
@@ -774,30 +748,16 @@ export default function CStepper({ initialCode, storageKey, note, startInRun = t
           {advanced && cur && <span className="stat">depth {cur.depth}</span>}
         </div>
       )}
-      <div className={`term-wrap ${ui.termCollapsed ? 'collapsed' : ''}`}>
-        <div className="term-head">
-          <button className="ghost small term-toggle" onClick={() => setUi({ termCollapsed: !ui.termCollapsed })} aria-expanded={!ui.termCollapsed} aria-controls="term-body">
-            <Icon name="chevronRight" size={13} className="chev" /><Icon name="terminal" size={13} />Terminal</button>
-          {!ui.termCollapsed && <span className="term-legend" aria-hidden><i className="t-out">stdout</i><i className="t-err">stderr</i><i className="t-info">info</i></span>}
-          <span className="spacer" />
-          {!ui.termCollapsed && <>
-            <button className="ghost icon-btn sm" onClick={copyTerm} aria-label="Copy output" data-tip="Copy output"><Icon name="copy" size={14} /></button>
-            <button className="ghost icon-btn sm" onClick={() => setClearedAt(fullOut.length)} disabled={!shownOut} aria-label="Clear terminal" data-tip="Clear"><Icon name="eraser" size={14} /></button>
-            <button className="ghost icon-btn sm" onClick={() => setTermMax(t => !t)} aria-pressed={termMax} aria-label={termMax ? 'Shrink terminal' : 'Enlarge terminal'} data-tip={termMax ? 'Shrink' : 'Enlarge'} data-tip-pos="left">
-              <Icon name={termMax ? 'shrink' : 'expand'} size={14} /></button>
-          </>}
-        </div>
-        {!ui.termCollapsed && (
-          <div className={`term ${!fitViewport && !ce && !shownOut && !cur?.error && cur?.kind !== 'end' && !termMax ? 'quiet' : ''}`} id="term-body" aria-label="Terminal output" aria-live="polite">
-            {ce ? ceLines.map((l, i) => <span key={i} className={/error:/.test(l) ? 't-err' : /warning:/.test(l) ? 't-warn' : /note:|^\s/.test(l) ? 't-info' : 't-err'}>{l}{'\n'}</span>)
-              : <span className="t-out">{shownOut}</span>}
-            {cur?.error && <span className="t-err">{'\n'}{cur.error.split(':')[0]}{'\n'}</span>}
-            {cur?.kind === 'end' && <span className={result?.exitCode === 0 ? 't-info' : 't-warn'}>{'\n'}[process exited with status {result?.exitCode}]</span>}
-            {cur && cur.kind !== 'end' && !cur.error && <span className="cursor">&nbsp;</span>}
-            {!cur && !ce && <span className="t-info">{loading ? 'running…' : stale ? (execMode === 'sim' ? 'The source changed since the last run: updating…' : 'The source changed since the last run, so its output is no longer shown. Press Step through or Run to end to run this version.') : 'no output yet — press Step through or Run to end'}</span>}
-          </div>
-        )}
-      </div>
+      <section className="out-canvas" aria-label="Program output">
+        <div className="out-head"><span>Output</span>
+          {cur?.kind === 'end' && <span className={`out-exit ${result?.exitCode === 0 ? 'ok' : 'bad'}`}>exit {result?.exitCode}</span>}</div>
+        <pre className="out-body" aria-live="polite">
+          {ce ? ceLines.map((l, i) => <span key={i} className={/warning:/.test(l) ? 'o-warn' : /note:|^\s/.test(l) ? 'o-info' : 'o-err'}>{l}{'\n'}</span>)
+            : fullOut}
+          {cur?.error && <span className="o-err">{fullOut ? '\n' : ''}{cur.error.split(':')[0]}</span>}
+          {!cur && !ce && <span className="o-info">{loading ? 'running…' : stale ? (execMode === 'sim' ? 'The source changed since the last run: updating…' : 'The source changed since the last run. Press Step through or Run to end to run this version.') : 'Nothing printed yet. Press Step through or Run to end.'}</span>}
+        </pre>
+      </section>
     </div>
   );
 }
