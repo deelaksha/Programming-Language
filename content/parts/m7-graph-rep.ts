@@ -8,19 +8,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-graph-rep.1', title: 'Graph edges',
-    summary: 'A graph is vertices joined by edges; degree, paths, cycles and components describe its shape.',
+    summary: 'A graph is vertices joined by edges. Degree, paths, cycles and components describe its shape.',
     prerequisites: ['m3-arrays', 'm7-complexity'],
     intro: [
-      "A **graph** is a set of **vertices** (also called nodes) joined by **edges**. Lists and trees are special graphs; a general graph lets any vertex connect to any other, so it can contain loops back to where you started. Graphs model anything made of things and connections: routers and links, web pages and hyperlinks, tasks and their prerequisites.",
-      "An edge can be **undirected** (A-B can be travelled both ways, like an Ethernet cable) or **directed** (A->B only, like \"A must finish before B\"). It can also carry a **weight**: a cost, a distance or a delay. The **degree** of a vertex is the number of edges that touch it; in a directed graph we separate the **out-degree** (edges leaving) from the **in-degree** (edges arriving).",
-      "A **path** is a sequence of vertices where each consecutive pair is joined by an edge. A **cycle** is a path that returns to its start without reusing an edge. An undirected graph is **connected** when every vertex can reach every other; otherwise it splits into **connected components**, islands with no edge between them. In code, vertices are numbered 0..V-1 (A = 0, B = 1, ...), and the simplest way to write a graph down is an **edge list**: one pair of vertex numbers per edge.",
+      "A **graph** is a set of **vertices** (also called nodes) joined by **edges**. Lists and trees are special graphs. A general graph lets any vertex connect to any other, so it can loop back to where you started. Graphs model anything made of things and connections: routers and links, web pages and hyperlinks, tasks and their prerequisites.",
+      "An edge is either **undirected** (A-B can be travelled both ways, like an Ethernet cable) or **directed** (A->B only, like \"A must finish before B\"). In a **weighted graph** every edge also carries a **weight**: a cost, a distance or a delay. The **degree** of a vertex is the number of edges that touch it. A directed graph splits it into **out-degree** (edges leaving) and **in-degree** (edges arriving).",
+      "A **path** is a sequence of vertices in which each consecutive pair is joined by an edge. A **cycle** is a path that returns to its start without reusing an edge. An undirected graph is **connected** when every vertex can reach every other. Otherwise it splits into **connected components**: islands with no edge between them.",
+      "In code, vertices are numbered 0..V-1 (A = 0, B = 1, ...). The simplest way to write a graph down is an **edge list**: one pair of vertex numbers per edge.",
     ],
     terms: [
       { term: 'Vertex (node)', meaning: 'One object in the graph, numbered 0..V-1 in code. V is the number of vertices.' },
       { term: 'Edge', meaning: 'A connection between two vertices. E is the number of edges.' },
       { term: 'Directed / undirected', meaning: 'A directed edge u->v goes one way; an undirected edge u-v goes both ways.' },
-      { term: 'Weighted graph', meaning: 'Every edge carries a number (cost, distance, delay).' },
-      { term: 'Degree', meaning: 'Number of edges touching a vertex. Directed graphs have in-degree and out-degree.' },
+      { term: 'Weighted graph', meaning: 'Every edge carries a number: a cost, distance or delay.' },
+      { term: 'Degree', meaning: 'The number of edges touching a vertex. Directed graphs have in-degree and out-degree.' },
       { term: 'Path / cycle', meaning: 'A chain of edges; a cycle is a path that comes back to its start.' },
       { term: 'Connected component', meaning: 'A largest group of vertices that can all reach each other.' },
       { term: 'Edge list', meaning: 'An array with one {u, v} pair per edge.' },
@@ -50,16 +51,16 @@ int main(void) {
 }
 `, note: 'edges[i] is one undirected edge as a pair of vertex numbers; \'A\' + u turns a number back into a letter. Step the first loop and watch deg[]: every edge adds 1 at BOTH of its ends. The last line checks the handshake rule: the degrees add up to twice the number of edges.' },
     internals: [
-      "**Handshake rule**: in an undirected graph every edge adds 1 to the degree of each of its two ends, so the sum of all degrees is exactly 2E. Here 2 + 3 + 2 + 2 + 1 = 10 = 2 × 5.",
-      "An edge list is compact (2E numbers) and easy to read from a file, but it answers almost no question quickly: to find B's neighbours, or to ask \"is there an edge C-D?\", you must scan all E pairs. The next two parts store the same edges in forms built for those questions.",
-      "This graph has one cycle, A-B-C-A, and it is connected: from A you can reach B and C directly, D through B, and E through D. Removing the edge D-E would split it into two components, {A, B, C, D} and {E}.",
+      "**Count degrees.** The handshake rule: in an undirected graph every edge adds 1 to the degree of each of its two ends, so **the sum of all degrees is exactly 2E**. Here 2 + 3 + 2 + 2 + 1 = 10 = 2 × 5.",
+      "**Query the list.** An edge list is compact (2E numbers) and easy to read from a file, but it answers almost no question quickly. To find B's neighbours, or to ask \"is there an edge C-D?\", you must scan all E pairs. The next two parts store the same edges in forms built for those questions.",
+      "**Trace the shape.** This graph has one cycle, A-B-C-A, and it is connected: from A you reach B and C directly, D through B, and E through D. Removing the edge D-E would split it into two components, {A, B, C, D} and {E}.",
     ],
     experiments: [
-      "Example 1: the edge list {0, 1}, {1, 2} is the path A-B-C. Degrees: A 1, B 2, C 1; the sum 4 is 2 × 2 edges.",
-      "Example 2: directed edges A->B, A->C and C->A. A has out-degree 2 (A->B, A->C) and in-degree 1 (C->A); B has out-degree 0 and in-degree 1.",
-      "Example 3: vertices A..F with edges A-B, B-C and D-E have three connected components: {A, B, C}, {D, E} and {F}. A vertex with no edges is a component on its own.",
-      "In the program, add a sixth edge {2, 3} (C-D) and set E to 6. Predict the new degrees of C and D and the sum before running.",
-      "Find the cycle in the program's graph by hand, then name the edge whose removal breaks it without disconnecting anything.",
+      "Example 1: the edge list {0, 1}, {1, 2} is the path A-B-C. Degrees: A 1, B 2, C 1. The sum 4 is 2 × 2 edges.",
+      "Example 2: directed edges A->B, A->C and C->A. A has out-degree 2 (A->B, A->C) and in-degree 1 (C->A). B has out-degree 0 and in-degree 1.",
+      "Example 3: vertices A..F with edges A-B, B-C and D-E form three connected components: {A, B, C}, {D, E} and {F}. A vertex with no edges is a component on its own.",
+      "In the program, add a sixth edge {2, 3} (C-D) and set E to 6. Predict the new degrees of C and D, and the sum, before you run it.",
+      "Find the cycle in the program's graph by hand. Then name an edge whose removal breaks it without disconnecting anything.",
     ],
     debug: {
       brief: "B touches the edges A-B, B-C and B-D, so its degree should be 3, and the degrees should add up to 10. The program prints 2 for B and a sum of 5.",
@@ -100,15 +101,15 @@ int main(void) {
 
   L({
     id: 'm7-graph-rep.2', title: 'Adjacency matrix',
-    summary: 'A V x V array with mat[u][v] = 1 for each edge answers "is there an edge u-v?" in O(1) but always costs V² cells.',
+    summary: 'A V x V array with mat[u][v] = 1 for each edge answers "is there an edge u-v?" in O(1), but always costs V² cells.',
     prerequisites: ['m7-graph-rep.1'],
     intro: [
-      "An **adjacency matrix** stores a graph as a V x V array: `mat[u][v]` is 1 when the edge u-v exists and 0 otherwise (for a weighted graph, the cell can hold the weight). Row u describes the edges of vertex u.",
-      "An undirected edge u-v can be travelled both ways, so it sets two cells, `mat[u][v]` and `mat[v][u]`. That makes the matrix of an undirected graph **symmetric**: mirrored across its diagonal. A directed edge u->v sets only `mat[u][v]`.",
-      "The matrix answers \"is there an edge u-v?\" with one array read: O(1). The price is size: it always has V² cells, however few edges exist. Most real graphs are **sparse** (E is much smaller than V²), so most cells are 0.",
+      "An **adjacency matrix** is a grid of yes/no answers. It stores a graph as a V x V array: `mat[u][v]` is 1 when the edge u-v exists and 0 otherwise (a weighted graph can store the weight in the cell). Row u describes the edges of vertex u.",
+      "An undirected edge u-v can be travelled both ways, so it sets two cells, `mat[u][v]` and `mat[v][u]`. The matrix of an undirected graph is therefore a **symmetric matrix**: mirrored across its diagonal. A directed edge u->v sets only `mat[u][v]`.",
+      "The matrix answers \"is there an edge u-v?\" with one array read: O(1). The price is size: **a matrix always has V² cells, however few edges exist**. A **dense** graph, with close to V² edges, fills them. Most real graphs are **sparse** (E is much smaller than V²), so most cells are 0.",
     ],
     terms: [
-      { term: 'Adjacency matrix', meaning: 'V x V array: cell [u][v] says whether (or how heavily) u connects to v.' },
+      { term: 'Adjacency matrix', meaning: 'A V x V array: cell [u][v] says whether (or how heavily) u connects to v.' },
       { term: 'Symmetric matrix', meaning: 'mat[u][v] == mat[v][u] for every u and v: true for undirected graphs.' },
       { term: 'Sparse / dense', meaning: 'Sparse: far fewer edges than V². Dense: close to V² edges.' },
     ],
@@ -143,9 +144,9 @@ int main(void) {
 }
 `, note: 'The first loop turns the edge list from part 1 into the matrix: two cells per edge. Count the 0s in the printed matrix: 15 of the 25 cells carry no edge. The edge test on the last-but-one line is a single array read each.' },
     internals: [
-      "A C 2-D array `int mat[V][V]` is one block of V*V ints laid out row by row, so `mat[u][v]` is at offset (u*V + v)*4 bytes. Reading one cell is one address calculation and one load: that is why the edge test is O(1).",
-      "Size: for V = 10,000 an int matrix needs 10,000 × 10,000 × 4 = 400,000,000 bytes (about 400 MB), whatever the number of edges. A bit matrix (one bit per cell) cuts that by 32, but it is still O(V²).",
-      "Visiting the neighbours of u means reading the whole row u: O(V), even if u has one neighbour. An algorithm that visits every neighbour of every vertex therefore costs O(V²) with a matrix.",
+      "**Address.** A C 2-D array `int mat[V][V]` is one block of V*V ints laid out row by row, so `mat[u][v]` is at offset (u*V + v)*4 bytes. Reading one cell is one address calculation and one load: that is why the edge test is O(1).",
+      "**Size.** For V = 10,000 an int matrix needs 10,000 × 10,000 × 4 = 400,000,000 bytes (about 400 MB), whatever the number of edges. A bit matrix (one bit per cell) cuts that by 32, but it is still O(V²).",
+      "**Scan a row.** Visiting the neighbours of u means reading the whole row u: O(V), even if u has one neighbour. An algorithm that visits every neighbour of every vertex therefore costs O(V²) with a matrix.",
     ],
     experiments: [
       "Example 1: adding the edge C-D (vertices 2 and 3) sets mat[2][3] and mat[3][2] to 1. Two cells, mirrored across the diagonal.",
@@ -211,12 +212,12 @@ int main(void) {
 
   L({
     id: 'm7-graph-rep.3', title: 'Adjacency list',
-    summary: 'Adjacency lists keep only each vertex\'s neighbours: V + 2E entries, and neighbours visited in O(degree).',
+    summary: 'Adjacency lists keep only each vertex\'s neighbours: V + 2E entries, and a vertex\'s neighbours are visited in O(degree).',
     prerequisites: ['m7-graph-rep.2'],
     intro: [
-      "An **adjacency list** keeps, for each vertex, a list of its neighbours only. Vertex B of our graph has the list A C D; E has just D. Nothing is stored for edges that do not exist.",
-      "For an undirected graph, each edge u-v appears in two lists: v in u's list and u in v's. So the lists hold 2E entries in total, plus one list head per vertex: memory O(V + E). For a sparse graph that is far less than the V² cells of a matrix: 10,000 routers with 4 links each give 20,000 edges, so 40,000 list entries instead of 100,000,000 matrix cells.",
-      "The trade-off is reversed: visiting all neighbours of u costs O(degree(u)), the length of its list, but checking one particular edge u-v means scanning u's list, also O(degree(u)) instead of O(1). Since most graph algorithms visit every neighbour of every vertex, lists give them O(V + E) time.",
+      "An **adjacency list** keeps, for each vertex, a list of its neighbours and nothing else. Vertex B of our graph has the list A C D; E has just D. Edges that do not exist cost nothing.",
+      "In an undirected graph each edge u-v appears in two lists: v in u's list and u in v's. So the lists hold 2E entries in total, plus one list head per vertex: memory **O(V + E)**. For a sparse graph that is far less than the V² cells of a matrix. 10,000 routers with 4 links each give 20,000 edges: 40,000 list entries instead of 100,000,000 matrix cells.",
+      "The trade-off flips. Visiting all neighbours of u costs O(degree(u)), the length of its list. But checking one edge u-v means scanning u's list, also O(degree(u)) instead of O(1). Most graph algorithms visit every neighbour of every vertex, so with lists they run in O(V + E) time.",
     ],
     terms: [
       { term: 'Adjacency list', meaning: 'For each vertex, a list of its neighbours only.' },
@@ -251,15 +252,15 @@ int main(void) {
 }
 `, note: 'Each list is a row of adj[] plus its length in deg[]: adj[u][deg[u]++] = v stores v at the end of u\'s list and grows it by one. Step the first loop and watch the lists grow in edge-list order. Printing reads only deg[u] entries per vertex, never the unused slots.' },
     internals: [
-      "This program imitates lists with a fixed `adj[V][V]` array plus `deg[]`, so it can be stepped without malloc; the array itself still has V² slots. Real code uses one growable array per vertex, or linked lists of small structs (`struct edge { int to; int weight; struct edge *next; }`) from malloc. Either way the total size is V list heads plus 2E entries.",
-      "Order: a list holds neighbours in the order the edges were added, not sorted. Algorithms that print vertices in neighbour order (BFS and DFS, next) therefore depend on how the lists were built.",
-      "Choose by size and by the question asked most often: a link-state routing protocol keeps a per-router list of links (lists), while a small, dense table such as VLAN-to-port membership can be a matrix or bitmap.",
+      "**Store.** This program imitates lists with a fixed `adj[V][V]` array plus `deg[]`, so it can be stepped without malloc; the array itself still has V² slots. Real code uses one growable array per vertex, or linked lists of small structs (`struct edge { int to; int weight; struct edge *next; }`) from malloc. Either way the total size is V list heads plus 2E entries.",
+      "**Order.** A list holds neighbours in the order the edges were added, not sorted. Algorithms that print vertices in neighbour order (BFS and DFS, next) therefore depend on how the lists were built.",
+      "**Choose.** Pick by size and by the question asked most often: a link-state routing protocol keeps a per-router list of links (lists), while a small, dense table such as VLAN-to-port membership can be a matrix or bitmap.",
     ],
     experiments: [
-      "Example 1: adding the edges D-E, B-D and A-D in that order gives D the list E B A: each new neighbour is appended at the end.",
+      "Example 1: adding the edges D-E, B-D and A-D in that order gives D the list E B A. Each new neighbour is appended at the end.",
       "Example 2: a graph with 1,000 vertices and 3,000 undirected edges has 6,000 list entries (2E), against 1,000,000 cells for a matrix.",
-      "Example 3: to test the edge C-D, scan C's list (A B): D is not there, so the answer is 0 after 2 comparisons. With a matrix it would be one read of mat[2][3].",
-      "In the program, add the edge {2, 3}. Predict C's and D's new lists before running (C: A B D, D: B E C).",
+      "Example 3: to test the edge C-D, scan C's list (A B). D is not there, so the answer is 0 after 2 comparisons. With a matrix it would be one read of mat[2][3].",
+      "In the program, add the edge {2, 3}. Predict C's and D's new lists before you run it (C: A B D, D: B E C).",
       "Change the order of the edge list and run again: the same graph prints different list orders.",
     ],
     debug: {

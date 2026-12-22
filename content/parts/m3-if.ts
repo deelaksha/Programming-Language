@@ -24,7 +24,7 @@ export const parts: Lesson[] = [
     internals: [
       '**Fetch.** The CPU reads the variables in the condition from the stack frame: `temp` is loaded from memory.',
       '**Evaluate.** gcc turns `temp > 85` into a compare instruction, `cmp`. The CPU computes temp − 85, throws the result away and keeps only the flags: ZF (result was zero), SF (result was negative), OF (overflow).',
-      '**Branch.** A conditional jump reads those flags. For `temp > 85` gcc emits the opposite test, `jle` ("jump if less or equal"), which jumps *over* the block when the condition is false.',
+      '**Branch.** A conditional jump reads those flags. For `temp > 85` gcc emits the opposite test, `jle` ("jump if less or equal"), which jumps over the block when the condition is false.',
       '**Continue.** Jump taken or not, execution lands on the first statement after the block. That is why the final `printf` always runs.',
     ],
     experiments: [

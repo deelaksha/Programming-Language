@@ -7,16 +7,16 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-rec-headtail.1', title: 'Head recursion',
-    summary: 'Work placed after the recursive call runs on the way back up, in reverse order.',
+    summary: 'Code after the recursive call runs on the way back up, in reverse order. That is head recursion.',
     prerequisites: ['m7-rec-linear'],
     intro: [
-      'Where you put the work relative to the recursive call decides **when** it happens. Code **before** the call runs during winding, in the order the calls are made (biggest input first). Code **after** the call runs during unwinding, in reverse order (smallest input first).',
-      'The `countdown` function shows both at once: it prints n before the call and again after it. countdown(3) prints `3 2 1 1 2 3 `. The first half is the way down, the second half is the way back up.',
-      'In **head recursion** (also called non-tail recursion), work remains after the recursive call returns. `return n * fact(n - 1);` must still multiply when the inner call comes back, so every fact frame stays alive, waiting, until the base case is reached.',
+      'Where the work sits relative to the recursive call decides **when** it runs. A recursion has two phases, **winding / unwinding**: the calls pile up, then return one by one. **Code before the call runs while winding; code after the call runs while unwinding, in reverse order.**',
+      'Winding goes in the order the calls are made, biggest input first. Unwinding goes the other way, smallest input first. The `countdown` function shows both: it prints n before the call and again after it, so countdown(3) prints `3 2 1 1 2 3 `. The first half is the trip down, the second half the trip back up.',
+      'In **head recursion** (also called non-tail recursion), work remains after the recursive call returns. `return n * fact(n - 1);` still has to multiply when the inner call comes back. So every fact frame stays alive, waiting, until the base case is reached.',
     ],
     terms: [
-      { term: 'Head recursion', meaning: 'Recursion where work remains after the recursive call returns, such as the multiplication in n * fact(n − 1).' },
-      { term: 'Winding / unwinding', meaning: 'The phase where calls pile up / the phase where they return, one by one, in reverse order.' },
+      { term: 'Head recursion', meaning: 'Work remains after the recursive call returns, like the multiplication in n * fact(n − 1).' },
+      { term: 'Winding / unwinding', meaning: 'Winding: the calls pile up. Unwinding: they return one by one, in reverse order.' },
     ],
     lab: { id: 'recursion', props: { scenario: 'countdown', scenarios: ['countdown', 'fact'] }, caption: 'In countdown, watch the output line: numbers print while the stack grows and again while it shrinks. Pause each time a number appears and check whether the stack was growing or shrinking. Then switch to fact and watch each multiplication wait for the card above it to return.' },
     program: { note: 'Step through countdown(3) and watch the output appear in two halves: 3 2 1 while frames are added, 1 2 3 while they are removed. Then step fact(5): all five fact frames are on the Call stack before the first multiplication happens.', code: `#include <stdio.h>
@@ -43,14 +43,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Each suspended frame remembers its own n. When the inner call returns, execution continues just after the call instruction in that frame, so the code after the call sees the frame\'s own n: that is why the second half of countdown prints 1, 2, 3.',
-      'fact(5) computes 1 × 2 × 3 × 4 × 5 during unwinding: fact(2) does the first multiplication (2 × 1), fact(5) the last (5 × 24).',
-      'Code after the call is how recursion visits things in reverse: printing a number\'s digits left to right (the last digit is the easiest to get, but must print last), or printing a singly linked list from the end.',
+      '**Suspend.** Each waiting frame keeps its own n on the stack. When the inner call returns, execution resumes just after the call instruction in that frame.',
+      '**Resume.** The code after the call reads that frame\'s own n. That is why the second half of countdown prints 1, 2, 3.',
+      '**Combine.** fact(5) computes 1 × 2 × 3 × 4 × 5 during unwinding: fact(2) does the first multiplication (2 × 1), fact(5) the last (5 × 24).',
+      '**Reverse.** Code after the call is how recursion visits things backwards: printing a number\'s digits left to right (the last digit is the easiest to get, but must print last), or printing a singly linked list from the end.',
     ],
     experiments: [
-      'Example 1: with only the second printf, `void up(int n) { if (n == 0) return; up(n - 1); printf("%d ", n); }`, up(3) prints `1 2 3 `: the deepest call, up(1), is the first to reach its printf.',
-      'Example 2: with only the first printf, countdown(3) prints `3 2 1 `: every printf runs before its frame makes the next call.',
-      'Example 3: fact(4) winds down as fact(4) → fact(3) → fact(2) → fact(1). fact(1) returns 1; then fact(2) returns 2 × 1 = 2, fact(3) returns 3 × 2 = 6, and fact(4) returns 4 × 6 = 24. Every multiplication happens on the way back.',
+      'Example 1: keep only the second printf, `void up(int n) { if (n == 0) return; up(n - 1); printf("%d ", n); }`. up(3) prints `1 2 3 `. The deepest call, up(1), is the first to reach its printf.',
+      'Example 2: keep only the first printf, and countdown(3) prints `3 2 1 `. Each printf runs before its frame makes the next call.',
+      'Example 3: fact(4) winds down as fact(4) → fact(3) → fact(2) → fact(1). fact(1) returns 1. Then fact(2) returns 2 × 1 = 2, fact(3) returns 3 × 2 = 6, and fact(4) returns 4 × 6 = 24. Every multiplication happens on the way back.',
     ],
     debug: { brief: 'print_digits(1234) should print `1234`, but it prints `4321`. Step it and note when each digit is printed.', code: `#include <stdio.h>
 
@@ -87,17 +88,17 @@ int main(void) {
 
   L({
     id: 'm7-rec-headtail.2', title: 'Tail recursion',
-    summary: 'When the recursive call is the last action, its result is returned unchanged, and a compiler may turn the call into a jump.',
+    summary: 'When the recursive call is the last action, its result is returned unchanged. A compiler may then turn the call into a jump.',
     prerequisites: ['m7-rec-headtail.1'],
     intro: [
-      'A **tail call** is a call that is the very last thing a function does: its result (if any) is returned unchanged. In **tail recursion** every recursive call is a tail call. Euclid\'s greatest common divisor is naturally tail recursive: `return gcd(b, a % b);`.',
-      'Compare `return gcd(b, a % b);` with `return n * fact(n - 1);`. After gcd\'s inner call returns, the caller has nothing left to do except pass the value on. A frame that has nothing left to do does not really need to stay alive.',
-      'So a compiler may reuse the current frame and replace the call with a jump back to the top of the function: **tail-call optimization**. gcc does this when optimizing (-O2). But the **C standard does not require it**, and at -O0 (the setting used for debugging, and in this app) every call gets a new frame, tail call or not. Never write C that is only correct if the compiler optimizes tail calls.',
+      'A **tail call** is the very last thing a function does: its result (if any) is returned unchanged. In **tail recursion** every recursive call is a tail call. Euclid\'s greatest common divisor is naturally tail recursive: `return gcd(b, a % b);`.',
+      'Compare that with `return n * fact(n - 1);`. When gcd\'s inner call returns, the caller only passes the value on. A frame with nothing left to do does not need to stay alive.',
+      'So a compiler may reuse the current frame and replace the call with a jump back to the top of the function. That is **tail-call optimization (TCO)**. gcc does it when optimizing (-O2). But **the C standard does not require it**. At -O0 (the debugging setting, used in this app) every call gets a new frame, tail call or not. Never write C that is only correct if tail calls are optimized.',
     ],
     terms: [
       { term: 'Tail call', meaning: 'A call that is the last action of a function; its result is returned unchanged.' },
-      { term: 'Tail recursion', meaning: 'Recursion where every recursive call is a tail call.' },
-      { term: 'Tail-call optimization (TCO)', meaning: 'A compiler turning a tail call into a jump that reuses the current frame, so the stack does not grow.' },
+      { term: 'Tail recursion', meaning: 'Recursion in which every recursive call is a tail call.' },
+      { term: 'Tail-call optimization (TCO)', meaning: 'The compiler turns a tail call into a jump that reuses the current frame, so the stack does not grow.' },
     ],
     program: { note: 'Step gcd(48, 18): the frames are (48, 18), (18, 12), (12, 6), (6, 0), and 6 is passed straight back through every frame with no further work. count_down prints before its call and does nothing after it, so it is tail recursive too. In this simulator every call still gets its own frame.', code: `#include <stdio.h>
 
@@ -121,14 +122,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Checked on x86-64 Linux with gcc 13.3: `gcc -std=c17 -O0 -S` on this program produces a `call gcd` instruction inside gcd and a `call count_down` inside count_down, so each recursive call pushes a return address and builds a new frame. `-O1` keeps both calls.',
-      'With `gcc -std=c17 -O2 -S`, neither gcd nor count_down contains a call to itself any more: the tail calls became jumps, so each runs as a loop in a single frame. (At -O2 gcc even copies the gcd loop into main (inlining), so main does not call gcd at all.)',
-      'This is a gcc optimization, not a C rule. Other compilers, other optimization levels, or a function that passes the address of one of its locals to the callee may keep a real call. Only the C source decides correctness; the optimization only saves stack.',
+      '**Compile at -O0.** Checked on x86-64 Linux with gcc 13.3: `gcc -std=c17 -O0 -S` on this program produces a `call gcd` instruction inside gcd and a `call count_down` inside count_down. Each recursive call pushes a return address and builds a new frame. `-O1` keeps both calls.',
+      '**Compile at -O2.** With `gcc -std=c17 -O2 -S`, neither gcd nor count_down calls itself any more. The tail calls became jumps, so each runs as a loop in a single frame. gcc even copies the gcd loop into main (inlining), so main does not call gcd at all.',
+      '**Run.** This is a gcc optimization, not a C rule. Another compiler, another optimization level, or a function that passes the address of one of its locals to the callee may keep a real call. The C source alone decides correctness; the optimization only saves stack.',
     ],
     experiments: [
-      'Example 1: gcd(48, 18) → gcd(18, 12) → gcd(12, 6) → gcd(6, 0), which returns 6. Every frame above returns that 6 unchanged: the answer is complete at the deepest call.',
-      'Example 2: `return f(n - 1) + 1;` looks like it ends with the call, but it is not a tail call: the + 1 happens after f returns. The same is true of `return n * fact(n - 1);`.',
-      'Example 3: compile a file containing only gcd with `gcc -std=c17 -O0 -S g.c` and `gcc -std=c17 -O2 -S g.c`, and search g.s for `call`. The -O0 output has `call gcd`; with gcc 13.3 on x86-64 the -O2 output has no call instruction.',
+      'Example 1: gcd(48, 18) → gcd(18, 12) → gcd(12, 6) → gcd(6, 0), which returns 6. Each frame above returns that 6 unchanged: the answer is complete at the deepest call.',
+      'Example 2: `return f(n - 1) + 1;` looks like it ends with the call, but it is not a tail call. The + 1 happens after f returns. The same is true of `return n * fact(n - 1);`.',
+      'Example 3: compile a file holding only gcd with `gcc -std=c17 -O0 -S g.c`, then with `gcc -std=c17 -O2 -S g.c`, and search g.s for `call`. The -O0 output has `call gcd`; with gcc 13.3 on x86-64 the -O2 output has no call instruction.',
     ],
     debug: { brief: 'gcd should print 6 and 7, but it prints 0 for every input. Step gcd(7, 21) and look at the arguments of the deepest call.', code: `#include <stdio.h>
 
@@ -158,16 +159,16 @@ int main(void) {
 
   L({
     id: 'm7-rec-headtail.3', title: 'Accumulator',
-    summary: 'An extra parameter carries the partial answer down the calls, turning head recursion into tail recursion.',
+    summary: 'An extra parameter carries the partial answer down the calls. That turns head recursion into tail recursion.',
     prerequisites: ['m7-rec-headtail.2'],
     intro: [
-      'fact is head recursive because the multiplication waits for the inner call. To make it tail recursive, add an **accumulator**: an extra parameter that carries the partial answer **down** the calls instead of building it **up** on the way back.',
-      'fact_acc(5, 1) → fact_acc(4, 5) → fact_acc(3, 20) → fact_acc(2, 60) → fact_acc(1, 120), which returns 120. The answer is complete at the deepest call; every frame above just passes it back, so `return fact_acc(n - 1, acc * n);` is a tail call.',
-      'The first call must start the accumulator at the **identity value** of the operation: the value that changes nothing. That is 1 for a product and 0 for a sum. A small **wrapper** such as `int factorial(int n) { return fact_acc(n, 1); }` hides that detail from callers.',
+      'fact is head recursive because the multiplication waits for the inner call. The fix is an **accumulator**: an extra parameter that carries the partial answer **down** the calls instead of building it **up** on the way back.',
+      'fact_acc(5, 1) → fact_acc(4, 5) → fact_acc(3, 20) → fact_acc(2, 60) → fact_acc(1, 120), which returns 120. The answer is complete at the deepest call. Every frame above just passes it back, so `return fact_acc(n - 1, acc * n);` is a tail call.',
+      'The first call must start the accumulator at the **identity value** of the operation, the value that changes nothing: **1 for a product, 0 for a sum**. A small **wrapper** such as `int factorial(int n) { return fact_acc(n, 1); }` hides that detail from callers.',
     ],
     terms: [
       { term: 'Accumulator', meaning: 'An extra parameter that carries the partial result down the chain of calls.' },
-      { term: 'Identity value', meaning: 'The starting value that does not change the result: 1 for multiplication, 0 for addition.' },
+      { term: 'Identity value', meaning: 'The start value that leaves the result unchanged: 1 for multiplication, 0 for addition.' },
       { term: 'Wrapper', meaning: 'A small function that calls the real one with the right starting arguments.' },
     ],
     lab: { id: 'recursion', props: { scenario: 'facttail', scenarios: ['facttail', 'fact'] }, caption: 'Compare facttail with fact. In facttail stop at the deepest card and read acc: the answer is already there before any return happens. In fact the deepest card knows only 1, and the product is built while the cards return.' },
@@ -196,13 +197,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'An accumulator changes the **direction** of the computation: fact computes 1 × 2 × 3 × 4 × 5 during unwinding, fact_acc computes 5 × 4 × 3 × 2 × 1 during winding. For multiplication the result is the same; when order matters (building a number digit by digit, or a list), the two versions produce reversed results.',
-      'Checked on x86-64 Linux with gcc 13.3: with `-O0 -S`, fact_acc contains `call fact_acc`; with `-O2 -S` it contains no call, and neither does plain fact. At -O2 gcc can introduce an accumulator itself for a simple multiplication or addition. Writing the accumulator yourself makes the function a tail call in the source, but stack use still depends on the compiler and its flags.',
+      '**Direction.** An accumulator moves the work from unwinding to winding. fact computes 1 × 2 × 3 × 4 × 5 on the way back; fact_acc computes 5 × 4 × 3 × 2 × 1 on the way down. For multiplication the result is the same. When order matters (building a number digit by digit, or a list), the two versions give reversed results.',
+      '**Compile.** Checked on x86-64 Linux with gcc 13.3: with `-O0 -S`, fact_acc contains `call fact_acc`; with `-O2 -S` it contains no call, and neither does plain fact. At -O2 gcc can introduce an accumulator itself for a simple multiplication or addition.',
+      '**Run.** Writing the accumulator yourself makes the function a tail call in the source. Its stack use still depends on the compiler and its flags.',
     ],
     experiments: [
       'Example 1: fact_acc(4, 1) runs the frames (4, 1), (3, 4), (2, 12), (1, 24). The base case returns acc, 24, and the three frames above pass it back unchanged.',
       'Example 2: a tail-recursive sum: `int sum_acc(int n, int acc) { if (n == 0) return acc; return sum_acc(n - 1, acc + n); }`. sum_acc(4, 0) runs (4, 0), (3, 4), (2, 7), (1, 9), (0, 10) and returns 10. A sum starts at 0, its identity.',
-      'Example 3: order matters when building a number: `int rev_num(int n, int acc) { if (n == 0) return acc; return rev_num(n / 10, acc * 10 + n % 10); }`. rev_num(123, 0) runs (123, 0), (12, 3), (1, 32), (0, 321) and returns 321: the accumulator collects the digits last-first.',
+      'Example 3: order matters when building a number: `int rev_num(int n, int acc) { if (n == 0) return acc; return rev_num(n / 10, acc * 10 + n % 10); }`. rev_num(123, 0) runs (123, 0), (12, 3), (1, 32), (0, 321) and returns 321. The accumulator collects the digits last digit first.',
     ],
     debug: { brief: 'This tail-recursive factorial prints 0 for every n. Step into factorial(3) and watch acc in each frame.', code: `#include <stdio.h>
 

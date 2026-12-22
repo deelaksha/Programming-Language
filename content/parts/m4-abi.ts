@@ -11,19 +11,19 @@ const C = String.raw;
 export const m4AbiParts: Lesson[] = [
   L({
     id: 'm4-abi.1', title: 'ABI',
-    summary: 'An ABI is the machine-level contract that fixes type sizes, alignment, struct layout and register use, so separately compiled code fits together.',
+    summary: 'An ABI is the contract for compiled code: type sizes, alignment, struct layout and register use. Separately compiled code fits together only when both sides follow it.',
     prerequisites: ['m4-compile', 'm3-callstack', 'm3-functions'],
     intro: [
-      "An **API** (application programming interface) is a contract in source code: function names, parameter types, header files. An **ABI** (application binary interface) is the same kind of contract for compiled machine code: how big each type is, how it is aligned, where each struct member sits, how arguments and results are passed, which registers a function may change, and the object-file format.",
-      "The C standard leaves many of these choices open: it only says, for example, that `long` has at least 32 bits. The ABI of the platform makes the choice. Linux on x86-64 follows the **System V AMD64 ABI** (psABI): `int` is 4 bytes, `long` and pointers are 8. 64-bit Windows uses a different ABI in which `long` is 4 bytes.",
-      "**Alignment** is part of it too: an `int` must start at an address that is a multiple of 4, a `double` at a multiple of 8. So the compiler inserts **padding** bytes inside a struct, and rounds the struct's size up to a multiple of its strictest member. Two pieces of code can share a struct only if both lay it out the same way, and following the same ABI guarantees that.",
+      "An **API** (application programming interface) is a contract in source code: function names, parameter types, headers. An **ABI** (application binary interface) is the same kind of contract for machine code. It fixes how big each type is, how it is aligned, where each struct member sits, how arguments and results travel, which registers a function may change, and the object-file format.",
+      "The C standard leaves many of these choices open. It only says, for example, that `long` has at least 32 bits. The platform's ABI makes the choice. Linux on x86-64 follows the **System V AMD64 ABI** (psABI): `int` is 4 bytes, `long` and pointers are 8. 64-bit Windows uses a different ABI, where `long` is 4 bytes.",
+      "**Alignment** is part of the contract. An `int` must start at an address that is a multiple of 4, a `double` at a multiple of 8. So the compiler inserts **padding** bytes inside a struct and rounds its size up to a multiple of its strictest member. Think of two people reading the same paper form: they agree only if both use the same box positions. **Two pieces of code can share a struct only if both follow the same ABI.**",
     ],
     terms: [
-      { term: 'ABI', meaning: 'Application Binary Interface: machine-level rules (type sizes and alignment, struct layout, calling convention, registers, object format) that compiled code must agree on.' },
-      { term: 'API', meaning: 'Application Programming Interface: the source-level contract (names, types, headers).' },
-      { term: 'System V AMD64 ABI', meaning: 'The ABI used by Linux, the BSDs and macOS on x86-64 (also called the x86-64 psABI).' },
+      { term: 'ABI', meaning: 'Application Binary Interface: the machine-level rules (sizes, alignment, struct layout, calling convention, registers, object format) compiled code must agree on.' },
+      { term: 'API', meaning: 'Application Programming Interface: the source-level contract of names, types and headers.' },
+      { term: 'System V AMD64 ABI', meaning: 'The ABI of Linux, the BSDs and macOS on x86-64, also called the x86-64 psABI.' },
       { term: 'Alignment', meaning: 'The number an object\'s address must be a multiple of; _Alignof(int) is 4 on x86-64 Linux.' },
-      { term: 'Padding', meaning: 'Unused bytes the compiler places inside or at the end of a struct so every member is correctly aligned.' },
+      { term: 'Padding', meaning: 'Unused bytes the compiler puts inside or at the end of a struct so every member stays aligned.' },
     ],
     program: {
       note: 'Every number printed here is an ABI decision, not a C rule. Watch the struct: its members add up to 6 bytes, but count must start at a multiple of 4, so 3 padding bytes come before it (offset 4), and the size is rounded up from 9 to 12. The offset is computed by subtracting two addresses, which works in the simulator and in gcc.',
@@ -49,14 +49,15 @@ int main(void) {
 `,
     },
     internals: [
-      "An object file records none of these decisions. A call to a function in another .o file is just a jump to a symbol; a struct passed between two files is just bytes at an address. If one file was compiled believing count is at offset 4 and the other believing offset 2, nothing detects it: each reads the bytes it expects. Agreement comes only from both compilers following the same ABI.",
-      "That is why changing a struct in a library's header changes the library's ABI even when the API looks the same: every program built against the old layout must be recompiled. Libraries announce such breaks by changing their soname (libfoo.so.1 → libfoo.so.2, m4-libs).",
-      "Details (optional): the System V AMD64 ABI is an LP64 model (long and pointers 64 bits); 64-bit Windows is LLP64 (long 32 bits, long long and pointers 64 bits); 32-bit x86 Linux is ILP32. On x86-64 Linux with gcc, `long double` is the 80-bit x87 format stored in 16 bytes.",
+      "**Compile.** Each compiler turns the ABI's choices into fixed offsets, sizes and registers in its machine code. The object file records none of these decisions.",
+      "**Link.** A call to a function in another .o file is just a jump to a symbol. A struct passed between two files is just bytes at an address. If one file was compiled believing count is at offset 4 and the other believing offset 2, nothing detects it: each reads the bytes it expects. Agreement comes only from both compilers following the same ABI.",
+      "**Upgrade.** So changing a struct in a library's header changes the library's ABI, even when the API looks the same. Every program built against the old layout must be recompiled. Libraries announce such a break by changing their soname (libfoo.so.1 → libfoo.so.2, m4-libs).",
+      "**Data models.** Details (optional): the System V AMD64 ABI is an LP64 model (long and pointers 64 bits); 64-bit Windows is LLP64 (long 32 bits, long long and pointers 64 bits); 32-bit x86 Linux is ILP32. On x86-64 Linux with gcc, `long double` is the 80-bit x87 format stored in 16 bytes.",
     ],
     experiments: [
-      'Example 1: `printf("%zu\\n", sizeof(long));` prints 8 on x86-64 Linux with gcc. The same source compiled for 64-bit Windows prints 4. Code that stores a pointer in a long works on one ABI and silently cuts the pointer in half on the other; uintptr_t exists for that job.',
-      'Example 2: reorder the struct as `struct rec { int count; char tag; char flag; };`. Now count is at offset 0, tag at 4, flag at 5, and the size is 8 instead of 12: only 2 padding bytes at the end. Putting the largest members first often saves space.',
-      'Example 3: `struct a { char c; double d; };` has size 16 on x86-64 Linux: _Alignof(double) is 8, so d starts at offset 8 and 7 padding bytes follow c.',
+      'Example 1: `printf("%zu\\n", sizeof(long));` prints 8 on x86-64 Linux with gcc. The same source built for 64-bit Windows prints 4. Code that stores a pointer in a long works on one ABI and silently cuts the pointer in half on the other. uintptr_t exists for that job.',
+      'Example 2: reorder the struct as `struct rec { int count; char tag; char flag; };`. count moves to offset 0, tag to 4, flag to 5, and the size drops from 12 to 8: only 2 padding bytes remain, at the end. Largest members first often saves space.',
+      'Example 3: `struct a { char c; double d; };` has size 16 on x86-64 Linux. _Alignof(double) is 8, so d starts at offset 8 and 7 padding bytes follow c.',
     ],
     debug: {
       brief: 'The programmer computed 10 records × (1 + 4 + 1) bytes = 60 bytes, but the program prints 120. Is the compiler wrong?',
@@ -89,21 +90,21 @@ int main(void) {
 
   L({
     id: 'm4-abi.2', title: 'Calling convention',
-    summary: 'In the System V AMD64 ABI, integer arguments go in rdi, rsi, rdx, rcx, r8, r9, doubles in xmm0–xmm7, and results come back in rax or xmm0.',
+    summary: 'On x86-64 Linux, integer arguments go in rdi, rsi, rdx, rcx, r8, r9 and doubles in xmm0–xmm7. Results come back in rax or xmm0.',
     prerequisites: ['m4-abi.1'],
     intro: [
-      "The **calling convention** is the part of the ABI that says how a call works. On x86-64 Linux the first six integer or pointer arguments go in the registers **rdi, rsi, rdx, rcx, r8, r9**, in that order; the first eight floating-point arguments go in **xmm0–xmm7**; further arguments are stored on the stack in 8-byte slots, the 7th integer argument at the lowest address. An integer result comes back in **rax** (eax for 32-bit values), a floating-point result in **xmm0**.",
-      "Integer and floating-point arguments are counted separately. For `double mix(int i, double x, long j, double y, const char *p)` gcc puts i in edi, x in xmm0, j in rsi, y in xmm1 and p in rdx.",
-      "Registers are shared, so the convention also says who may destroy what. **Caller-saved** registers (rax, rcx, rdx, rsi, rdi, r8–r11 and all xmm registers) may be overwritten by any call. **Callee-saved** registers (rbx, rbp, r12–r15) must hold their old value again when a function returns, so a function that uses one saves and restores it.",
-      "Two stack rules complete the picture. rsp must be a multiple of 16 at every `call` instruction, so on entry to a function (after the 8-byte return address is pushed) rsp is 8 more than a multiple of 16. And a function may use the 128 bytes just below rsp, the **red zone**, without moving rsp; signal handlers will not overwrite it.",
+      "The **calling convention** is the part of the ABI that says how a call works. On x86-64 Linux the first six integer or pointer arguments go in **rdi, rsi, rdx, rcx, r8, r9**, in that order. The first eight floating-point arguments go in **xmm0–xmm7**. Further arguments go on the stack in 8-byte slots, the 7th integer argument at the lowest address. An integer result comes back in **rax** (eax for 32-bit values), a floating-point result in **xmm0**.",
+      "**Integer and floating-point arguments are counted separately.** Two queues fill side by side. For `double mix(int i, double x, long j, double y, const char *p)` gcc puts i in edi, x in xmm0, j in rsi, y in xmm1 and p in rdx.",
+      "Registers are shared, so the convention also says who may destroy what. A **caller-saved register** (rax, rcx, rdx, rsi, rdi, r8–r11, every xmm register) may be overwritten by any call. A **callee-saved register** (rbx, rbp, r12–r15) must hold its old value again when the function returns, so a function that uses one saves and restores it.",
+      "Stack rules finish the picture. **Stack alignment**: rsp must be a multiple of 16 at every `call`, so on entry to a function, after the 8-byte return address is pushed, rsp is 8 more than a multiple of 16. A function may use the 128 bytes just below rsp, the **red zone**, without moving rsp; signal handlers will not overwrite it. A **variadic function** such as printf adds one more rule: the caller sets al to an upper bound on the number of xmm registers it used for arguments.",
     ],
     terms: [
-      { term: 'Calling convention', meaning: 'The part of the ABI that says where arguments and return values go and which registers each side must preserve.' },
-      { term: 'Caller-saved register', meaning: 'May be overwritten by any call; the caller must save it if it needs the value afterwards (rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–15).' },
+      { term: 'Calling convention', meaning: 'The part of the ABI that says where arguments and results go and which registers each side must preserve.' },
+      { term: 'Caller-saved register', meaning: 'Any call may overwrite it; the caller saves it if it needs the value afterwards (rax, rcx, rdx, rsi, rdi, r8–r11, xmm0–15).' },
       { term: 'Callee-saved register', meaning: 'A function must restore it before returning: rbx, rbp, r12–r15 (and rsp).' },
       { term: 'Stack alignment', meaning: 'rsp is a multiple of 16 at each call instruction, so rsp ≡ 8 (mod 16) on entry to a function.' },
-      { term: 'Red zone', meaning: '128 bytes below rsp that a function may use without moving rsp. The Linux kernel is compiled without it (-mno-red-zone).' },
-      { term: 'Variadic function', meaning: 'A function like printf with ... parameters. The caller sets al to an upper bound on the number of xmm registers used for arguments.' },
+      { term: 'Red zone', meaning: '128 bytes below rsp a function may use without moving rsp. The Linux kernel is built without it (-mno-red-zone).' },
+      { term: 'Variadic function', meaning: 'A function with ... parameters, like printf. The caller sets al to an upper bound on the xmm registers used for arguments.' },
     ],
     program: {
       note: 'The simulator runs the C, not the machine code, so it cannot show registers; the gcc -O1 assembly for these exact functions is in Internals. Read each call with the convention in mind: sum8 has eight int arguments, so g and h travel on the stack; mix interleaves integers and doubles, which fill the two register lists independently. Check the results by hand: 1+…+8 = 36, and 10 + 1.5 + 20 + 2.5 + 1 = 35.0.',
@@ -130,14 +131,16 @@ int main(void) {
 `,
     },
     internals: [
-      "gcc 13.3 -O1 for sum8: `add edi, esi` · `add edi, edx` · `add edi, ecx` · `add edi, r8d` · `add edi, r9d` · `add edi, DWORD PTR 8[rsp]` · `add edi, DWORD PTR 16[rsp]` · `movsx rax, edi` · `ret`. Six arguments come in registers; g and h are read from the stack just above the return address at 0[rsp]. The int sum is sign-extended into rax because the return type is long. mix converts with `cvtsi2sd`, adds with `addsd` and leaves its result in xmm0.",
-      "The caller (-O1 -fno-inline, so the calls are kept): `push rbx` · `sub rsp, 32` · ... · `push 8` · `push 7` · `mov r9d, 6` · `mov r8d, 5` · `mov ecx, 4` · `mov edx, 3` · `mov esi, 2` · `mov edi, 1` · `call sum8` · `add rsp, 16` · `mov rbx, rax`. The stack arguments are pushed last-first and removed by the caller. main keeps s in rbx across the call to mix because rbx is callee-saved, which is also why main pushes rbx first and pops it before returning. The double result of mix is stored to 8[rsp] before the first printf: xmm0 is caller-saved and printf may destroy it.",
-      "Alignment and variadic calls in the same listing: on entry rsp ≡ 8 (mod 16); `push rbx` and `sub rsp, 32` make it a multiple of 16; the two pushes of 16 bytes keep it so at `call sum8`. Before each printf gcc writes `mov eax, 0` (no xmm arguments) or `mov eax, 1` (the double in xmm0). Red zone: for `int pick(int i) { int t[4] = {10, 20, 30, 40}; return t[i & 3]; }` gcc -O1 stores the array at -24[rsp] … -12[rsp] without moving rsp; with -mno-red-zone it adds `sub rsp, 24` and `add rsp, 24`. Details (optional): Windows x64 passes the first four arguments in rcx, rdx, r8, r9 and reserves 32 bytes of shadow space; 32-bit x86 Linux passes all arguments on the stack.",
+      "**Callee.** gcc 13.3 -O1 for sum8: `add edi, esi` · `add edi, edx` · `add edi, ecx` · `add edi, r8d` · `add edi, r9d` · `add edi, DWORD PTR 8[rsp]` · `add edi, DWORD PTR 16[rsp]` · `movsx rax, edi` · `ret`. Six arguments arrive in registers. g and h are read from the stack just above the return address at 0[rsp]. The int sum is sign-extended into rax because the return type is long. mix converts with `cvtsi2sd`, adds with `addsd` and leaves its result in xmm0.",
+      "**Caller.** With -O1 -fno-inline, so the calls are kept: `push rbx` · `sub rsp, 32` · ... · `push 8` · `push 7` · `mov r9d, 6` · `mov r8d, 5` · `mov ecx, 4` · `mov edx, 3` · `mov esi, 2` · `mov edi, 1` · `call sum8` · `add rsp, 16` · `mov rbx, rax`. The caller pushes the stack arguments last-first and removes them afterwards. main keeps s in rbx across the call to mix because rbx is callee-saved; that is also why main pushes rbx first and pops it before returning. The double result of mix is stored to 8[rsp] before the first printf: xmm0 is caller-saved and printf may destroy it.",
+      "**Align.** On entry rsp ≡ 8 (mod 16). `push rbx` and `sub rsp, 32` make it a multiple of 16, and the two pushes, 16 bytes in all, keep it so at `call sum8`. Before each printf gcc writes `mov eax, 0` (no xmm arguments) or `mov eax, 1` (the double in xmm0).",
+      "**Red zone.** For `int pick(int i) { int t[4] = {10, 20, 30, 40}; return t[i & 3]; }` gcc -O1 stores the array at -24[rsp] … -12[rsp] without moving rsp. With -mno-red-zone it adds `sub rsp, 24` and `add rsp, 24`.",
+      "**Other ABIs.** Details (optional): Windows x64 passes the first four arguments in rcx, rdx, r8, r9 and reserves 32 bytes of shadow space. 32-bit x86 Linux passes all arguments on the stack.",
     ],
     experiments: [
-      'Example 1: `long f(long a, long b, long c)` receives c in rdx, the third register in rdi, rsi, rdx, rcx, r8, r9. If f returns a + c, gcc -O1 typically writes `lea rax, [rdi+rdx]` and `ret`: the result is left in rax for the caller.',
-      'Example 2: `double g(double x, int n)` receives x in xmm0 and n in edi. n is the first integer argument even though it is the second argument overall, because the integer and xmm lists are filled independently.',
-      'Example 3: add a ninth int parameter to sum8 and pass 9. The extra argument is the third stack argument: gcc -O1 reads it from 24[rsp] (8[rsp] and 16[rsp] hold g and h). A caller that does nothing else compiles to `push 9` · `push 8` · `push 7` · six register moves · `call sum9` · `add rsp, 24`. On entry its rsp was 8 more than a multiple of 16, and the 24 pushed bytes make it a multiple of 16 at the call. With sum8\'s two stack arguments the same kind of caller starts with `sub rsp, 8` to make up the difference, and removes 24 bytes after the call.',
+      'Example 1: `long f(long a, long b, long c)` receives c in rdx, the third register in rdi, rsi, rdx, rcx, r8, r9. If f returns a + c, gcc -O1 typically writes `lea rax, [rdi+rdx]` and `ret`. The result is left in rax for the caller.',
+      'Example 2: `double g(double x, int n)` receives x in xmm0 and n in edi. n is the second argument overall but the first integer one: the integer and xmm lists fill independently.',
+      'Example 3: add a ninth int parameter to sum8 and pass 9. It becomes the third stack argument, and gcc -O1 reads it from 24[rsp] (8[rsp] and 16[rsp] hold g and h). A caller that does nothing else compiles to `push 9` · `push 8` · `push 7` · six register moves · `call sum9` · `add rsp, 24`. On entry its rsp was 8 more than a multiple of 16, and the 24 pushed bytes make it a multiple of 16 at the call. With sum8\'s two stack arguments the same kind of caller starts with `sub rsp, 8` to make up the difference, and removes 24 bytes after the call.',
     ],
     debug: {
       brief: 'The price prints as a meaningless integer, and a different one on different runs. gcc warned, but nobody read the build log. Run it and explain the number.',

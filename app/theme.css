@@ -245,3 +245,21 @@ tr:last-child td { border-bottom: 0; }
 .cheat-sheet td:first-child { font: 600 12.5px var(--mono); color: var(--soft); width: 2.5em; }
 .cheat-sheet td:nth-child(2) { white-space: nowrap; }
 @media (max-width: 560px) { .cheat-sheet td:nth-child(2) { white-space: normal; } }
+
+/* ---------- one-page lesson, like the stacked scenario cards ---------- */
+.lesson-hero .in, .lesson { max-width: 1120px; }
+.lesson { margin: 0 auto; }
+.lesson .lsec { margin-bottom: 24px; padding: 20px; }
+.lesson .lsec-head { gap: 10px 16px; }
+.lesson .lsec-head .right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lesson .lsec-n { width: 28px; height: 28px; font-size: 13.5px; }
+.lesson .lsec-head h2 { font-size: 19px; }
+.sc-pill { display: inline-block; padding: 3px 11px; border-radius: 999px; font: 600 12.5px var(--sans); white-space: nowrap; }
+.sc-pill.pill-true { background: var(--green-soft); color: var(--green-ink); border: 1px solid var(--green); }
+.sc-pill.pill-info { background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue); }
+.sc-pill.pill-false { background: var(--pink-soft); color: var(--pink); border: 1px solid var(--pink); }
+.sc-pill.pill-bug { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber); }
+.lesson .tone-err .sc-pill.pill-info { background: var(--amber-soft); color: var(--amber); border-color: var(--amber); }
+/* dark mode: the light blue / amber / pink circles need dark numbers to stay readable */
+[data-theme="dark"] .lesson .tone-data .lsec-n, [data-theme="dark"] .lesson .tone-cpu .lsec-n, [data-theme="dark"] .lesson .tone-practice .lsec-n,
+[data-theme="dark"] .lesson .tone-err .lsec-n, [data-theme="dark"] .lesson .internals li::before, [data-theme="dark"] .lesson .exp-list li::before { color: var(--hero-ink); }

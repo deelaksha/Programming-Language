@@ -13,9 +13,9 @@ export const parts: Lesson[] = [
     summary: 'The text region holds the program\'s machine code, mapped readable and executable but not writable.',
     prerequisites: ['m5-virtual', 'm5-strstruct', 'm3-storage'],
     intro: [
-      'A running program\'s virtual address space is divided into **regions** (also called mappings). Each region has its own **permissions**: r (may be read), w (may be written), x (may be executed as instructions). The next six lessons take one region each: text, read-only data, initialized data, BSS, the stack and the heap.',
-      'The **text** region holds the program\'s machine code: every function you write, compiled to instructions. On x86-64 Linux it is mapped `r-x`: the CPU may read and execute it, but any write is refused, so a bug that writes through a bad pointer cannot change the code.',
-      'Linux lists a process\'s regions in the file `/proc/self/maps` (as seen from inside the process). Each line is one region: an address range, a permission string such as `r-xp`, then details and a name. The trailing `p` means **private**: if the region is ever written, the process gets its own copy instead of changing the file it came from.',
+      'A running program\'s virtual address space is a street of fenced plots. Each plot is a **region (mapping)**: a range of addresses with its own **permissions**. r means it may be read, w written, x executed as instructions. The next six lessons take one region each: text, read-only data, initialized data, BSS, the stack and the heap.',
+      'The **text (.text)** region holds the program\'s machine code: every function you write, compiled to instructions. The compiler puts that code in a **section** named .text, and the loader maps it. On x86-64 Linux it is mapped `r-x`. **The CPU may read and execute code, but never write it**, so a bug that writes through a bad pointer cannot change the code.',
+      'From inside a process, Linux lists its regions in the file /proc/self/maps. Each line is one region: an address range, a permission string such as `r-xp`, then details and a name. The trailing `p` means **private**: if the region is ever written, the process gets its own copy instead of changing the file it came from.',
     ],
     terms: [
       { term: 'Region (mapping)', meaning: 'A range of a process\'s virtual addresses with one set of permissions.' },
@@ -48,14 +48,15 @@ int main(void) {
 }
 `, note: 'Real mode. perms() reads /proc/self/maps line by line and prints the permissions of the line whose address range contains the given address; (uintptr_t)main is the address of main\'s first instruction. Both functions are in an r-xp region. The program prints permissions, not addresses: addresses change on every run.' },
     internals: [
-      'gcc puts each function\'s instructions into a section called .text in the object file. The linker joins the .text sections of all object files into the executable, and when the program starts the kernel maps that part of the file with r-x permissions. `nm prog` shows functions with the letter T (t for static functions): "T square" means square is a global symbol in the text section.',
-      'Because text is never written, every process running the same executable can share the same physical pages of code. Shared libraries work the same way: printf\'s code is in a separate r-x region belonging to libc.',
-      'Details (optional): the linker\'s units are **sections** (.text, .rodata, .data, .bss); what the loader maps are **segments**, each holding several sections with the same permissions. `readelf -S prog` lists the sections and `readelf -l prog` the segments. gcc on Ubuntu builds position-independent executables (PIE), and the kernel loads them at a random address on each run (ASLR), which is why the program prints permissions instead of addresses.',
+      '**Compile.** gcc puts each function\'s instructions into a section called .text in the object file. `nm prog` shows functions with the letter T (t for static functions): "T square" means square is a global symbol in the text section.',
+      '**Link and load.** The linker joins the .text sections of all object files into the executable. When the program starts, the kernel maps that part of the file with r-x permissions.',
+      '**Share.** Because text is never written, every process running the same executable can share the same physical pages of code. Shared libraries work the same way: printf\'s code is in a separate r-x region belonging to libc.',
+      '**Sections vs segments.** Details (optional): the linker\'s units are **sections** (.text, .rodata, .data, .bss); what the loader maps are **segments**, each holding several sections with the same permissions. `readelf -S prog` lists the sections and `readelf -l prog` the segments. gcc on Ubuntu builds position-independent executables (PIE), and the kernel loads them at a random address on each run (ASLR). That is why the program prints permissions instead of addresses.',
     ],
     experiments: [
       'Example 1: `int square(int x) { return x * x; }` compiles to a few instructions in .text. After `gcc -o sq sq.c`, `nm sq` prints a line ending in `T square`: T means a global symbol in the text section.',
       'Example 2: `perms("main", (uintptr_t)main);` looks up the address of main\'s first instruction in /proc/self/maps and prints `r-xp`: readable, executable, not writable, private.',
-      'Example 3: code such as `*(unsigned char *)(uintptr_t)main = 0xc3;` would try to store a byte into main\'s instructions. Do not run it: in C this is undefined behaviour, and on x86-64 Linux the store hits an r-x page, so the kernel stops the program with a segmentation fault (SIGSEGV).',
+      'Example 3: code such as `*(unsigned char *)(uintptr_t)main = 0xc3;` would try to store a byte into main\'s instructions. Do not run it. In C this is undefined behaviour. On x86-64 Linux the store hits an r-x page, so the kernel stops the program with a segmentation fault (SIGSEGV).',
     ],
     debug: { brief: 'The program should print a `=== report ===` banner line before the total, but only `total: 42` appears. `gcc -Wall` also prints a warning.', code: `#include <stdio.h>
 
@@ -81,9 +82,9 @@ int main(void) {
     summary: 'String literals and const objects with static storage live in .rodata, mapped read-only.',
     prerequisites: ['m5-segments.1'],
     intro: [
-      'The **rodata** (read-only data) region holds data the program must never change: string literals such as `"hello"`, and `const` objects with static storage duration, that is, `const` globals and `const static` locals. It is mapped `r--`: readable, not writable, not executable.',
-      'Look at what exactly is read-only. In `const char *msg = "hello";` inside main, the six bytes `hello\\0` are in .rodata, but msg itself is an ordinary local variable that holds their address.',
-      'A `const` local, such as `const int k = 5;` inside a function, is **not** in .rodata: it lives with the function\'s other local variables. There, const only makes the compiler reject statements that assign to k.',
+      'The **rodata (.rodata)** region, read-only data, is a display case: the program may look but not touch. It holds every **string literal**, such as `"hello"`, and `const` objects with **static storage duration**: `const` globals and `const static` locals. It is mapped `r--`: readable, not writable, not executable.',
+      'Look at what exactly is read-only. In `const char *msg = "hello";` inside main, the six bytes `hello\\0` are in .rodata. msg itself is an ordinary local variable that holds their address.',
+      '**A const local is not in .rodata.** `const int k = 5;` inside a function lives with the function\'s other local variables. There, const only makes the compiler reject statements that assign to k.',
     ],
     terms: [
       { term: 'rodata (.rodata)', meaning: 'Section for read-only data: string literals and const objects with static storage. Mapped r--.' },
@@ -116,14 +117,14 @@ int main(void) {
 }
 `, note: 'Real mode. perms() is the helper from the previous lesson. The literal "hello", the const int limit and the const array rates are all in an r--p region: readable only. The last line shows that reading them works normally.' },
     internals: [
-      '`objdump -t` on the object file (gcc 13.3, -O0) lists limit and rates in .rodata, and `objdump -s -j .rodata` shows the bytes of every string literal there, including printf\'s format strings. `nm` marks const globals with R. With -O2, gcc moves string literals to a section named .rodata.str1.1, which lets the linker keep a single copy of identical strings.',
-      'Writing to a string literal is undefined behaviour in C. With gcc on Linux the literal is in an r-- page, so a write such as `s[0] = \'H\'` makes the kernel stop the program with a segmentation fault. `char s[] = "hi";` is different: it makes a separate, writable array initialized with a copy of the characters.',
-      'Details (optional): a global pointer initialized with an address, such as `const char *const p = "bye";`, needs its value adjusted when a PIE is loaded at a random address. gcc places it in .data.rel.ro: written once by the loader, then made read-only (RELRO) before main runs.',
+      '**Compile.** `objdump -t` on the object file (gcc 13.3, -O0) lists limit and rates in .rodata, and `objdump -s -j .rodata` shows the bytes of every string literal there, including printf\'s format strings. `nm` marks const globals with R. With -O2, gcc moves string literals to a section named .rodata.str1.1, which lets the linker keep a single copy of identical strings.',
+      '**Write attempt.** Writing to a string literal is undefined behaviour in C. With gcc on Linux the literal is in an r-- page, so a write such as `s[0] = \'H\'` makes the kernel stop the program with a segmentation fault. `char s[] = "hi";` is different: it makes a separate, writable array initialized with a copy of the characters.',
+      '**Load-time pointers.** Details (optional): a global pointer initialized with an address, such as `const char *const p = "bye";`, needs its value adjusted when a PIE is loaded at a random address. gcc places it in .data.rel.ro: written once by the loader, then made read-only (RELRO) before main runs.',
     ],
     experiments: [
-      'Example 1: the global `const int limit = 100;` is in .rodata. `nm prog` shows `R limit`; `objdump -t` on the .o file lists it under .rodata.',
-      'Example 2: `char *s = "hi"; s[0] = \'H\';` compiles without a warning (C allows a plain char * to point at a literal), but it is undefined behaviour. Compiled with gcc on Linux it stops with a segmentation fault, because the store hits a read-only page.',
-      'Example 3: `void f(void) { const int k = 7; }` does not put k in .rodata. k is a local of f like any other; `objdump -t` shows no k symbol at all, and `k = 8;` is rejected at compile time.',
+      'Example 1: the global `const int limit = 100;` is in .rodata. `nm prog` shows `R limit`, and `objdump -t` on the .o file lists it under .rodata.',
+      'Example 2: `char *s = "hi"; s[0] = \'H\';` compiles without a warning, because C allows a plain char * to point at a literal. It is still undefined behaviour. Compiled with gcc on Linux it stops with a segmentation fault: the store hits a read-only page.',
+      'Example 3: `void f(void) { const int k = 7; }` does not put k in .rodata. k is a local of f like any other. `objdump -t` shows no k symbol at all, and `k = 8;` is rejected at compile time.',
     ],
     debug: { brief: 'The program should print `Bob`. Compiled with gcc it stops with "Segmentation fault" instead; the simulator also stops on line 5.', code: `#include <stdio.h>
 
@@ -148,9 +149,10 @@ int main(void) {
     summary: 'Globals and static locals with a non-zero initial value live in .data, which is read-write and stored in the executable file.',
     prerequisites: ['m5-segments.2'],
     intro: [
-      'The **data** region holds objects with static storage duration that have a non-zero initial value: globals such as `int lives = 3;` and static locals such as `static int id = 100;`. It is mapped `rw-`: the program may read and change them.',
-      'Their initial values are stored in the executable file and are in place before main starts. A static local is therefore initialized once, not on each call, and it keeps its value from one call to the next.',
-      'Because the values are in the file, initialized data costs file space: a large array with even one non-zero initializer makes the executable that much bigger.',
+      'The **data (.data)** region holds objects with static storage duration that have a non-zero initial value. Examples are globals such as `int lives = 3;` and static locals such as `static int id = 100;`. It is mapped `rw-`: the program may read and change them.',
+      'Their initial values are stored in the executable file and are in place before main starts. So a **static local** is initialized once, not on each call, and it keeps its value from one call to the next.',
+      'The kernel maps these pages from the file with **copy-on-write**: the first write to a page gives the process its own private copy, and the file on disk never changes.',
+      '**Initialized data costs file space.** A large array with even one non-zero initializer makes the executable that much bigger.',
     ],
     terms: [
       { term: 'data (.data)', meaning: 'Section for writable objects with static storage and a non-zero initial value. Mapped rw-.' },
@@ -177,13 +179,13 @@ int main(void) {
 }
 `, note: 'lives and id both live in .data: they exist before main starts, already holding 3 and 100. Step into next_id: id is not reset on each call, so the three calls return 100, 101 and 102. Changing lives works because .data is writable.' },
     internals: [
-      '`objdump -t` on the object file (gcc 13.3) lists lives in .data, and the static local id as "id.0", also in .data: gcc adds a number so that static locals with the same name in different functions stay separate. `nm` marks them D (global) and d (local to the file).',
-      'The kernel maps .data from the executable file as rw-p. The private flag matters: the first write to a page gives the process its own copy (copy-on-write), so changing lives never changes the file on disk.',
-      'Details (optional): a global pointer initialized with an address, such as `const char *msg = "hello";` at file scope, is placed in .data.rel.local instead of .data, because under PIE its value must be adjusted when the program is loaded.',
+      '**Compile.** `objdump -t` on the object file (gcc 13.3) lists lives in .data, and the static local id as "id.0", also in .data. gcc adds a number so that static locals with the same name in different functions stay separate. `nm` marks them D (global) and d (local to the file).',
+      '**Load.** The kernel maps .data from the executable file as rw-p. The private flag matters: the first write to a page gives the process its own copy (copy-on-write), so changing lives never changes the file on disk.',
+      '**Load-time pointers.** Details (optional): a global pointer initialized with an address, such as `const char *msg = "hello";` at file scope, is placed in .data.rel.local instead of .data. Under PIE its value must be adjusted when the program is loaded.',
     ],
     experiments: [
       'Example 1: the global `int lives = 3;` is in .data. `nm prog` shows `D lives`, and the bytes 03 00 00 00 are in the file.',
-      'Example 2: `static int id = 100;` inside next_id is one object shared by all calls. The first call returns 100 and leaves 101 behind; the next calls return 101 and 102.',
+      'Example 2: `static int id = 100;` inside next_id is one object shared by all calls. The first call returns 100 and leaves 101 behind. The next calls return 101 and 102.',
       'Example 3: with gcc 13.3, `int big[250000];` gives a 15,800-byte executable, but `int big[250000] = {1};` gives 1,015,816 bytes. One non-zero element moves the whole 1,000,000-byte array to .data, and all of it is stored in the file.',
     ],
     debug: { brief: 'next_ticket should hand out 100, 101, 102, but the program prints `ticket 100` three times.', code: `#include <stdio.h>
@@ -214,9 +216,9 @@ int main(void) {
     summary: 'Globals and statics that start at zero live in .bss, which takes no space in the executable file.',
     prerequisites: ['m5-segments.3'],
     intro: [
-      'C guarantees that every object with static storage duration and no initializer starts at zero: 0 for numbers, a null pointer for pointers. `int zeroed;` at file scope and `static int calls;` inside a function both start at 0.',
-      'Such objects go into the **BSS** region (.bss). Since every byte is zero, the executable file does not store them: it records only the size, and when the program starts the kernel provides fresh pages filled with zeros. BSS is mapped `rw-`, like .data.',
-      'This is different from ordinary local variables. A local without an initializer is **not** set to zero: its value is indeterminate, and reading it is a bug.',
+      'C guarantees it: **every object with static storage duration and no initializer starts at zero.** It is **zero-initialized**: 0 for numbers, a null pointer for pointers. `int zeroed;` at file scope and `static int calls;` inside a function both start at 0.',
+      'Such objects go into the **BSS (.bss)** region. Every byte is zero, so the executable file does not store them. It records only the size: the ELF section type is **NOBITS**. When the program starts, the kernel provides fresh pages filled with zeros. BSS is mapped `rw-`, like .data.',
+      'Ordinary local variables are different. A local without an initializer is **not** set to zero: its value is indeterminate, and reading it is a bug.',
     ],
     terms: [
       { term: 'BSS (.bss)', meaning: 'Section for objects with static storage that start at zero. Only its size is in the file.' },
@@ -244,13 +246,14 @@ int main(void) {
 }
 `, note: 'zeroed, the 1000-int array scores and the static local calls have no initializer, so all three are in .bss and start at 0. Nothing in the program stores into scores, yet both ends of it read 0. count_calls is called twice, so calls ends at 2.' },
     internals: [
-      '`objdump -t` on the object file (gcc 13.3) lists zeroed, scores and calls in .bss. A global written as `int x = 0;` is placed in .bss too: a zero value needs no bytes in the file. `nm` marks these symbols B (global) or b (static).',
-      '`readelf -S prog` shows .bss with type NOBITS: it has a size but occupies no bytes of the file. The `size` command reports it in its own bss column. The loader maps zero-filled pages for it, usually right after .data in the same rw- area.',
-      'Details (optional): the name comes from an old assembler directive, "Block Started by Symbol". On Linux, fresh anonymous pages from the kernel are always zero-filled, which is what makes the zero guarantee free.',
+      '**Compile.** `objdump -t` on the object file (gcc 13.3) lists zeroed, scores and calls in .bss. A global written as `int x = 0;` is placed in .bss too: a zero value needs no bytes in the file. `nm` marks these symbols B (global) or b (static).',
+      '**Link.** `readelf -S prog` shows .bss with type NOBITS: it has a size but occupies no bytes of the file. The `size` command reports it in its own bss column.',
+      '**Load.** The loader maps zero-filled pages for it, usually right after .data in the same rw- area. On Linux, fresh anonymous pages from the kernel are always zero-filled, which is what makes the zero guarantee free.',
+      '**The name.** Details (optional): the name comes from an old assembler directive, "Block Started by Symbol".',
     ],
     experiments: [
       'Example 1: the global `int zeroed;` prints 0 without ever being assigned. `nm prog` shows `B zeroed`.',
-      'Example 2: `int explicit_zero = 0;` at file scope also lands in .bss (checked with objdump -t): an initial value of 0 needs no bytes in the file.',
+      'Example 2: `int explicit_zero = 0;` at file scope also lands in .bss (checked with objdump -t). An initial value of 0 needs no bytes in the file.',
       'Example 3: with gcc 13.3, a program with the global `int big[250000];` is a 15,800-byte executable, although the array is 1,000,000 bytes. `size prog` reports about 1,000,000 bytes in the bss column and only a few hundred in data.',
     ],
     debug: { brief: 'count_up(3) returned 3 while count was a global. After moving count into the function, the result is a large unpredictable number.', code: `#include <stdio.h>
@@ -281,9 +284,9 @@ int main(void) {
     summary: 'Local variables live on the stack, a region near the top of user memory that grows toward lower addresses.',
     prerequisites: ['m5-segments.4'],
     intro: [
-      'The **stack** holds the local variables and parameters of the functions that are running. Each call takes a fresh piece of the stack for its locals; when the function returns, that piece is released and later calls reuse it.',
-      'The main thread\'s stack sits near the top of the user address space and **grows down**: a function called later gets its locals at lower addresses than its caller\'s. In /proc/self/maps the region is named `[stack]` and mapped `rw-p`: not executable.',
-      'The stack is not unlimited. On Linux the main thread\'s stack grows automatically as it is used, up to a limit (`ulimit -s`, typically 8 MiB). Using more than that stops the program with a segmentation fault.',
+      'The **stack** holds the local variables and parameters of the functions that are running. This is **automatic storage**: it exists from the moment a block is entered until the block ends. Each call takes a fresh piece of the stack for its locals. When the function returns, that piece is released and later calls reuse it.',
+      'The main thread\'s stack sits near the top of the user address space and **grows down: a function called later gets its locals at lower addresses than its caller\'s.** In /proc/self/maps the region is named `[stack]` and mapped `rw-p`: not executable.',
+      'The stack is not unlimited. On Linux the main thread\'s stack grows automatically as it is used, up to the **stack limit** (`ulimit -s`, typically 8 MiB). Using more than that stops the program with a segmentation fault.',
     ],
     terms: [
       { term: 'Stack', meaning: 'Region holding the locals and parameters of active function calls. Grows toward lower addresses.' },
@@ -317,12 +320,13 @@ int main(void) {
 }
 `, note: 'Real mode. where() prints the permissions and name of the region containing an address. main\'s local outer is in [stack]. inner is called from main, so its local deeper is stored at a lower address: the program compares the two addresses and prints yes.' },
     internals: [
-      'On x86-64 the register RSP (the stack pointer) holds the lowest address currently in use. Making room for locals subtracts from RSP; returning adds it back. Nothing is erased: the old bytes stay until a later call overwrites them, which is why an uninitialized local can show leftovers.',
-      'The [stack] region is rw-p and non-executable (NX), so bytes written there cannot be run as code.',
-      'Details (optional): `ulimit -s` prints 8192 (KiB) on a typical Ubuntu system. Each additional thread gets its own fixed-size stack, allocated as a separate mapping elsewhere in the address space. Comparing addresses of unrelated objects is done here through uintptr_t; the result is implementation-defined but meaningful on x86-64 Linux.',
+      '**Call.** On x86-64 the register RSP (the stack pointer) holds the lowest address currently in use. Making room for locals subtracts from RSP.',
+      '**Return.** Returning adds the space back to RSP. Nothing is erased: the old bytes stay until a later call overwrites them, which is why an uninitialized local can show leftovers.',
+      '**Protect.** The [stack] region is rw-p and non-executable (NX), so bytes written there cannot be run as code.',
+      '**Limits and threads.** Details (optional): `ulimit -s` prints 8192 (KiB) on a typical Ubuntu system. Each additional thread gets its own fixed-size stack, allocated as a separate mapping elsewhere in the address space. Comparing addresses of unrelated objects is done here through uintptr_t; the result is implementation-defined but meaningful on x86-64 Linux.',
     ],
     experiments: [
-      'Example 1: main\'s local outer and inner\'s local deeper are both in [stack]; deeper has the lower address, because inner was called later and the stack grows down.',
+      'Example 1: main\'s local outer and inner\'s local deeper are both in [stack]. deeper has the lower address, because inner was called later and the stack grows down.',
       'Example 2: in a recursive function, `int depth(int n) { int local = n; ... depth(n + 1); }`, every call has its own separate local. Three nested calls mean three locals at three addresses, each lower than the last.',
       'Example 3: a function with a local array `int big[4 * 1024 * 1024];` (16 MiB) needs more than the usual 8 MiB stack limit. With gcc on Linux it stops with a segmentation fault when it uses the array. Large buffers belong on the heap (next lesson) or in static storage.',
     ],
@@ -351,12 +355,12 @@ int main(void) {
 
   L({
     id: 'm5-segments.6', title: 'Heap',
-    summary: 'malloc takes small blocks from the [heap] region and gives large blocks their own mapping; they live until free.',
+    summary: 'malloc takes small blocks from the [heap] region and gives large blocks their own mapping. Both live until free.',
     prerequisites: ['m5-segments.5'],
     intro: [
-      'The **heap** holds blocks from malloc, calloc and realloc. Unlike a local, a heap block is not tied to a function call: it lives until the program passes it to `free`, so a function can create data and hand it back to its caller.',
-      'glibc\'s malloc takes small blocks from the `[heap]` region, which starts a little after the program\'s .bss and grows toward higher addresses. When it runs out of room, malloc asks the kernel to extend it with the `brk` system call.',
-      'Large requests are handled differently: by default a request of 128 KiB or more gets its own separate mapping, made with the `mmap` system call, which /proc/self/maps shows without a name. free gives such a block straight back to the kernel.',
+      'The **heap** holds blocks from malloc, calloc and realloc. **A heap block is not tied to a function call: it lives until the program passes it to free.** So a function can create data and hand it back to its caller.',
+      'glibc\'s malloc takes small blocks from the `[heap]` region, which starts a little after the program\'s .bss and grows toward higher addresses. When it runs out of room, malloc asks the kernel to extend it with the brk system call.',
+      'Large requests are handled differently. By default a request of 128 KiB or more gets its own separate mapping, made with the mmap system call. It is an **anonymous mapping**: no file behind it, pages starting as zeros, and no name in /proc/self/maps. free gives such a block straight back to the kernel.',
     ],
     terms: [
       { term: 'Heap', meaning: 'The [heap] region from which malloc serves small blocks; extended with brk.' },
@@ -391,14 +395,14 @@ int main(void) {
 }
 `, note: 'Real mode. where() is the helper from the Stack lesson. The 100-byte block is inside [heap]; the 1 MiB block is in an anonymous mapping of its own. Both are rw-p. Both blocks are freed before main returns.' },
     internals: [
-      'malloc does not make a system call for every block. glibc extends [heap] with brk in large steps and then hands out pieces of it; a freed small block goes back to malloc\'s free lists and is reused by later calls, not returned to the kernel right away.',
-      'The large-block threshold is M_MMAP_THRESHOLD, 128 KiB at start-up. glibc raises it automatically when a program frees such blocks, so later requests of that size may come from [heap] instead. `strace ./prog` shows the brk and mmap calls.',
-      'Details (optional): on x86-64 Linux the order from low to high addresses is: the executable (text, rodata, data, bss), the heap a random distance after it, a large gap, the mmap area with shared libraries and large blocks, and the stack near the top.',
+      '**Small block.** malloc does not make a system call for every block. glibc extends [heap] with brk in large steps and then hands out pieces of it. A freed small block goes back to malloc\'s free lists and is reused by later calls, not returned to the kernel right away.',
+      '**Large block.** The large-block threshold is M_MMAP_THRESHOLD, 128 KiB at start-up. glibc raises it automatically when a program frees such blocks, so later requests of that size may come from [heap] instead. `strace ./prog` shows the brk and mmap calls.',
+      '**The whole map.** Details (optional): on x86-64 Linux the order from low to high addresses is: the executable (text, rodata, data, bss), the heap a random distance after it, a large gap, the mmap area with shared libraries and large blocks, and the stack near the top.',
     ],
     experiments: [
-      'Example 1: `char *small = malloc(100);` returns a pointer into [heap]; where() prints `rw-p [heap]`.',
+      'Example 1: `char *small = malloc(100);` returns a pointer into [heap]. where() prints `rw-p [heap]`.',
       'Example 2: `char *big = malloc(1 << 20);` (1 MiB) is above the 128 KiB threshold, so glibc maps it separately: where() prints `rw-p (anonymous)`. `free(big)` unmaps it at once.',
-      'Example 3: change the big request to `malloc(100 * 1024)` (100 KiB, below the threshold) and run again: now both lines print `[heap]`, because glibc grows the heap with brk to fit the block.',
+      'Example 3: change the big request to `malloc(100 * 1024)` (100 KiB, below the threshold) and run again. Now both lines print `[heap]`, because glibc grows the heap with brk to fit the block.',
     ],
     debug: { brief: 'This program runs correctly, but in a long-running server the same loop makes the process use more and more memory. The simulator reports the problem when the program ends. What is missing?', code: `#include <stdio.h>
 #include <stdlib.h>

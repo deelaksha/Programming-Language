@@ -12,14 +12,14 @@ export const parts: Lesson[] = [
     summary: 'A switch chip is programmed through its vendor\'s SDK: a chip-specific library that knows the registers and table formats and offers functions such as "add route row".',
     prerequisites: ['m15-planes', 'm15-l3', 'm3-struct'],
     intro: [
-      "The forwarding tables from m15-l3 live inside the ASIC, and software fills them by writing the chip's registers and memories over PCIe. Nobody outside the vendor is expected to do that by hand: every switch ASIC comes with an **SDK** (software development kit), a large library from the chip vendor that knows the chip's registers, table formats, initialization sequence and errata.",
-      "The SDK offers functions at the level of the chip: initialize the device, create a VLAN, add a route row, read a counter. Inside, one such call may become many register writes: encoding the prefix, the prefix length and the egress id into the bit layout of that chip's route table, and choosing a free row.",
-      "Each vendor's SDK is different: other function names, other argument orders, other error codes, other limits. SDKs are often closed source and shared only under a non-disclosure agreement (NDA). Software written directly against one SDK has to be rewritten for another chip, which is the problem the next two lessons solve.",
+      "The forwarding tables from m15-l3 live inside the ASIC. Software fills them by writing the chip's registers and memories over PCIe. Nobody outside the vendor is expected to do that by hand. **Every switch ASIC comes with an SDK** (software development kit): a large library from the chip vendor that knows the chip's registers, table formats, initialization sequence and errata.",
+      "The SDK offers functions at the level of the chip: initialize the device, create a VLAN, add a route row, read a counter. Inside, one such call may become many writes, each to one **register** or table word. It encodes the prefix, the prefix length and the egress id into the **table format** of that chip's route table, and chooses a free row.",
+      "Each vendor's SDK is different: other function names, other argument orders, other error codes, other limits. SDKs are often closed source and shared only under an **NDA** (non-disclosure agreement). Software written directly against one SDK has to be rewritten for another chip. The next two lessons solve that problem.",
     ],
     terms: [
-      { term: 'SDK', meaning: 'Software development kit: the vendor\'s library for one chip family; it knows the registers, tables and initialization.' },
+      { term: 'SDK', meaning: 'Software development kit: the vendor\'s library for one chip family. It knows the registers, tables and initialization.' },
       { term: 'Register', meaning: 'A small storage location in the chip that software reads or writes over the bus to configure or query it.' },
-      { term: 'Table format', meaning: 'How one entry (such as a route) is laid out in bits inside the chip\'s memory; it differs between chips.' },
+      { term: 'Table format', meaning: 'How one entry (such as a route) is laid out in bits inside the chip\'s memory. It differs between chips.' },
       { term: 'NDA', meaning: 'Non-disclosure agreement: a contract under which the vendor shares documents or code that may not be published.' },
     ],
     program: { code: `#include <stdio.h>
@@ -46,13 +46,14 @@ int main(void) {
 }
 `, note: 'A model of an SDK for an imaginary chip. sdk_l3_route_add packs a route into that chip\'s two-word row format: watch word 1 become a0000007 (bit 31 valid, prefix length 16 in bits 30..25, egress 7). The second call asks for row 9, which this chip does not have, and gets this SDK\'s error code -3.' },
     internals: [
-      "Word 1 is built with shifts and ORs: 1u << 31 = 0x80000000 (valid), 16 << 25 = 0x20000000 (prefix length), | 7 (egress id). Together 0xa0000007. Only the SDK knows that layout; the caller only says \"prefix, length, egress\". A real SDK also chooses where the entry goes (a TCAM row, an algorithmic LPM structure, or both) and often keeps a software copy of every table so it can read back state without slow hardware reads.",
-      "An SDK often runs mostly in user space as a library linked into one process, with a small kernel module that gives it access to the chip's PCIe registers and to DMA memory. It also starts threads of its own: to handle interrupts, to collect counters in bulk, and to report events such as MAC addresses learned or a link going down.",
-      "Details (optional): SDKs are versioned together with the chip's firmware and microcode, so the SDK version is part of a switch software release. When the SDK has a limit (rows, VLAN count, a feature missing on one chip), only it can report that limit.",
+      "**Encode.** Word 1 is built with shifts and ORs: 1u << 31 = 0x80000000 (valid), 16 << 25 = 0x20000000 (prefix length), | 7 (egress id). Together 0xa0000007. Only the SDK knows that layout; the caller only says \"prefix, length, egress\".",
+      "**Place.** A real SDK also chooses where the entry goes (a TCAM row, an algorithmic LPM structure, or both). It often keeps a software copy of every table so it can read back state without slow hardware reads.",
+      "**Run.** An SDK often runs mostly in user space as a library linked into one process, with a small kernel module that gives it access to the chip's PCIe registers and to DMA memory. It also starts threads of its own: to handle interrupts, to collect counters in bulk, and to report events such as MAC addresses learned or a link going down.",
+      "**Version.** Details (optional): SDKs are versioned together with the chip's firmware and microcode, so the SDK version is part of a switch software release. When the SDK has a limit (rows, VLAN count, a feature missing on one chip), only it can report that limit.",
     ],
     experiments: [
       'Example 1: `sdk_l3_route_add(0, 0xc0a80000u, 16, 7)` stores c0a80000 in word 0 and a0000007 in word 1: valid bit, length 16 shifted to bits 30..25, egress 7 in the low bits. Another chip would store the same route in a different layout.',
-      'Example 2: `sdk_l3_route_add(9, ...)` returns -3 and writes nothing: this chip has only 4 rows. -3 means "bad parameter" in this SDK; another vendor\'s SDK might use a different number or a different name for the same failure.',
+      'Example 2: `sdk_l3_route_add(9, ...)` returns -3 and writes nothing, because this chip has only 4 rows. -3 means "bad parameter" in this SDK. Another vendor\'s SDK might use a different number or a different name for the same failure.',
       'Example 3: `sdk_l3_route_add(1, 0x0a000000u, 8, 3)` stores 0a000000 and 90000003: 0x80000000 | (8 << 25) = 0x90000000, then | 3.',
       'Add a route with prefix length 33. What does the SDK return, and why is checking that in the SDK better than trusting every caller?',
     ],
@@ -92,11 +93,11 @@ int main(void) {
 
   L({
     id: 'm15-sai.2', title: 'HAL',
-    summary: 'A hardware abstraction layer gives the rest of the software one stable set of functions, implemented once per chip by an adapter that calls that chip\'s SDK.',
+    summary: 'A hardware abstraction layer gives the rest of the software one stable set of functions. An adapter implements it once per chip by calling that chip\'s SDK.',
     prerequisites: ['m15-sai.1'],
     intro: [
-      "A **HAL** (hardware abstraction layer) puts one interface between the application and the hardware. The routing code calls the HAL (\"add route prefix/length out of port\"), and only the HAL code calls the SDK. Supporting a new chip then means writing a new HAL **adapter** for that chip's SDK, without touching the application.",
-      "In C, a HAL is commonly a struct of **function pointers**: a variable that holds the address of a function, so a call through it runs whichever function was stored. Each chip gets its own struct filled with its own functions; at start-up the software picks the struct for the chip on the board, and from then on every call goes through it.",
+      "A **HAL** (hardware abstraction layer) is a wall socket between the application and the hardware. The routing code calls the HAL (\"add route prefix/length out of port\"), and only the HAL code calls the SDK. **A new chip needs a new adapter, not a new application**: you write one HAL **adapter** for that chip's SDK and leave the application alone.",
+      "In C, a HAL is commonly a struct of function pointers. A **function pointer** is a variable that holds the address of a function, so a call through it runs whichever function was stored. Each chip gets its own struct, its **ops table**, filled with its own functions. At start-up the software picks the struct for the chip on the board, and from then on every call goes through it.",
       "The adapter's job is translation: names, argument order, units, error codes. In the program, chip B's SDK takes (port, prefix, length) where the HAL promises (prefix, length, port), so the adapter halB_add_route reorders the arguments.",
     ],
     terms: [
@@ -139,9 +140,11 @@ int main(void) {
 }
 `, note: 'A model with two imaginary chips (compiled with gcc: the in-browser simulator does not support function pointers). routing_app is the same code for both boards; only the struct of function pointers passed to it differs. Step into hal->add_route and watch it land in chipA_route_add on board A and in the adapter halB_add_route, then chipB_insert_prefix, on board B.' },
     internals: [
-      "`struct hal_ops { int (*add_route)(unsigned prefix, int plen, int port); };` declares a member add_route that points to a function taking (unsigned, int, int) and returning int. `struct hal_ops chipA_ops = { chipA_route_add };` stores the address of chipA_route_add in it (a function name used as a value becomes a pointer to it). `hal->add_route(...)` loads the pointer and calls it. The compiler checks that each stored function has exactly that signature.",
-      "The Linux kernel uses the same pattern everywhere: struct net_device_ops, struct file_operations and struct pci_driver are tables of function pointers filled in by each driver (m13 and m14). A switch HAL is the same idea one level up, between a network OS and many chips.",
-      "A HAL that lives inside one product is private to it: every network OS vendor used to write its own, and every chip vendor had to help each one. The next lesson is about a HAL that is shared and open.",
+      "**Declare.** `struct hal_ops { int (*add_route)(unsigned prefix, int plen, int port); };` declares a member add_route that points to a function taking (unsigned, int, int) and returning int.",
+      "**Fill.** `struct hal_ops chipA_ops = { chipA_route_add };` stores the address of chipA_route_add in it (a function name used as a value becomes a pointer to it). The compiler checks that each stored function has exactly that signature.",
+      "**Call.** `hal->add_route(...)` loads the pointer and calls it.",
+      "**Same pattern.** The Linux kernel uses it everywhere: struct net_device_ops, struct file_operations and struct pci_driver are tables of function pointers filled in by each driver (m13 and m14). A switch HAL is the same idea one level up, between a network OS and many chips.",
+      "**Private or shared.** A HAL that lives inside one product is private to it. Every network OS vendor used to write its own, and every chip vendor had to help each one. The next lesson is about a HAL that is shared and open.",
     ],
     experiments: [
       'Example 1: on board A, `routing_app(&chipA_ops)` calls `hal->add_route(0xc0a80000u, 16, 7)`, which runs chipA_route_add and prints "chip A SDK: route row c0a80000/16 port 7".',
@@ -181,12 +184,12 @@ int main(void) {
 
   L({
     id: 'm15-sai.3', title: 'SAI',
-    summary: 'SAI is an open, vendor-neutral C API: every switch object has a type and a 64-bit object ID, is created, removed, set and read with attribute lists, and its functions come in API tables from sai_api_query.',
+    summary: 'SAI is an open, vendor-neutral C API. Every switch object has a type and a 64-bit object ID and is created, removed, set and read with attribute lists; the functions come in API tables from sai_api_query.',
     prerequisites: ['m15-sai.2'],
     intro: [
-      "**SAI**, the **Switch Abstraction Interface**, is a HAL that many chip vendors implement: an Open Compute Project specification published at github.com/opencomputeproject/SAI. Each vendor ships a library that implements SAI on top of its own SDK; a network OS such as SONiC calls only SAI. In SONiC the process that loads the vendor's SAI library is **syncd**.",
-      "Everything is an **object** with a type (SAI_OBJECT_TYPE_PORT, SAI_OBJECT_TYPE_NEXT_HOP, SAI_OBJECT_TYPE_HOSTIF, ...). Most objects are named by an **object ID**: `typedef uint64_t sai_object_id_t;` in saitypes.h, returned by the create call; `SAI_NULL_OBJECT_ID` (0) means \"no object\". Every object type has four basic operations: create, remove, set attribute and get attribute.",
-      "Properties are passed as **attributes**: `sai_attribute_t` is a struct with two members, `sai_attr_id_t id` (which property) and `sai_attribute_value_t value`, a union with members such as booldata, u32, s32, oid and chardata[32]. Creating a port means passing an array of such pairs. The functions come in **API tables**, structs of function pointers like the HAL in the previous lesson, obtained with `sai_status_t sai_api_query(sai_api_t api, void **api_method_table);` (sai.h). Listing, not runnable here:\n```\nsai_port_api_t *port_api;\nsai_api_query(SAI_API_PORT, (void **)&port_api);\n\nsai_attribute_t attr;\nattr.id = SAI_PORT_ATTR_ADMIN_STATE;\nattr.value.booldata = true;\nport_api->set_port_attribute(port_id, &attr);\n```",
+      "**SAI**, the **Switch Abstraction Interface**, is a HAL that many chip vendors implement: an Open Compute Project specification published at github.com/opencomputeproject/SAI. Each vendor ships a library that implements SAI on top of its own SDK. **A network OS such as SONiC calls only SAI.** In SONiC the process that loads the vendor's SAI library is **syncd**.",
+      "Everything is an object with a type (SAI_OBJECT_TYPE_PORT, SAI_OBJECT_TYPE_NEXT_HOP, SAI_OBJECT_TYPE_HOSTIF, ...). Most objects are named by an **object ID (OID)**: `typedef uint64_t sai_object_id_t;` in saitypes.h, returned by the create call. `SAI_NULL_OBJECT_ID` (0) means \"no object\". Every object type has four basic operations: create, remove, set attribute and get attribute.",
+      "Each property is passed as an **attribute**. `sai_attribute_t` is a struct with two members: `sai_attr_id_t id` (which property) and `sai_attribute_value_t value`, a union with members such as booldata, u32, s32, oid and chardata[32]. Creating a port means passing an array of such pairs. The functions come grouped, one **API table** per area: a struct of function pointers like the HAL in the previous lesson, obtained with `sai_status_t sai_api_query(sai_api_t api, void **api_method_table);` (sai.h). Listing, not runnable here:\n```\nsai_port_api_t *port_api;\nsai_api_query(SAI_API_PORT, (void **)&port_api);\n\nsai_attribute_t attr;\nattr.id = SAI_PORT_ATTR_ADMIN_STATE;\nattr.value.booldata = true;\nport_api->set_port_attribute(port_id, &attr);\n```",
     ],
     terms: [
       { term: 'SAI', meaning: 'Switch Abstraction Interface: an open, vendor-neutral C API (an OCP specification) for programming switch ASICs.' },
@@ -234,14 +237,14 @@ int main(void) {
 }
 `, note: 'A model of the SAI object model, not the real headers (they are not installed here, and there is no ASIC). create_port takes an attribute list with only the speed, returns an object ID, and leaves admin state at its default, false, as saiport.h specifies for SAI_PORT_ATTR_ADMIN_STATE. Then set_port_attribute changes one attribute by OID.' },
     internals: [
-      "The real create function for ports, from saiport.h (annotations such as _Out_ and _In_ kept):\n```\ntypedef sai_status_t (*sai_create_port_fn)(\n        _Out_ sai_object_id_t *port_id,\n        _In_ sai_object_id_t switch_id,\n        _In_ uint32_t attr_count,\n        _In_ const sai_attribute_t *attr_list);\n```\nset_port_attribute takes one attribute (port_id, attr); get_port_attribute takes attr_count and an attribute list that it fills in. The model leaves out switch_id. A few objects are named by a key struct instead of an OID: a route is a sai_route_entry_t {switch_id, vr_id, destination}.",
-      "Every attribute is documented in the header with its type, flags and default. For example SAI_PORT_ATTR_SPEED (sai_uint32_t, in Mbps) is MANDATORY_ON_CREATE; SAI_PORT_ATTR_ADMIN_STATE (bool) defaults to false; SAI_ROUTE_ENTRY_ATTR_NEXT_HOP_ID defaults to SAI_NULL_OBJECT_ID, and the header says that then \"packet will be dropped\". An attribute you do not pass silently takes its default.",
-      "Every call returns a sai_status_t: SAI_STATUS_SUCCESS is 0, and on Linux the error codes are negative (saistatus.h defines SAI_STATUS_CODE(_S_) as -(_S_)), for example SAI_STATUS_INVALID_PARAMETER and SAI_STATUS_NOT_SUPPORTED. SAI says what the switch should do; only the vendor library knows how its SDK does it.",
+      "**Create.** The real create function for ports, from saiport.h (annotations such as _Out_ and _In_ kept):\n```\ntypedef sai_status_t (*sai_create_port_fn)(\n        _Out_ sai_object_id_t *port_id,\n        _In_ sai_object_id_t switch_id,\n        _In_ uint32_t attr_count,\n        _In_ const sai_attribute_t *attr_list);\n```\nset_port_attribute takes one attribute (port_id, attr); get_port_attribute takes attr_count and an attribute list that it fills in. The model leaves out switch_id. A few objects are named by a key struct instead of an OID: a route is a sai_route_entry_t {switch_id, vr_id, destination}.",
+      "**Defaults.** Every attribute is documented in the header with its type, flags and default. For example SAI_PORT_ATTR_SPEED (sai_uint32_t, in Mbps) is MANDATORY_ON_CREATE; SAI_PORT_ATTR_ADMIN_STATE (bool) defaults to false; SAI_ROUTE_ENTRY_ATTR_NEXT_HOP_ID defaults to SAI_NULL_OBJECT_ID, and the header says that then \"packet will be dropped\". **An attribute you do not pass silently takes its default.**",
+      "**Status.** Every call returns a sai_status_t. SAI_STATUS_SUCCESS is 0, and on Linux the error codes are negative (saistatus.h defines SAI_STATUS_CODE(_S_) as -(_S_)), for example SAI_STATUS_INVALID_PARAMETER and SAI_STATUS_NOT_SUPPORTED. SAI says what the switch should do; only the vendor library knows how its SDK does it.",
     ],
     experiments: [
       'Example 1: `sai_api_query(SAI_API_PORT, (void **)&port_api)` fills port_api with a pointer to the vendor\'s sai_port_api_t. `port_api->create_port(...)` then calls the vendor\'s function through that table, exactly like hal->add_route in the previous lesson.',
-      'Example 2: in the program, create_port receives one attribute (speed 100000) and returns oid 0x1000000000000. The admin state was not in the list, so it keeps its default 0 (false); the first line prints admin 0.',
-      'Example 3: `attr_t up = { PORT_ATTR_ADMIN_STATE, { 0 } }; up.value.booldata = 1;` then `set_port_attribute(port, &up)` changes one attribute of the existing object, named by its OID; the second line prints admin 1.',
+      'Example 2: in the program, create_port receives one attribute (speed 100000) and returns oid 0x1000000000000. The admin state was not in the list, so it keeps its default 0 (false), and the first line prints admin 0.',
+      'Example 3: `attr_t up = { PORT_ATTR_ADMIN_STATE, { 0 } }; up.value.booldata = 1;` then `set_port_attribute(port, &up)` changes one attribute of the existing object, named by its OID. The second line prints admin 1.',
       'Pass both attributes (speed and admin state 1) to create_port. What does the first line print now?',
     ],
     debug: {

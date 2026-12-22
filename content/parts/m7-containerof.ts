@@ -9,17 +9,17 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-containerof.1', title: 'Member offset',
-    summary: 'offsetof(type, member) gives the distance in bytes from the start of a struct to one of its members, a constant the compiler knows from the layout.',
+    summary: 'offsetof(type, member) gives the distance in bytes from the start of a struct to one of its members: a constant the compiler knows from the layout.',
     prerequisites: ['m7-dlist', 'm7-structs'],
     intro: [
-      'Every member of a struct sits at a fixed distance from the start of the struct: its **offset**. The compiler decides the offsets when it lays out the struct, including any padding added for alignment, and they are the same for every object of that type.',
+      'Every member of a struct sits at a fixed distance from the start: its **offset**. The compiler fixes the offsets when it lays out the struct, including any **padding** added for alignment. They are the same for every object of that type.',
       'The standard macro **offsetof(type, member)** from `<stddef.h>` gives that offset in bytes, as a `size_t` constant. No object is needed: `offsetof(struct pkt, node)` is known at compile time.',
-      'The offset is also the difference between two addresses in one object: `(char *)&a.node - (char *)&a` equals `offsetof(struct pkt, node)` for any struct pkt a. The conversion to `char *` makes the subtraction count bytes. The next two parts use this distance to get from a member back to the whole object.',
+      'The offset is also the gap between two addresses in one object: `(char *)&a.node - (char *)&a` equals `offsetof(struct pkt, node)` for any struct pkt a. The conversion to `char *` makes the subtraction count bytes. **Member address = object address + offset.** The next two parts run this backwards, from a member to the whole object.',
     ],
     terms: [
       { term: 'Offset', meaning: 'The number of bytes from the start of a struct to the first byte of a member.' },
       { term: 'offsetof(type, member)', meaning: 'Standard macro from <stddef.h>: the byte offset of member within type, as a size_t constant.' },
-      { term: 'Padding', meaning: 'Unused bytes the compiler inserts so that each member starts at an address suited to its alignment.' },
+      { term: 'Padding', meaning: 'Unused bytes the compiler inserts so each member starts at an address suited to its alignment.' },
     ],
     program: { realOnly: true, note: 'The first three lines print the layout of struct pkt. The fourth computes the same offset from a real object by subtracting two addresses as char *: it matches offsetof. struct item shows padding: link is at 16, not at 1 + 8 = 9.', code: `#include <stdio.h>
 #include <stddef.h>
@@ -44,13 +44,13 @@ int main(void) {
 }
 ` },
     internals: [
-      'offsetof is an integer constant expression: the compiler replaces it with a number taken from the struct layout, so it costs nothing at run time and can be used anywhere a constant can, for example in an array size or a static_assert.',
-      'The first member is always at offset 0: C guarantees there is no padding before it. Padding can appear between members and at the end. On x86-64 Linux with gcc, double and pointers have 8-byte alignment, so in struct item the 1-byte tag is followed by 7 padding bytes, w sits at 8 and link at 16, and the struct is 32 bytes.',
+      '**Lay out.** The compiler places the members in order. The first member is always at offset 0: C guarantees no padding before it. Padding can appear between members and at the end. On x86-64 Linux with gcc, double and pointers have 8-byte alignment, so in struct item the 1-byte tag is followed by 7 padding bytes, w sits at 8 and link at 16, and the struct is 32 bytes.',
+      '**Substitute.** offsetof is an integer constant expression: the compiler replaces it with a number from the layout. It costs nothing at run time and can go anywhere a constant can, for example an array size or a static_assert.',
       'Details (optional): the offset changes when the layout changes (reordering members, adding one, or packing the struct). Code that uses offsetof just needs recompiling; code that hard-codes 8 or 16 silently becomes wrong.',
     ],
     experiments: [
-      'Example 1: in struct pkt { int id; int len; struct list_head node; }, id is at 0, len at 4 (an int is 4 bytes), and node at 8. Two ints need no padding before a pointer-aligned member because 8 is already a multiple of 8.',
-      'Example 2: struct item { char tag; double w; struct list_head link; }. tag takes byte 0; w needs an 8-byte-aligned offset, so bytes 1 to 7 are padding and w is at 8; link follows at 16. offsetof(struct item, link) is 16, not 9.',
+      'Example 1: in struct pkt { int id; int len; struct list_head node; }, id is at 0, len at 4 (an int is 4 bytes) and node at 8. No padding is needed before the pointer-aligned member, because 8 is already a multiple of 8.',
+      'Example 2: struct item { char tag; double w; struct list_head link; }. tag takes byte 0. w needs an 8-byte-aligned offset, so bytes 1 to 7 are padding and w is at 8; link follows at 16. offsetof(struct item, link) is 16, not 9.',
       'Example 3: for any struct pkt a, `(char *)&a.len - (char *)&a` is 4, the same as offsetof(struct pkt, len). Without the char * conversions, `&a.len - &a` would not even compile: the two pointers have different types.',
       'Move node to the start of struct pkt and predict all three offsetof values before running.',
     ],
@@ -87,18 +87,18 @@ int main(void) {
 
   L({
     id: 'm7-containerof.2', title: 'Intrusive node',
-    summary: 'In an intrusive list the link fields live inside the objects themselves, and the list code only ever sees pointers to those embedded links.',
+    summary: 'In an intrusive list the link fields live inside the objects themselves. The list code only ever sees pointers to those embedded links.',
     prerequisites: ['m7-containerof.1'],
     intro: [
-      'The linked lists earlier in this module were **non-intrusive**: each node was a separate allocation holding a value (or a pointer to one) plus next and prev. An **intrusive** list does the opposite: the object itself contains the link. A packet struct has a `struct list_head node;` member, and the list strings those members together. There is no separate node to allocate or free.',
-      'The list code only knows `struct list_head`: just next and prev pointers to other list_heads. It can add, remove and walk without knowing what the links are embedded in, so one implementation serves packets, timers and routes alike.',
-      'The list is circular with a **sentinel head**: a list_head that is not inside any object. An empty list has head.next == head.prev == &head, and a walk stops when it comes back to the head.',
-      'Walking gives you a pointer to the **member**, not to the object. In this part node is the first member, at offset 0, so the member and the object start at the same address and a cast gets you the object. The next part handles a link at any offset.',
+      'The linked lists earlier in this module were non-intrusive: each node was a separate allocation holding a value (or a pointer to one) plus next and prev. An **intrusive data structure** turns this inside out: **the object carries its own link.** A packet struct has a `struct list_head node;` member, an **embedded member**, and the list strings those members together. There is no separate node to allocate or free.',
+      'The list code only knows **struct list_head**: next and prev pointers to other list_heads. It can add, remove and walk without knowing what the links are embedded in. One implementation serves packets, timers and routes alike.',
+      'The list is circular, with a **sentinel head**: a list_head that is not inside any object. An empty list has head.next == head.prev == &head, and a walk stops when it gets back to the head.',
+      'Walking gives you a pointer to the **member**, not to the object. In this part node is the first member, at offset 0, so member and object start at the same address and a cast gets you the object. The next part handles a link at any offset.',
     ],
     terms: [
-      { term: 'Intrusive data structure', meaning: 'A container whose link fields live inside the stored objects, instead of in separately allocated nodes.' },
+      { term: 'Intrusive data structure', meaning: 'A container whose link fields live inside the stored objects, not in separately allocated nodes.' },
       { term: 'struct list_head', meaning: 'The Linux kernel\'s doubly linked list link: just next and prev pointers to other list_heads.' },
-      { term: 'Sentinel head', meaning: 'A list_head that is not inside any object and marks the start and end of a circular list.' },
+      { term: 'Sentinel head', meaning: 'A list_head that is inside no object and marks the start and end of a circular list.' },
       { term: 'Embedded member', meaning: 'A struct stored by value inside another struct, as opposed to a pointer to it.' },
     ],
     program: { note: 'Step the three list_add_tail calls and watch a.node, b.node and c.node point at each other: next and prev hold the addresses of the node members, not of the packets. In the loop, pos is a struct list_head *; the cast turns it into the struct pkt that starts at the same address.', code: `#include <stdio.h>
@@ -133,13 +133,14 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Why the cast is valid here.** C guarantees that a pointer to a struct, suitably converted, points to its first member, and a pointer to the first member, converted back, points to the struct. node is the first member of struct pkt, so `(struct pkt *)pos` is correct. Move node anywhere else and the member\'s address is no longer the object\'s address: the same cast would give a pointer into the middle of the packet.',
-      '**Why systems code likes intrusive lists.** Inserting an object allocates nothing, so it can never fail with out-of-memory. The link and the data share cache lines. Given an object, it can be removed in O(1) without searching for its node. The costs: the struct must declare which lists it can be on, and an object must stay alive while it is linked, because freeing it leaves dangling next and prev pointers in its neighbours.',
-      '**Several lists at once.** An object can be on several lists by having several list_head members, for example `all` and `active`. Only one of them can be the first member, which is one reason the next part needs a general way back from a member to its object.',
+      '**Walk.** The loop follows next pointers from list_head to list_head. Each pos is the address of a node member, never of a packet.',
+      '**Cast.** C guarantees that a pointer to a struct, suitably converted, points to its first member, and a pointer to the first member, converted back, points to the struct. node is the first member of struct pkt, so `(struct pkt *)pos` is correct. Move node anywhere else and the member\'s address is no longer the object\'s address: the same cast would point into the middle of the packet.',
+      '**Why systems code likes it.** Inserting an object allocates nothing, so it can never fail with out-of-memory. The link and the data share cache lines. Given an object, it can be removed in O(1) without searching for its node. The costs: the struct must declare which lists it can be on, and an object must stay alive while it is linked, because freeing it leaves dangling next and prev pointers in its neighbours.',
+      '**Several lists.** An object can be on several lists by having several list_head members, for example `all` and `active`. Only one of them can be the first member, which is one reason the next part needs a general way back from a member to its object.',
     ],
     experiments: [
       'Example 1: after list_init(&rxq), rxq.next and rxq.prev both point to rxq itself. The loop condition pos != &rxq is false at once, so walking an empty list prints nothing.',
-      'Example 2: list_add_tail(&a.node, &rxq) on an empty list sets a.node.prev = &rxq and a.node.next = &rxq, then rxq.next = &a.node and rxq.prev = &a.node. The list now holds the address of a.node, which is also the address of a because node is at offset 0.',
+      'Example 2: list_add_tail(&a.node, &rxq) on an empty list sets a.node.prev = &rxq and a.node.next = &rxq, then rxq.next = &a.node and rxq.prev = &a.node. The list now holds the address of a.node, which is also the address of a, because node is at offset 0.',
       'Example 3: with a, b, c added, the walk visits rxq.next = &a.node, then a.node.next = &b.node, then &c.node, then c.node.next = &rxq and stops. Each cast gives a, b, c in insertion order, so the program prints ids 1, 2, 3.',
       'Walk the list backwards using prev instead of next and predict the order.',
     ],
@@ -187,9 +188,9 @@ int main(void) {
     summary: 'container_of subtracts offsetof(type, member) from a pointer to a member to get back a pointer to the struct that contains it.',
     prerequisites: ['m7-containerof.2'],
     intro: [
-      'When the link is not the first member, a cast no longer works: the member starts some bytes after the object. Those bytes are exactly `offsetof(type, member)`, so subtract them from the member\'s address and you have the object\'s address.',
-      'The macro that does this is called **container_of**: `container_of(ptr, struct pkt, node)` turns a `struct list_head *` that points at a packet\'s node into the `struct pkt *` around it. It converts ptr to `char *` so the subtraction counts bytes, then converts the result to the struct pointer type.',
-      'The Linux kernel is built on this pattern: list_head, hlist_node, red-black tree nodes and many more are embedded in thousands of structures, and container_of (often through list_entry or list_for_each_entry) recovers the objects.',
+      'When the link is not the first member, a cast no longer works: the member starts some bytes after the object. Those bytes are exactly `offsetof(type, member)`. **Object address = member address − offset.**',
+      'The macro that does this is **container_of(ptr, type, member)**. `container_of(ptr, struct pkt, node)` turns a `struct list_head *` pointing at a packet\'s node into a pointer to the **enclosing object**, the `struct pkt *` around it. It converts ptr to `char *` so the subtraction counts bytes, then converts the result to the struct pointer type.',
+      'The Linux kernel is built on this pattern. list_head, hlist_node, red-black tree nodes and many more are embedded in thousands of structures, and container_of (often through list_entry or list_for_each_entry) recovers the objects.',
     ],
     terms: [
       { term: 'container_of(ptr, type, member)', meaning: 'Macro that subtracts offsetof(type, member) from ptr to get a pointer to the enclosing object of that type.' },
@@ -230,12 +231,13 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Why it is correct.** offsetof is a size_t constant from the layout. Converting the member pointer to `char *` and subtracting the offset is pointer arithmetic inside one object (the struct), and converting the result to `struct pkt *` gives a pointer to the object that really exists there. It is only correct if ptr really points at that member of an object of that type: the macro cannot check this, and naming the wrong member silently produces a pointer into the middle of something else. Never apply it to the sentinel head, which is inside no object.',
-      '**The kernel\'s version adds a type check.** Linux defines container_of roughly as `({ void *__mptr = (void *)(ptr); static_assert(__same_type(*(ptr), ((type *)0)->member) || __same_type(*(ptr), void), "pointer type mismatch in container_of()"); ((type *)(__mptr - offsetof(type, member))); })`. It relies on gcc extensions: statement expressions `({ ... })` (gcc -Wpedantic warns "ISO C forbids braced-groups within expressions"), arithmetic on void *, and typeof (inside __same_type). In -std=c17 the spelling `typeof` is not a keyword, only gcc\'s `__typeof__` is; C23 made typeof standard. With those extensions, passing a pointer of the wrong type becomes a compile error. The version in this lesson is standard C17 without that check.',
+      '**Convert.** ptr becomes a `char *`, so arithmetic on it counts single bytes.',
+      '**Subtract.** offsetof is a size_t constant from the layout. Subtracting it is pointer arithmetic inside one object (the struct), and converting the result to `struct pkt *` gives a pointer to the object that really exists there. It is only correct if ptr really points at that member of an object of that type. The macro cannot check this: naming the wrong member silently gives a pointer into the middle of something else. Never apply it to the sentinel head, which is inside no object.',
+      '**Type check (kernel).** Linux defines container_of roughly as `({ void *__mptr = (void *)(ptr); static_assert(__same_type(*(ptr), ((type *)0)->member) || __same_type(*(ptr), void), "pointer type mismatch in container_of()"); ((type *)(__mptr - offsetof(type, member))); })`. It relies on gcc extensions: statement expressions `({ ... })` (gcc -Wpedantic warns "ISO C forbids braced-groups within expressions"), arithmetic on void *, and typeof (inside __same_type). In -std=c17 the spelling `typeof` is not a keyword, only gcc\'s `__typeof__` is; C23 made typeof standard. With those extensions, passing a pointer of the wrong type becomes a compile error. The version in this lesson is standard C17 without that check.',
       'Details (optional): one object on two lists has two list_head members, say `all` and `active`. A walk of the active list must use `container_of(pos, struct port, active)`, and a walk of the all list `container_of(pos, struct port, all)`. The kernel\'s list_for_each_entry(p, &head, member) takes the member name once and does both the walk and the container_of.',
     ],
     experiments: [
-      'Example 1: pos points to b.node. Say b starts at address 0x1000 (an example address; the program never prints real ones). b.node is at 0x1008. container_of computes (char *)0x1008 - 8 = 0x1000 and converts it to struct pkt *, which is &b. So p->id is 2.',
+      'Example 1: pos points to b.node. Say b starts at address 0x1000 (an example address; the program never prints real ones), so b.node is at 0x1008. container_of computes (char *)0x1008 - 8 = 0x1000 and converts it to struct pkt *, which is &b. So p->id is 2.',
       'Example 2: with the link first, as in the previous part, offsetof is 0 and container_of subtracts nothing: it reduces to the plain cast. The macro works for every position, including the first.',
       'Example 3: without the char * conversion, `(struct list_head *)pos - 8` would move back 8 whole list_heads, 8 × 16 = 128 bytes, far outside b. The conversion is what makes the 8 mean bytes.',
       'In the lab, choose member data, then id. What is offsetof for id, and what does container_of do when the offset is 0?',

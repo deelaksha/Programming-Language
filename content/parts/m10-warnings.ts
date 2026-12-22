@@ -12,19 +12,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm10-warnings.1', title: 'Warnings',
-    summary: 'gcc warnings point at legal but suspicious code; -Wall -Wextra turn on the useful ones and -Werror makes them stop the build.',
+    summary: 'A gcc warning points at legal but suspicious code. -Wall -Wextra turn on the useful ones; -Werror makes them stop the build.',
     prerequisites: ['m3-first', 'm3-functions', 'm3-printf'],
     intro: [
-      'The cheapest bug is the one the compiler reports before the program ever runs. A **warning** is gcc saying: this is legal C, but it is very likely not what you meant. An **error** stops compilation. A warning does not: a program with ten warnings still builds and runs, with the bugs inside it.',
-      'gcc turns on only a few warnings by default. `-Wall` enables a large set of common ones (despite the name, not all of them) and `-Wextra` adds more. Real projects build with at least `-Wall -Wextra`, and many add `-Werror`, which turns every warning into an error so nobody can ignore them.',
-      'Every warning has the same shape: `file:line:column: warning: text [-Wname]`. The name in brackets is the option that controls it. You can look it up in the gcc manual, or switch that one warning off on purpose with `-Wno-name`.',
+      'The cheapest bug is the one the compiler reports before the program runs. Any message gcc prints about your code is a **diagnostic**, and there are two kinds. An **error** means invalid C: compilation stops. A **warning** means legal C that is probably not what you meant: compilation continues. **A program with ten warnings still builds and runs, bugs included.**',
+      'gcc turns on only a few warnings by default. **-Wall** enables a large set of common ones (despite the name, not all of them), and **-Wextra** adds more. Real projects build with at least `-Wall -Wextra`. Many add **-Werror**, which turns every warning into an error so nobody can ignore it.',
+      'Every warning has the same shape: `file:line:column: warning: text [-Wname]`. The name in brackets is the option that controls it. Look it up in the gcc manual, or switch that one warning off on purpose with `-Wno-name`.',
     ],
     terms: [
       { term: 'Diagnostic', meaning: 'Any message the compiler prints about your code: a warning or an error.' },
       { term: 'Warning', meaning: 'A diagnostic about legal but suspicious code. Compilation continues.' },
       { term: 'Error', meaning: 'A diagnostic about invalid code. No output file is produced.' },
       { term: '-Wall / -Wextra', meaning: 'gcc options that turn on large groups of useful warnings. Neither means "every warning".' },
-      { term: '-Werror', meaning: 'Treat every warning as an error, so the build fails until it is fixed.' },
+      { term: '-Werror', meaning: 'Turns every warning into an error: the build fails until it is fixed.' },
     ],
     program: {
       note: 'This is the fixed version of a buggy program (the buggy one is in Debug and in the examples). Each comment names the warning that pointed at one bug. It counts the positive numbers in data: 5 and 7, so it prints positive: 2, and data[0] is still 5 because nothing overwrites the array any more. Built with -Wall -Wextra it gives no warnings at all.',
@@ -49,7 +49,7 @@ int main(void) {
 `,
     },
     internals: [
-      'The buggy original, w1.c, had `unsigned n` but `int i`, `if (a[i] = 0)`, `int count;` with no start value, and `printf("positive: %d\\n", total)` with a long. With no options, gcc 13.3 printed one warning; with `-Wall -Wextra` it printed three (the carets under each line are left out here):\n' + T(C`$ gcc w1.c -o w1
+      '**Compile.** The buggy original, w1.c, had `unsigned n` but `int i`, `if (a[i] = 0)`, `int count;` with no start value, and `printf("positive: %d\\n", total)` with a long. With no options, gcc 13.3 printed one warning; with `-Wall -Wextra` it printed three (the carets under each line are left out here):\n' + T(C`$ gcc w1.c -o w1
 w1.c: In function ‘main’:
 w1.c:14:24: warning: format ‘%d’ expects argument of type ‘int’, but argument 2 has type ‘long int’ [-Wformat=]
 $ gcc -Wall -Wextra w1.c -o w1
@@ -58,8 +58,8 @@ w1.c:5:23: warning: comparison of integer expressions of different signedness: �
 w1.c:6:13: warning: suggest parentheses around assignment used as truth value [-Wparentheses]
 w1.c: In function ‘main’:
 w1.c:14:24: warning: format ‘%d’ expects argument of type ‘int’, but argument 2 has type ‘long int’ [-Wformat=]`) + '\nIn C, -Wsign-compare comes with -Wextra: `gcc -Wall w1.c` alone did not print it.',
-      'Some warnings need the optimizer\'s analysis of how values flow through the code. At -O0, even with -Wall -Wextra, gcc said nothing about `count`. With `gcc -O2 -Wall -Wextra` it added `w1.c:8:12: warning: ‘count’ is used uninitialized [-Wuninitialized]`. Building once with -O2, even if you debug at -O0, catches more bugs.',
-      'With `-Werror` the same file gave `error: suggest parentheses around assignment used as truth value [-Werror=parentheses]`, then `cc1: all warnings being treated as errors`; gcc exited with status 1 and wrote no executable.',
+      '**Optimize.** Some warnings need the optimizer\'s analysis of how values flow through the code. At -O0, even with -Wall -Wextra, gcc said nothing about `count`. With `gcc -O2 -Wall -Wextra` it added `w1.c:8:12: warning: ‘count’ is used uninitialized [-Wuninitialized]`. Building once with -O2, even if you debug at -O0, catches more bugs.',
+      '**Fail.** With `-Werror` the same file gave `error: suggest parentheses around assignment used as truth value [-Werror=parentheses]`, then `cc1: all warnings being treated as errors`; gcc exited with status 1 and wrote no executable.',
     ],
     experiments: [
       'Example 1: `if (a[i] = 0)` compiles, but `-Wall` reports "suggest parentheses around assignment used as truth value [-Wparentheses]". A single = stores 0 into a[i]; the value of the assignment is 0, so the condition is always false. If an assignment in a condition is really wanted, an extra pair of parentheses, `if ((x = next()))`, silences the warning and tells the reader it is deliberate.',
@@ -101,20 +101,20 @@ int main(void) {
 
   L({
     id: 'm10-warnings.2', title: 'Debug symbols',
-    summary: '-g writes DWARF debug information into the executable, so a debugger can map machine code back to your files, lines and variables.',
+    summary: '-g writes DWARF debug information into the executable. The debugger uses it to map machine code back to your files, lines and variables.',
     prerequisites: ['m10-warnings.1'],
     intro: [
-      'A compiled program is machine code and addresses. The names of local variables, their types, and which source line produced which instruction are all gone. The option `-g` tells gcc to also write **debug information** into the executable, in a standard format called **DWARF**. A debugger such as gdb reads it to answer "which line is this address?" and "where is the variable s?".',
-      'Debug information sits in extra sections of the file, named `.debug_*`, which are not loaded into memory when the program runs. GCC is designed so that -g does not change the generated machine code: the program runs the same; the file is just bigger. **strip** removes the debug information and the symbol table again.',
-      'Optimization is a separate choice. `-O2` moves, merges and deletes code, so a debugger shows confusing jumps and variables that are "optimized out". That is why debugging usually happens with `-g -O0` (or `-Og`, which optimizes lightly but keeps the program debuggable).',
+      'A compiled program is machine code and addresses. Variable names, types, and which line made which instruction are all gone. `-g` tells gcc to also write **debug information** into the executable: a map from machine code back to the source, in a standard format called **DWARF**. gdb reads it to answer "which line is this address?" and "where is the variable s?". The **line table** is the part that maps addresses to lines.',
+      'Debug information sits in extra sections named `.debug_*`, which are not loaded into memory when the program runs. **-g does not change the generated machine code**: the program runs the same; the file is just bigger. Function names live separately, in the ELF **symbol table**. **strip** removes both the debug information and the symbol table.',
+      'Optimization is a separate choice. `-O2` moves, merges and deletes code, so the debugger shows odd jumps and variables that are "optimized out". Debug with `-g -O0`, or with **-Og**, which optimizes lightly but keeps the program debuggable.',
     ],
     terms: [
-      { term: 'Debug information (-g)', meaning: 'Extra data in the executable that maps machine code back to source files, lines, functions, variables and types.' },
-      { term: 'DWARF', meaning: 'The standard format for debug information on Linux. It lives in ELF sections named .debug_*.' },
-      { term: 'Line table', meaning: 'The part of DWARF (.debug_line) that says which address range came from which source line.' },
+      { term: 'Debug information (-g)', meaning: 'Extra data in the executable that maps machine code back to files, lines, functions, variables and types.' },
+      { term: 'DWARF', meaning: 'The standard debug-information format on Linux, stored in ELF sections named .debug_*.' },
+      { term: 'Line table', meaning: 'The DWARF part (.debug_line) that maps each address range to a source line.' },
       { term: 'Symbol table', meaning: 'The ELF list of function and global names with their addresses. Separate from DWARF; `nm` prints it.' },
       { term: 'strip', meaning: 'A tool that removes the symbol table and debug information from a binary.' },
-      { term: '-Og', meaning: 'Optimization level that keeps the program debuggable while removing the worst -O0 inefficiencies.' },
+      { term: '-Og', meaning: 'Light optimization that keeps the program debuggable and drops the worst -O0 waste.' },
     ],
     lab: { id: 'm10-gdb', props: { session: 'symbols' }, caption: 'The program below in gdb twice, first built without -g, then with -g (captured in the course sandbox, gcc 12.2 and gdb 13.1, so addresses differ from the examples). Compare what gdb can tell you in each half: addresses only, versus files, lines and variables.' },
     program: {
@@ -133,14 +133,14 @@ int main(void) {
 `,
     },
     internals: [
-      'Three builds of d1.c on x86-64 Ubuntu 24.04 (gcc 13.3, binutils 2.42): `gcc -std=c17 -O0 -o d1_nog d1.c`, `gcc -std=c17 -g -O0 -o d1_g d1.c`, and a copy of d1_g run through `strip`. `file` ends with "not stripped" for d1_nog, "with debug_info, not stripped" for d1_g and "stripped" for the stripped copy. Sizes: 15 992, 17 336 and 14 472 bytes. `size` printed the same text, data and bss (1454, 600, 8) for d1_nog and d1_g: the parts that are loaded to run are unchanged, and `objdump -d` gave identical .text for both.',
-      'Where the debug information lives: `readelf -S -W d1_g | grep debug` listed six sections; d1_nog had none.\n' + T(C`  [28] .debug_aranges    PROGBITS        0000000000000000 00303d 000030 00      0   0  1
+      '**Build.** Three builds of d1.c on x86-64 Ubuntu 24.04 (gcc 13.3, binutils 2.42): `gcc -std=c17 -O0 -o d1_nog d1.c`, `gcc -std=c17 -g -O0 -o d1_g d1.c`, and a copy of d1_g run through `strip`. `file` ends with "not stripped" for d1_nog, "with debug_info, not stripped" for d1_g and "stripped" for the stripped copy. Sizes: 15 992, 17 336 and 14 472 bytes. `size` printed the same text, data and bss (1454, 600, 8) for d1_nog and d1_g: the parts that are loaded to run are unchanged, and `objdump -d` gave identical .text for both.',
+      '**Store.** `readelf -S -W d1_g | grep debug` listed six sections; d1_nog had none.\n' + T(C`  [28] .debug_aranges    PROGBITS        0000000000000000 00303d 000030 00      0   0  1
   [29] .debug_info       PROGBITS        0000000000000000 00306d 0000ed 00      0   0  1
   [30] .debug_abbrev     PROGBITS        0000000000000000 00315a 0000b7 00      0   0  1
   [31] .debug_line       PROGBITS        0000000000000000 003211 000068 00      0   0  1
   [32] .debug_str        PROGBITS        0000000000000000 003279 0000f4 01  MS  0   0  1
   [33] .debug_line_str   PROGBITS        0000000000000000 00336d 000042 01  MS  0   0  1`) + '\n.debug_info describes functions, variables and types; .debug_abbrev holds the encodings it uses; .debug_line is the line table; .debug_aranges lists address ranges; the two _str sections hold names. `objdump --dwarf=decodedline d1_g` decodes the line table: line 3 starts at 0x1149, line 4 at 0x1154, line 8 at 0x1168, line 9 at 0x1175. When gdb is stopped at an address, it finds the row whose range contains it; `break d1.c:8` uses the table the other way round.',
-      'Details (optional): the symbol table is not DWARF. Without -g, `nm d1_nog` still lists `000000000000115c T main` and `0000000000001149 T square`, which is why gdb can still break on main. After strip, `nm` printed `nm: d1_strip: no symbols`. Variants: `-g3` also records macro definitions; distributions ship stripped binaries plus separate debug files (Ubuntu: -dbgsym packages or the debuginfod server), and `objcopy --only-keep-debug` with `--add-gnu-debuglink` does the same for your own programs.',
+      '**Details.** The symbol table is not DWARF. Without -g, `nm d1_nog` still lists `000000000000115c T main` and `0000000000001149 T square`, which is why gdb can still break on main. After strip, `nm` printed `nm: d1_strip: no symbols`. Variants: `-g3` also records macro definitions; distributions ship stripped binaries plus separate debug files (Ubuntu: -dbgsym packages or the debuginfod server), and `objcopy --only-keep-debug` with `--add-gnu-debuglink` does the same for your own programs.',
     ],
     experiments: [
       'Example 1: gdb on d1_nog (no -g) prints `(No debugging symbols found in ./d1_nog)`. `break main` and `run` still stop, but only at an address: `Breakpoint 1, 0x0000555555555164 in main ()`. `info locals` prints `No symbol table info available.` gdb knows where main starts from the symbol table, and nothing else.',

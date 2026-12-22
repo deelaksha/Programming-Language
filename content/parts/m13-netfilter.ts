@@ -10,12 +10,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm13-netfilter.1', title: 'Hooks: the five places netfilter runs',
-    summary: 'Netfilter defines five IPv4 hook points around the routing decision, and which of them a packet passes depends on where it comes from and where it is going.',
+    summary: 'Netfilter defines five IPv4 hook points around the routing decision. Which of them a packet passes depends on where it comes from and where it is going.',
     prerequisites: ['m13-fib'],
     intro: [
-      '**Netfilter** is the kernel framework under every Linux firewall and NAT. It defines **hook points** on the packet path. Kernel code can register a function at a hook, and every packet that passes that point is handed to it. iptables, nftables, connection tracking and NAT are all users of these hooks.',
+      '**Netfilter** is the kernel framework under every Linux firewall and NAT. Each **hook point** is a fixed place on the packet path, like a checkpoint on a road. Kernel code can register a function at a hook, and every packet that passes that point is handed to it. iptables, nftables, connection tracking and NAT all work through these hooks.',
       'IPv4 has five hooks, placed around the routing decision you met in m13-fib. **PREROUTING** sees every packet that arrives, before routing. If routing says "for this host", the packet passes **INPUT** and is delivered to a socket. If it says "for another host", the packet passes **FORWARD** and then **POSTROUTING** on its way out. A packet created by a local process is routed first, then passes **OUTPUT** and POSTROUTING.',
-      'So a packet never meets all five hooks. That matters, because a rule only sees the packets that pass its hook: a rule in FORWARD never sees a packet addressed to this host.',
+      'So a packet never meets all five hooks. That matters, because **a rule only sees the packets that pass its hook**. A rule in FORWARD never sees a packet addressed to this host.',
     ],
     terms: [
       { term: 'Netfilter', meaning: 'The kernel framework of packet hooks used by iptables, nftables, conntrack and NAT.' },
@@ -57,12 +57,12 @@ int main(void) {
 }
 `, note: 'A user-space MODEL of the IPv4 path: path() prints each hook a packet passes, and [route] marks the routing decision. Step the three calls and compare the lines: an arriving packet for this host takes the INPUT branch and returns early; a forwarded one takes FORWARD; a locally sent one skips PREROUTING and starts at OUTPUT.' },
     internals: [
-      'The protocol code calls the hooks with the `NF_HOOK()` macro. In `net/ipv4/ip_input.c`, `ip_rcv()` ends with `NF_HOOK(NFPROTO_IPV4, NF_INET_PRE_ROUTING, net, NULL, skb, dev, NULL, ip_rcv_finish)`: run the PREROUTING functions, and if they all accept, call `ip_rcv_finish()`, which does the routing lookup. `ip_local_deliver()` calls the LOCAL_IN hook, `ip_forward()` the FORWARD hook, `__ip_local_out()` the LOCAL_OUT hook and `ip_output()` the POST_ROUTING hook.',
-      'If no function is registered at a hook, `NF_HOOK()` calls the continuation function directly; a static key makes the check almost free. Registration is per network namespace (`nf_register_net_hook(net, &ops)`), so each container has its own hooks.',
-      'Details (optional): other families have their own hooks: IPv6 (the same five), ARP, bridge (for frames switched by a Linux bridge) and netdev (ingress and egress of one device, the earliest and latest points). Forwarding at all needs `net.ipv4.ip_forward = 1`; it is 1 on the course machine because Docker enables it.',
+      '**Calling a hook.** The protocol code calls the hooks with the `NF_HOOK()` macro. In `net/ipv4/ip_input.c`, `ip_rcv()` ends with `NF_HOOK(NFPROTO_IPV4, NF_INET_PRE_ROUTING, net, NULL, skb, dev, NULL, ip_rcv_finish)`. That runs the PREROUTING functions and, if they all accept, calls `ip_rcv_finish()`, which does the routing lookup. `ip_local_deliver()` calls the LOCAL_IN hook, `ip_forward()` the FORWARD hook, `__ip_local_out()` the LOCAL_OUT hook and `ip_output()` the POST_ROUTING hook.',
+      '**Empty hooks.** If no function is registered at a hook, `NF_HOOK()` calls the continuation function directly; a static key makes the check almost free. Registration is per network namespace (`nf_register_net_hook(net, &ops)`), so each container has its own hooks.',
+      '**Other families.** Details (optional): other families have their own hooks: IPv6 (the same five), ARP, bridge (for frames switched by a Linux bridge) and netdev (ingress and egress of one device, the earliest and latest points). Forwarding at all needs `net.ipv4.ip_forward = 1`. It is 1 on the course machine because Docker enables it.',
     ],
     experiments: [
-      'Example 1: a packet arrives for this host: `PREROUTING [route] INPUT -> socket`. It passes exactly two hooks. A rule in INPUT can block it; a rule in FORWARD or OUTPUT cannot.',
+      'Example 1: a packet arrives for this host: `PREROUTING [route] INPUT -> socket`. It passes exactly two hooks. A rule in INPUT can block it. A rule in FORWARD or OUTPUT cannot.',
       'Example 2: a packet arrives for another host (this machine is a router): `PREROUTING [route] FORWARD POSTROUTING -> wire`. It never passes INPUT, so a firewall rule in INPUT does not protect the hosts behind the router.',
       'Example 3: a local process sends a packet: `[route] OUTPUT POSTROUTING -> wire`. It never passes PREROUTING, so a rule there does not see this host\'s own outgoing traffic.',
       'Add a fourth call for a packet a local process sends to itself (over lo): which hooks does it pass on the way out, and which on the way back in?',
@@ -111,12 +111,12 @@ int main(void) {
 
   L({
     id: 'm13-netfilter.2', title: 'Priority: the order of functions at one hook',
-    summary: 'Every function registered at a hook has a priority, the kernel keeps them sorted, and lower priorities run first: raw -300, conntrack -200, mangle -150, DNAT -100, filter 0, SNAT 100.',
+    summary: 'Every function registered at a hook has a priority, and the kernel keeps them sorted: lower priorities run first. raw -300, conntrack -200, mangle -150, DNAT -100, filter 0, SNAT 100.',
     prerequisites: ['m13-netfilter.1'],
     intro: [
-      'Several functions can be registered at the same hook. At PREROUTING there may be connection tracking, NAT and an nftables chain all at once. The order matters, so each registration carries a **priority**, an int. **Lower runs first.**',
-      'The standard IPv4 priorities are in `include/uapi/linux/netfilter_ipv4.h`: raw -300, **conntrack -200**, mangle -150, **DNAT -100**, **filter 0**, security 50, **SNAT 100**. They are chosen so that each step finds what it needs: conntrack (connection tracking, which records every flow) runs before NAT, because NAT stores its decision in the conntrack entry, and filtering runs after DNAT, so filter rules see the real destination.',
-      'The kernel keeps the functions of each hook in an array sorted by priority, inserting each new registration in its place. The order in which modules register does not matter; only the priority does. An nftables chain states its own: `type filter hook prerouting priority 0`.',
+      'Several functions can be registered at the same hook. At PREROUTING there may be connection tracking, NAT and an nftables chain all at once. The order matters, so each registration carries a **priority**, an int, like a ticket number in a queue. **Lower runs first.**',
+      'The standard IPv4 priorities are in `include/uapi/linux/netfilter_ipv4.h`: raw -300, **conntrack -200**, mangle -150, **DNAT -100**, **filter 0**, security 50, **SNAT 100**. They are chosen so that each step finds what it needs. Conntrack (connection tracking, which records every flow) runs before NAT, because NAT stores its decision in the conntrack entry. Filtering runs after DNAT, so filter rules see the real destination.',
+      'Each registration is a **struct nf_hook_ops**. The kernel keeps the functions of each hook in an array sorted by priority, inserting each new registration in its place. The order in which modules register does not matter; only the priority does. An nftables chain states its own: `type filter hook prerouting priority 0`.',
     ],
     terms: [
       { term: 'Priority', meaning: 'An int in each registration; at one hook, functions run in ascending priority.' },
@@ -152,14 +152,14 @@ int main(void) {
 }
 `, note: 'A user-space MODEL of one hook\'s sorted array. Step nf_register: the while loop finds the first entry whose priority is not lower, the for loop shifts the rest one place right, and the new entry goes in the gap. The five registrations arrive in a mixed order; the printed order is purely by priority.' },
     internals: [
-      'The registration struct (Linux 7.0 `include/linux/netfilter.h`, excerpt, not runnable here):\n```\nstruct nf_hook_ops {\n\t...\n\tnf_hookfn\t\t*hook;\n\tstruct net_device\t*dev;\n\tvoid\t\t\t*priv;\n\tu8\t\t\tpf;\n\tenum nf_hook_ops_type\thook_ops_type:8;\n\tunsigned int\t\thooknum;\n\t/* Hooks are ordered in ascending priority. */\n\tint\t\t\tpriority;\n};\n```\n`nf_register_net_hook()` calls `nf_hook_entries_grow()` (Linux 6.12 `net/netfilter/core.c`), which builds a new array with the entry inserted before the first existing entry whose priority is greater than or equal to its own, then publishes it with RCU so packets in flight keep using the old array.',
-      'The full list from `include/uapi/linux/netfilter_ipv4.h`: NF_IP_PRI_FIRST = INT_MIN, RAW_BEFORE_DEFRAG -450, CONNTRACK_DEFRAG -400, RAW -300, SELINUX_FIRST -225, CONNTRACK -200, MANGLE -150, NAT_DST -100, FILTER 0, SECURITY 50, NAT_SRC 100, SELINUX_LAST 225, CONNTRACK_HELPER 300, CONNTRACK_CONFIRM = INT_MAX, LAST = INT_MAX. Conntrack confirms a new flow at INT_MAX, the very end, so only packets that survived every other function create a lasting entry.',
-      'Details (optional): DNAT runs at PREROUTING (-100), before routing. Rewriting the destination there can turn a packet "for this host" into one "for another host", which is how port forwarding works. Doing it at INPUT would be too late: the routing decision is already made.',
+      '**Registration.** The registration struct (Linux 7.0 `include/linux/netfilter.h`, excerpt, not runnable here):\n```\nstruct nf_hook_ops {\n\t...\n\tnf_hookfn\t\t*hook;\n\tstruct net_device\t*dev;\n\tvoid\t\t\t*priv;\n\tu8\t\t\tpf;\n\tenum nf_hook_ops_type\thook_ops_type:8;\n\tunsigned int\t\thooknum;\n\t/* Hooks are ordered in ascending priority. */\n\tint\t\t\tpriority;\n};\n```\n`nf_register_net_hook()` calls `nf_hook_entries_grow()` (Linux 6.12 `net/netfilter/core.c`). It builds a new array with the entry inserted before the first existing entry whose priority is greater than or equal to its own. Then it publishes the array with RCU, so packets in flight keep using the old one.',
+      '**All priorities.** The full list from `include/uapi/linux/netfilter_ipv4.h`: NF_IP_PRI_FIRST = INT_MIN, RAW_BEFORE_DEFRAG -450, CONNTRACK_DEFRAG -400, RAW -300, SELINUX_FIRST -225, CONNTRACK -200, MANGLE -150, NAT_DST -100, FILTER 0, SECURITY 50, NAT_SRC 100, SELINUX_LAST 225, CONNTRACK_HELPER 300, CONNTRACK_CONFIRM = INT_MAX, LAST = INT_MAX. Conntrack confirms a new flow at INT_MAX, the very end, so only packets that survived every other function create a lasting entry.',
+      '**Why DNAT is early.** Details (optional): DNAT runs at PREROUTING (-100), before routing. Rewriting the destination there can turn a packet "for this host" into one "for another host", which is how port forwarding works. At INPUT it would be too late: the routing decision is already made.',
     ],
     experiments: [
       'Example 1: `nf_register("nft chain", 0)` first and `nf_register("raw", -300)` last still prints raw first. The array is sorted on insertion, so registration order does not matter.',
       'Example 2: conntrack (-200) runs before nat dst (-100) at PREROUTING. NAT looks the flow up in the conntrack entry, so the entry must exist by the time NAT runs.',
-      'Example 3: a function registered at -250 at PREROUTING runs before conntrack. If it asks "is this flow new or established?" it gets no answer yet: conntrack has not seen the packet.',
+      'Example 3: a function registered at -250 at PREROUTING runs before conntrack. If it asks "is this flow new or established?", it gets no answer yet: conntrack has not seen the packet.',
       'Register a fifth function with `nf_register("security", 50)` before running. Where does it appear?',
     ],
     debug: {
@@ -205,12 +205,13 @@ int main(void) {
 
   L({
     id: 'm13-netfilter.3', title: 'Verdicts: accept, drop, steal, queue',
-    summary: 'Each hook function returns a verdict, and the chain continues only on NF_ACCEPT: NF_DROP 0, NF_ACCEPT 1, NF_STOLEN 2, NF_QUEUE 3 and NF_REPEAT 4.',
+    summary: 'Each hook function returns a verdict, and the chain continues only on NF_ACCEPT. The values: NF_DROP 0, NF_ACCEPT 1, NF_STOLEN 2, NF_QUEUE 3, NF_REPEAT 4.',
     prerequisites: ['m13-netfilter.2'],
     intro: [
       'Each function at a hook returns a **verdict**, a small number that says what to do with the packet. The values are fixed in `include/uapi/linux/netfilter.h`: **NF_DROP 0**, **NF_ACCEPT 1**, **NF_STOLEN 2**, **NF_QUEUE 3**, **NF_REPEAT 4**.',
-      'The kernel runs the functions of a hook in priority order. **NF_ACCEPT** means "fine by me": go on to the next function, and after the last one, continue along the packet path. Any other verdict **stops the chain**: the functions after it never see the packet. **NF_DROP** frees the packet. **NF_STOLEN** means the function has taken the packet over (it will free or send it itself), so the core just forgets it. **NF_QUEUE** hands the packet to a user-space program through nfnetlink_queue, which later returns its own verdict.',
-      'This is why rule order matters in a firewall: the first DROP ends the packet\'s journey, and nothing later can bring it back.',
+      'The kernel runs the functions of a hook in priority order, like a row of guards. **NF_ACCEPT** means "fine by me": go on to the next function, and after the last one, continue along the packet path. **Any other verdict stops the chain**: the functions after it never see the packet.',
+      '**NF_DROP** frees the packet. **NF_STOLEN** means the function has taken the packet over (it will free or send it itself), so the core just forgets it. **NF_QUEUE** hands the packet to a user-space program through nfnetlink_queue, which later returns its own verdict.',
+      'This is why rule order matters in a firewall. The first DROP ends the packet\'s journey, and nothing later can bring it back.',
     ],
     terms: [
       { term: 'Verdict', meaning: 'A hook function\'s return value: what happens to the packet next.' },
@@ -252,9 +253,9 @@ int main(void) {
 }
 `, note: 'A user-space MODEL of nf_hook_slow(). The chain is already sorted by priority; each entry gives its verdict for one port and NF_ACCEPT for the rest. Step the loop for port 23: filter returns NF_DROP and the function returns at once, so queue and tunnel never run. Compare port 22, which is accepted by all four and continues.' },
     internals: [
-      '`nf_hook_slow()` in Linux 6.12 `net/netfilter/core.c` is a loop over the hook\'s entries with a switch on `verdict & NF_VERDICT_MASK`: NF_ACCEPT breaks out of the switch and the loop goes on; NF_DROP frees the skb and returns an error (-EPERM unless the verdict carries another errno); NF_QUEUE calls `nf_queue()`; NF_STOLEN returns without touching the skb. If every entry accepts, it returns 1, and the `NF_HOOK()` caller then runs the continuation function.',
-      'NF_QUEUE: the packet waits in the kernel while a program reads it from an nfnetlink_queue socket and sends back a verdict; the walk then resumes after the queueing entry. If no program listens on the queue, the packet is dropped (unless the rule asked for "bypass"). NF_REPEAT means "call the same function again"; a queue program may return it for a re-injected packet, but nf_hook_slow() does not expect it from a hook function (its switch has no case for it).',
-      'Details (optional): iptables targets map to verdicts: `-j ACCEPT` → NF_ACCEPT, `-j DROP` → NF_DROP, `-j NFQUEUE` → NF_QUEUE. `-j REJECT` sends an ICMP or TCP RST reply and then returns NF_DROP. `NF_STOP` (5) is deprecated and kept only for compatibility.',
+      '**The loop.** `nf_hook_slow()` in Linux 6.12 `net/netfilter/core.c` is a loop over the hook\'s entries with a switch on `verdict & NF_VERDICT_MASK`. NF_ACCEPT breaks out of the switch and the loop goes on. NF_DROP frees the skb and returns an error (-EPERM unless the verdict carries another errno). NF_QUEUE calls `nf_queue()`. NF_STOLEN returns without touching the skb. If every entry accepts, it returns 1, and the `NF_HOOK()` caller then runs the continuation function.',
+      '**Queue and repeat.** With NF_QUEUE the packet waits in the kernel while a program reads it from an nfnetlink_queue socket and sends back a verdict; the walk then resumes after the queueing entry. If no program listens on the queue, the packet is dropped (unless the rule asked for "bypass"). NF_REPEAT means "call the same function again". A queue program may return it for a re-injected packet, but nf_hook_slow() does not expect it from a hook function (its switch has no case for it).',
+      '**iptables targets.** Details (optional): iptables targets map to verdicts: `-j ACCEPT` → NF_ACCEPT, `-j DROP` → NF_DROP, `-j NFQUEUE` → NF_QUEUE. `-j REJECT` sends an ICMP or TCP RST reply and then returns NF_DROP. `NF_STOP` (5) is deprecated and kept only for compatibility.',
     ],
     experiments: [
       'Example 1: port 22 gets NF_ACCEPT from all four entries, so nf_hook_slow() returns NF_ACCEPT and the packet continues along its path.',

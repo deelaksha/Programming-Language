@@ -8,20 +8,21 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-slist.1', title: 'List node',
-    summary: 'A singly linked list is a chain of heap nodes, each holding a value and the address of the next node, ending in NULL.',
+    summary: 'A singly linked list is a chain of heap nodes. Each node holds a value and the address of the next one, and the last one points to NULL.',
     prerequisites: ['m7-dynarray', 'm3-struct'],
     intro: [
-      'An array keeps its elements side by side, so inserting at the front means shifting every element one place: O(n). A **linked list** stores each element in its own heap block, a **node**, and each node holds the address of the next one. The nodes can be anywhere in memory; the **next pointers** define the order.',
-      'In C a node is a struct that contains a pointer to its own type: `struct node { int value; struct node *next; };`. The list itself is just a pointer to the first node, the **head**. The last node\'s next is **NULL**, which marks the end. An empty list is `head == NULL`.',
-      '**Traversal** visits every node in order: `for (cur = head; cur != NULL; cur = cur->next)`. It stops at the NULL in the last node, so that NULL must really be there. Every node came from malloc, so every node must be freed. The freeing loop must save `cur->next` before `free(cur)`: after free, the node must not be read.',
+      'An array keeps its elements side by side, so inserting at the front means shifting every element one place: O(n). A **linked list** is a chain instead. Each element lives in its own heap block, a **node**, and each node holds the address of the next one. The nodes can sit anywhere in memory; the **next pointer** in each node defines the order.',
+      'In C a node is a struct that contains a pointer to its own type: `struct node { int value; struct node *next; };`. The list itself is just a pointer to the first node, the **head**. **The last node\'s next is NULL**, which marks the end. An empty list is `head == NULL`.',
+      'You reach a node\'s members through a pointer with p->field, as in `cur->next`. **Traversal** visits every node in order: `for (cur = head; cur != NULL; cur = cur->next)`. It stops at the NULL in the last node, so that NULL must really be there.',
+      'Every node came from malloc, so every node must be freed. The freeing loop must save `cur->next` before `free(cur)`: after free, the node must not be read.',
     ],
     terms: [
       { term: 'Node', meaning: 'One heap block of the list: the stored value plus the link to the next node.' },
-      { term: 'next pointer', meaning: 'The field holding the address of the following node, or NULL at the end.' },
-      { term: 'head', meaning: 'The pointer to the first node. NULL means the list is empty.' },
-      { term: 'NULL', meaning: 'The null pointer: a pointer that points to no object. Dereferencing it crashes on Linux.' },
+      { term: 'next pointer', meaning: 'The field that holds the address of the following node, or NULL at the end.' },
+      { term: 'head', meaning: 'Pointer to the first node. NULL means the list is empty.' },
+      { term: 'NULL', meaning: 'The null pointer: it points to no object. Dereferencing it crashes on Linux.' },
       { term: 'p->field', meaning: 'Access a member through a pointer; the same as (*p).field (see m3-struct).' },
-      { term: 'Traversal', meaning: 'Visiting every node in order by following next pointers.' },
+      { term: 'Traversal', meaning: 'Visit every node in order by following next pointers.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -51,14 +52,15 @@ int main(void) {
 }
 `, note: 'Three separate malloc blocks, linked by hand: a points to b, b to c, and c\'s next is NULL. Step the for loop and watch cur jump from node to node by following next, then stop when it becomes NULL. The while loop frees the nodes one by one; next is read before each free.' },
     internals: [
-      'sizeof(struct node) is 16 on x86-64 with gcc: a 4-byte int, 4 bytes of padding so the pointer is 8-byte aligned, and an 8-byte pointer. glibc adds its own bookkeeping, so each node occupies a 32-byte heap chunk. A list of ints uses several times the memory of an int array.',
-      'Walking a list is a chain of dependent loads: the CPU cannot fetch node 3 until node 2 has arrived and revealed its next field. With nodes scattered across memory each step can be a cache miss, which is why traversing a list is slower than scanning an array of the same length.',
-      'free(NULL) does nothing, so the early-exit line can free all three pointers even when some of the mallocs failed.',
+      '**Allocate.** sizeof(struct node) is 16 on x86-64 with gcc: a 4-byte int, 4 bytes of padding so the pointer is 8-byte aligned, and an 8-byte pointer. glibc adds its own bookkeeping, so each node occupies a 32-byte heap chunk. A list of ints uses several times the memory of an int array.',
+      '**Walk.** Traversal is a chain of dependent loads: the CPU cannot fetch node 3 until node 2 has arrived and revealed its next field.',
+      '**Cache.** With nodes scattered across memory, each step can be a cache miss. That is why traversing a list is slower than scanning an array of the same length.',
+      '**Free.** free(NULL) does nothing, so the early-exit line can free all three pointers even when some of the mallocs failed.',
     ],
     experiments: [
       'Example 1: with head → 10 → 20 → 30 → NULL, the traversal prints `10 20 30`. cur takes the values a, b, c and then NULL, which ends the loop.',
-      'Example 2: `struct node *head = NULL;` is an empty list. The traversal loop does not run at all and the free loop frees nothing.',
-      'Example 3: `head = b;` instead of `head = a;` makes the traversal print `20 30`. Node a is still allocated but no pointer in the list reaches it, so the free loop would never free it: a memory leak.',
+      'Example 2: `struct node *head = NULL;` is an empty list. The traversal loop does not run at all, and the free loop frees nothing.',
+      'Example 3: `head = b;` instead of `head = a;` makes the traversal print `20 30`. Node a is still allocated, but no pointer in the list reaches it, so the free loop never frees it: a memory leak.',
     ],
     debug: {
       brief: 'The program should print `10 20 30` and stop. It prints `10 20 30`, then the traversal keeps going: the simulator stops with a segmentation fault, and a real run may print garbage or crash.',
@@ -96,18 +98,18 @@ int main(void) {
 
   L({
     id: 'm7-slist.2', title: 'Insert',
-    summary: 'Insert at the head in O(1) by linking the new node first and moving head second; inserting at the tail needs an O(n) walk.',
+    summary: 'Insert at the head in O(1): link the new node first, move head second. Inserting at the tail needs an O(n) walk.',
     prerequisites: ['m7-slist.1'],
     intro: [
-      '**Insert at head** is O(1) and needs two pointer writes, in this order: `n->next = head;` (the new node points at the old first node) then `head = n;` (head points at the new node). Reverse them and the new node points to itself, and the rest of the list is lost.',
-      'A function that inserts at the head must change the caller\'s head variable, so it takes the head\'s address: `void push_front(struct node **head, int value)`, called as `push_front(&head, 10)`. Inside, `*head` is the caller\'s head pointer. If it took `struct node *head` it would change only its own copy.',
-      '**Insert at tail** must first walk to the last node, the one whose next is NULL, and then set that next to the new node: O(n). An empty list is a special case: there is no last node, so head itself must be set. Keeping a separate **tail pointer** makes tail insertion O(1).',
+      '**Insert at head** is O(1) and takes two pointer writes, in this order: `n->next = head;` (the new node points at the old first node), then `head = n;` (head points at the new node). **Link the new node first, then move head.** Reverse them and the new node points to itself, and the rest of the list is lost.',
+      'A function that inserts at the head must change the caller\'s head variable, so it takes the head\'s address: `void push_front(struct node **head, int value)`, called as `push_front(&head, 10)`. Inside, `*head` is the caller\'s head pointer. With a plain `struct node *head` parameter it would change only its own copy.',
+      '**Insert at tail** must first walk to the last node, the one whose next is NULL, then set that next to the new node: O(n). An empty list is a special case: there is no last node, so head itself must be set. Keeping a separate **tail pointer** makes tail insertion O(1).',
     ],
     terms: [
       { term: 'Insert at head', meaning: 'Make a new node the first node: O(1).' },
       { term: 'Insert at tail', meaning: 'Append after the last node: O(n) without a tail pointer.' },
       { term: 'struct node **head', meaning: 'The address of the caller\'s head pointer, so a function can change which node is first.' },
-      { term: 'Tail pointer', meaning: 'A second pointer kept to the last node, so appending does not need a walk.' },
+      { term: 'Tail pointer', meaning: 'A second pointer kept on the last node, so appending needs no walk.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -136,12 +138,12 @@ int main(void) {
 }
 `, note: 'Step into push_front and watch the two pointer writes: n->next takes the old first node (NULL on the first call, so the first node is also the last), then *head, which is main\'s head, moves to n. Each new node goes in front, so the list prints in reverse order of insertion: 30 20 10.' },
     internals: [
-      'On the first call *head is NULL, so `n->next = *head` also terminates the list. Insertion at the head never has to set next = NULL separately.',
-      'push_back needs the empty-list case: `if (*head == NULL) { *head = n; } else { struct node *cur = *head; while (cur->next != NULL) cur = cur->next; cur->next = n; }`, with `n->next = NULL` set first because n becomes the last node.',
-      'Inserting never moves the existing nodes: their addresses stay valid. That is the advantage over a dynamic array, whose growth may move every element.',
+      '**First call.** On the first call *head is NULL, so `n->next = *head` also terminates the list. Insertion at the head never has to set next = NULL separately.',
+      '**Append.** push_back needs the empty-list case: `if (*head == NULL) { *head = n; } else { struct node *cur = *head; while (cur->next != NULL) cur = cur->next; cur->next = n; }`, with `n->next = NULL` set first because n becomes the last node.',
+      '**Stay put.** Inserting never moves the existing nodes, so their addresses stay valid. That is the advantage over a dynamic array, whose growth may move every element.',
     ],
     experiments: [
-      'Example 1: push_front of 1, then 2, then 3 on an empty list gives `3 2 1`: each new node becomes the first.',
+      'Example 1: push_front of 1, then 2, then 3 on an empty list gives `3 2 1`. Each new node becomes the first.',
       'Example 2: push_back of 1, 2, 3 on an empty list gives `1 2 3`, but the third push_back walks past two nodes to find the last one. For a list of n nodes it walks n nodes: O(n).',
       'Example 3: inserting after a known node p is O(1): `n->next = p->next; p->next = n;`. Same rule as at the head: link the new node first, then redirect the old link.',
     ],
@@ -190,16 +192,16 @@ n->next = *head;`, options: ['Nothing, the order of the two lines does not matte
 
   L({
     id: 'm7-slist.3', title: 'Remove',
-    summary: 'Remove a node by rerouting the link that points at it, walking links with a pointer to a pointer so the head needs no special case, then free it.',
+    summary: 'Reroute the link that points at the node, then free it. Walking the links with a pointer to a pointer means the head needs no special case.',
     prerequisites: ['m7-slist.2'],
     intro: [
-      'To remove a node you must change the pointer that points **at** it, so that it skips the node, and then free the node. For a middle node that pointer is the previous node\'s next field; for the first node it is head itself. A version with a `prev` variable needs two code paths: `if (prev == NULL) head = cur->next; else prev->next = cur->next;`.',
-      'The neat way walks a **pointer to a pointer**, `struct node **pp`, which holds the address of "the link we are looking at": first `&head`, then `&node->next` of each node in turn. When `*pp` is the victim, `*pp = victim->next` reroutes that link, whether it is head or some node\'s next. One assignment covers both cases.',
+      'To remove a node, **unlink** it: change the pointer that points **at** it so that it skips the node, then free the node. For a middle node that pointer is the previous node\'s next field; for the first node it is head itself. A version with a `prev` variable needs two code paths: `if (prev == NULL) head = cur->next; else prev->next = cur->next;`.',
+      'The neat way walks a **pointer to a pointer**, `struct node **pp`. It holds the address of "the link we are looking at": first `&head`, then `&node->next` of each node in turn. When `*pp` is the victim, `*pp = victim->next` reroutes that link, whether it is head or some node\'s next. **One assignment covers both cases.**',
       'Order matters again: read `victim->next` before `free(victim)`. After free, every read of the victim is a **use-after-free**.',
     ],
     terms: [
-      { term: 'Unlink', meaning: 'Change the link that points at a node so that it points at the node after it instead.' },
-      { term: 'struct node **pp', meaning: 'A pointer to a pointer: here, the address of a link (head or some node\'s next) so we can change that link.' },
+      { term: 'Unlink', meaning: 'Change the link that points at a node so it points at the node after it.' },
+      { term: 'struct node **pp', meaning: 'A pointer to a pointer: here, the address of a link (head or some node\'s next), so that link can be changed.' },
       { term: 'Use-after-free', meaning: 'Reading or writing a heap block after it was freed: undefined behaviour.' },
     ],
     program: { code: `#include <stdio.h>
@@ -237,14 +239,14 @@ int main(void) {
 }
 `, note: 'Step into remove_value(&head, 10): pp starts as the address of main\'s head, so *pp = victim->next moves head to the node holding 20. In remove_value(&head, 30), pp has moved to &(node 20)->next before it finds 30, so the same line makes node 20 point at node 40. The list prints 20 40.' },
     internals: [
-      '`pp = &(*pp)->next` reads as: *pp is the current node, (*pp)->next is its next field, and & takes that field\'s address. So pp always points at a link, never at a node.',
-      'If the value is missing, pp ends at the address of the final NULL link, the loop stops, and the function returns 0 without changing anything.',
-      'Removing from the middle is O(1) once you hold the link that points at the node, but finding it by value is O(n). A singly linked list cannot step backwards, which is why removal walks links rather than nodes.',
+      '**Step.** `pp = &(*pp)->next` reads as: *pp is the current node, (*pp)->next is its next field, and & takes that field\'s address. So pp always points at a link, never at a node.',
+      '**Miss.** If the value is missing, pp ends at the address of the final NULL link, the loop stops, and the function returns 0 without changing anything.',
+      '**Cost.** Removing from the middle is O(1) once you hold the link that points at the node, but finding it by value is O(n). A singly linked list cannot step backwards, which is why removal walks links rather than nodes.',
     ],
     experiments: [
-      'Example 1: removing 10 from `10 20 30 40`: pp = &head and *pp is the 10 node, so `*pp = victim->next` sets head to the 20 node. The list is now `20 30 40`.',
-      'Example 2: removing 30 from `20 30 40`: pp moves to &(20 node)->next, whose value *pp is the 30 node. The same line sets the 20 node\'s next to the 40 node: `20 40`.',
-      'Example 3: removing 50 from `20 40`: no node matches, pp reaches the address of the 40 node\'s next field, which holds NULL, and the function returns 0. Nothing is changed or freed.',
+      'Example 1: removing 10 from `10 20 30 40`. pp = &head and *pp is the 10 node, so `*pp = victim->next` sets head to the 20 node. The list is now `20 30 40`.',
+      'Example 2: removing 30 from `20 30 40`. pp moves to &(20 node)->next, whose value *pp is the 30 node. The same line sets the 20 node\'s next to the 40 node: `20 40`.',
+      'Example 3: removing 50 from `20 40`. No node matches, pp reaches the address of the 40 node\'s next field, which holds NULL, and the function returns 0. Nothing is changed or freed.',
     ],
     debug: {
       brief: 'The program removes 20 and prints `10 30`, which looks right, but the simulator warns about a use after free inside remove_value (and AddressSanitizer reports heap-use-after-free). Find the line.',

@@ -9,18 +9,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-stdio.1', title: 'Streams',
-    summary: 'Every C program starts with three open streams, stdin, stdout and stderr, and output to them is buffered.',
+    summary: 'Every C program starts with three open streams, stdin, stdout and stderr. Output to them is buffered.',
     prerequisites: ['m3-printf', 'm3-strings'],
     intro: [
-      '`<stdio.h>` is the **standard input/output** header. Its functions read and write **streams**. A stream is a `FILE *`: a pointer to a structure the C library keeps for you, holding a **file descriptor** (the kernel\'s number for the open file), a **buffer**, and error and end-of-file flags.',
-      'Three streams are already open when main starts: `stdin` (input: the keyboard, or whatever was piped in), `stdout` (normal output) and `stderr` (error messages). `printf(...)` is the same as `fprintf(stdout, ...)`; `getchar()` reads one character from stdin. Keeping errors on stderr means they still reach the user when stdout is redirected to a file.',
-      'Output is **buffered**: printf copies the bytes into the stream\'s buffer inside your process, and the library hands them to the kernel later, in one `write()` system call. Under glibc, stdout is **line buffered** on a terminal (flushed at each `\\n`), **fully buffered** when it goes to a file or pipe (flushed when the buffer fills, on `fflush`, or at exit), and stderr is **unbuffered**. That is why output can appear late, or in a surprising order, when a program is redirected.',
+      '`<stdio.h>` is the **standard input/output** header, and its functions read and write streams. A stream (FILE *) is a pointer to a structure the C library keeps for you. It holds a **file descriptor** (the kernel\'s number for the open file), a **buffer**, and error and end-of-file flags.',
+      'Three streams are open before main starts: **stdin / stdout / stderr**. stdin is input (the keyboard, or whatever was piped in), stdout is normal output, stderr is for error messages. `printf(...)` is `fprintf(stdout, ...)`; `getchar()` reads one character from stdin. Errors on stderr still reach the user when stdout is redirected to a file.',
+      '**Output is buffered.** printf copies the bytes into the stream\'s buffer inside your process, like letters into an outbox. Later the library hands them to the kernel in one `write()` system call: a **flush**.',
+      'When that happens depends on **line / full / no buffering**. Under glibc, stdout is line buffered on a terminal (flushed at each `\\n`), fully buffered to a file or pipe (flushed when the buffer fills, on `fflush`, or at exit), and stderr is unbuffered. That is why redirected output can appear late, or in a surprising order.',
     ],
     terms: [
       { term: 'Stream (FILE *)', meaning: 'The C library\'s handle for an open file or device: a descriptor, a buffer, a position and error/EOF flags.' },
       { term: 'stdin / stdout / stderr', meaning: 'The three streams open when main starts, on file descriptors 0, 1 and 2.' },
       { term: 'File descriptor', meaning: 'A small integer the kernel uses to identify an open file in a process. Streams are built on top of descriptors.' },
-      { term: 'Buffer', meaning: 'Memory inside the C library where output collects (or input is read ahead) so the program makes fewer system calls.' },
+      { term: 'Buffer', meaning: 'Memory inside the C library where output collects (or input is read ahead), so the program makes fewer system calls.' },
       { term: 'Flush', meaning: 'Hand the buffered bytes to the kernel with write(). fflush(f) does it explicitly; exit does it automatically.' },
       { term: 'Line / full / no buffering', meaning: 'Flush at each newline / only when the buffer is full (or on fflush or exit) / write immediately.' },
     ],
@@ -39,12 +40,12 @@ int main(void) {
 }
 `, note: 'Runs for real (gcc + glibc), with "yes" on stdin. Lines 1 and 2 go to the same stream, stdout; line 3 goes to stderr; getchar reads the "y". When stdout is a file or pipe, as in the sandbox, it is fully buffered, so lines 1, 2 and 4 leave the process in one write() at exit, while line 3 is written at once: run it in a terminal as ./a.out > out.txt and line 3 appears before the others are even in the file.' },
     internals: [
-      'A `FILE` in glibc is `struct _IO_FILE`: it holds the descriptor (`_fileno`), pointers delimiting the buffer and the current position inside it, plus flag bits for EOF and error. printf formats into that buffer; only when a flush is due does glibc call `write(fd, buf, n)`. The buffer is allocated on first use.',
-      'Details (optional): the C standard only says that stderr is not fully buffered, and that stdin and stdout are fully buffered exactly when they do not refer to an interactive device. The concrete choices (line buffering on terminals, the buffer size taken from the file\'s block size, `BUFSIZ` = 8192 in glibc\'s stdio.h) are glibc\'s. `setvbuf(stream, buf, mode, size)` overrides them, and must be called before any other operation on the stream.',
-      'Streams sit on top of file descriptors 0, 1 and 2, which the program inherits from the shell. Redirection (`> file`, `< file`, `| other`) is done by the shell before main starts: the program just writes to descriptor 1 without knowing where it goes. glibc learns what descriptor 1 is (terminal or not) the first time it writes, to choose the buffering mode.',
+      '**Inherit.** Streams sit on top of file descriptors 0, 1 and 2, which the program inherits from the shell. Redirection (`> file`, `< file`, `| other`) is done by the shell before main starts: the program just writes to descriptor 1 without knowing where it goes. glibc learns what descriptor 1 is (terminal or not) the first time it writes, to choose the buffering mode.',
+      '**Buffer.** A `FILE` in glibc is `struct _IO_FILE`. It holds the descriptor (`_fileno`), pointers delimiting the buffer and the current position inside it, and flag bits for EOF and error. printf formats into that buffer; only when a flush is due does glibc call `write(fd, buf, n)`. The buffer is allocated on first use.',
+      '**Policy.** Details (optional): the C standard only says that stderr is not fully buffered, and that stdin and stdout are fully buffered exactly when they do not refer to an interactive device. The concrete choices (line buffering on terminals, the buffer size taken from the file\'s block size, `BUFSIZ` = 8192 in glibc\'s stdio.h) are glibc\'s. `setvbuf(stream, buf, mode, size)` overrides them, and must be called before any other operation on the stream.',
     ],
     experiments: [
-      'Example 1: `printf("a\\n"); fprintf(stdout, "b\\n");` prints a then b: both go to the same stream and the same buffer, so their order is always kept.',
+      'Example 1: `printf("a\\n"); fprintf(stdout, "b\\n");` prints a then b. Both go to the same stream and the same buffer, so their order is always kept.',
       'Example 2: `printf("x\\n"); fprintf(stderr, "y\\n");` run as `./a.out > out.txt` shows y on the terminal and puts only x in out.txt. Redirecting stdout does not move stderr.',
       'Example 3: `printf("working...");` with no newline, on a terminal, shows nothing yet: the text waits in the line buffer. `fflush(stdout);` right after it makes it appear at once.',
       'Run the program with nothing on stdin (an empty stdin box). getchar then returns EOF, and line 4 says so.',
@@ -69,9 +70,9 @@ int main(void) {
     summary: 'printf returns the number of characters it wrote, and snprintf writes into an array without ever overflowing it.',
     prerequisites: ['m6-stdio.1'],
     intro: [
-      'Formatted output comes as a family: `printf` writes to stdout, `fprintf(f, ...)` to any stream, and `snprintf(buf, size, ...)` into a char array. All three take the same format string and arguments, and all three report what they did through their **return value**.',
-      '`printf` returns the number of characters it wrote, counting the newline, or a negative value on error. `snprintf(buf, size, ...)` writes **at most** `size` bytes, including the terminating `\'\\0\'`, so it never overflows the array. It returns the length it **wanted** to write (without the `\'\\0\'`): a result `>= size` means the text was **truncated**.',
-      'Two habits keep formatted output safe. Never pass outside text as the format: write `printf("%s", text)`, not `printf(text)`, because any `%` inside the text would be read as a conversion. And use snprintf, not sprintf, whenever the result goes into an array: sprintf has no size and writes past the end of a too-small array.',
+      'Formatted output is a family. `printf` writes to stdout, `fprintf(f, ...)` to any stream, and `snprintf(buf, size, ...)` into a char array. All three take the same **format string** (text plus conversions such as %d) and arguments. All three report what they did through their **return value**.',
+      '`printf` returns the number of characters it wrote, newline included, or a negative value on error. `snprintf(buf, size, ...)` writes **at most** `size` bytes, including the terminating `\'\\0\'`, so it never overflows the array. It returns the length it **wanted** to write (without the `\'\\0\'`). **A result >= size means truncation**: the text was cut short.',
+      'Two habits keep formatted output safe. Never pass outside text as the format: write `printf("%s", text)`, not `printf(text)`, because any `%` in the text would be read as a conversion. And use snprintf, not sprintf, whenever the result goes into an array: sprintf has no size and writes past the end of a too-small array.',
     ],
     terms: [
       { term: 'Format string', meaning: 'The first argument of printf: literal text plus conversion specifications such as %d or %s.' },
@@ -99,9 +100,9 @@ int main(void) {
 }
 `, note: 'The first printf\'s return value is 13: "port 7 is up" is 12 characters, plus the newline. "Ethernet12" is 10 characters, but small holds only 8 bytes: snprintf stores 7 characters and the \'\\0\', giving "Etherne", and still returns 10. Comparing the result with the size is how a program detects that it lost text. make_name is a separate function so that gcc cannot see the truncation at compile time and warn about it.' },
     internals: [
-      'snprintf uses the same formatting engine as printf, with an output buffer that is your array. When it has stored size − 1 bytes it stops storing, but keeps counting, so it can return the full length. With size 0 it stores nothing at all, and `snprintf(NULL, 0, fmt, ...)` is a common way to ask "how long would this be?" before allocating.',
-      'The arguments after the format are not type-checked by the language: printf trusts the format. `printf("%d", 3.5)` or `printf("%s", 42)` is undefined behaviour. gcc\'s `-Wformat` (part of -Wall) checks literal format strings at compile time, one more reason to keep formats literal.',
-      'printf\'s return value is rarely checked for stdout, but for a file it matters: a negative result means the write failed (for example, the disk is full).',
+      '**Format.** snprintf uses the same formatting engine as printf, with your array as the output buffer. After storing size − 1 bytes it stops storing but keeps counting, so it can return the full length. With size 0 it stores nothing, and `snprintf(NULL, 0, fmt, ...)` is a common way to ask "how long would this be?" before allocating.',
+      '**Trust.** The arguments after the format are not type-checked by the language: printf trusts the format. `printf("%d", 3.5)` or `printf("%s", 42)` is undefined behaviour. gcc\'s `-Wformat` (part of -Wall) checks literal format strings at compile time, one more reason to keep formats literal.',
+      '**Check.** printf\'s return value is rarely checked for stdout, but for a file it matters: a negative result means the write failed (for example, the disk is full).',
     ],
     experiments: [
       'Example 1: `int n = printf("hi\\n");` stores 3 in n: two letters and the newline.',
@@ -137,12 +138,12 @@ printf("%d %s\\n", n, b);`, options: ['7 12345', '7 1234567', '5 12345', '6 1234
 
   L({
     id: 'm6-stdio.3', title: 'Open a file',
-    summary: 'fopen opens a file as a new stream in a chosen mode, and returns NULL when it cannot.',
+    summary: 'fopen opens a file as a new stream in a chosen mode. It returns NULL when it cannot.',
     prerequisites: ['m6-stdio.2'],
     intro: [
-      '`fopen(path, mode)` opens a file and returns a new stream, a `FILE *`, that you use with the same functions as stdout: `fprintf(f, ...)`, `fputs(text, f)`. The **mode** says what you want: `"r"` read an existing file, `"w"` write (create the file, or empty it if it exists), `"a"` append to the end (create it if needed). A `+` (`"r+"`, `"w+"`) allows both reading and writing; a `b` (`"rb"`) asks for binary mode, which makes no difference on Linux.',
-      'fopen **fails** when the file does not exist (for `"r"`), when a directory in the path is missing, or when permission is denied. It then returns `NULL`, and on Linux it sets **errno** to say why. Every fopen must be checked before the stream is used: passing NULL to fprintf crashes the program.',
-      '`perror("fopen")` prints your text, a colon, and the reason for the current errno to stderr; `strerror(errno)` (from `<string.h>`) gives the same reason as a string. A relative path such as `"log.txt"` is looked up in the program\'s **current directory**.',
+      '**fopen**(path, mode) opens a file and returns a new stream, a `FILE *`. You use it with the same functions as stdout: `fprintf(f, ...)`, `fputs(text, f)`. The **mode** says what you want: `"r"` reads an existing file, `"w"` writes (creates the file, or empties it), `"a"` appends to the end (creating it if needed). A `+` (`"r+"`, `"w+"`) allows reading and writing; a `b` (`"rb"`) asks for binary mode, which makes no difference on Linux.',
+      'fopen **fails** when the file does not exist (for `"r"`), when a directory in the path is missing, or when permission is denied. It then returns `NULL`, and on Linux sets **errno** to say why. **Check every fopen before using the stream**: passing NULL to fprintf crashes the program.',
+      '**perror**`("fopen")` prints your text, a colon, and the reason for the current errno to stderr. `strerror(errno)` (from `<string.h>`) gives the same reason as a string. A relative path such as `"log.txt"` is looked up in the program\'s **current directory**.',
     ],
     terms: [
       { term: 'fopen', meaning: 'Opens a file and returns a FILE * stream, or NULL on failure.' },
@@ -172,15 +173,15 @@ int main(void) {
 }
 `, note: 'Runs for real. The first fopen asks for a file in a directory that does not exist, so it returns NULL and errno is 2, ENOENT, "No such file or directory". The second creates m6_open.txt in the current directory; fprintf to the new stream returns 16, the characters written (two lines of 8). The program closes and removes the file at the end; the next lessons look at reading and closing.' },
     internals: [
-      'fopen allocates a FILE structure and calls the `open()` system call with flags made from the mode: "r" is O_RDONLY, "w" is O_WRONLY | O_CREAT | O_TRUNC, "a" is O_WRONLY | O_CREAT | O_APPEND. The descriptor the kernel returns is stored in the FILE. A new file gets permission bits 0666, reduced by the process\'s umask (commonly 022, giving rw-r--r--).',
-      'Details (optional): ISO C only says fopen returns NULL on failure; POSIX requires it to set errno, which Linux does. errno is only meaningful immediately after a call that reported failure: a successful call may leave any value in it, so test the return value first, then read errno.',
-      '"w" destroys the old contents the moment the file is opened, before anything is written. Opening the wrong path with "w" by mistake empties that file; "a" never truncates.',
+      '**Open.** fopen allocates a FILE structure and calls the `open()` system call with flags made from the mode: "r" is O_RDONLY, "w" is O_WRONLY | O_CREAT | O_TRUNC, "a" is O_WRONLY | O_CREAT | O_APPEND. The descriptor the kernel returns is stored in the FILE. A new file gets permission bits 0666, reduced by the process\'s umask (commonly 022, giving rw-r--r--).',
+      '**Truncate.** "w" destroys the old contents the moment the file is opened, before anything is written. Opening the wrong path with "w" by mistake empties that file; "a" never truncates.',
+      '**Report.** Details (optional): ISO C only says fopen returns NULL on failure; POSIX requires it to set errno, which Linux does. errno is only meaningful right after a call that reported failure: a successful call may leave any value in it. Test the return value first, then read errno.',
     ],
     experiments: [
       'Example 1: `fopen("notes.txt", "r")` when notes.txt does not exist returns NULL, with errno ENOENT (2). The same call with "w" succeeds and creates an empty file.',
-      'Example 2: `fopen("notes.txt", "w")` on an existing 500-byte file succeeds and the file is now 0 bytes long, even if nothing is ever written.',
-      'Example 3: open with "a" twice, writing "one\\n" the first time and "two\\n" the second: the file ends up with both lines, because append mode always writes at the end.',
-      'In the program, change the second mode from "w" to "r" and run. Why does fopen now fail (remember the file was removed at the end of the previous run)?',
+      'Example 2: `fopen("notes.txt", "w")` on an existing 500-byte file succeeds, and the file is now 0 bytes long, even if nothing is ever written.',
+      'Example 3: open with "a" twice, writing "one\\n" the first time and "two\\n" the second. The file ends up with both lines, because append mode always writes at the end.',
+      'In the program, change the second mode from "w" to "r" and run. Why does fopen now fail? (The file was removed at the end of the previous run.)',
     ],
     debug: {
       brief: 'A program does `FILE *f = fopen("/var/log/myapp/run.log", "a");` and then `fprintf(f, "started\\n");`. On one machine it works; on another it is killed by SIGSEGV on the fprintf line. Why?',
@@ -198,17 +199,17 @@ int main(void) {
 
   L({
     id: 'm6-stdio.4', title: 'Read a file',
-    summary: 'fgets reads a line at a time and keeps the newline, fgetc reads one byte as an int, and both report the end of the file.',
+    summary: 'fgets reads a line at a time and keeps the newline. fgetc reads one byte as an int. Both report the end of the file.',
     prerequisites: ['m6-stdio.3'],
     intro: [
-      'A stream opened with `"r"` is read with the same functions as stdin. `fgets(buf, n, f)` reads one **line**: at most n − 1 characters, stopping after a newline, which it **keeps** in buf. It always adds the `\'\\0\'`. It returns buf, or `NULL` when there is nothing more to read (end of file) or a read error occurred.',
-      '`fgetc(f)` reads one byte. It returns an **int**: the byte\'s value, 0 to 255, or **EOF**, a negative value (−1 in glibc) meaning end of file or error. getchar() is fgetc(stdin). EOF is not a character stored in the file; it is the signal that no byte came back.',
-      'The usual loop is `while (fgets(line, sizeof line, f) != NULL) { ... }`. After it ends, `feof(f)` says whether it stopped at the end of the file, and `ferror(f)` whether a read failed. Those two only answer after a read has failed, so they belong after the loop, not in its condition.',
+      'A stream opened with `"r"` is read with the same functions as stdin. **fgets**`(buf, n, f)` reads one **line**: at most n − 1 characters, stopping after a newline, which it **keeps** in buf. It always adds the `\'\\0\'`. It returns buf, or `NULL` at end of file or on a read error.',
+      '**fgetc**`(f)` reads one byte and returns an **int**: the byte\'s value, 0 to 255, or **EOF**, a negative value (−1 in glibc) meaning end of file or error. getchar() is fgetc(stdin). **EOF is not a character in the file; it is the signal that no byte came back.**',
+      'The usual loop is `while (fgets(line, sizeof line, f) != NULL) { ... }`. After it ends, **feof / ferror** tell you why: `feof(f)` for end of file, `ferror(f)` for a failed read. They answer only after a read has failed, so they belong after the loop, not in its condition.',
     ],
     terms: [
       { term: 'fgets', meaning: 'Reads one line (at most n − 1 characters), keeps the newline, always terminates; NULL at end of file or on error.' },
       { term: 'fgetc', meaning: 'Reads one byte and returns it as an int 0–255, or EOF.' },
-      { term: 'EOF', meaning: 'A negative int macro returned by input functions at end of file or on error. Not a character that is stored in a file.' },
+      { term: 'EOF', meaning: 'A negative int macro returned by input functions at end of file or on error. Not a character stored in a file.' },
       { term: 'feof / ferror', meaning: 'Report, after a read has failed, whether the stream hit end of file or an error.' },
     ],
     program: { realOnly: true, code: `#include <stdio.h>
@@ -235,13 +236,13 @@ int main(void) {
 }
 `, note: 'Runs for real. The program first writes a two-line file, then reads it back. Each fgets returns one whole line with its newline: 8 characters for "vlan 10\\n", 14 for "vlan 20 extra\\n". The %.*s prints the line up to, not including, its newline (strcspn counts the characters before the first \'\\n\'). The third fgets finds no more data and returns NULL, ending the loop, and feof confirms why.' },
     internals: [
-      'Reading is buffered too: the first fgetc or fgets calls `read()` to fill the stream\'s buffer with up to a block of the file, and later calls take bytes from that buffer without a system call. The end of file is noticed when read() returns 0 bytes; only then is the EOF flag set.',
-      'Why fgetc returns int: it must be able to return all 256 byte values and a distinct EOF. Stored in a `char`, the byte 0xFF and EOF become indistinguishable on x86-64 Linux, where char is signed: (char)0xFF is −1, which equals EOF.',
-      'A line longer than n − 1 characters comes back in pieces: the first fgets returns the first n − 1 characters with no newline, and the next one continues the same line. Checking whether the last character is \'\\n\' tells you whether you got a whole line. The common way to remove it is `line[strcspn(line, "\\n")] = \'\\0\';`.',
+      '**Fill.** Reading is buffered too. The first fgetc or fgets calls `read()` to fill the stream\'s buffer with up to a block of the file; later calls take bytes from that buffer without a system call. End of file is noticed when read() returns 0 bytes; only then is the EOF flag set.',
+      '**Return int.** fgetc must be able to return all 256 byte values and a distinct EOF. Stored in a `char`, the byte 0xFF and EOF become indistinguishable on x86-64 Linux, where char is signed: (char)0xFF is −1, which equals EOF.',
+      '**Split lines.** A line longer than n − 1 characters comes back in pieces: the first fgets returns the first n − 1 characters with no newline, and the next continues the same line. Whether the last character is \'\\n\' tells you if you got a whole line. The common way to remove it is `line[strcspn(line, "\\n")] = \'\\0\';`.',
     ],
     experiments: [
-      'Example 1: a file holding "ab\\n". `fgets(buf, 10, f)` gives "ab\\n" (3 characters plus \'\\0\'); the next fgets returns NULL and feof(f) is then true.',
-      'Example 2: the same file with `char buf[3]; fgets(buf, sizeof buf, f)`. Only 2 characters fit, so buf is "ab" with no newline; the next fgets returns "\\n".',
+      'Example 1: a file holding "ab\\n". `fgets(buf, 10, f)` gives "ab\\n" (3 characters plus \'\\0\'). The next fgets returns NULL, and feof(f) is then true.',
+      'Example 2: the same file with `char buf[3]; fgets(buf, sizeof buf, f)`. Only 2 characters fit, so buf is "ab" with no newline. The next fgets returns "\\n".',
       'Example 3: a file holding the 3 bytes \'a\' \'b\' \'c\'. A loop `int c; while ((c = fgetc(f)) != EOF) n++;` counts 3: the fourth call returns EOF.',
       'In the program, change line to 8 bytes. Predict how many times the loop now runs, and which reads end without a newline.',
     ],
@@ -276,9 +277,9 @@ int main(void) {
     summary: 'fclose flushes the stream\'s buffer to the file, releases the descriptor, and reports whether that worked.',
     prerequisites: ['m6-stdio.4'],
     intro: [
-      'Writing to a file stream is buffered, like stdout: `fprintf(f, ...)` usually only copies bytes into the stream\'s buffer in your process. The bytes reach the file when the buffer is **flushed**: when it fills, on `fflush(f)`, or when the stream is closed.',
-      '`fclose(f)` flushes any buffered output, closes the file descriptor, and frees the FILE. It returns 0 on success and EOF if something failed, for example if the final write did not fit on the disk: for a file you wrote, that return value is the last chance to learn that data was lost.',
-      'After fclose, the pointer f is **dangling**: using it again, even to close it a second time, is undefined behaviour. A process can only have a limited number of files open at once, so every fopen needs its fclose. Returning from main or calling exit closes the streams that are still open, but explicit fclose lets you check the result.',
+      'Writing to a file stream is buffered, like stdout. `fprintf(f, ...)` usually only copies bytes into the stream\'s buffer in your process. The bytes reach the file when the buffer is **flushed**: when it fills, when you call **fflush**`(f)`, or when the stream is closed.',
+      '**fclose**`(f)` flushes any buffered output, closes the file descriptor, and frees the FILE. It returns 0 on success and EOF on failure, for example when the final write did not fit on the disk. **For a file you wrote, that return value is your last chance to learn that data was lost.**',
+      'After fclose, f is a **dangling pointer**: using it again, even to close it a second time, is undefined behaviour. A process can have only a limited number of files open, so every fopen needs its fclose. Returning from main or calling exit closes streams still open, but an explicit fclose lets you check the result.',
     ],
     terms: [
       { term: 'fclose', meaning: 'Flushes a stream, closes its descriptor and frees it. Returns 0, or EOF on failure.' },
@@ -308,14 +309,14 @@ int main(void) {
 }
 `, note: 'Runs for real. After fprintf, the 12 bytes are only in f\'s buffer, so a second stream that reads the file finds 0 bytes. fclose flushes them with write() and closes the descriptor; the same check now finds 12. bytes_in opens, reads and closes its own stream each time.' },
     internals: [
-      'fclose does three things in order: if the stream has unwritten output, it calls `write()` with it; it calls the `close()` system call on the descriptor; it frees the buffer and the FILE structure. If the write or the close fails, fclose returns EOF and sets errno, but the stream is closed either way.',
-      'The buffer for a file is allocated on first use. Its size in glibc comes from the file system\'s block size (4096 bytes on a typical Linux file system), so writes smaller than that stay in the process until a flush.',
-      'Details (optional): on Linux the default soft limit on open descriptors per process is commonly 1024 (`ulimit -n`). A program that opens files in a loop and never closes them runs out: fopen then returns NULL with errno EMFILE, "Too many open files".',
+      '**Buffer.** The buffer for a file is allocated on first use. Its size in glibc comes from the file system\'s block size (4096 bytes on a typical Linux file system), so writes smaller than that stay in the process until a flush.',
+      '**Close.** fclose does three things in order: if the stream has unwritten output, it calls `write()` with it; it calls the `close()` system call on the descriptor; it frees the buffer and the FILE structure. If the write or the close fails, fclose returns EOF and sets errno, but the stream is closed either way.',
+      '**Limit.** Details (optional): on Linux the default soft limit on open descriptors per process is commonly 1024 (`ulimit -n`). A program that opens files in a loop and never closes them runs out: fopen then returns NULL with errno EMFILE, "Too many open files".',
     ],
     experiments: [
       'Example 1: `fprintf(f, "x\\n"); fflush(f);` writes the 2 bytes to the file at once, while f stays open for more writing.',
       'Example 2: `fclose(f); fclose(f);` closes the same stream twice. The second call uses a freed FILE: undefined behaviour, and glibc may abort with a heap error. Set f = NULL after closing if the pointer stays in scope.',
-      'Example 3: a program writes a report with fprintf and then calls abort() before fclose. The report file is empty: abort ends the process without flushing stdio buffers.',
+      'Example 3: a program writes a report with fprintf, then calls abort() before fclose. The report file is empty: abort ends the process without flushing stdio buffers.',
       'In the program, add fflush(f); right after the fprintf. What does the "before fclose" line print now?',
     ],
     debug: {

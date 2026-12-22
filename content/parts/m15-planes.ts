@@ -10,19 +10,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm15-planes.1', title: 'Control plane',
-    summary: 'The control plane is software on the switch CPU that runs protocols and configuration, decides what the forwarding tables should contain, and programs only the results into the ASIC.',
+    summary: 'The control plane is software on the switch CPU. It runs protocols and configuration, decides what the forwarding tables should contain, and programs only the results into the ASIC.',
     prerequisites: ['m15-arch'],
     intro: [
-      "A switch does two very different kinds of work. One part handles each packet: look up, decide, forward. The other part decides **what the tables should contain**. That second part is the **control plane**. It runs routing protocols such as BGP, learns neighbors' MAC addresses with ARP, takes configuration from the operator, and computes the forwarding state: which prefix goes to which next hop, which VLANs exist, which ACL rules apply.",
-      "The control plane is software on the switch's CPU. It can afford to be slow, because it acts once per **change** (a new route, a neighbor that moved, a configuration edit), not once per packet. It has what the ASIC lacks: plenty of memory, timers, and arbitrary program logic.",
-      "Its results go **down** into the ASIC: the control plane **programs** the hardware tables through a driver and the chip vendor's SDK. In SONiC (Module 16) this goes through **SAI**, the Switch Abstraction Interface, an open API published by the Open Compute Project. Operators reach the control plane through the **management plane**: SSH, the CLI, REST or gNMI APIs, SNMP and logging, which also run on the CPU.",
+      "A switch does two very different jobs. One handles each packet: look up, decide, forward. The other decides **what the tables should contain**. That second job is the **control plane**, the switch's brain. It runs routing protocols such as BGP, learns neighbors' MAC addresses with ARP, takes configuration from the operator, and computes the forwarding state: which prefix goes to which next hop, which VLANs exist, which ACL rules apply.",
+      "The control plane is software on the switch's CPU. **It acts once per change, not once per packet** (a new route, a neighbor that moved, a configuration edit), so it can afford to be slow. It has what the ASIC lacks: plenty of memory, timers and arbitrary program logic. It keeps every route it knows in the **RIB**, alternatives included, and picks the best one, for example by the lowest **metric**.",
+      "Only the results go **down** into the ASIC. To **program (a table)** is to write entries into the hardware through a driver and the chip vendor's SDK. In SONiC (Module 16) this goes through **SAI**, the Switch Abstraction Interface, an open API published by the Open Compute Project. Operators reach the control plane through the **management plane**: SSH, the CLI, REST or gNMI APIs, SNMP and logging, which also run on the CPU.",
     ],
     terms: [
       { term: 'Control plane', meaning: 'Software that computes the forwarding state (routes, neighbors, MAC entries, ACLs) and writes it into the data plane.' },
       { term: 'Management plane', meaning: 'Operator access and configuration: CLI, SSH, APIs, SNMP, logging.' },
       { term: 'Program (a table)', meaning: 'Write entries into the ASIC\'s tables through the driver/SDK.' },
-      { term: 'RIB', meaning: 'Routing information base: all routes the software knows, including alternatives that are not used.' },
-      { term: 'Metric', meaning: 'A cost attached to a route; when several routes reach the same destination, the lower cost wins (in this model).' },
+      { term: 'RIB', meaning: 'Routing information base: every route the software knows, including alternatives that are not used.' },
+      { term: 'Metric', meaning: 'A cost attached to a route. When several routes reach the same destination, the lower cost wins (in this model).' },
       { term: 'SAI', meaning: 'Switch Abstraction Interface: a vendor-independent C API for programming switch ASICs, published by the Open Compute Project and used by SONiC.' },
     ],
     program: { code: `#include <stdio.h>
@@ -52,12 +52,13 @@ int main(void) {
 }
 `, note: 'A model, not a routing daemon. best_metric is the software\'s own knowledge; hw_port stands for the ASIC table. Watch writes: only 3 of the 5 messages change the hardware, and destination 2 is never programmed (-1).' },
     internals: [
-      "The tables in the ASIC are a **cache of decisions** made by software. A routing daemon may know thousands of routes with attributes and alternatives; the ASIC only gets the result for each prefix: a next hop (or group of next hops), drop, or send to the CPU. In SONiC the path down is a chain of processes: the results of the protocol daemons are written into Redis databases, **orchagent** turns them into SAI objects, and **syncd** calls the vendor's SAI library, which writes the chip.",
-      "Programming is not instant. Writing an entry passes through several software layers and a PCIe transfer, and some tables need other entries moved first (a TCAM keeps rows in priority order). Switches aim to program thousands of entries per second, not millions, and the design lets the data plane keep forwarding with the old entries while new ones are written.",
-      "Some designs move part of the control plane elsewhere. In SDN (software-defined networking) a central controller computes tables for many switches; OpenFlow was an early protocol for this. And MAC learning is usually done by the hardware itself, a small piece of control inside the data plane, with notifications to the CPU so software stays in sync.",
+      "**Decide.** The tables in the ASIC are a **cache of decisions** made by software. A routing daemon may know thousands of routes with attributes and alternatives. The ASIC only gets the result for each prefix: a next hop (or group of next hops), drop, or send to the CPU.",
+      "**Pass down.** In SONiC the path down is a chain of processes. The results of the protocol daemons are written into Redis databases, **orchagent** turns them into SAI objects, and **syncd** calls the vendor's SAI library, which writes the chip.",
+      "**Write.** Programming is not instant. Writing an entry passes through several software layers and a PCIe transfer, and some tables need other entries moved first (a TCAM keeps rows in priority order). Switches aim to program thousands of entries per second, not millions, and the design lets the data plane keep forwarding with the old entries while new ones are written.",
+      "**Variants.** Some designs move part of the control plane elsewhere. In SDN (software-defined networking) a central controller computes tables for many switches; OpenFlow was an early protocol for this. And MAC learning is usually done by the hardware itself, a small piece of control inside the data plane, with notifications to the CPU so software stays in sync.",
     ],
     experiments: [
-      'Example 1: destination 0 gets three routes. Metric 20 is programmed, metric 10 replaces it (a second write), and metric 30 is ignored. The ASIC ends up with port 2, the best route, and never saw the others.',
+      'Example 1: destination 0 gets three routes. Metric 20 is programmed, metric 10 replaces it (a second write), and metric 30 is ignored. The ASIC ends up with port 2, the best route, and never sees the others.',
       'Example 2: destination 1 gets two routes with equal metric 5. The second is "not better" (the test is >=), so the hardware keeps port 4 and there is no write. A real router might instead install both as equal-cost paths.',
       'Example 3: add cp_learn(2, 4, 50); before the final printf. Destination 2 had no route (best_metric 999), so it is programmed: writes becomes 4 and hw becomes 2 4 4. (The "5 messages" text is fixed in the printf.)',
       'Change the test to metric > best_metric[dest]. Which message now causes an extra hardware write?',
@@ -97,12 +98,13 @@ int main(void) {
 
   L({
     id: 'm15-planes.2', title: 'Data plane',
-    summary: 'The data plane forwards each packet with table lookups only; what it cannot handle it traps or copies to the CPU, a narrow, rate-limited slow path.',
+    summary: 'The data plane forwards each packet with table lookups only. What it cannot handle, it traps or copies to the CPU: a narrow, rate-limited slow path.',
     prerequisites: ['m15-planes.1'],
     intro: [
-      "The **data plane** (also called the forwarding plane) handles every packet. In a switch it is the ASIC. For each packet it does only fast, fixed work: look fields up in the tables the control plane programmed, and apply the stored action: forward to a port, drop, change a field, count.",
-      "A packet that finds a matching entry stays entirely in hardware: that is the **fast path**. Some packets need software: a BGP or LLDP message addressed to the switch itself, an ARP request, a packet whose TTL runs out, or a routed packet whose next hop has no MAC address yet. The data plane sends those **up** to the CPU, the **slow path**. A **trap** sends the packet to the CPU instead of forwarding it; a **copy** forwards it normally and also sends a copy to the CPU. Sending a packet to the CPU is informally called a **punt**.",
-      "The data plane never runs control-plane logic itself. It hands the packet over and keeps forwarding other packets. The control plane deals with it later, for example by resolving the missing neighbor and programming the hardware, so the next packets for that address stay on the fast path.",
+      "The **data plane** (also called the forwarding plane) handles every packet. In a switch it is the ASIC, the switch's muscle. For each packet it does only fast, fixed work: look fields up in the tables the control plane programmed, and apply the stored action: forward to a port, drop, change a field, count.",
+      "A packet that finds a matching entry stays entirely in hardware. Some packets need software: a BGP or LLDP message addressed to the switch itself, an ARP request, a packet whose TTL runs out, or a routed packet whose next hop has no MAC address yet. The data plane sends those **up** to the CPU. That split is **fast path / slow path**.",
+      "There are two ways up. A **trap** sends the packet to the CPU instead of forwarding it. A **copy (to CPU)** forwards it normally and also sends a copy to the CPU. Sending a packet to the CPU is informally called a **punt**. The CPU is far slower than the ASIC, so **CoPP** (control-plane policing) rate-limits everything sent up.",
+      "**The data plane never runs control-plane logic itself.** It hands the packet over and keeps forwarding other packets. The control plane deals with it later, for example by resolving the missing neighbor and programming the hardware, so the next packets for that address stay on the fast path.",
     ],
     terms: [
       { term: 'Data plane', meaning: 'The part that forwards each packet using tables. In a switch: the ASIC. Also called the forwarding plane.' },
@@ -142,14 +144,14 @@ int main(void) {
 }
 `, note: 'A model, not a real chip. dp_forward never calls control-plane code: it only reads hw_port and marks a miss. Watch the first four packets miss (the CPU has not run yet), cp_run program .5 and .7 once each, and the later packets hit.' },
     internals: [
-      "The slow path is narrow on purpose. The CPU port and the CPU software can handle far fewer packets per second than the ASIC forwards, so every trap and copy goes through a **policer**: control-plane policing (CoPP), covered later in this module. Without it, a flood of ARP or TTL-expired packets could keep the CPU so busy that BGP keepalives are lost and routes are withdrawn.",
-      "Misses for the same address arrive in bursts, as in the model: four packets to .5 and .7 reach the CPU before it has programmed anything. Real systems handle that window in different ways: drop the extra packets, hold a few while ARP resolves, or install a temporary entry that limits further traps. What they do not do is make the data plane wait for the CPU.",
-      "Trapped packets reach the CPU through the CPU port, usually by DMA over PCIe, with metadata saying why the packet was sent (a reason code such as neighbor miss or TTL expired) and on which port it arrived. The CPU can also inject packets the other way, for example its own BGP or ARP replies.",
+      "**Police.** The slow path is narrow on purpose. The CPU port and the CPU software can handle far fewer packets per second than the ASIC forwards, so every trap and copy goes through a **policer**: control-plane policing (CoPP), covered later in this module. Without it, a flood of ARP or TTL-expired packets could keep the CPU so busy that BGP keepalives are lost and routes are withdrawn.",
+      "**Burst.** Misses for the same address arrive in bursts, as in the model: four packets to .5 and .7 reach the CPU before it has programmed anything. Real systems handle that window in different ways: drop the extra packets, hold a few while ARP resolves, or install a temporary entry that limits further traps. They never make the data plane wait for the CPU.",
+      "**Deliver.** Trapped packets reach the CPU through the CPU port, usually by DMA over PCIe. Metadata says why the packet was sent (a reason code such as neighbor miss or TTL expired) and on which port it arrived. The CPU can also inject packets the other way, for example its own BGP or ARP replies.",
     ],
     experiments: [
       'Example 1: packets 0 to 3 (.5, .5, .7, .5) all miss, because cp_run has not run yet. dp_forward marks .5 and .7 pending; marking .5 again changes nothing.',
-      'Example 2: cp_run programs .5 -> port 2 and .7 -> port 4, one write each although .5 missed three times. Packets 4 to 6 then hit in hardware.',
-      'Example 3: packet 7 goes to .9, which was never seen, so it misses and is marked pending. It would be programmed the next time cp_run runs; in total 5 of the 8 packets took the slow path.',
+      'Example 2: cp_run programs .5 -> port 2 and .7 -> port 4, one write each, although .5 missed three times. Packets 4 to 6 then hit in hardware.',
+      'Example 3: packet 7 goes to .9, which was never seen, so it misses and is marked pending. It would be programmed the next time cp_run runs. In total 5 of the 8 packets took the slow path.',
       'In the simulator, add a neighbor line "10.0.20.77 02:00:00:00:00:77 vlan 20" and an FDB line "vlan 20 02:00:00:00:00:77 port 3 static" to the configuration, apply it, and inject the neighbor-miss packet again. Where does it go now?',
     ],
     debug: {

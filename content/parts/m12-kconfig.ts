@@ -10,20 +10,21 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm12-kconfig.1', title: 'Configuration: Kconfig options and .config',
-    summary: 'Every kernel feature is a CONFIG_ option answered y, m or n, declared in Kconfig files and recorded in .config.',
+    summary: 'Every kernel feature is a CONFIG_ option answered y, m or n. Kconfig files declare the options; .config records the answers.',
     prerequisites: ['m12-arch'],
     intro: [
-      'The Linux source supports thousands of devices and features, but no machine needs them all. Before building, you **configure** the kernel: for each option you answer `y` (build it into the kernel image), `m` (build it as a loadable module) or `n` (leave it out).',
-      'The answers live in a file called **.config** at the top of the source tree, one line per option. `CONFIG_EXT4_FS=y` means built in, `CONFIG_VLAN_8021Q=m` means module, and an option left out is written as a comment: `# CONFIG_KASAN is not set`. Options that are not y/m/n hold a number or a string, as in `CONFIG_HZ=1000`. Other lines starting with `#` are section headings for people, such as `# Networking options`.',
-      'The options themselves are declared in **Kconfig** files spread through the tree, next to the code they control. Each declaration gives a type (`bool` for y/n, `tristate` for y/m/n, `int`, `string`), a prompt, a default, help text and its relationships to other options: `depends on X` (this option can only be enabled when X is) and `select X` (enabling this option forces X on).',
+      'The Linux source supports thousands of devices and features. No machine needs them all. So before building, you **configure** the kernel, one question per feature. Each question is a **CONFIG_ option**, and **every option is answered y (built into the kernel image), m (built as a loadable module) or n (left out)**.',
+      'The answers live in **.config** at the top of the source tree, one line per option. `CONFIG_EXT4_FS=y` means built in. `CONFIG_VLAN_8021Q=m` means module. An option left out is written as a comment: `# CONFIG_KASAN is not set`. Some options hold a number or a string instead, as in `CONFIG_HZ=1000`. Any other line starting with `#` is a heading for people, such as `# Networking options`.',
+      'The options are declared in **Kconfig** files, next to the code they control. Each declaration gives a type: `bool` for y/n, **tristate** for y/m/n, `int` or `string`. It also gives a prompt, a default, help text and links to other options. In **depends on / select**, `depends on X` means the option can be enabled only when X is; `select X` means enabling this option forces X on.',
+      'You rarely answer every question by hand. **defconfig / olddefconfig** are the usual starting points: one takes the architecture\'s default answers, the other keeps the answers already in .config and fills the gaps with defaults.',
     ],
     terms: [
-      { term: 'CONFIG_ option', meaning: 'A named build-time switch such as CONFIG_EXT4_FS, declared in a Kconfig file.' },
+      { term: 'CONFIG_ option', meaning: 'A named build-time switch, such as CONFIG_EXT4_FS, declared in a Kconfig file.' },
       { term: '.config', meaning: 'The file holding the answer to every option for one kernel build.' },
       { term: 'Kconfig', meaning: 'The language and files that declare options, their types, defaults and dependencies.' },
       { term: 'tristate', meaning: 'An option type with three answers: y (built in), m (module), n (left out).' },
-      { term: 'depends on / select', meaning: 'Kconfig relationships: depends on X hides the option unless X is enabled; select X turns X on whenever this option is on.' },
-      { term: 'defconfig / olddefconfig', meaning: 'Make targets: start from the architecture\'s default config / keep the answers in .config and fill every unanswered option with its default.' },
+      { term: 'depends on / select', meaning: 'depends on X hides the option unless X is enabled; select X turns X on whenever this option is on.' },
+      { term: 'defconfig / olddefconfig', meaning: 'Make targets: start from the architecture\'s default config / keep the answers in .config and give every unanswered option its default.' },
     ],
     program: {
       code: `#include <stdio.h>
@@ -54,15 +55,15 @@ int main(void) {
       note: 'Each line of .config is one of three shapes. The program copies the option name up to the "=" (or up to the space in a "# CONFIG_… is not set" line) and classifies the answer. Step the "# Networking options" line: it is neither shape, so it is reported as a heading and skipped.',
     },
     internals: [
-      'A real example from mainline Linux 6.6. `net/8021q/Kconfig` declares `config VLAN_8021Q` as `tristate`, and `config VLAN_8021Q_GVRP` as `bool` with `depends on VLAN_8021Q` and `select GARP`. `net/802/Kconfig` declares `GARP` with `select STP`, and `STP` with `select LLC`. So turning on GVRP pulls in GARP, which pulls in STP, which pulls in LLC. The course machine\'s config shows the result: `CONFIG_VLAN_8021Q=m`, `CONFIG_VLAN_8021Q_GVRP=y`, `CONFIG_GARP=m`, `CONFIG_STP=m`, `CONFIG_LLC=m`.',
-      'Dependencies are enforced, not just displayed. `make menuconfig` hides an option whose `depends on` is false. `make olddefconfig` keeps every answer it can, gives each unanswered option its default, and quietly sets any option whose dependencies are not met to n, even if you typed `=y` into .config by hand. Always check the result with `grep CONFIG_FOO .config` after running it.',
-      'Distributions ship a config that tries to support every machine, so most drivers become modules. `/boot/config-7.0.0-43-generic` on the course machine (readable by any user) has 13,332 lines: 3,343 options set to y, 6,707 set to m, and 865 marked "is not set". The headers package keeps the same file as `/lib/modules/$(uname -r)/build/.config`.',
+      '**Declare.** A real example from mainline Linux 6.6. `net/8021q/Kconfig` declares `config VLAN_8021Q` as `tristate`, and `config VLAN_8021Q_GVRP` as `bool` with `depends on VLAN_8021Q` and `select GARP`. `net/802/Kconfig` declares `GARP` with `select STP`, and `STP` with `select LLC`. So GVRP pulls in GARP, GARP pulls in STP, and STP pulls in LLC. The course machine\'s config shows the result: `CONFIG_VLAN_8021Q=m`, `CONFIG_VLAN_8021Q_GVRP=y`, `CONFIG_GARP=m`, `CONFIG_STP=m`, `CONFIG_LLC=m`.',
+      '**Enforce.** Dependencies are enforced, not just displayed. `make menuconfig` hides an option whose `depends on` is false. `make olddefconfig` keeps every answer it can and gives each unanswered option its default. It also quietly sets to n any option whose dependencies are not met, even one you typed as `=y` into .config by hand. Always check the result with `grep CONFIG_FOO .config` afterwards.',
+      '**Ship.** A distribution config tries to support every machine, so most drivers become modules. `/boot/config-7.0.0-43-generic` on the course machine (readable by any user) has 13,332 lines: 3,343 options set to y, 6,707 set to m, and 865 marked "is not set". The headers package keeps the same file as `/lib/modules/$(uname -r)/build/.config`.',
     ],
     experiments: [
-      'Example 1: `CONFIG_VLAN_8021Q=m` is an answer of m: the 802.1Q VLAN code is built as a module, 8021q.ko. The program prints `CONFIG_VLAN_8021Q  m    module`.',
+      'Example 1: `CONFIG_VLAN_8021Q=m` answers m, so the 802.1Q VLAN code is built as a module, 8021q.ko. The program prints `CONFIG_VLAN_8021Q  m    module`.',
       'Example 2: `# CONFIG_KASAN is not set` is how .config records n. It looks like a comment, but the configuration tools read it as a real answer: KASAN was considered and turned off.',
-      'Example 3: with `CONFIG_VLAN_8021Q_GVRP=y`, Kconfig\'s `select GARP` forces GARP on; GARP\'s `select STP` forces STP on, and STP\'s `select LLC` forces LLC on. One answer switched on three other options.',
-      'Add the line "CONFIG_BONDING=m" as a sixth entry (change the loop bound to 6) and predict the line the program prints.',
+      'Example 3: with `CONFIG_VLAN_8021Q_GVRP=y`, `select GARP` forces GARP on. GARP\'s `select STP` forces STP on, and STP\'s `select LLC` forces LLC on. One answer switched on three other options.',
+      'Add the line "CONFIG_BONDING=m" as a sixth entry (change the loop bound to 6), and predict the line the program prints.',
     ],
     debug: {
       brief: 'To build a demo driver into the kernel, someone appends `CONFIG_B2H_DEMO=y` to .config on a build where PCI support is turned off, runs `make olddefconfig` and then `make`. The build succeeds, but the driver is nowhere. `grep B2H .config` now shows `# CONFIG_B2H_DEMO is not set`. The (made-up) Kconfig entry is: `config B2H_DEMO` / `tristate "Binary-to-Hardware demo device"` / `depends on PCI`.',
@@ -84,9 +85,10 @@ int main(void) {
     summary: 'Kbuild turns each option\'s answer into obj-y (linked into vmlinux), obj-m (built as a .ko module) or nothing.',
     prerequisites: ['m12-kconfig.1'],
     intro: [
-      'The kernel\'s build system, **Kbuild**, reads .config and the Makefile in each directory. Its central trick is one line per object: `obj-$(CONFIG_VLAN_8021Q) += 8021q.o` (from net/8021q/Makefile). make replaces `$(CONFIG_VLAN_8021Q)` with the option\'s value. With `=y` the line reads `obj-y` and the object is linked into **vmlinux**, the kernel itself. With `=m` it reads `obj-m` and the object becomes a module, `8021q.ko`. With the option not set it reads `obj-`, a list nothing uses.',
-      'A full build (`make -j$(nproc)`) produces vmlinux, a compressed bootable image (`arch/x86/boot/bzImage` on x86) and every module. `make modules_install` copies the modules to `/lib/modules/<release>/`. Building and booting your own kernel belongs in a throwaway virtual machine, never on a machine you depend on.',
-      'C code sees the configuration too. During the build, .config is turned into a generated header, `include/generated/autoconf.h`: an option set to y becomes `#define CONFIG_FOO 1`, and an option set to m becomes `#define CONFIG_FOO_MODULE 1`.',
+      'The kernel\'s build system, **Kbuild**, reads .config and the Makefile in each directory. Its central trick is one line per object: `obj-$(CONFIG_VLAN_8021Q) += 8021q.o` (from net/8021q/Makefile). make pastes the option\'s answer into the list name, and the list decides the object\'s fate.',
+      '**=y gives obj-y: linked into vmlinux. =m gives obj-m: built as a .ko module. Not set gives obj-: never built.** The lists **obj-y / obj-m** are the two that matter. **vmlinux** is the kernel itself; the module here would be `8021q.ko`; `obj-` is a list nothing reads.',
+      'A full build (`make -j$(nproc)`) produces vmlinux, a compressed bootable image (**bzImage**, at `arch/x86/boot/bzImage` on x86) and every module. `make modules_install` copies the modules to `/lib/modules/<release>/`. Build and boot your own kernel in a throwaway virtual machine, never on a machine you depend on. A module built outside the source tree, against an installed kernel\'s headers, is an **out-of-tree module**.',
+      'C code sees the configuration too. During the build, .config becomes a generated header, `include/generated/autoconf.h`. An option set to y becomes `#define CONFIG_FOO 1`. An option set to m becomes `#define CONFIG_FOO_MODULE 1`. That is the job of **autoconf.h**.',
     ],
     terms: [
       { term: 'Kbuild', meaning: 'The kernel\'s Makefile-based build system, including the obj-y / obj-m conventions.' },
@@ -130,16 +132,17 @@ int main(void) {
       note: 'A model of how Kbuild turns each option\'s answer into obj-y, obj-m or nothing. The answers match Ubuntu\'s 7.0 config; the object and directory names are simplified to one per option. Step the loop and watch which branch each answer takes and which counter grows.',
     },
     internals: [
-      'Kbuild descends into the directories named in lines such as `obj-y += ext4/`, compiles each object, and archives the built-in ones into `built-in.a` files that are finally linked into vmlinux. Module objects go through **modpost**, which checks every undefined symbol against vmlinux and the other modules, writes `Module.symvers` (each exported symbol with a checksum of its prototype), and generates a small `.mod.c` per module with its metadata before linking the `.ko`.',
-      'In C, test an option with the macros from include/linux/kconfig.h: `IS_BUILTIN(CONFIG_FOO)` is 1 for y, `IS_MODULE(CONFIG_FOO)` is 1 for m, and `IS_ENABLED(CONFIG_FOO)` is 1 for either. A plain `#ifdef CONFIG_FOO` misses the m case, because then only CONFIG_FOO_MODULE is defined.',
-      'Out-of-tree modules need only the headers package of the running kernel, which contains .config, the generated headers, Module.symvers and the Kbuild makefiles. The kernel should be built with the same compiler that builds its modules: the headers record the compiler used (on the course machine `x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`), and Kbuild warns `the compiler differs from the one used to build the kernel` when yours is a different build.',
-      'Details (optional): bootloaders load bzImage, which decompresses the kernel into memory. Drivers needed to reach the root filesystem (a disk controller, or a filesystem built as =m) must be available before the disk is mounted, so distributions pack them into an **initramfs**, a small archive loaded together with the kernel.',
+      '**Compile.** Kbuild descends into the directories named in lines such as `obj-y += ext4/` and compiles each object. Built-in objects are archived into `built-in.a` files, which are finally linked into vmlinux.',
+      '**Check modules.** Module objects go through **modpost**. It checks every undefined symbol against vmlinux and the other modules, and writes `Module.symvers`: each exported symbol with a checksum of its prototype. It also generates a small `.mod.c` per module with its metadata. Then the `.ko` is linked.',
+      '**Test in C.** Use the macros from include/linux/kconfig.h: `IS_BUILTIN(CONFIG_FOO)` is 1 for y, `IS_MODULE(CONFIG_FOO)` is 1 for m, and `IS_ENABLED(CONFIG_FOO)` is 1 for either. A plain `#ifdef CONFIG_FOO` misses the m case, because then only CONFIG_FOO_MODULE is defined.',
+      '**Build out of tree.** An out-of-tree module needs only the running kernel\'s headers package: .config, the generated headers, Module.symvers and the Kbuild makefiles. Build modules with the same compiler as the kernel. The headers record it (on the course machine `x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0`), and Kbuild warns `the compiler differs from the one used to build the kernel` when yours is a different build.',
+      '**Boot.** Details (optional): bootloaders load bzImage, which decompresses the kernel into memory. Drivers needed to reach the root filesystem (a disk controller, or a filesystem built as =m) must be there before the disk is mounted. So distributions pack them into an **initramfs**, a small archive loaded together with the kernel.',
     ],
     experiments: [
-      'Example 1: with `CONFIG_VLAN_8021Q=m`, the line `obj-$(CONFIG_VLAN_8021Q) += 8021q.o` becomes `obj-m += 8021q.o`, so make builds 8021q.ko. The program prints it on the `=m` branch and counts it as a module.',
+      'Example 1: with `CONFIG_VLAN_8021Q=m`, the line `obj-$(CONFIG_VLAN_8021Q) += 8021q.o` becomes `obj-m += 8021q.o`, so make builds 8021q.ko. The program takes the `=m` branch and counts it as a module.',
       'Example 2: with `# CONFIG_KASAN is not set`, `$(CONFIG_KASAN)` is empty and the line becomes `obj- += kasan/`. No rule reads the `obj-` list, so nothing in kasan/ is compiled.',
-      'Example 3: for CONFIG_VLAN_8021Q=m, autoconf.h on the course machine contains `#define CONFIG_VLAN_8021Q_MODULE 1` and no CONFIG_VLAN_8021Q line; for CONFIG_EXT4_FS=y it contains `#define CONFIG_EXT4_FS 1`. IS_ENABLED() is 1 for both.',
-      'In the program, change KASAN\'s answer to \'y\' and predict the new totals before running.',
+      'Example 3: for CONFIG_VLAN_8021Q=m, autoconf.h on the course machine contains `#define CONFIG_VLAN_8021Q_MODULE 1` and no CONFIG_VLAN_8021Q line. For CONFIG_EXT4_FS=y it contains `#define CONFIG_EXT4_FS 1`. IS_ENABLED() is 1 for both.',
+      'In the program, change KASAN\'s answer to \'y\', and predict the new totals before running.',
     ],
     debug: {
       brief: 'Driver code must include support for a demo feature whenever CONFIG_B2H_DEMO is enabled. The kernel was configured with CONFIG_B2H_DEMO=m, and the program below stands in for the code after autoconf.h. It prints "demo support: off".',

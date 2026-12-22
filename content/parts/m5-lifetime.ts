@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     summary: 'An object\'s lifetime is the part of the run during which it exists, and its storage duration decides how long that is.',
     prerequisites: ['m5-segments', 'm5-frames', 'm3-scope'],
     intro: [
-      'Every object has a **lifetime**: the part of the run during which storage is reserved for it and it keeps its value. Before or after its lifetime the object does not exist, and a pointer that still holds its address is **dangling**: using it is undefined behaviour.',
-      'How long an object lives is decided by its **storage duration**. **Static**: globals and `static` locals live for the whole run and start as 0 unless initialized. **Automatic**: ordinary locals and parameters live from entry into their block until the block ends (in practice, in the function\'s stack frame). **Allocated**: blocks from malloc live until they are freed; the next part and the malloc lesson cover them. (A fourth one, **thread**, belongs to `_Thread_local` objects, one per thread.)',
-      'Scope and lifetime are different things. **Scope** is where a NAME can be used in the source: a compile-time idea. **Lifetime** is when the OBJECT exists: a run-time idea. A `static` local has block scope (only its function can name it) but static lifetime (it survives between calls).',
+      'Every object has a **lifetime**: the part of the run during which storage is reserved for it and it keeps its value. Before or after its lifetime the object does not exist. A pointer that still holds its address is a **dangling pointer**, and using it is undefined behaviour.',
+      'The object\'s **storage duration** decides how long it lives. **Static storage**: globals and `static` locals live for the whole run and start as 0 unless initialized. **Automatic storage**: ordinary locals and parameters live from entry into their block until the block ends (in practice, in the function\'s stack frame). **Allocated**: blocks from malloc live until they are freed; the next part and the malloc lesson cover them. A fourth one, **thread**, belongs to `_Thread_local` objects, one per thread.',
+      '**Scope is where a NAME can be used; lifetime is when the OBJECT exists.** Scope is a compile-time idea, lifetime a run-time one. A `static` local has block scope (only its function can name it) but static lifetime (it survives between calls).',
     ],
     terms: [
       { term: 'Lifetime', meaning: 'The period of the run during which an object exists and keeps its value.' },
@@ -50,9 +50,9 @@ int main(void) {
 }
 `, note: 'Watch the regions. total and id sit in data/BSS for the whole run, and id keeps its value between the two calls, so the ids are 1 and 2. tmp appears in square\'s frame and disappears when square returns; only its value travels back. scoped exists only between its braces.' },
     internals: [
-      'Static objects are laid out by the compiler in .data (initialized to non-zero) or .bss (zero), and the loader maps them before main starts. `static int id = 0;` is therefore initialized once, before the first call, not each time next_id runs.',
-      'Automatic objects exist exactly as long as their block in the abstract machine. In practice gcc reserves the whole frame at function entry, so a variable in an inner block may share a stack slot with another block\'s variable. After the function returns, its slots are reused by the next call.',
-      'C17 6.2.4p2: "The value of a pointer becomes indeterminate when the object it points to reaches the end of its lifetime." Even printing or comparing a dangling pointer is technically undefined, not only dereferencing it.',
+      '**Load.** Static objects are laid out by the compiler in .data (initialized to non-zero) or .bss (zero), and the loader maps them before main starts. So `static int id = 0;` is initialized once, before the first call, not each time next_id runs.',
+      '**Reserve.** Automatic objects exist exactly as long as their block in the abstract machine. In practice gcc reserves the whole frame at function entry, so a variable in an inner block may share a stack slot with another block\'s variable. After the function returns, its slots are reused by the next call.',
+      '**End.** C17 6.2.4p2: "The value of a pointer becomes indeterminate when the object it points to reaches the end of its lifetime." Even printing or comparing a dangling pointer is technically undefined, not only dereferencing it.',
     ],
     experiments: [
       'Example 1: `int next_id(void) { static int id = 0; return ++id; }` called twice gives 1, then 2. The single static object id survives between the calls; the initializer ran only once.',
@@ -90,12 +90,12 @@ int main(void) {
 
   L({
     id: 'm5-lifetime.2', title: 'Ownership transfer',
-    summary: 'A heap block has no scope to end it, so exactly one owner must free it; returning it hands that duty to the caller.',
+    summary: 'A heap block has no scope to end it, so exactly one owner must free it. Returning it hands that duty to the caller.',
     prerequisites: ['m5-lifetime.1'],
     intro: [
-      '`malloc(n)` (from stdlib.h) reserves n bytes with **allocated** storage duration and returns their address, or NULL if it fails. `free(p)` ends the block\'s lifetime. Nothing else does: no closing brace and no return ends it. The malloc lesson covers both calls in detail; here they are only the tools.',
-      'Because C has no garbage collector, programs follow a convention called **ownership**: exactly one part of the code, the **owner**, is responsible for freeing each block, once. Code that receives a pointer only to use it during a call **borrows** it: it must neither free it nor keep it after returning.',
-      'A function that returns a block it allocated **transfers ownership** to its caller. Its comment should say so ("the caller must free the result"), because the type `char *` does not say who owns the memory. snprintf works the other way round: the caller allocates the buffer and owns it, and snprintf only borrows it.',
+      'The pair **malloc / free** (from stdlib.h) controls heap blocks. `malloc(n)` reserves n bytes with **allocated** storage duration and returns their address, or NULL if it fails. `free(p)` ends the block\'s lifetime. Nothing else does: no closing brace and no return ends it. The malloc lesson covers both calls in detail; here they are only tools.',
+      'C has no garbage collector, so programs follow a convention called ownership: **each block has exactly one owner, which frees it once**. Code that receives a pointer only to use it during a call may **borrow** it: it must neither free it nor keep it after returning.',
+      'A function that returns a block it allocated makes an **ownership transfer** to its caller. Its comment should say so ("the caller must free the result"), because the type `char *` does not say who owns the memory. snprintf works the other way round: the caller allocates the buffer and owns it, and snprintf only borrows it.',
     ],
     terms: [
       { term: 'malloc / free', meaning: 'Reserve a block of n bytes on the heap / end that block\'s lifetime.' },
@@ -131,14 +131,14 @@ int main(void) {
 }
 `, note: 'The block made in make_name outlives make_name\'s frame: s dies at the return, but the block does not, and its address travels to main. From then on main is the owner and frees it exactly once. copy_into only borrows local and name; it frees nothing.' },
     internals: [
-      'The heap block has no name and no scope. Only pointers lead to it, and the block lives until someone passes one of them to free. If every pointer is lost first, the block can never be freed: a leak (the heap-bugs lesson).',
-      'Common ownership patterns: create/destroy pairs (malloc/free, fopen/fclose, port_new/port_free); "caller allocates" APIs such as snprintf(buf, cap, ...), where the caller owns buf; reference counting for shared objects (the Linux kernel\'s kref); and arena or pool allocators that free many objects at once.',
-      'Setting the owner\'s pointer to NULL right after free (name = NULL;) makes a later accidental free(name) harmless, because free(NULL) does nothing. It does not help other copies of the address, which still dangle.',
+      '**Reach.** The heap block has no name and no scope. Only pointers lead to it, and it lives until someone passes one of them to free. If every pointer is lost first, the block can never be freed: a leak (the heap-bugs lesson).',
+      '**Pattern.** Common ownership patterns: create/destroy pairs (malloc/free, fopen/fclose, port_new/port_free); "caller allocates" APIs such as snprintf(buf, cap, ...), where the caller owns buf; reference counting for shared objects (the Linux kernel\'s kref); and arena or pool allocators that free many objects at once.',
+      '**Clear.** Setting the owner\'s pointer to NULL right after free (name = NULL;) makes a later accidental free(name) harmless, because free(NULL) does nothing. It does not help other copies of the address, which still dangle.',
     ],
     experiments: [
       'Example 1: `char *s = make_name("Vlan", 10);` gives the caller a block holding "Vlan10". The caller now owns it, so the matching `free(s);` belongs in the caller, not in make_name.',
       'Example 2: `void print_name(const char *s) { printf("%s\\n", s); }` only borrows s. Calling `print_name(name);` and then `free(name);` in main is correct: the borrower never frees, the owner frees once.',
-      'Example 3: if make_name instead used `char s[32];` and returned s, the caller would get a dangling pointer: s is automatic and dies at the return. malloc is what gives the result a lifetime that ends only at free.',
+      'Example 3: if make_name used `char s[32];` instead and returned s, the caller would get a dangling pointer: s is automatic and dies at the return. malloc gives the result a lifetime that ends only at free.',
     ],
     debug: {
       brief: 'show() is only lent a label, but it frees it. A real run aborts; the simulator stops at the faulty line. Who owns label?',

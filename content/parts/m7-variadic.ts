@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-variadic.1', title: 'Generic interface',
-    summary: 'A generic function works on any element type by taking a void * to the data, the size of one element and a callback that knows the real type.',
+    summary: 'A generic function handles any element type. It takes a void * to the data, the size of one element, and a callback that knows the real type.',
     prerequisites: ['m7-funcptr', 'm3-printf', 'm3-conversions'],
     intro: [
-      'C has no templates, yet qsort sorts arrays of any type. It does this with a **generic interface**: the function receives a `void *` to the first element, the number of elements, the **size of one element** in bytes, and a **callback** that compares two elements. qsort\'s declaration is exactly that: `void qsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));`.',
-      'Inside, the generic code never looks into an element. It only steps through memory, `size` bytes at a time, and hands pointers to the callback. Only the callback converts those pointers back to the real type and reads the values. So the same function can find the largest MTU in an int array and the last name, in alphabetical order, in an array of strings.',
-      'The price is type checking. The compiler cannot verify that the callback matches the array or that `size` is right: a `void *` carries no type. Pass the wrong pair and the program still compiles.',
+      'C has no templates, yet qsort sorts arrays of any type. It does this with a **generic interface**: the function receives a void * to the first element, the number of elements, the **element size** in bytes, and a **callback** that compares two elements. qsort\'s declaration is exactly that: `void qsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *));`.',
+      'Inside, the generic code is a courier: it never opens an element. It only steps through memory, `size` bytes at a time, and hands pointers to the callback. **Only the callback knows the real type**: it converts the pointers back and reads the values. So the same function can find the largest MTU in an int array and the alphabetically last name in an array of strings.',
+      'The price is type checking. The compiler cannot verify that the callback matches the array or that `size` is right, because a `void *` carries no type. Pass the wrong pair and the program still compiles.',
     ],
     terms: [
       { term: 'Generic interface', meaning: 'A function that works on data of any type, usually through void *, an element size and callbacks.' },
@@ -50,14 +50,14 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Generic code walks memory with char *.** Standard C forbids arithmetic on `void *` (gcc allows it as an extension and -Wpedantic warns), so find_max converts base to `const char *` and computes `p + i * size`: a char is one byte, so this is a byte offset. Element i of any array starts exactly `i * size` bytes after the first.',
-      '**The callback restores the type.** cmp_int converts its `const void *` back to `const int *` and reads the int. For the array of strings, each element is itself a `const char *`, so the callback receives a pointer to a pointer and must dereference twice. Getting that level wrong compiles cleanly and compares the wrong bytes.',
-      'Details (optional): C11 added a different kind of generic selection, `_Generic`, which picks an expression at compile time by the type of its argument: `_Generic((x), int: "int", double: "double", default: "other")`. It is how <tgmath.h> makes `sqrt(x)` call sqrtf, sqrt or sqrtl. It works only on the static type, never on run-time values.',
+      '**Walk.** Generic code walks memory with char *. Standard C forbids arithmetic on `void *` (gcc allows it as an extension, and -Wpedantic warns), so find_max converts base to `const char *` and computes `p + i * size`. A char is one byte, so this is a byte offset: element i of any array starts exactly `i * size` bytes after the first.',
+      '**Compare.** The callback restores the type. cmp_int converts its `const void *` back to `const int *` and reads the int. For the array of strings, each element is itself a `const char *`, so the callback receives a pointer to a pointer and must dereference twice. Getting that level wrong compiles cleanly and compares the wrong bytes.',
+      '**Compile-time generics.** C11 added a different kind of generic selection, `_Generic`, which picks an expression at compile time by the type of its argument: `_Generic((x), int: "int", double: "double", default: "other")`. It is how <tgmath.h> makes `sqrt(x)` call sqrtf, sqrt or sqrtl. It works only on the static type, never on run-time values.',
     ],
     experiments: [
       'Example 1: `find_max(mtus, 4, sizeof mtus[0], cmp_int)`. size is 4, so the elements start at byte offsets 0, 4, 8 and 12 from base. cmp_int reads them as ints; 9100 at offset 4 is the largest, and find_max returns a pointer to it.',
-      'Example 2: `find_max(names, 4, sizeof names[0], cmp_str)`. Each element is a `const char *`, 8 bytes on x86-64, so the offsets are 0, 8, 16 and 24. cmp_str follows each pointer to its text; strcmp ranks "lo" last because \'l\' comes after \'b\' and \'e\', so the program prints `max name: lo`.',
-      'Example 3: an array `double rtt[] = { 0.5, 2.25, 1.0 };` with a new callback `cmp_double` that reads `*(const double *)a`. Call `find_max(rtt, 3, sizeof rtt[0], cmp_double)`: no line of find_max changes, only the size (8) and the callback are new. It returns a pointer to 2.25.',
+      'Example 2: `find_max(names, 4, sizeof names[0], cmp_str)`. Each element is a `const char *`, 8 bytes on x86-64, so the offsets are 0, 8, 16 and 24. cmp_str follows each pointer to its text. strcmp ranks "lo" last because \'l\' comes after \'b\' and \'e\', so the program prints `max name: lo`.',
+      'Example 3: an array `double rtt[] = { 0.5, 2.25, 1.0 };` with a new callback `cmp_double` that reads `*(const double *)a`. Call `find_max(rtt, 3, sizeof rtt[0], cmp_double)`. No line of find_max changes; only the size (8) and the callback are new. It returns a pointer to 2.25.',
       'Swap the comparison in cmp_int to `return (x < y) - (x > y);` and predict what find_max now returns for mtus.',
     ],
     debug: {
@@ -77,20 +77,20 @@ int main(void) {
 
   L({
     id: 'm7-variadic.2', title: 'Variadic interface',
-    summary: 'A variadic function such as printf takes a variable number of arguments after `...` and walks them with the <stdarg.h> macros, learning their number and types from a fixed argument.',
+    summary: 'A variadic function such as printf takes any number of arguments after `...`. It walks them with the <stdarg.h> macros and learns their number and types from a fixed argument.',
     prerequisites: ['m7-variadic.1'],
     intro: [
-      'printf prints any mix of values because it is **variadic**: after its fixed parameter (the format string) its parameter list ends in `...`, which accepts any number of extra arguments of any type. You can write such functions too.',
-      'The macros in `<stdarg.h>` walk the extra arguments: declare a `va_list`, call `va_start(ap, last_named_param)`, fetch each argument with `va_arg(ap, type)`, and finish with `va_end(ap)`. The function is **not told** how many arguments there are or what their types are. It must learn that from a fixed argument: a count (`sum_ints(3, 10, 20, 30)`), a format string (printf\'s `%d %s`), or a sentinel value such as a final NULL.',
-      'Arguments that match `...` are first converted by the **default argument promotions**: char and short become int, float becomes double. So va_arg must ask for int or double, never char, short or float.',
-      'To pass the extra arguments on to another function, use its **v-version**, which takes a `va_list` instead of `...`: a logging function can hand its arguments to `vprintf`. gcc can also check calls to your own printf-like function if you mark it with the **format attribute**.',
+      'printf prints any mix of values because it is a **variadic function**: after its fixed parameter (the format string), its parameter list ends in `...`, which accepts any number of extra arguments of any type. You can write such functions too.',
+      'The <stdarg.h> header provides the tools to walk the extra arguments: va_list, va_start, va_arg, va_end. Declare a `va_list`, call `va_start(ap, last_named_param)`, fetch each argument with `va_arg(ap, type)`, and finish with `va_end(ap)`. **Nothing tells the function how many arguments there are or what types they have.** It must learn that from a fixed argument: a count (`sum_ints(3, 10, 20, 30)`), a format string (printf\'s `%d %s`), or a **sentinel** value such as a final NULL.',
+      'Arguments that match `...` first go through the **default argument promotions**: char and short become int, float becomes double. So va_arg must ask for int or double, never char, short or float.',
+      'To pass the extra arguments on, use a **v-function (vprintf)**: a variant that takes a `va_list` instead of `...`. A logging function can hand its arguments to `vprintf`. gcc can also check calls to your own printf-like function if you mark it with the **format attribute**.',
     ],
     terms: [
-      { term: 'Variadic function', meaning: 'A function with ... in its parameter list, accepting extra arguments of unspecified number and type.' },
+      { term: 'Variadic function', meaning: 'A function with ... in its parameter list: it accepts extra arguments of unspecified number and type.' },
       { term: 'va_list, va_start, va_arg, va_end', meaning: 'The <stdarg.h> type and macros that walk the extra arguments one by one.' },
       { term: 'Default argument promotions', meaning: 'Conversions applied to arguments passed through ...: char and short become int, float becomes double.' },
       { term: 'Sentinel', meaning: 'A special final argument, such as NULL, that marks the end of the list.' },
-      { term: 'v-function (vprintf)', meaning: 'A variant taking a va_list instead of ..., so one variadic function can forward its arguments to another.' },
+      { term: 'v-function (vprintf)', meaning: 'A variant that takes a va_list instead of ..., so one variadic function can forward its arguments to another.' },
       { term: 'format attribute', meaning: '__attribute__((format(printf, f, a))), a gcc extension: parameter f is a printf format for the arguments starting at a, so gcc can check them.' },
     ],
     program: { realOnly: true, note: 'Step into sum_ints and watch total grow as each va_arg fetches the next int. sum_ints(0) fetches nothing and returns 0. log_msg prints its own prefix, then hands fmt and the va_list to vprintf.', code: `#include <stdio.h>
@@ -122,12 +122,13 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Nothing records the count or the types.** On x86-64 Linux (System V ABI) a variadic call uses the normal convention: the first six integer or pointer arguments go in registers rdi, rsi, rdx, rcx, r8, r9, doubles in xmm0 to xmm7, the rest on the stack; the caller also puts in al the number of vector registers used. The variadic function saves those registers on entry, and its va_list is a small struct that va_arg advances. Asking for more arguments than were passed, or for the wrong type (passing an int and reading it as a double), is undefined behaviour: va_arg has no way to notice.',
-      '**Promotions decide what va_arg may ask for.** `va_arg(ap, char)` or `va_arg(ap, float)` ask for a type that can never arrive. gcc warns "\'char\' is promoted to \'int\' when passed through \'...\'" and compiles the call to a trap instruction, so the program dies if it gets there. Ask for int and convert: `char c = (char)va_arg(ap, int);`.',
-      '**Forwarding needs a va_list.** You cannot pass `...` on directly. The wrapper starts its own va_list and gives it to the v-variant, as log_msg does with vprintf. After a va_list has been passed to another function, its value is indeterminate; use `va_copy` if you need to walk the arguments twice. Details (optional): the format attribute is a gcc (and clang) extension, so with it log_msg("WARN", "%s", 42) gets the same -Wformat warning as printf would.',
+      '**Call.** Nothing records the count or the types. On x86-64 Linux (System V ABI) a variadic call uses the normal convention: the first six integer or pointer arguments go in registers rdi, rsi, rdx, rcx, r8, r9, doubles in xmm0 to xmm7, the rest on the stack. The caller also puts in al the number of vector registers used.',
+      '**Fetch.** The variadic function saves those registers on entry, and its va_list is a small struct that va_arg advances. Asking for more arguments than were passed, or for the wrong type (passing an int and reading it as a double), is undefined behaviour: va_arg has no way to notice.',
+      '**Promote.** Promotions decide what va_arg may ask for. `va_arg(ap, char)` or `va_arg(ap, float)` ask for a type that can never arrive. gcc warns "\'char\' is promoted to \'int\' when passed through \'...\'" and compiles the call to a trap instruction, so the program dies if it gets there. Ask for int and convert: `char c = (char)va_arg(ap, int);`.',
+      '**Forward.** You cannot pass `...` on directly. The wrapper starts its own va_list and gives it to the v-variant, as log_msg does with vprintf. After a va_list has been passed to another function, its value is indeterminate; use `va_copy` if you need to walk the arguments twice. The format attribute is a gcc (and clang) extension; with it, log_msg("WARN", "%s", 42) gets the same -Wformat warning as printf would.',
     ],
     experiments: [
-      'Example 1: `sum_ints(3, 10, 20, 30)`. va_start positions ap after count; the loop runs three times and va_arg(ap, int) returns 10, 20 and 30. The result is 60. Nothing told the function there were three: the 3 in the first argument did.',
+      'Example 1: `sum_ints(3, 10, 20, 30)`. va_start positions ap after count; the loop runs three times, and va_arg(ap, int) returns 10, 20 and 30. The result is 60. Nothing told the function there were three: the 3 in the first argument did.',
       'Example 2: `sum_ints(2, \'a\', (short)5)`. The char literal is already an int in C (97), and the short is promoted to int, so va_arg(ap, int) is correct for both. The result is 102.',
       'Example 3: `log_msg("INFO", "port %d is %s", 5, "up")`. log_msg prints `[INFO] `, then vprintf reads the format and fetches 5 as an int and "up" as a char * from the va_list. The output is `[INFO] port 5 is up`.',
       'Call log_msg("WARN", "%s", 42) and read gcc\'s warning. Then delete the format attribute and compile again: the mistake is no longer caught.',

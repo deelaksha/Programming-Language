@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm2-mmu.1', title: 'Address translation',
-    summary: 'Programs use virtual addresses; the MMU translates each one to a physical address by walking the page tables, four levels on x86-64.',
+    summary: 'Programs use virtual addresses. The MMU translates each one to a physical address by walking the page tables: four levels on x86-64.',
     prerequisites: ['m2-cache', 'm2-buses'],
     intro: [
-      'The addresses a program uses are **virtual addresses**. The memory chips are reached with **physical addresses**. The **MMU** (memory management unit), part of every core, translates one into the other on every memory access. This lets every program have its own private view of memory.',
-      'Memory is divided into **pages**, normally 4 KiB (4096 bytes). The low 12 bits of an address (2¹² = 4096) are the **page offset**: they are not translated. The higher bits form the **virtual page number**, which is looked up in **page tables** that the operating system keeps in memory. The result is a **physical frame** number, and frame × 4096 + offset is the physical address.',
-      'On x86-64 with 4-level paging, a 48-bit virtual address is split into four 9-bit indexes and the 12-bit offset. The **CR3** register holds the physical address of the top table (PML4). The hardware reads one 8-byte entry from each level in turn, PML4, PDPT, PD and PT, to reach the frame. This is the **page walk**.',
+      'The addresses a program uses are **virtual addresses**. The memory chips are reached with **physical addresses**. The **MMU** (memory management unit), part of every core, translates one into the other on every memory access. Every program gets its own private view of memory.',
+      'Memory is divided into pages, normally 4 KiB (4096 bytes). The low 12 bits of an address (2¹² = 4096) are the **page offset**, and **the offset is never translated**. The higher bits form the virtual page number, looked up in the **page table** that the operating system keeps in memory. The result is a physical **frame** number; frame × 4096 + offset is the physical address. A **page** is the virtual block; a frame is the physical one.',
+      'On x86-64 with 4-level paging, a 48-bit virtual address splits into four 9-bit indexes and the 12-bit offset. The **CR3** register holds the physical address of the top table (PML4). The hardware reads one 8-byte entry from each level in turn, PML4, PDPT, PD and PT, to reach the frame. That is the **page walk**: like following a street address from country to city to street to house.',
+      'Bits 63–48 are not translated. In a **canonical address** they all equal bit 47.',
     ],
     terms: [
       { term: 'Virtual / physical address', meaning: 'The address a program uses / the address sent to the memory hardware.' },
@@ -31,13 +32,13 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and compare the output with the lab. It cuts the example stack address into the same fields the lab shows: 9 bits for each of the four tables and 12 bits of offset. The virtual page number is the address without its last three hex digits (12 bits).',
     },
     internals: [
-      'Field positions: offset = bits 11–0, PT index = bits 20–12, PD index = bits 29–21, PDPT index = bits 38–30, PML4 index = bits 47–39. Each table is one 4 KiB page holding 512 entries of 8 bytes, which is why each index is 9 bits (2⁹ = 512). 4 × 9 + 12 = 48 bits.',
-      'Each process has its own page tables, so the same virtual address in two processes can map to different physical memory. When the operating system switches to another process, it loads that process\'s top-table address into CR3.',
-      'Details (optional): bits 63–48 of a 64-bit address are not used for translation and must all equal bit 47 (a **canonical** address); using a non-canonical address raises a general-protection fault (#GP), not a page fault. Newer CPUs also support 5-level paging, which translates 57-bit virtual addresses, and large pages (2 MiB or 1 GiB) that end the walk early.',
+      '**Split.** offset = bits 11–0, PT index = bits 20–12, PD index = bits 29–21, PDPT index = bits 38–30, PML4 index = bits 47–39. Each table is one 4 KiB page holding 512 entries of 8 bytes, which is why each index is 9 bits (2⁹ = 512). 4 × 9 + 12 = 48 bits.',
+      '**Walk.** Each process has its own page tables, so the same virtual address in two processes can map to different physical memory. When the operating system switches to another process, it loads that process\'s top-table address into CR3.',
+      '**Edge cases (optional).** Bits 63–48 of a 64-bit address are not used for translation and must all equal bit 47 (a **canonical** address). A non-canonical address raises a general-protection fault (#GP), not a page fault. Newer CPUs also support 5-level paging, which translates 57-bit virtual addresses, and large pages (2 MiB or 1 GiB) that end the walk early.',
     ],
     experiments: [
-      'Example 1: 0x7ffd5c3a1e20 splits into PML4 255, PDPT 501, PD 225, PT 417 and offset 0xe20. The offset is just the last three hex digits, because 12 bits are exactly three hex digits.',
-      'Example 2: 0x7ffd5c3a1000 is on the same page: all four indexes are the same, and only the offset changes (to 0x000). The two addresses share one translation.',
+      'Example 1: 0x7ffd5c3a1e20 splits into PML4 255, PDPT 501, PD 225, PT 417 and offset 0xe20. The offset is just the last three hex digits: 12 bits are exactly three hex digits.',
+      'Example 2: 0x7ffd5c3a1000 is on the same page. All four indexes are the same; only the offset changes (to 0x000). The two addresses share one translation.',
       'Example 3: 0x555555554139 (an example code address) splits into PML4 170, PDPT 341, PD 170, PT 340 and offset 0x139. It is on a different page, so it needs its own walk.',
       'In the lab, count the memory reads the walk makes with the TLB cold. Which register says where the first table is?',
     ],
@@ -59,12 +60,13 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm2-mmu.2', title: 'TLB',
-    summary: 'The TLB caches recent translations so most memory accesses need no page walk at all.',
+    summary: 'The TLB caches recent translations, so most memory accesses need no page walk at all.',
     prerequisites: ['m2-mmu.1'],
     intro: [
-      'A 4-level page walk reads four page-table entries from memory before the real access can even start. Doing that on every access would make every load and store several times slower.',
-      'So the MMU keeps recent translations in a small cache of its own: the **TLB** (translation lookaside buffer). It maps a virtual page number straight to a physical frame (with the page\'s permissions). A **TLB hit** needs no walk; a **TLB miss** triggers a page walk, and the result is stored in the TLB for next time.',
-      'One TLB entry covers a whole 4 KiB page, so every access within that page uses the same entry. Because programs tend to use nearby data (locality, as with caches), a small TLB serves most accesses. How many entries a TLB has varies by CPU, from dozens in the first level to a few thousand in a second level.',
+      'A 4-level page walk reads four page-table entries from memory before the real access can even start. Doing that every time would make every load and store several times slower.',
+      'So the MMU keeps recent translations in a small cache of its own: the **TLB** (translation lookaside buffer). It maps a virtual page number straight to a physical frame, with the page\'s permissions. **A TLB hit needs no walk; a TLB miss triggers one**, and the result is stored in the TLB for next time.',
+      'One TLB entry covers a whole 4 KiB page, so every access within that page uses the same entry. Programs tend to use nearby data (locality, as with caches), so a small TLB serves most accesses. Entry counts vary by CPU, from dozens in the first level to a few thousand in a second level.',
+      'An entry can go out of date when a mapping changes. A **TLB flush** throws such entries away; a **TLB shootdown** asks the other cores to drop theirs too.',
     ],
     terms: [
       { term: 'TLB', meaning: 'Translation lookaside buffer: a cache of recent virtual page → physical frame translations.' },
@@ -78,12 +80,12 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and read the hit and miss lines. The model TLB holds only 2 entries (real TLBs hold many more; the number varies by CPU). Repeated accesses to the same page hit. The fifth access brings in a third page, which pushes out the oldest entry (the stack page). The last access still hits, because its page was not the one pushed out.',
     },
     internals: [
-      'A TLB is looked up by virtual page number; on a hit it supplies the frame number and the permission bits, and the page offset is attached unchanged. Many CPUs have separate first-level TLBs for instructions and data and a larger shared second-level TLB.',
-      'On a TLB miss, x86-64 hardware walks the page tables by itself. The page-table entries it reads are ordinary memory, so they can themselves be in the data caches, which makes many walks cheaper than four trips to DRAM.',
-      'Details (optional): when the operating system switches processes, translations of the old process must not be used for the new one. Tagging TLB entries with a process-context identifier (PCID) avoids flushing the whole TLB on every switch. When the kernel changes or removes a mapping, it must invalidate the old entry on every core that may have it cached (a TLB shootdown). Large pages (2 MiB or 1 GiB) let one entry cover much more memory.',
+      '**Look up.** A TLB is looked up by virtual page number. On a hit it supplies the frame number and the permission bits, and the page offset is attached unchanged. Many CPUs have separate first-level TLBs for instructions and data, and a larger shared second-level TLB.',
+      '**Walk on a miss.** x86-64 hardware walks the page tables by itself. The page-table entries it reads are ordinary memory, so they can be in the data caches, which makes many walks cheaper than four trips to DRAM.',
+      '**Keep it correct (optional).** When the operating system switches processes, the old process\'s translations must not be used for the new one. Tagging TLB entries with a process-context identifier (PCID) avoids flushing the whole TLB on every switch. When the kernel changes or removes a mapping, it must invalidate the old entry on every core that may have it cached (a TLB shootdown). Large pages (2 MiB or 1 GiB) let one entry cover much more memory.',
     ],
     experiments: [
-      'Example 1: A program reads 1000 numbers that all lie in one 4 KiB page. The first access misses in the TLB and walks the tables; the other 999 hit the same entry.',
+      'Example 1: A program reads 1000 numbers that all lie in one 4 KiB page. The first access misses in the TLB and walks the tables. The other 999 hit the same entry.',
       'Example 2: Addresses 0x7ffd5c3a1e20 and 0x7ffd5c3a1004 have the same virtual page number (0x7ffd5c3a1), so after the first is translated, the second is a TLB hit.',
       'Example 3: A program touches one byte in each of 10 000 different pages, more pages than the TLB can hold. Almost every access misses and walks the tables, even if the data itself is cached.',
       'In the lab, translate a code address (0x555555554139, read) cold and then warm. How many memory reads does each need?',
@@ -105,12 +107,13 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm2-mmu.3', title: 'Access protection',
-    summary: 'Each page-table entry carries permission bits (present, writable, user, no-execute); a forbidden access causes a page fault, which Linux turns into SIGSEGV.',
+    summary: 'Each page-table entry carries permission bits: present, writable, user, no-execute. A forbidden access causes a page fault, which Linux turns into SIGSEGV.',
     prerequisites: ['m2-mmu.2'],
     intro: [
-      'A page-table entry holds more than a frame number. Its **permission bits** say how the page may be used: **P** (present: the mapping exists), **R/W** (writable), **U/S** (user programs may access it, or only the kernel) and **NX** (no-execute: the CPU must not run instructions from it). The MMU checks them on every access, using the copy cached in the TLB on a hit.',
-      'If an access breaks the rules (the page is not present, a write to a read-only page, user code touching kernel memory, or executing data), the CPU raises a **page fault** and the kernel decides what to do. When a program has made an invalid access, Linux sends it the signal **SIGSEGV**, and by default the program is killed with "Segmentation fault".',
-      'Linux uses these bits to protect a program from itself and from others: program code is readable and executable but not writable; data and the stack are writable but not executable; kernel pages are kernel-only; and page 0 is never mapped, so using address 0 (a "null pointer") faults instead of silently reading something.',
+      'A page-table entry holds more than a frame number. Its **permission bits** are a door badge for the page: **P** (present: the mapping exists), **R/W** (writable), **U/S** (user programs may access it, or only the kernel) and **NX** (no-execute: the CPU must not run instructions from it). The MMU checks them on every access, using the copy cached in the TLB on a hit.',
+      'If an access breaks the rules (page not present, a write to a read-only page, user code touching kernel memory, or executing data), the CPU raises a **page fault** and the kernel decides what to do. For an invalid access, Linux sends the program the signal **SIGSEGV**; by default it is killed with "Segmentation fault".',
+      'Not every page fault is an error. With **demand paging**, a page gets its physical frame only at first touch, via a fault. **Copy-on-write** shares a page read-only and copies it at the first write, again via a fault.',
+      'Linux uses these bits to protect a program from itself and from others. Code is readable and executable but not writable. Data and the stack are writable but not executable. Kernel pages are kernel-only. **Page 0 is never mapped**, so using address 0 (a "null pointer") faults instead of silently reading something.',
     ],
     terms: [
       { term: 'P / R/W / U/S / NX', meaning: 'Page-table bits: present, writable, user-accessible, no-execute.' },
@@ -125,14 +128,14 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and read the six results. Each page has a set of permission bits; the check refuses an access the bits do not allow. The bit values for P, R/W and U/S are the real x86-64 positions; NX is really bit 63, moved to bit 3 here to keep the model small.',
     },
     internals: [
-      'Entry bits (x86-64): bit 0 P, bit 1 R/W, bit 2 U/S, bits 51–12 the physical frame address, bit 63 NX. The MMU also sets an Accessed bit and a Dirty bit so the kernel knows which pages were used or modified. Permissions combine across the four levels: user code may write a page only if every level allows both writing and user access, and NX set at any level forbids execution.',
-      'Page faults are not always errors. Linux gives memory its physical frames lazily: the first touch of a newly allocated page faults, and the kernel then allocates a frame and fills in the entry (**demand paging**). **Copy-on-write** works the same way. Only an access that no mapping allows becomes SIGSEGV.',
-      'Details (optional): an address that is not canonical (bits 63–48 not all equal to bit 47) is refused before any table is read, with a general-protection fault (#GP) instead of a page fault; Linux also reports it to the program as SIGSEGV.',
+      '**Check.** Entry bits (x86-64): bit 0 P, bit 1 R/W, bit 2 U/S, bits 51–12 the physical frame address, bit 63 NX. The MMU also sets an Accessed bit and a Dirty bit so the kernel knows which pages were used or modified. Permissions combine across the four levels: user code may write a page only if every level allows both writing and user access, and NX set at any level forbids execution.',
+      '**Fault.** Page faults are not always errors. Linux gives memory its physical frames lazily: the first touch of a newly allocated page faults, and the kernel then allocates a frame and fills in the entry (**demand paging**). **Copy-on-write** works the same way.',
+      '**Signal.** Only an access that no mapping allows becomes SIGSEGV. An address that is not canonical (bits 63–48 not all equal to bit 47) is refused before any table is read, with a general-protection fault (#GP) instead of a page fault; Linux also reports it to the program as SIGSEGV.',
     ],
     experiments: [
-      'Example 1: Program code pages have P = 1, R/W = 0, U/S = 1, NX = 0. Reading and executing them is allowed; a write is refused with a page fault, and Linux sends SIGSEGV.',
-      'Example 2: The stack has P = 1, R/W = 1, U/S = 1, NX = 1. Reading and writing work; jumping to instructions placed on the stack is refused, because NX is set.',
-      'Example 3: Address 0 lies in page 0, which Linux never maps. Its entry has P = 0, so any access faults: that is why using a null pointer crashes cleanly.',
+      'Example 1: Program code pages have P = 1, R/W = 0, U/S = 1, NX = 0. Reading and executing them is allowed. A write is refused with a page fault, and Linux sends SIGSEGV.',
+      'Example 2: The stack has P = 1, R/W = 1, U/S = 1, NX = 1. Reading and writing work. Jumping to instructions placed on the stack is refused, because NX is set.',
+      'Example 3: Address 0 lies in page 0, which Linux never maps. Its entry has P = 0, so any access faults. That is why using a null pointer crashes cleanly.',
       'In the lab, try 0x555555554139 with read, then write, then exec. Which are allowed for code pages?',
     ],
     debug: {

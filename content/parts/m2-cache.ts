@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm2-cache.1', title: 'Cache line',
-    summary: 'A cache keeps copies of memory in fixed-size blocks called cache lines, 64 bytes on x86-64.',
+    summary: 'A cache keeps copies of memory close to the core, in fixed-size blocks called cache lines: 64 bytes on x86-64.',
     prerequisites: ['m2-memory', 'm2-buses'],
     intro: [
-      'A core can run several instructions in the time of one nanosecond, but reading main memory (DRAM) takes on the order of 100 ns. To hide that gap, the CPU keeps copies of recently used memory in small, fast memories called **caches**: **L1** (smallest and fastest), **L2** (bigger, a bit slower) and usually a large **L3** shared by all cores. Their sizes vary from CPU to CPU.',
-      'A cache does not store single bytes. It stores **cache lines**: aligned blocks of memory, 64 bytes on x86-64. When the CPU needs one byte that is not in the cache, it fetches the whole 64-byte line that contains it. **Aligned** means a line always starts at an address that is a multiple of 64, so bytes 0–63 are one line, 64–127 the next, and so on.',
-      'Fetching a whole line pays off because programs tend to use data next to what they just used (**spatial locality**) and to use the same data again soon (**temporal locality**). After one slow fetch, the next bytes of the same line are already close at hand.',
+      'A core can run several instructions in one nanosecond, but reading main memory (DRAM) takes on the order of 100 ns. To hide that gap, the CPU keeps copies of recently used memory in small, fast memories. Each is a **cache**, like a desk drawer next to a distant filing room. **L1** is smallest and fastest, **L2** bigger and a bit slower, and a large **L3** is usually shared by all cores. Sizes vary from CPU to CPU.',
+      'A cache does not store single bytes. It stores **cache lines**: aligned blocks of memory, 64 bytes on x86-64. **Need one byte, get its whole 64-byte line.** **Aligned** means a line always starts at an address that is a multiple of 64: bytes 0–63 are one line, 64–127 the next, and so on.',
+      'Whole lines pay off because programs tend to use data next to what they just used (**spatial locality**) and to reuse the same data soon (**temporal locality**). After one slow fetch, the next bytes of the line are already at hand.',
     ],
     terms: [
       { term: 'Cache', meaning: 'Small, fast memory holding copies of recently used data from a slower memory.' },
@@ -29,14 +29,15 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: just run it and read the output. The first six lines show which line each address falls in (address ÷ 64) and its position inside that line (the remainder). Addresses 0 to 63 share line 0; 64 starts line 1. The last line shows that 32 four-byte numbers (128 bytes) fill exactly two lines, so reading them all needs only two fetches from memory.',
     },
     internals: [
-      'With 64-byte lines, the low 6 bits of an address (2⁶ = 64) say which byte inside the line is wanted: this is the **offset**. The remaining high bits identify the line itself. Line number = address ÷ 64, offset = address mod 64.',
-      'A line is fetched from the next level (L2, L3 or DRAM) as one unit, and caches between levels also move whole lines. Writes work on lines too: most CPU caches are **write-back**, so a write changes the cached copy and the line is written to memory later, when it is thrown out of the cache.',
-      'Details (optional): on x86-64 Linux, `getconf LEVEL1_DCACHE_LINESIZE` prints the L1 data-cache line size (64), and /sys/devices/system/cpu/cpu0/cache/ lists each cache level with its size. Sizes and speeds differ between CPU models; roughly, L1 takes a few cycles, L2 around ten, L3 a few tens, and DRAM on the order of 100 ns. Measure on your own machine rather than trusting a table.',
+      '**Split the address.** With 64-byte lines, the low 6 bits of an address (2⁶ = 64) say which byte inside the line is wanted: the **offset**. The remaining high bits identify the line. Line number = address ÷ 64, offset = address mod 64.',
+      '**Fetch the line.** A line comes from the next level (L2, L3 or DRAM) as one unit, and caches between levels also move whole lines.',
+      '**Write back.** Writes work on lines too. Most CPU caches are **write-back**: a write changes the cached copy, and the line is written to memory later, when it is thrown out of the cache.',
+      '**Measure (optional).** On x86-64 Linux, `getconf LEVEL1_DCACHE_LINESIZE` prints the L1 data-cache line size (64), and /sys/devices/system/cpu/cpu0/cache/ lists each cache level with its size. Sizes and speeds differ between CPU models; roughly, L1 takes a few cycles, L2 around ten, L3 a few tens, and DRAM on the order of 100 ns. Measure on your own machine rather than trusting a table.',
     ],
     experiments: [
-      'Example 1: Byte 10 and byte 50 are both in line 0 (10 ÷ 64 = 0 and 50 ÷ 64 = 0). Reading byte 10 first is a miss that fetches bytes 0–63; reading byte 50 next finds it already cached.',
+      'Example 1: Byte 10 and byte 50 are both in line 0 (10 ÷ 64 = 0 and 50 ÷ 64 = 0). Reading byte 10 first is a miss that fetches bytes 0–63. Reading byte 50 next finds it already cached.',
       'Example 2: Byte 63 is in line 0 and byte 64 is in line 1. They are neighbours in memory, but a value that covers both (bytes 60–67, say) needs two lines to be fetched.',
-      'Example 3: 16 four-byte numbers stored one after another take exactly 64 bytes. If they start at a multiple of 64, they fill one line: reading all 16 costs one miss and 15 hits.',
+      'Example 3: 16 four-byte numbers stored one after another take exactly 64 bytes. If they start at a multiple of 64 they fill one line, and reading all 16 costs one miss and 15 hits.',
       'In the lab, with "sequential ints" and 16-byte lines, there are 4 misses for 16 accesses. With 32-byte lines, how many? Why?',
     ],
     debug: {
@@ -56,12 +57,12 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm2-cache.2', title: 'Hit or miss',
-    summary: 'An address is split into tag, index and offset to find its line; a hit is fast, and misses are compulsory, capacity or conflict misses.',
+    summary: 'An address splits into tag, index and offset to find its line. A hit is fast; a miss is compulsory, capacity or conflict.',
     prerequisites: ['m2-cache.1'],
     intro: [
-      'A **hit** means the line is already in the cache: fast. A **miss** means it must be fetched from the next level: slow. Misses come in three kinds. **Compulsory**: the first time a line is touched. **Capacity**: the program uses more data than the cache can hold. **Conflict**: several lines compete for the same place even though the cache is not full.',
-      'Where can a line be stored? The cache is divided into **sets**. An address is split into three fields: the **offset** (low bits, the byte inside the line, as in the previous part), the **index** (the next bits, which choose the set) and the **tag** (the remaining high bits, stored next to the line to remember which block of memory it holds). A lookup goes to the set chosen by the index and compares the tag.',
-      'Each set has one or more slots, called **ways**. A **direct-mapped** cache has one way per set, so two lines with the same index cannot be cached together. An **N-way set-associative** cache has N ways per set. When a set is full, one line is **evicted** (thrown out), usually the least recently used one (**LRU**).',
+      'A **hit** means the line is already in the cache: fast. A **miss** means it must come from the next level: slow. Misses come in three kinds. **Compulsory**: the first touch of a line. **Capacity**: the program uses more data than the cache holds. **Conflict**: several lines compete for the same place even though the cache is not full.',
+      'Where can a line go? The cache is divided into **sets**. An address splits into three fields. **Offset** = low bits, the byte inside the line. **Index** = the next bits, which choose the **set**. **Tag** = the remaining high bits, stored next to the line to remember which block of memory it holds. A lookup goes to the set chosen by the index and compares the tag.',
+      'Each set has one or more slots; each slot is a **way**. A **direct-mapped** cache has one way per set, so two lines with the same index cannot be cached together. An **N-way set-associative** cache has N ways per set. When a set is full, one line must go: that is **eviction**, usually of the least recently used line (**LRU**).',
     ],
     terms: [
       { term: 'Hit / miss', meaning: 'The line is / is not in the cache.' },
@@ -77,14 +78,15 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and compare the two output lines. It models a tiny direct-mapped cache (4 lines of 16 bytes) and feeds it the addresses of an 8×8 grid of numbers stored row by row. Reading row by row uses all four numbers of each fetched line, so 3 of every 4 accesses hit. Reading column by column jumps 32 bytes each time, and every access evicts a line that is needed again later: no hits at all.',
     },
     internals: [
-      'The lookup: take the index bits, go to that set, and compare the stored tag of each valid way with the address\'s tag. A match is a hit and the offset picks the byte. No match is a miss: the line is fetched, placed in a free way or in the way chosen by the replacement policy, and its tag is recorded.',
-      'Example split: a cache with 64-byte lines and 64 sets uses 6 offset bits (bits 5–0) and 6 index bits (bits 11–6); all higher bits are the tag. Its size per way is 64 × 64 = 4 KiB. L1 data caches of this shape (with 8 or more ways) are common, but sizes and associativity differ between CPUs.',
-      'Hardware **prefetchers** watch the access pattern and fetch lines before they are asked for. Walking memory in order, or with a constant step, is prefetched well; jumping around at random is not. Arranging data so that it is used in the order it is stored is one of the biggest speed-ups available to a programmer.',
+      '**Index.** Take the index bits and go to that set. Example split: a cache with 64-byte lines and 64 sets uses 6 offset bits (bits 5–0) and 6 index bits (bits 11–6); all higher bits are the tag. Its size per way is 64 × 64 = 4 KiB. L1 data caches of this shape (with 8 or more ways) are common, but sizes and associativity differ between CPUs.',
+      '**Compare.** Compare the stored tag of each valid way with the address\'s tag. A match is a hit, and the offset picks the byte.',
+      '**Fill.** No match is a miss: the line is fetched, placed in a free way or in the way chosen by the replacement policy, and its tag is recorded.',
+      '**Prefetch.** Hardware **prefetchers** watch the access pattern and fetch lines before they are asked for. Walking memory in order, or with a constant step, is prefetched well; jumping around at random is not. Using data in the order it is stored is one of the biggest speed-ups available to a programmer.',
     ],
     experiments: [
       'Example 1: Direct-mapped, 4 sets of 16-byte lines (64 bytes). Address 0 has index (0 ÷ 16) mod 4 = 0 and tag 0; address 64 has index (64 ÷ 16) mod 4 = 0 and tag 1. Same set, different tags: reading 0, 64, 0, 64 misses every time, each access evicting the other line (conflict misses).',
-      'Example 2: The same two addresses in a 2-way cache with the same total size (2 sets × 2 ways × 16 bytes): both have index 0 and now fit side by side in its two ways. Reading 0, 64, 0, 64 gives 2 compulsory misses, then 2 hits.',
-      'Example 3: A program walks through 1 MiB of data twice, and the cache holds 32 KiB. On the second pass the start of the data was evicted long ago: those are capacity misses. More ways would not help; the data simply does not fit.',
+      'Example 2: The same two addresses in a 2-way cache of the same total size (2 sets × 2 ways × 16 bytes). Both have index 0 and now fit side by side in its two ways. Reading 0, 64, 0, 64 gives 2 compulsory misses, then 2 hits.',
+      'Example 3: A program walks through 1 MiB of data twice, and the cache holds 32 KiB. On the second pass the start of the data was evicted long ago: capacity misses. More ways would not help; the data simply does not fit.',
       'In the lab, run "matrix column" with ways = 1, then ways = 2. Which misses disappear, and what kind were they?',
     ],
     debug: {

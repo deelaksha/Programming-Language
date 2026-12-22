@@ -9,13 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m2CpuParts: Lesson[] = [
   L({
     id: 'm2-cpu.1', title: 'CPU overview',
-    summary: 'A CPU repeatedly fetches an instruction from memory and carries it out, using an ALU, a control unit and a few special registers.',
+    summary: 'A CPU does one thing in a loop: fetch the next instruction from memory and carry it out. An ALU, a control unit and a few special registers do the work.',
     prerequisites: ['m2-adders', 'm2-muxdec', 'm2-latches'],
     intro: [
-      'A **CPU** (central processing unit, the processor) is a machine that does one thing over and over: read the next **instruction** from memory, then carry it out. Instructions are just numbers stored as bytes. A program is a long list of them.',
-      'It is built from the circuits of the earlier lessons. The **ALU** (arithmetic logic unit) does the calculating: adders and gates with a mux choosing which result to use. **Registers** (rows of flip-flops) hold the values being worked on. The **control unit** reads each instruction and sets every mux select line and enable so the data flows the right way.',
-      'Two registers have special jobs. The **program counter** (PC) holds the address of the next instruction, so the CPU knows where to fetch. The **stack pointer** (SP) holds the address of the top of the **stack**, a memory area used to remember where to return to and to keep temporary values. The next four parts look at each block in turn.',
-      'The lab runs three real instructions from an x86-64 processor (the kind in most PCs and servers). Each comes from a line of a C program, shown beside it only as a label: you do not need to read the C.',
+      'A **CPU** (central processing unit, the processor) does one thing over and over: **read the next instruction from memory, then carry it out**. An **instruction** is just a number stored as bytes. A program is a long list of them.',
+      'It is built from the circuits of the earlier lessons. The **ALU** (arithmetic logic unit) calculates: adders and gates, with a mux choosing which result to use. **Registers** (rows of flip-flops) hold the values being worked on. The **control unit** reads each instruction and sets every mux select line and enable so the data flows the right way.',
+      'Two registers have special jobs. The **program counter** (PC) holds the address of the next instruction, so the CPU knows where to fetch. The **stack pointer** (SP) holds the address of the top of the **stack**, a memory area that remembers where to return to and keeps temporary values. The next four parts look at each block in turn.',
+      'The lab runs three real instructions from an **x86-64** processor (the kind in most PCs and servers). Each comes from a line of a C program, shown beside it only as a label: you do not need to read the C.',
     ],
     terms: [
       { term: 'CPU', meaning: 'The processor: fetches instructions from memory and executes them.' },
@@ -28,12 +28,12 @@ export const m2CpuParts: Lesson[] = [
     ],
     lab: { id: 'cpu', caption: 'Press Next and watch which block lights up at each step: fetch (memory → control unit), decode (control unit), execute (ALU), write back (registers or memory), next (RIP, the x86-64 program counter, moves on).' },
     internals: [
-      'The **data path** is everything values flow through: registers, the ALU, buses and muxes. The **control** is the logic that decides, cycle by cycle, which way they flow. Every instruction is the same pattern: the control unit sets the data path up, one clock edge later the results are in registers.',
-      'The ALU never reads memory itself. Other machinery moves data between memory and registers, and the ALU works on what it is given. In the lab the add instruction reads n from memory, the ALU adds 5, and the result is written back.',
-      'Details (optional): the lab’s steps are a teaching model. Real x86-64 cores split instructions into smaller internal operations and overlap and reorder many instructions at once, but the visible result in registers and memory is the same as running them one by one.',
+      '**Set up.** The **data path** is everything values flow through: registers, the ALU, buses and muxes. The **control** decides, cycle by cycle, which way they flow. Every instruction follows one pattern: the control unit sets up the data path, and one clock edge later the results are in registers.',
+      '**Compute.** The ALU never reads memory itself. Other machinery moves data between memory and registers, and the ALU works on what it is given. In the lab the add instruction reads n from memory, the ALU adds 5, and the result is written back.',
+      '**Real cores (optional).** The lab’s steps are a teaching model. Real x86-64 cores split instructions into smaller internal operations and overlap and reorder many instructions at once. The visible result in registers and memory is the same as running them one by one.',
     ],
     experiments: [
-      'Example 1: the lab’s second instruction is the 4 bytes 83 45 fc 05. To the CPU these bytes are the instruction; the text add DWORD PTR [rbp-0x4], 0x5 is only a human-readable spelling of them.',
+      'Example 1: the lab’s second instruction is the 4 bytes 83 45 fc 05. To the CPU these bytes are the instruction. The text add DWORD PTR [rbp-0x4], 0x5 is only a human-readable spelling of them.',
       'Example 2: for that add, the control unit decodes the bytes, the memory value 13 is read, the ALU computes 13 + 5 = 18, and 18 is written back to the same place in memory. Four blocks, one instruction.',
       'Example 3: after each instruction RIP grows by that instruction’s length: 7 bytes, then 4, then 3. The CPU always knows where the next instruction starts.',
       'In the lab, count the steps for each instruction. Why does the first one have fewer steps than the second?',
@@ -54,12 +54,12 @@ export const m2CpuParts: Lesson[] = [
 
   L({
     id: 'm2-cpu.2', title: 'Arithmetic unit',
-    summary: 'The ALU computes arithmetic and logic results, picks one with a mux chosen by an operation code, and reports facts about the result in flags.',
+    summary: 'The ALU computes every arithmetic and logic result at once, keeps the one the operation code asks for, and reports facts about it in flags.',
     prerequisites: ['m2-cpu.1'],
     intro: [
-      'The **ALU** (arithmetic logic unit) is the part of the CPU that calculates. It takes two input values (**operands**) and an **operation code** that says what to do: add, subtract, AND, OR, XOR, shift or compare.',
-      'You can build it from what you already know. An adder computes the sum, a row of AND gates computes the bitwise AND, and so on, all at the same time. A **mux** on the output, whose select lines are the operation code, passes on the one result that was asked for.',
-      'Besides the result, the ALU produces **flags**: single bits that describe the result. The **zero flag** (ZF) is 1 when the result is 0. Others record whether the result is negative and whether it overflowed. The CPU uses flags to make decisions; the registers lesson covers all four main flags.',
+      'The **ALU** (arithmetic logic unit) is the part of the CPU that calculates. It takes two input values, each an **operand**, and an **operation code** that says what to do: add, subtract, AND, OR, XOR, shift or compare.',
+      'You can build it from what you already know. An adder computes the sum, a row of AND gates the bitwise AND, and so on, all at the same time. **Every unit computes; the output mux keeps one.** Its select lines are the operation code.',
+      'Besides the result, the ALU produces flags. Each **flag** is a single bit that describes the result. The **zero flag** (ZF) is 1 when the result is 0. Others record whether the result is negative and whether it overflowed. The CPU uses flags to make decisions; the registers lesson covers all four main flags.',
     ],
     terms: [
       { term: 'ALU', meaning: 'Arithmetic logic unit: computes arithmetic and bitwise results and sets flags.' },
@@ -74,12 +74,12 @@ export const m2CpuParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models an 8-bit ALU. All four results are computed, then the operation number picks one, just like a mux. Look at the line SUB 6, 6: the result is 0, so ZF = 1. Every other line has ZF = 0.',
     },
     internals: [
-      'Subtraction reuses the adder: a − b is computed as a + (NOT b) + 1, the two’s complement trick from Module 1. So one adder, a row of NOT gates and a carry-in of 1 give both ADD and SUB.',
-      'A **compare** is a subtraction whose result is thrown away: only the flags are kept. If a − b sets ZF = 1, the two values were equal.',
-      'Details (optional): on x86-64, arithmetic and logic instructions (add, sub, and, or, xor, cmp) set the flags; mov does not change them. AND, OR and XOR always clear the carry and overflow flags.',
+      '**Subtract.** Subtraction reuses the adder: a − b is computed as a + (NOT b) + 1, the two’s complement trick from Module 1. One adder, a row of NOT gates and a carry-in of 1 give both ADD and SUB.',
+      '**Compare.** A **compare** is a subtraction whose result is thrown away: only the flags are kept. If a − b sets ZF = 1, the two values were equal.',
+      '**Flags on x86-64 (optional).** Arithmetic and logic instructions (add, sub, and, or, xor, cmp) set the flags; mov does not change them. AND, OR and XOR always clear the carry and overflow flags.',
     ],
     experiments: [
-      'Example 1: operation ADD, operands 13 and 5. The adder produces 18, the output mux selects the adder’s result, and ZF = 0 because 18 is not 0. This is the add step in the lab.',
+      'Example 1: operation ADD, operands 13 and 5. The adder produces 18, the output mux selects it, and ZF = 0 because 18 is not 0. This is the add step in the lab.',
       'Example 2: operation AND, operands 12 (1100) and 10 (1010). Each bit is ANDed: 1000 = 8. The adder also computed 22 at the same moment, but the mux ignores it.',
       'Example 3: operation SUB, operands 6 and 6. The result is 0, so ZF = 1. A compare of 6 with 6 does the same subtraction and keeps only ZF = 1: “equal”.',
       'In the lab, find the one instruction where the ALU does arithmetic on n. Which phase is it?',
@@ -100,12 +100,13 @@ export const m2CpuParts: Lesson[] = [
 
   L({
     id: 'm2-cpu.3', title: 'Control unit',
-    summary: 'The control unit decodes each instruction’s bytes and turns them into control signals: mux selects, the ALU operation and which register or memory location to write.',
+    summary: 'The control unit decodes each instruction’s bytes into control signals: mux selects, the ALU operation, and which register or memory location to write.',
     prerequisites: ['m2-cpu.2'],
     intro: [
-      'The ALU can do many operations, and muxes can route values many ways. Something has to decide, for each instruction, which way. That is the **control unit**.',
-      'It first **decodes** the instruction: works out from its bytes what kind of instruction it is and what its operands are. The part of an instruction that names the operation is the **opcode**. On x86-64 the lab’s add instruction starts with the opcode byte 83.',
-      'Then it produces **control signals**: the select lines of every mux, the ALU operation code, and the write enables that say which register or memory location receives the result. The data path does the work; the control unit drives it.',
+      'The ALU can do many operations, and muxes can route values many ways. Something has to decide which, for each instruction. That is the **control unit**: the conductor of the CPU.',
+      'First it **decodes** the instruction: from its bytes it works out what kind of instruction it is and what its operands are. The part that names the operation is the **opcode**. On x86-64 the lab’s add instruction starts with the opcode byte 83.',
+      'Then it produces **control signals**: the select lines of every mux, the ALU operation code, and the write enables that say which register or memory location receives the result. **The data path does the work; the control unit drives it.**',
+      'Some CPUs carry out complex instructions with **microcode**: a small internal program that runs the instruction step by step.',
     ],
     terms: [
       { term: 'Decode', meaning: 'Work out from an instruction’s bytes what operation it is and which operands it uses.' },
@@ -116,13 +117,13 @@ export const m2CpuParts: Lesson[] = [
     ],
     lab: { id: 'cpu', caption: 'Stop at each Decode step. Read the note: from the opcode byte (c7, 83 or 8b) and the bytes after it, the control unit works out the operation, the operand size and where the operands are.' },
     internals: [
-      'Decoding uses decoders in the literal sense: bit fields of the instruction are decoded into one-hot signals. For example, a 4-bit register number decodes to 16 lines, exactly one of which enables the register to be written.',
-      'In the lab, the bytes after the opcode matter too. In 83 45 fc 05, the byte 45 (called ModRM) says the operand is in memory at RBP plus a small offset and selects ADD among several operations that share opcode 83; fc is the offset −4; 05 is the constant 5.',
-      'Details (optional): early CPUs implemented control as a hard-wired state machine or as **microcode**. Modern x86-64 cores decode most instructions with hard-wired logic into internal micro-operations and use microcode only for complex instructions.',
+      '**Decode fields.** Decoding uses decoders in the literal sense: bit fields of the instruction become one-hot signals. A 4-bit register number decodes to 16 lines, exactly one of which enables that register to be written.',
+      '**Read operands.** The bytes after the opcode matter too. In 83 45 fc 05, the byte 45 (called ModRM) says the operand is in memory at RBP plus a small offset, and selects ADD among several operations that share opcode 83. fc is the offset −4; 05 is the constant 5.',
+      '**Hard-wired or microcode (optional).** Early CPUs implemented control as a hard-wired state machine or as **microcode**. Modern x86-64 cores decode most instructions with hard-wired logic into internal micro-operations and use microcode only for complex instructions.',
     ],
     experiments: [
-      'Example 1: opcode c7 with ModRM 45 means “store a 32-bit constant to memory at RBP plus an offset”. The control unit sets up an address calculation and a memory write; the ALU does no arithmetic on data.',
-      'Example 2: opcode 83 with ModRM 45 means “operate on a 32-bit memory value with an 8-bit constant”, and ModRM selects ADD. The control unit tells the ALU “add”, enables a memory read and then a memory write.',
+      'Example 1: opcode c7 with ModRM 45 means “store a 32-bit constant to memory at RBP plus an offset”. The control unit sets up an address calculation and a memory write. The ALU does no arithmetic on data.',
+      'Example 2: opcode 83 with ModRM 45 means “operate on a 32-bit memory value with an 8-bit constant”, and ModRM selects ADD. The control unit tells the ALU “add”, then enables a memory read and a memory write.',
       'Example 3: opcode 8b with ModRM 45 means “load a 32-bit value from memory into EAX”. Here the write enable goes to a register, not to memory.',
       'In the lab, which of the three instructions makes the control unit enable a register write instead of a memory write?',
     ],
@@ -142,12 +143,12 @@ export const m2CpuParts: Lesson[] = [
 
   L({
     id: 'm2-cpu.4', title: 'Program counter',
-    summary: 'The program counter holds the address of the next instruction; it normally moves past each instruction, and a jump writes a new address into it.',
+    summary: 'The program counter holds the address of the next instruction. It normally steps past each instruction; a jump writes a new address into it.',
     prerequisites: ['m2-cpu.3'],
     intro: [
-      'The CPU needs to know where in memory the next instruction is. The **program counter** (PC) is a register that holds that address. On x86-64 it is called **RIP** (instruction pointer).',
-      'Normally, after fetching an instruction the PC moves past it, so it points at the instruction that follows. x86-64 instructions have different lengths (1 to 15 bytes), so RIP grows by the length of each instruction: 7, then 4, then 3 in the lab.',
-      'A **jump** instruction changes the order: it writes a new address into the PC, so the next fetch happens somewhere else. Loops and decisions in every program are built from jumps.',
+      'The CPU must know where in memory the next instruction is. The **program counter** (PC) is a register that holds that **address**: a bookmark in the program. On x86-64 it is called **RIP** (instruction pointer).',
+      'After each fetch the PC moves past the instruction, so it points at the one that follows. x86-64 instructions vary in length (1 to 15 bytes), so **RIP grows by the length of each instruction**: 7, then 4, then 3 in the lab.',
+      'A **jump** changes the order: it writes a new address into the PC, so the next fetch happens somewhere else. Every loop and decision in a program is built from jumps.',
     ],
     terms: [
       { term: 'Program counter (PC)', meaning: 'Register holding the address of the next instruction to fetch.' },
@@ -161,9 +162,9 @@ export const m2CpuParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models a toy machine whose instructions are each 2 numbers long, so pc normally grows by 2. Watch the PC column: 0, 2, then 6. The JUMP at 2 wrote 6 into the PC, so the ADD 100 at address 4 never runs and ACC ends at 5 + 10 = 15.',
     },
     internals: [
-      'In hardware, the PC is a register with a mux in front of it. One mux input is PC + instruction length (from a small adder); the other is a jump target. The control unit sets the mux select: “next in line” for ordinary instructions, “target” for a taken jump.',
-      'A **conditional jump** chooses between the two using a flag: for example “jump if ZF = 1”. That is how a comparison followed by a jump makes a decision.',
-      'Details (optional): on x86-64, RIP is not one of the 16 general-purpose registers and cannot be written with an ordinary mov; only control-transfer instructions (jumps, calls, returns, system calls) and interrupts load a new address into it. Instructions can read it indirectly through RIP-relative addressing, which is how code finds nearby data.',
+      '**Next in line.** In hardware the PC is a register with a mux in front of it. One mux input is PC + instruction length (from a small adder); the other is a jump target. The control unit sets the select: “next in line” for ordinary instructions, “target” for a taken jump.',
+      '**Decide.** A **conditional jump** picks between the two using a flag, for example “jump if ZF = 1”. That is how a comparison followed by a jump makes a decision.',
+      '**Protected (optional).** On x86-64, RIP is not one of the 16 general-purpose registers and cannot be written with an ordinary mov. Only control-transfer instructions (jumps, calls, returns, system calls) and interrupts load a new address into it. Instructions can read it indirectly through RIP-relative addressing, which is how code finds nearby data.',
     ],
     experiments: [
       'Example 1: RIP = 0x1155 and the instruction there is 7 bytes long. After it, RIP = 0x1155 + 7 = 0x115c.',
@@ -187,12 +188,12 @@ export const m2CpuParts: Lesson[] = [
 
   L({
     id: 'm2-cpu.5', title: 'Stack pointer',
-    summary: 'The stack pointer holds the address of the top of the stack; push moves it down and stores, pop loads and moves it up, and call and return use it to remember where to come back to.',
+    summary: 'The stack pointer holds the address of the top of the stack. push moves it down and stores; pop loads and moves it up; call and ret use it to remember where to come back to.',
     prerequisites: ['m2-cpu.4'],
     intro: [
-      'The **stack** is a region of memory used last-in, first-out: the last value put on it is the first taken off, like a stack of plates. The **stack pointer** (SP; **RSP** on x86-64) is the register that holds the address of the current top.',
-      'On x86-64 the stack grows towards **lower** addresses. A **push** subtracts 8 from RSP and then stores an 8-byte value at the new RSP. A **pop** loads the value at RSP and then adds 8. The two are exact mirror images.',
-      'The most important use: a **call** jumps to a piece of code elsewhere (a subroutine) but first pushes the **return address**, the address of the instruction after the call. When the subroutine ends, **ret** pops that address back into RIP, and execution continues where it left off.',
+      'The **stack** is a memory region used last-in, first-out, like a stack of plates: the last value put on is the first taken off. The **stack pointer** (SP; **RSP** on x86-64) holds the address of the current top.',
+      'On x86-64 **the stack grows towards lower addresses**. A **push** subtracts 8 from RSP, then stores an 8-byte value at the new RSP. A **pop** loads the value at RSP, then adds 8. The two are exact mirror images.',
+      'Its most important use: a **call** jumps to code elsewhere (a subroutine), but first pushes the **return address**, the address of the instruction after the call. When the subroutine ends, **ret** pops that address back into RIP, and execution continues where it left off.',
     ],
     terms: [
       { term: 'Stack', meaning: 'Last-in first-out memory region for return addresses, saved registers and temporary values.' },
@@ -207,9 +208,10 @@ export const m2CpuParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models a 4-slot stack that grows down, with sp counting slots instead of bytes. sp goes 4 → 3 → 2 on the pushes and back 2 → 3 → 4 on the pops, and the values come off in reverse order: 42 first, then 7.',
     },
     internals: [
-      'call on x86-64 does two things: RSP −= 8, store the address of the next instruction at [RSP]; then write the target into RIP. ret does the reverse: load [RSP] into RIP, then RSP += 8. Because each call pushes its own return address, calls can nest: the most recent one is always on top.',
-      'A subroutine also uses the stack for its own temporary values and for registers it must save, so each call gets a **stack frame** below the caller’s. In the lab, n lives in such a frame, at RBP − 4.',
-      'Details (optional): RSP is one of the 16 general-purpose registers, but it is reserved for the stack by convention and by push, pop, call and ret. Because return addresses sit in memory next to other data, a program that writes past the end of its data on the stack can overwrite a return address; that is the classic stack buffer overflow.',
+      '**Call.** call on x86-64 does RSP −= 8, stores the address of the next instruction at [RSP], then writes the target into RIP.',
+      '**Return.** ret does the reverse: load [RSP] into RIP, then RSP += 8. Each call pushes its own return address, so calls can nest: the most recent one is always on top.',
+      '**Frame.** A subroutine also uses the stack for its own temporary values and for registers it must save, so each call gets a **stack frame** below the caller’s. In the lab, n lives in such a frame, at RBP − 4.',
+      '**Risk (optional).** RSP is one of the 16 general-purpose registers, but it is reserved for the stack by convention and by push, pop, call and ret. Return addresses sit in memory next to other data, so a program that writes past the end of its data on the stack can overwrite one. That is the classic stack buffer overflow.',
     ],
     experiments: [
       'Example 1: RSP = 0x7ffe0000. A push makes RSP = 0x7ffdfff8 and stores the 8-byte value there. A pop reads it back and makes RSP = 0x7ffe0000 again.',

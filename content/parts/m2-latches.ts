@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m2LatchesParts: Lesson[] = [
   L({
     id: 'm2-latches.1', title: 'Latch',
-    summary: 'Feedback lets two gates hold one bit: the SR latch, and the D latch that follows its input while enabled and holds it when not.',
+    summary: 'Feedback lets two gates hold one bit. The SR latch stores it; the D latch follows its input while enabled and holds it when not.',
     prerequisites: ['m2-muxdec'],
     intro: [
-      'Every circuit so far is **combinational**: its output depends only on its inputs right now. Take the inputs away and the answer is gone. A computer also needs **memory**: circuits whose output depends on what happened before. Those are **sequential** circuits.',
-      'The trick is **feedback**: connect a gate’s output back to an input. Two NOR gates, each feeding its output into the other, form an **SR latch** (set/reset). Make S = 1 for a moment and the output Q becomes 1; when S goes back to 0, Q stays 1, because each gate keeps the other in place. Make R = 1 and Q becomes 0 and stays there. The loop stores one bit.',
-      'A **D latch** is easier to use. It has a data input **D** and an enable input (often the **clock**, a signal that switches steadily between 0 and 1). While the enable is 1 the latch is **transparent**: Q simply follows D. When the enable goes to 0, Q freezes at the last value of D.',
+      'Every circuit so far is **combinational logic**: its output depends only on its inputs right now. Take the inputs away and the answer is gone. A computer also needs **memory**: circuits whose output depends on what happened before. That is **sequential logic**.',
+      'The trick is **feedback**: wire a gate’s output back to an input. Two NOR gates, each feeding the other, form an **SR latch** (set/reset). Pulse S = 1 and the output Q becomes 1. When S drops back to 0, Q stays 1, because each gate holds the other in place. Pulse R = 1 and Q becomes 0 and stays there. **The loop stores one bit.**',
+      'A **D latch** is easier to use. It has a data input **D** and an enable input, often the **clock**: a signal that switches steadily between 0 and 1. While the enable is 1 the latch is **transparent**, like an open window: Q follows D. When the enable drops to 0, Q freezes at the last value of D.',
     ],
     terms: [
       { term: 'Combinational logic', meaning: 'Output depends only on the current inputs (gates, adders, muxes).' },
@@ -30,12 +30,12 @@ export const m2LatchesParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models the two NOR gates of an SR latch and recomputes them a few times so the feedback loop settles. Watch the second and fourth lines: S = R = 0 in both, yet Q is 1 the first time and 0 the second. The latch remembers which input was pulsed last.',
     },
     internals: [
-      'SR latch with NOR gates: S = 1, R = 0 sets Q = 1; S = 0, R = 1 resets Q = 0; S = R = 0 holds the stored bit. S = R = 1 forces both outputs to 0, and if both inputs then drop to 0 at the same time the latch may end up in either state, so that combination is avoided.',
-      'A D latch is an SR latch with two AND gates in front: S = D · EN and R = D̄ · EN. With EN = 0 both are 0 (hold). With EN = 1, D = 1 sets and D = 0 resets. S and R can never both be 1, so the problem combination cannot happen.',
-      'The weakness of the D latch: while it is transparent, every glitch (a brief, unwanted change) on D passes straight through to Q and on to whatever Q drives.',
+      '**SR latch.** With NOR gates: S = 1, R = 0 sets Q = 1; S = 0, R = 1 resets Q = 0; S = R = 0 holds the stored bit. S = R = 1 forces both outputs to 0, and if both inputs then drop to 0 at the same time the latch may land in either state. That combination is avoided.',
+      '**D latch.** It is an SR latch with two AND gates in front: S = D · EN and R = D̄ · EN. With EN = 0 both are 0 (hold). With EN = 1, D = 1 sets and D = 0 resets. S and R can never both be 1, so the problem combination cannot happen.',
+      '**Weakness.** While it is transparent, every glitch (a brief, unwanted change) on D passes straight through to Q and on to whatever Q drives.',
     ],
     experiments: [
-      'Example 1: SR latch with Q = 0. Pulse S = 1 (R = 0), then return S to 0. Q becomes 1 and stays 1, because the feedback loop now holds 1.',
+      'Example 1: SR latch with Q = 0. Pulse S = 1 (R = 0), then return S to 0. Q becomes 1 and stays 1: the feedback loop now holds 1.',
       'Example 2: D latch with EN = 1 while D goes 0 → 1 → 0. Q follows: 0 → 1 → 0. The latch is transparent.',
       'Example 3: D latch with EN = 0 while D goes 0 → 1 → 0. Q does not move: it keeps whatever it held when EN fell to 0.',
       'In the lab, find a time slot where CLK is HIGH and D changes. What does the latch row do in the same slot?',
@@ -56,12 +56,12 @@ export const m2LatchesParts: Lesson[] = [
 
   L({
     id: 'm2-latches.2', title: 'Flip-flop',
-    summary: 'A D flip-flop copies D to Q only at the rising edge of the clock and ignores D the rest of the time.',
+    summary: 'A D flip-flop copies D to Q only at the rising edge of the clock. The rest of the time it ignores D.',
     prerequisites: ['m2-latches.1'],
     intro: [
-      'The D latch lets glitches through while it is transparent. A **D flip-flop** fixes that: it copies D to Q only at one instant, the moment the clock **rises** from 0 to 1, called the **rising edge**. The rest of the time it ignores D completely.',
-      'Reacting to the moment a signal changes, rather than to its level, is called **edge-triggered**. A latch is **level-sensitive**: it reacts the whole time its enable is 1.',
-      'Inside, a D flip-flop is two D latches in a row, called **master** and **slave**. The master is transparent while the clock is 0; the slave while it is 1. They are never transparent at the same time, so a value can only pass from D to Q at the instant the clock rises.',
+      'The D latch lets glitches through while it is transparent. A **D flip-flop** fixes that. It is a camera shutter: it copies D to Q at one instant only, when the clock goes from 0 to 1. That instant is the **rising edge**. The rest of the time D is ignored.',
+      'Reacting to the moment a signal changes is **edge-triggered**. A latch is **level-sensitive**: it reacts the whole time its enable is 1. **Latch: follows while enabled. Flip-flop: captures at the edge.**',
+      'Inside, a D flip-flop is two D latches in a row: **master** and **slave** (a **master-slave** pair). The master is transparent while the clock is 0, the slave while it is 1. They are never transparent together, so a value can only pass from D to Q at the instant the clock rises.',
     ],
     terms: [
       { term: 'D flip-flop', meaning: 'Copies D to Q only on a clock edge (usually the rising edge).' },
@@ -76,13 +76,14 @@ export const m2LatchesParts: Lesson[] = [
       note: 'You do not need to read the C yet: it samples a clock at 8 moments. The latch copies D at every moment the clock is 1; the flip-flop copies D only when the clock has just gone from 0 to 1 (t = 1 and t = 5). Compare t = 2 and t = 6: D changes, the latch follows, the flip-flop does not.',
     },
     internals: [
-      'Master-slave operation: while CLK = 0 the master is transparent and tracks D, and the slave holds Q. At the rising edge the master closes, keeping the value D had at that instant, and the slave opens and passes it to Q. While CLK = 1 the master is closed, so changes on D cannot reach Q.',
-      'D must be steady for a short time before and after the edge (the setup and hold times) for the flip-flop to capture it reliably. The next lesson, on clock signals, is about these timing rules.',
-      'Details (optional): flip-flops are larger than latches, typically around 20 transistors in CMOS, but their edge behaviour makes timing much easier to reason about, so almost all registers in a processor are built from them.',
+      '**CLK = 0.** The master is transparent and tracks D; the slave holds Q.',
+      '**Rising edge.** The master closes, keeping the value D had at that instant. The slave opens and passes it to Q.',
+      '**CLK = 1.** The master is closed, so changes on D cannot reach Q. D must be steady for a short time before and after the edge (the setup and hold times) for a reliable capture. The next lesson, on clock signals, covers these timing rules.',
+      '**Cost (optional).** Flip-flops are larger than latches, typically around 20 transistors in CMOS. Their edge behaviour makes timing much easier to reason about, so almost all registers in a processor are built from them.',
     ],
     experiments: [
       'Example 1: D = 1 just before a rising edge, then D falls to 0 shortly after it. The flip-flop captured 1 at the edge, so Q stays 1 until the next rising edge.',
-      'Example 2: CLK stays at 1 for a long time while D wiggles 0 → 1 → 0 → 1. A latch output wiggles with it; a flip-flop output does not change at all, because there is no rising edge.',
+      'Example 2: CLK stays at 1 for a long time while D wiggles 0 → 1 → 0 → 1. A latch output wiggles with it. A flip-flop output does not change at all: there is no rising edge.',
       'Example 3: three rising edges with D = 1, 1, 0 at those instants. The flip-flop output after each edge is 1, 1, 0, whatever D did between the edges.',
       'In the lab, use the slot buttons to draw a D pattern for which the flip-flop output never changes but the latch output does.',
     ],
@@ -102,12 +103,13 @@ export const m2LatchesParts: Lesson[] = [
 
   L({
     id: 'm2-latches.3', title: 'Register',
-    summary: 'A register is a row of flip-flops sharing one clock, so a whole multi-bit value is captured at the same rising edge.',
+    summary: 'A register is a row of flip-flops on one clock. The whole multi-bit value is captured at the same rising edge.',
     prerequisites: ['m2-latches.2'],
     intro: [
-      'One flip-flop stores one bit. Put several side by side, connect them all to the same clock, and you have a **register**: a storage place for a multi-bit value. At each rising edge every flip-flop captures its own D input at the same instant, so the whole value is loaded at once.',
-      'A 64-bit register is 64 flip-flops sharing a clock. The registers inside a processor, the ones later lessons give names such as RAX and RIP, are at the circuit level exactly this: banks of flip-flops.',
-      'Usually a register should keep its value on most clock cycles and load a new one only sometimes. A **write enable** (WE) input does this: when WE = 1 the register loads at the next edge; when WE = 0 it keeps its old value, even though the clock keeps ticking.',
+      'One flip-flop stores one bit. Put several side by side on the same clock and you have a **register**: a storage slot for a multi-bit value. At each rising edge every flip-flop captures its own D at the same instant, so the whole value loads at once.',
+      'A 64-bit register is 64 flip-flops sharing a clock. The processor registers that later lessons name, such as RAX and RIP, are exactly this at the circuit level: banks of flip-flops.',
+      'A register usually keeps its value and loads a new one only sometimes. A **write enable** (WE) input decides: **WE = 1 loads at the next edge; WE = 0 keeps the old value**, even though the clock keeps ticking.',
+      'Many registers together, with a decoder to pick the one to write and muxes to pick the ones to read, form a **register file**. At power-on a **reset** signal forces them to known values.',
     ],
     terms: [
       { term: 'Register', meaning: 'A group of flip-flops sharing a clock, storing a multi-bit value.' },
@@ -121,14 +123,14 @@ export const m2LatchesParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models a 4-bit register at three rising edges, printing the bits top bit first. At edge 1 all four bits load 1101 together. At edge 2 WE = 0, so Q stays 1101 although D is 0110. At edge 3 WE = 1 again and Q becomes 1111.',
     },
     internals: [
-      'Write enable is a 2-to-1 mux in front of each flip-flop: with WE = 1 it passes the new D; with WE = 0 it feeds the flip-flop’s own Q back in, so each edge re-captures the old value.',
-      'A **register file** combines the earlier lessons: a decoder turns the number of the register to write into a one-hot set of write enables, and a wide mux per read port selects which register’s bits come out.',
-      'When power is first applied, flip-flops start in an unknown state. That is why hardware has a **reset** signal that forces important registers to known values before anything runs.',
-      'Details (optional): flip-flops are fast but large, so they are used for registers. Large memories use denser cells: SRAM (typically 6 transistors per bit) and DRAM (1 transistor and 1 capacitor), covered later in this module.',
+      '**Write enable.** WE is a 2-to-1 mux in front of each flip-flop. WE = 1 passes the new D; WE = 0 feeds the flip-flop’s own Q back in, so each edge re-captures the old value.',
+      '**Register file.** It combines the earlier lessons: a decoder turns the number of the register to write into a one-hot set of write enables, and a wide mux per read port selects which register’s bits come out.',
+      '**Power-on.** Flip-flops start in an unknown state. That is why hardware has a **reset** signal that forces important registers to known values before anything runs.',
+      '**Scale (optional).** Flip-flops are fast but large, so they are used for registers. Large memories use denser cells: SRAM (typically 6 transistors per bit) and DRAM (1 transistor and 1 capacitor), covered later in this module.',
     ],
     experiments: [
       'Example 1: a 4-bit register holds 0000. With WE = 1 and D = 1010, after the next rising edge it holds 1010: all four bits change at the same instant.',
-      'Example 2: the register holds 1010, WE = 0, D = 0111. After the edge it still holds 1010; the mux fed each old bit back in.',
+      'Example 2: the register holds 1010, WE = 0, D = 0111. After the edge it still holds 1010: the mux fed each old bit back in.',
       'Example 3: a register file with 4 registers, write number 2. A 2-to-4 decoder turns 10 into write enables 0100 (Y2 = 1), so only register 2 loads at the edge.',
       'In the lab, count the rising edges in the whole trace. That is how many times a register on this clock could load a new value.',
     ],

@@ -9,14 +9,14 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const module2: Lesson[] = [
   L({
     id: 'm2-transistors', title: 'Transistors and logic circuits',
-    summary: 'How a transistor works as a switch, and how pairs of switches (CMOS) build NOT, NAND and NOR — and from them every other gate.',
+    summary: 'A transistor is a switch worked by a voltage. Pairs of them (CMOS) build NOT, NAND and NOR, and from those every other gate.',
     prerequisites: ['m1-signals', 'm1-gates'],
     intro: [
-      'In Module 1 a **logic gate** was a box with a truth table. Inside the chip, each gate is made of **transistors**: tiny electrically controlled switches. A modern processor contains billions of them, etched into silicon a few nanometres wide.',
-      'The transistor used in almost all digital chips is the **MOSFET**. It has three connections: the **gate** (the control input), and the **source** and **drain** (the two ends of the switch). The voltage on the gate decides whether current can flow between source and drain. Almost no current flows into the gate itself, so one gate output can drive many gate inputs.',
-      'There are two kinds. An **nMOS** transistor conducts (switch closed) when its gate is HIGH (1). A **pMOS** transistor does the opposite: it conducts when its gate is LOW (0). **CMOS** (complementary MOS) logic always uses them in pairs: a **pull-up network** of pMOS transistors that can connect the output to the supply voltage **VDD** (logic 1), and a **pull-down network** of nMOS transistors that can connect it to ground **GND** (logic 0).',
-      'The trick is that for every input combination, exactly one of the two networks conducts. The output is therefore always firmly driven to 1 or to 0, and (apart from the brief moment of switching) no current flows straight from VDD to GND. That is why CMOS chips use very little power when they are not switching, and why it became the standard technology.',
-      'The simplest CMOS gate is the **inverter** (NOT): one pMOS above, one nMOS below, both driven by the input. A **NAND** gate puts two pMOS in **parallel** (either one can pull the output up) and two nMOS in **series** (both must conduct to pull it down). Use the lab to see this, then the program builds AND, OR and XOR from nothing but NAND.',
+      'In Module 1 a **logic gate** was a box with a truth table. Inside the chip, each gate is made of **transistors**: tiny switches flipped by a voltage. A modern processor holds billions of them, etched into silicon a few nanometres wide.',
+      'Almost all digital chips use the **MOSFET**. It has three connections: the **gate** (the control input), and the **source** and **drain** (the two ends of the switch). The gate voltage decides whether current can flow from source to drain. Almost no current flows into the gate itself, so one gate output can drive many gate inputs.',
+      'There are two kinds, and they are opposites. **nMOS closes on 1; pMOS closes on 0.** **CMOS** (complementary MOS) logic always uses them in pairs: a **pull-up network** of pMOS that can tie the output to the supply **VDD** (logic 1), and a **pull-down network** of nMOS that can tie it to ground **GND** (logic 0).',
+      'The trick: **for every input, exactly one network conducts.** The output is always firmly 1 or 0, never **floating** (Z), and (apart from the brief moment of switching) no current flows straight from VDD to GND. That is why CMOS chips use very little power when idle, and why CMOS became the standard.',
+      'The simplest CMOS gate is the **inverter** (NOT): one pMOS above, one nMOS below, both driven by the input. A **NAND** gate puts two pMOS in **parallel** (either one can pull the output up) and two nMOS in **series** (both must conduct to pull it down). Use the lab to see this; then the program builds AND, OR and XOR from nothing but NAND.',
     ],
     terms: [
       { term: 'Transistor', meaning: 'A semiconductor device that acts as an electrically controlled switch (or amplifier).' },
@@ -35,14 +35,14 @@ export const module2: Lesson[] = [
       note: 'A switch-level model in C: pmos() and nmos() say whether each switch is closed. The -1 branch is never reached because one network always conducts. Everything after nand2 is built only from NAND, which is why NAND is called universal.',
     },
     internals: [
-      'The NAND gate needs 4 transistors and the inverter 2. An AND gate is normally a NAND followed by an inverter (6 transistors), because CMOS gates are naturally **inverting**: the pull-down network of nMOS can only pull the output LOW when its inputs are HIGH. This is why chip designers think in NAND and NOR, not AND and OR.',
-      'The pull-up and pull-down networks are **duals** of each other: where one has transistors in series, the other has them in parallel. NAND = parallel pMOS + series nMOS; NOR = series pMOS + parallel nMOS. This guarantees that exactly one network conducts for every input.',
-      'Gates are not instant. Each transistor has some resistance and the wires and gate inputs have capacitance that must be charged or discharged. The time from an input change to a stable output is the gate’s **propagation delay** — typically picoseconds in a modern chip. The longest chain of gates between two storage elements limits how fast the clock can run (lesson on clock signals).',
-      'Power: CMOS mostly consumes energy when outputs switch (charging capacitance), roughly proportional to capacitance × voltage² × switching frequency. This is why lowering the supply voltage saves so much power, and why CPUs lower voltage and frequency together when idle. Transistors also leak a little current even when “off”, which matters more as they get smaller.',
-      'Billions of transistors are not drawn by hand. Engineers describe the circuit in a hardware description language such as Verilog or VHDL, and tools synthesize it into a netlist of standard cells (NAND, NOR, flip-flops …) from the chip factory’s library.',
+      '**Inverting.** The NAND gate needs 4 transistors and the inverter 2. An AND gate is normally a NAND followed by an inverter (6 transistors), because CMOS gates are naturally **inverting**: the nMOS pull-down network can only pull the output LOW when its inputs are HIGH. That is why chip designers think in NAND and NOR, not AND and OR.',
+      '**Duals.** The pull-up and pull-down networks mirror each other: where one is in series, the other is in parallel. NAND = parallel pMOS + series nMOS; NOR = series pMOS + parallel nMOS. This guarantees that exactly one network conducts for every input.',
+      '**Delay.** Gates are not instant. Each transistor has some resistance, and the wires and gate inputs have capacitance that must be charged or discharged. The time from an input change to a stable output is the gate’s **propagation delay**, typically picoseconds in a modern chip. The longest chain of gates between two storage elements limits how fast the clock can run (lesson on clock signals).',
+      '**Power.** CMOS mostly consumes energy when outputs switch (charging capacitance), roughly proportional to capacitance × voltage² × switching frequency. That is why lowering the supply voltage saves so much power, and why CPUs lower voltage and frequency together when idle. Transistors also leak a little current even when “off”, which matters more as they get smaller.',
+      '**Design.** Billions of transistors are not drawn by hand. Engineers describe the circuit in a hardware description language such as Verilog or VHDL, and tools synthesize it into a netlist of standard cells (NAND, NOR, flip-flops …) from the chip factory’s library.',
     ],
     experiments: [
-      'In the lab choose CMOS NAND and walk the truth table. For which single input row does the pull-down network conduct?',
+      'In the lab, choose CMOS NAND and walk the truth table. For which single input row does the pull-down network conduct?',
       'Switch to CMOS NOR. Which network is in series now? Predict OUT for A = 0, B = 1 before toggling.',
       'In the program, add `int nor2(int a, int b) { return not1(or2(a, b)); }` and print its truth table.',
       'Count the transistors: how many does xor2 use if each nand2 is 4 transistors?',
@@ -66,13 +66,13 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-adders', title: 'Half adders and full adders',
-    summary: 'Building binary addition out of XOR, AND and OR gates, then chaining full adders into a ripple-carry adder.',
+    summary: 'Binary addition built from XOR, AND and OR gates. Chain full adders and you get a ripple-carry adder.',
     prerequisites: ['m2-transistors', 'm1-arith'],
     intro: [
-      'In Module 1 you added binary numbers column by column with a carry. Hardware does exactly the same, using a small circuit per column.',
-      'A **half adder** adds two bits A and B. It has two outputs: **sum** = A XOR B, and **carry** = A AND B. Check: 1 + 1 = 10 in binary, so sum = 0 and carry = 1. It is called “half” because it has no input for a carry coming from the column to its right.',
-      'A **full adder** adds three bits: A, B and a **carry-in** (Cin). Its outputs are **sum** = A XOR B XOR Cin and **carry-out** = (A AND B) OR (Cin AND (A XOR B)). It can be built from two half adders and an OR gate.',
-      'To add 32-bit or 64-bit numbers, put one full adder per bit and connect each carry-out to the next carry-in. This is a **ripple-carry adder**: the carry “ripples” from bit 0 to the top bit. The carry-out of the top bit is exactly the **carry flag** a CPU reports for unsigned overflow.',
+      'In Module 1 you added binary numbers column by column, carrying as you went. Hardware does exactly the same, with one small circuit per column.',
+      'A **half adder** adds two bits A and B. **Sum = A XOR B; carry = A AND B.** Check: 1 + 1 = 10 in binary, so sum = 0 and carry = 1. It is “half” because it has no input for a carry from the column to its right.',
+      'A **full adder** adds three bits: A, B and a **carry-in** (Cin). Its outputs are **sum** = A XOR B XOR Cin and **carry-out** = (A AND B) OR (Cin AND (A XOR B)). It is two half adders and an OR gate.',
+      'To add 32-bit or 64-bit numbers, put one full adder per bit and wire each carry-out to the next carry-in. That is a **ripple-carry adder**: the carry ripples from bit 0 to the top bit, and the slowest such chain is the **critical path**. Faster designs use **carry-lookahead**. The carry-out of the top bit is exactly the **carry flag** a CPU reports for unsigned overflow.',
     ],
     terms: [
       { term: 'Half adder', meaning: 'Adds two bits: sum = A XOR B, carry = A AND B.' },
@@ -88,13 +88,13 @@ export const module2: Lesson[] = [
       note: 'fa_sum and fa_carry are the gate equations of a full adder. The loop is the ripple: the carry computed for bit i is fed into bit i + 1.',
     },
     internals: [
-      'Full-adder truth table, compressed: the sum bit is 1 when an odd number of the three inputs is 1 (that is what XOR of three bits means), and the carry-out is 1 when at least two of them are 1 (the **majority** function).',
-      'Subtraction reuses the adder: A − B = A + (~B) + 1 in two’s complement. The hardware inverts B with XOR gates and sets the first carry-in to 1, so one adder circuit does both ADD and SUB. That is part of what the ALU contains.',
-      'The ripple adder is slow for wide numbers: bit 63 cannot settle until the carry has passed through 63 earlier full adders, so the delay grows linearly with the width. Real ALUs use **carry-lookahead** or similar designs that compute “does this group of bits generate a carry, or propagate one?” in parallel, so the delay grows roughly with log₂ of the width.',
-      'The flags you saw in Module 1 come straight out of the adder: CF is the carry-out of the top bit; OF is set when the carry into the top bit differs from the carry out of it (equivalent to: both inputs have the same sign and the result has the other sign); ZF is a NOR of all result bits; SF is the top result bit.',
+      '**One column.** The sum bit is 1 when an odd number of the three inputs is 1 (that is what XOR of three bits means). The carry-out is 1 when at least two are 1 (the **majority** function).',
+      '**Subtract.** Subtraction reuses the adder: A − B = A + (~B) + 1 in two’s complement. The hardware inverts B with XOR gates and sets the first carry-in to 1, so one adder circuit does both ADD and SUB. That is part of what the ALU contains.',
+      '**Ripple.** Bit 63 cannot settle until the carry has passed through 63 earlier full adders, so the delay grows linearly with the width. Real ALUs use **carry-lookahead** or similar designs that compute “does this group of bits generate a carry, or propagate one?” in parallel; the delay then grows roughly with log₂ of the width.',
+      '**Flags.** The flags from Module 1 come straight out of the adder. CF is the carry-out of the top bit. OF is set when the carry into the top bit differs from the carry out of it (equivalently: both inputs have the same sign and the result has the other sign). ZF is a NOR of all result bits. SF is the top result bit.',
     ],
     experiments: [
-      'In the lab, add 0b11111111 + 1. Count how many columns produce a carry. This is the worst case for a ripple adder.',
+      'In the lab, add 0b11111111 + 1 and count the columns that produce a carry. This is the worst case for a ripple adder.',
       'In the program, change a and b to 15 and 1. What are the 4-bit result and the carry out?',
       'Write a 4-bit subtractor in the program: invert b with `~b & 0xF` and start with carry = 1. Check 11 − 6.',
     ],
@@ -115,13 +115,13 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-muxdec', title: 'Multiplexers and decoders',
-    summary: 'Circuits that choose: a decoder turns a binary number into “select line k”, and a multiplexer uses that to pick one of several inputs.',
+    summary: 'Circuits that choose. A decoder turns a binary number into “select line k”; a multiplexer uses that to pick one of several inputs.',
     prerequisites: ['m2-transistors'],
     intro: [
-      'Computers constantly have to **choose**: which register feeds the ALU, which memory row is read, which result is written back. Two small circuits do this choosing.',
-      'A **decoder** has n input bits and 2ⁿ outputs. Exactly one output is 1: the one whose number equals the input. A 2-to-4 decoder with input 10₂ makes output Y2 = 1 and the others 0. This pattern (one 1, rest 0) is called **one-hot**. Many decoders also have an **enable** input; when it is 0, no output is selected.',
-      'A **multiplexer** (mux) has several data inputs, some **select** inputs and one output. The select value says which data input is copied to the output. A 4-to-1 mux needs 2 select bits. Inside, it is a decoder whose outputs each open one AND gate, followed by an OR gate that collects the result.',
-      'You already use multiplexers in C: `cond ? x : y` picks one of two values, and `table[i]` picks one of many. When the compiler cannot avoid a branch, it sometimes emits a conditional move (`cmov` on x86-64), which is essentially a hardware 2-to-1 mux.',
+      'Computers keep having to **choose**: which register feeds the ALU, which memory row is read, which result is written back. Two small circuits do the choosing.',
+      'A **decoder** has n input bits and 2ⁿ outputs. **Exactly one output is 1: the one whose number equals the input.** A 2-to-4 decoder with input 10₂ makes Y2 = 1 and the others 0. That pattern (one 1, rest 0) is **one-hot**. Many decoders also have an **enable** input; when it is 0, no output is selected.',
+      'A **multiplexer** (mux) is a rotary switch. It has several data inputs, some **select lines** and one output, and the select value says which data input is copied to the output. A 4-to-1 mux needs 2 select bits. Inside, it is a decoder whose outputs each open one AND gate, followed by an OR gate that collects the result. A **demultiplexer** does the reverse: one input out to one of several outputs.',
+      'You already use multiplexers in C: `cond ? x : y` picks one of two values, and `table[i]` picks one of many. Instead of a branch, the compiler sometimes emits a conditional move (`cmov` on x86-64), which is essentially a hardware 2-to-1 mux.',
     ],
     terms: [
       { term: 'Decoder', meaning: 'n inputs → 2ⁿ outputs; exactly the output numbered by the input is 1.' },
@@ -137,10 +137,10 @@ export const module2: Lesson[] = [
       note: 'decode2 prints the one-hot outputs for all four inputs; mux4 is the sum-of-products formula of a 4-to-1 multiplexer.',
     },
     internals: [
-      'The decoder output Yk is simply an AND of the input bits, each one either straight or inverted according to the binary digits of k. Y2 = A1 AND (NOT A0). With enable: Y2 = EN AND A1 AND (NOT A0).',
-      'Where decoders live: a memory chip decodes the row part of an address to activate one row (word line) out of thousands; the CPU decodes the register number in an instruction to select one register; and the system decodes the high address bits to choose which chip answers (the buses lesson).',
-      'Where muxes live: in front of each ALU input (register value, immediate constant or forwarded result?), in front of the program counter (next instruction, or branch target?), and on every register file read port, which is a very wide mux choosing 1 of 16 or 32 registers.',
-      'In real chips, wide multiplexers are often built from **transmission gates** or tri-state drivers on a shared wire rather than a literal AND-OR tree, but the logical function is the same.',
+      '**Decoder gates.** Output Yk is an AND of the input bits, each straight or inverted to match the binary digits of k. Y2 = A1 AND (NOT A0). With enable: Y2 = EN AND A1 AND (NOT A0).',
+      '**Decoders in use.** A memory chip decodes the row part of an address to activate one row (word line) out of thousands. The CPU decodes the register number in an instruction to select one register. The system decodes the high address bits to choose which chip answers (the buses lesson).',
+      '**Muxes in use.** They sit in front of each ALU input (register value, immediate constant or forwarded result?), in front of the program counter (next instruction, or branch target?), and on every register file read port, which is a very wide mux choosing 1 of 16 or 32 registers.',
+      '**In silicon.** Real chips often build wide multiplexers from **transmission gates** or tri-state drivers on a shared wire rather than a literal AND-OR tree. The logical function is the same.',
     ],
     experiments: [
       'In the mux lab, set S1S0 = 11 and toggle D0, D1 and D2. Does OUT ever change? Now toggle D3.',
@@ -165,14 +165,14 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-latches', title: 'Latches, flip-flops and registers',
-    summary: 'Circuits that remember: feedback makes an SR latch, a clock-gated latch holds data, and the edge-triggered D flip-flop becomes the bit cell of every register.',
+    summary: 'Circuits that remember. Feedback makes an SR latch, a clock-gated latch holds data, and the edge-triggered D flip-flop is the bit cell of every register.',
     prerequisites: ['m2-muxdec'],
     intro: [
-      'Every gate so far is **combinational**: its output depends only on its current inputs. To build a computer we also need **memory** — circuits whose output depends on what happened before. These are **sequential** circuits, and the trick that makes them possible is **feedback**: connecting an output back to an input.',
-      'Two NOR gates, each feeding its output into the other, form an **SR latch** (set/reset). Pulse S = 1 and the output Q becomes 1 — and stays 1 after S returns to 0, because the feedback loop holds it. Pulse R = 1 and Q becomes 0 and stays there. That loop stores one bit.',
-      'A **D latch** is friendlier: it has a data input **D** and an enable (often the clock). While the enable is 1 the latch is **transparent** — Q simply follows D. When the enable goes to 0, Q freezes at the last value. The problem: while it is transparent, every glitch on D passes straight through.',
-      'A **D flip-flop** fixes this. It copies D to Q only at the instant the clock **rises** from 0 to 1 (the **rising edge**), and ignores D the rest of the time. Internally it is two latches back to back (master and slave) that are never transparent at the same time.',
-      'Put 64 D flip-flops side by side with a common clock and you have a 64-bit **register**: on each rising edge it captures a whole 64-bit value at once. The CPU registers you will meet later (RAX, RIP, …) are, at the circuit level, banks of flip-flops.',
+      'Every gate so far is **combinational logic**: its output depends only on its current inputs. A computer also needs **memory**: circuits whose output depends on what happened before. That is **sequential logic**, and the trick behind it is **feedback**: wiring an output back to an input.',
+      'Two NOR gates, each feeding the other, form an **SR latch** (set/reset). Pulse S = 1 and Q becomes 1, and stays 1 after S returns to 0, because the feedback loop holds it. Pulse R = 1 and Q becomes 0 and stays there. **The loop stores one bit.**',
+      'A **D latch** is friendlier: a data input **D** and an enable (often the clock). While the enable is 1 the latch is **transparent**: Q follows D. When the enable drops to 0, Q freezes at the last value. The problem: while it is transparent, every glitch on D passes straight through.',
+      'A **D flip-flop** fixes this. It is **edge-triggered**: it copies D to Q only at the instant the clock **rises** from 0 to 1 (the **rising edge**), and ignores D the rest of the time. Inside it is two latches back to back (master and slave) that are never transparent at the same time.',
+      'Put 64 D flip-flops side by side on a common clock and you have a 64-bit **register**: each rising edge captures a whole 64-bit value at once. The CPU registers you will meet later (RAX, RIP, …) are, at the circuit level, banks of flip-flops.',
     ],
     terms: [
       { term: 'Combinational logic', meaning: 'Output depends only on the current inputs (gates, adders, muxes).' },
@@ -190,11 +190,11 @@ export const module2: Lesson[] = [
       note: 'The first loop models the SR latch by re-evaluating the two NOR gates until they settle. The second loop samples a clock: the latch copies D whenever clk is 1; the flip-flop copies it only when clk goes from 0 to 1.',
     },
     internals: [
-      'SR latch with NOR gates: S = 1, R = 0 sets Q = 1; S = 0, R = 1 resets Q = 0; S = R = 0 holds. S = R = 1 forces both outputs to 0, and if both inputs then drop to 0 at the same time the latch may end up in either state — so that input combination is avoided.',
-      'A D latch is an SR latch with a little logic in front (S = D AND EN, R = NOT D AND EN), so the forbidden combination can never occur. A master-slave D flip-flop is two D latches: the master is transparent while CLK = 0, the slave while CLK = 1. At the rising edge the master closes and the slave shows what the master captured.',
-      'Registers often add a **write enable**: a 2-to-1 mux in front of each flip-flop feeds back the old Q when enable = 0, so the register keeps its value even though the clock keeps ticking. A **register file** is an array of registers with decoders for writing and muxes for reading.',
-      'Flip-flops are fast but large (typically around 20 transistors each), so they are used for registers and pipeline stages. Large memories use far denser cells: SRAM (6 transistors per bit) and DRAM (1 transistor + 1 capacitor), covered later in this module.',
-      'When power is first applied, flip-flops start in an unknown state. That is why hardware has a **reset** signal that forces registers to known values before the first instruction runs.',
+      '**Latch.** SR latch with NOR gates: S = 1, R = 0 sets Q = 1; S = 0, R = 1 resets Q = 0; S = R = 0 holds. S = R = 1 forces both outputs to 0, and if both inputs then drop to 0 at the same time the latch may land in either state. That input combination is avoided.',
+      '**Flip-flop.** A D latch is an SR latch with a little logic in front (S = D AND EN, R = NOT D AND EN), so the forbidden combination can never occur. A master-slave D flip-flop is two D latches: the master is transparent while CLK = 0, the slave while CLK = 1. At the rising edge the master closes and the slave shows what the master captured.',
+      '**Register.** Registers often add a **write enable**: a 2-to-1 mux in front of each flip-flop feeds back the old Q when enable = 0, so the register keeps its value while the clock keeps ticking. A **register file** is an array of registers with decoders for writing and muxes for reading.',
+      '**Cost.** Flip-flops are fast but large (typically around 20 transistors each), so they are used for registers and pipeline stages. Large memories use far denser cells: SRAM (6 transistors per bit) and DRAM (1 transistor + 1 capacitor), covered later in this module.',
+      '**Reset.** At power-on, flip-flops start in an unknown state. That is why hardware has a **reset** signal that forces registers to known values before the first instruction runs.',
     ],
     experiments: [
       'In the lab, choose “glitch while HIGH”. At which slots does the latch output differ from the flip-flop output? Why?',
@@ -219,13 +219,13 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-clock', title: 'Clock signals',
-    summary: 'The clock is the heartbeat that tells every flip-flop when to capture new values; setup time, hold time and the slowest logic path decide how fast it can tick.',
+    summary: 'The clock is the heartbeat that tells every flip-flop when to capture new values. Setup time, hold time and the slowest logic path decide how fast it can tick.',
     prerequisites: ['m2-latches'],
     intro: [
-      'A **clock** is a signal that switches between 0 and 1 at a steady rate. Every flip-flop in a synchronous circuit is connected to it, so they all capture new values at the same rising edges. Between two edges, the combinational logic (adders, muxes …) computes the next values from the current ones.',
-      'The **period** is the time of one full cycle; the **frequency** is how many cycles happen per second: frequency = 1 / period. A 3 GHz clock ticks 3 billion times per second, so its period is about 0.333 ns = 333 **picoseconds** (ps). Light travels only about 10 cm in that time.',
-      'Why not run the clock infinitely fast? After an edge, the new value leaves a flip-flop (after the **clock-to-Q** delay), travels through gates (each with its own delay), and must arrive at the next flip-flop at least a **setup time** before the next edge. It must also stay unchanged for a **hold time** after the edge. The slowest such path — the **critical path** — sets the minimum clock period.',
-      'If you clock too fast, a flip-flop may capture a half-computed value, or even go **metastable**: stuck between 0 and 1 for an unpredictable time before settling. This is why overclocking can cause random crashes, and why signals coming from outside the chip (not synchronized to its clock) are passed through a chain of two flip-flops called a **synchronizer**.',
+      'A **clock** is a signal that switches between 0 and 1 at a steady rate: the heartbeat of the chip. Every flip-flop in a synchronous circuit is connected to it, so they all capture new values at the same **rising edge** (0 → 1). The **falling edge** is the 1 → 0 moment. Between two edges, the combinational logic (adders, muxes …) computes the next values from the current ones.',
+      'The **period** is the time of one full cycle; the **frequency** is cycles per second. **Frequency = 1 / period.** A 3 GHz clock ticks 3 billion times per second, so its period is about 0.333 ns = 333 **picoseconds** (ps). Light travels only about 10 cm in that time.',
+      'Why not run the clock infinitely fast? After an edge, the new value leaves a flip-flop (after the **clock-to-Q delay**), travels through gates, each with its own delay, and must reach the next flip-flop at least a **setup time** before the next edge. It must also stay unchanged for a **hold time** after the edge. The slowest such path, the **critical path**, sets the minimum clock period.',
+      'Clock too fast and a flip-flop may capture a half-computed value, or even go metastable: stuck between 0 and 1 for an unpredictable time. That **metastability** is why overclocking can cause random crashes, and why signals from outside the chip (not synchronized to its clock) pass through a chain of two flip-flops called a **synchronizer**. Real clocks are also imperfect: **clock skew** (arriving at slightly different times in different places) and **jitter** (edges not perfectly evenly spaced) eat into the budget.',
     ],
     terms: [
       { term: 'Clock', meaning: 'A periodic 0/1 signal that tells sequential circuits when to update.' },
@@ -244,11 +244,11 @@ export const module2: Lesson[] = [
       note: 'All delays are example values in integer picoseconds. min period = clock-to-Q + slowest logic path + setup. 1 000 000 / period-in-ps gives MHz.',
     },
     internals: [
-      'Timing rule for every path between two flip-flops: clock-to-Q + logic delay + setup ≤ clock period (minus skew). Chip design tools check this for every one of millions of paths (static timing analysis) and report the **slack**: how much time is left. Negative slack means the design fails at that frequency.',
-      'Hold time is checked separately: the shortest path must not be so fast that the new value overwrites the old one before the receiving flip-flop has finished capturing it. Hold problems cannot be fixed by slowing the clock, which makes them dangerous.',
-      'The clock is generated on the chip by a **PLL** (phase-locked loop) that multiplies a slower, stable reference (for example 100 MHz on many PC platforms) up to the core frequency. A **clock tree** of buffers distributes it so it arrives everywhere at nearly the same time.',
-      'Modern CPUs change their frequency all the time (DVFS: dynamic voltage and frequency scaling). They lower voltage and frequency when idle to save power, and raise them (“turbo”) when busy and cool enough. Unused blocks are **clock-gated**: their clock is switched off so their flip-flops stop toggling and stop using power.',
-      'A higher frequency is not the whole story: performance = instructions per cycle × cycles per second. Later lessons (pipelines, caches) are about doing more useful work per cycle.',
+      '**Setup check.** For every path between two flip-flops: clock-to-Q + logic delay + setup ≤ clock period (minus skew). Chip design tools check this for every one of millions of paths (static timing analysis) and report the **slack**: how much time is left. Negative slack means the design fails at that frequency.',
+      '**Hold check.** Checked separately: the shortest path must not be so fast that the new value overwrites the old one before the receiving flip-flop has finished capturing it. Hold problems cannot be fixed by slowing the clock, which makes them dangerous.',
+      '**Generate and distribute.** A **PLL** (phase-locked loop) on the chip multiplies a slower, stable reference (for example 100 MHz on many PC platforms) up to the core frequency. A **clock tree** of buffers distributes it so it arrives everywhere at nearly the same time.',
+      '**Adjust.** Modern CPUs change their frequency all the time (DVFS: dynamic voltage and frequency scaling). They lower voltage and frequency when idle to save power, and raise them (“turbo”) when busy and cool enough. Unused blocks are **clock-gated**: their clock is switched off so their flip-flops stop toggling and stop using power.',
+      '**Beyond frequency.** Performance = instructions per cycle × cycles per second. Later lessons (pipelines, caches) are about doing more useful work per cycle.',
     ],
     experiments: [
       'In the program, find the highest frequency the example circuit can run at. Then make the 410 ps path 300 ps. What becomes the new critical path, and the new maximum?',
@@ -276,11 +276,11 @@ export const module2: Lesson[] = [
     prerequisites: ['m2-adders', 'm2-muxdec', 'm2-latches'],
     level: 'intermediate',
     intro: [
-      'A **CPU** (central processing unit) is a machine that repeatedly reads an **instruction** from memory and carries it out. Instructions are numbers too: a program is just bytes in memory that the CPU interprets.',
-      'The **ALU** (arithmetic logic unit) does the calculations: add, subtract, AND, OR, XOR, shifts, comparisons. It is the adders and gates from earlier lessons with a mux on the output that picks which result to use. Besides the result, it produces **flags** (zero, negative, carry, overflow).',
-      'The **control unit** is the boss. It **decodes** each instruction — works out what kind it is and which operands it uses — and then drives the select lines of all the muxes, tells the ALU which operation to perform, and says which register or memory location to write.',
-      'Two special registers keep track of where we are. The **program counter** (PC; called **RIP** on x86-64) holds the address of the next instruction. Normally it just advances past each instruction; a jump or call writes a new value into it. The **stack pointer** (SP; **RSP** on x86-64) holds the address of the top of the **stack**, a region of memory used for return addresses and local variables. On x86-64 and ARM64 the stack grows towards lower addresses.',
-      'The lab steps three real x86-64 instructions through these blocks. The program is a toy CPU written in C: its `pc`, `sp` and `acc` variables play the roles of the registers, and the `switch` is the control unit.',
+      'A **CPU** (central processing unit) **reads an instruction from memory, carries it out, and repeats.** Each **instruction** is a number too: a program is just bytes in memory that the CPU interprets.',
+      'The **ALU** (arithmetic logic unit) calculates: add, subtract, AND, OR, XOR, shifts, comparisons. It is the adders and gates from earlier lessons with a mux on the output that picks which result to use. Besides the result, it produces **flags** (zero, negative, carry, overflow).',
+      'The **control unit** is the conductor. It **decodes** each instruction: it reads the **opcode** to learn what kind it is, and works out which operands it uses. Then it drives the select lines of all the muxes, tells the ALU which operation to perform, and says which register or memory location to write.',
+      'Two special registers track where we are. The **program counter** (PC; **RIP** on x86-64) holds the address of the next instruction. It normally advances past each instruction; a jump or call writes a new value into it. The **stack pointer** (SP; **RSP** on x86-64) holds the address of the top of the **stack**, a memory region for return addresses and local variables. On x86-64 and ARM64 the stack grows towards lower addresses.',
+      'The lab steps three real x86-64 instructions through these blocks. The program is a toy CPU in C: its `pc` and `sp` variables play those registers, `acc` is the **accumulator** (the one register a simple CPU computes in), and the `switch` is the control unit.',
     ],
     terms: [
       { term: 'CPU', meaning: 'The processor: fetches instructions from memory and executes them.' },
@@ -299,10 +299,10 @@ export const module2: Lesson[] = [
       note: 'A toy CPU (not a real instruction set). Watch pc jump to 8 on CALL while the return address 4 is stored at mem[15] (sp went down from 16 to 15), and RET load it back.',
     },
     internals: [
-      'Data path vs control: the **data path** is everything values flow through (registers, ALU, buses, muxes); the **control** is the logic that decides, cycle by cycle, which way they flow. Early CPUs implemented control as a hard-wired state machine or as **microcode** (a tiny internal program per instruction). Modern x86-64 cores decode most instructions into internal micro-operations with hard-wired logic and use microcode only for complex ones.',
-      'CALL on x86-64 pushes the return address (RSP −= 8, store RIP at [RSP]) and then jumps; RET pops it back into RIP. The toy CPU does the same with sp − 1. A real stack frame also holds saved registers and local variables, which is why stack overflows can overwrite return addresses.',
-      'x86-64 has 16 general-purpose 64-bit registers (RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8–R15), plus RIP and RFLAGS. RSP is one of the 16 but is reserved for the stack by convention and by instructions like push, pop, call and ret.',
-      'The ALU only computes; it never reads memory by itself. The CPU’s load/store machinery moves data between memory and registers. In a **load/store architecture** (ARM64, RISC-V) arithmetic works only on registers. x86-64 also allows one memory operand in arithmetic instructions (like the `add DWORD PTR [rbp-0x4], 0x5` in the lab), but internally the core still splits it into a load, an add and a store.',
+      '**Control.** The **data path** is everything values flow through (registers, ALU, buses, muxes); the **control** decides, cycle by cycle, which way they flow. Early CPUs implemented control as a hard-wired state machine or as **microcode** (a tiny internal program per instruction). Modern x86-64 cores decode most instructions into internal micro-operations with hard-wired logic and use microcode only for complex ones.',
+      '**Registers.** x86-64 has 16 general-purpose 64-bit registers (RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8–R15), plus RIP and RFLAGS. RSP is one of the 16 but is reserved for the stack by convention and by instructions like push, pop, call and ret.',
+      '**Memory.** The ALU only computes; it never reads memory by itself. The CPU’s load/store machinery moves data between memory and registers. In a **load/store architecture** (ARM64, RISC-V) arithmetic works only on registers. x86-64 also allows one memory operand in arithmetic instructions (like the `add DWORD PTR [rbp-0x4], 0x5` in the lab), but internally the core still splits it into a load, an add and a store.',
+      '**Call and return.** CALL on x86-64 pushes the return address (RSP −= 8, store RIP at [RSP]) and then jumps; RET pops it back into RIP. The toy CPU does the same with sp − 1. A real stack frame also holds saved registers and local variables, which is why stack overflows can overwrite return addresses.',
     ],
     experiments: [
       'In the lab, find the step where the ALU computes 13 + 5. Which flags does it set?',
@@ -328,15 +328,15 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-registers', title: 'General-purpose registers, flags and the instruction register',
-    summary: 'The fastest storage in the computer: what general-purpose registers hold, how the flags record the result of each operation, and what an instruction register is.',
+    summary: 'The fastest storage in the computer: what general-purpose registers hold, how flags record each result, and what an instruction register is.',
     prerequisites: ['m2-cpu', 'm1-overflow'],
     level: 'intermediate',
     intro: [
-      'A **register** is a small storage location inside the CPU, built from flip-flops. Reading or writing one takes a fraction of a clock cycle, far faster than memory. Compilers try to keep the values a program uses most in registers.',
-      '**General-purpose registers** (GPRs) can hold any integer or address. x86-64 has 16 of them, each 64 bits wide: RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8–R15. Their lower parts have their own names: EAX is the low 32 bits of RAX, AX the low 16, AL the low 8. Writing a 32-bit part (EAX) clears the upper 32 bits of RAX; writing AX or AL does not.',
-      'The **flags register** (RFLAGS on x86-64) records facts about the last arithmetic result. The four you need: **ZF** (zero flag: result was 0), **SF** (sign flag: top bit of the result), **CF** (carry flag: unsigned overflow — a carry out of, or a borrow into, the top bit) and **OF** (overflow flag: signed overflow — the result has the wrong sign).',
-      'Conditional jumps read the flags. A C comparison like `if (a < b)` usually becomes a `cmp` (a subtraction that only sets flags) followed by a jump or a `setcc` instruction that tests some combination of flags. Signed and unsigned comparisons test **different** flags — the program shows why.',
-      'The **instruction register** (IR) is the classic textbook register that holds the instruction currently being decoded. Real x86-64 cores do not expose an IR to programs; they hold fetched bytes in internal buffers and decoded micro-operations in queues. It is still a useful model, and the lab and toy CPUs in this module use it.',
+      'A **register** is a small storage slot inside the CPU, built from flip-flops. Reading or writing one takes a fraction of a clock cycle, far faster than memory. Compilers keep a program’s busiest values there.',
+      'A general-purpose register (**GPR**) can hold any integer or address. x86-64 has 16, each 64 bits wide: RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8–R15. Their lower parts have their own names: EAX is the low 32 bits of RAX, AX the low 16, AL the low 8. **Writing EAX clears the upper 32 bits of RAX; writing AX or AL does not.**',
+      'The flags register (**RFLAGS** on x86-64) records facts about the last arithmetic result. The four you need: **ZF** (zero flag: result was 0), **SF** (sign flag: top bit of the result), **CF** (carry flag: unsigned overflow, a carry out of or a borrow into the top bit) and **OF** (overflow flag: signed overflow, the result has the wrong sign).',
+      'Conditional jumps read the flags. A C comparison like `if (a < b)` usually becomes a **cmp** (a subtraction that only sets flags) followed by a jcc jump or a setcc instruction that tests some combination of flags. **Signed and unsigned comparisons test different flags**; the program shows why.',
+      'The **instruction register** (IR) is the classic textbook register that holds the instruction being decoded. Real x86-64 cores do not expose an IR to programs; they hold fetched bytes in internal buffers and decoded micro-operations in queues. It is still a useful model, and the lab and toy CPUs in this module use it.',
     ],
     terms: [
       { term: 'Register', meaning: 'A small, very fast storage location inside the CPU.' },
@@ -353,10 +353,10 @@ export const module2: Lesson[] = [
       note: 'An 8-bit model of how the ALU sets ZF, SF, CF and OF for an ADD. The last column reinterprets the same bytes as signed (converting values above 127 to int8_t is implementation-defined in C; gcc wraps them modulo 256).',
     },
     internals: [
-      'The same bit pattern is both signed and unsigned; the ALU does not know which you mean, so it computes both kinds of overflow at once. 200 + 100 in 8 bits gives 44 with CF = 1 (wrong as unsigned) but OF = 0 (as signed, −56 + 100 = 44 is right). 100 + 50 gives 150 = −106 signed: OF = 1, CF = 0.',
-      'Real compiler output (gcc 13.3, -O2, x86-64) for `int lt_signed(int a, int b) { return a < b; }` is `xor eax,eax` / `cmp edi,esi` / `setl al` / `ret`. The unsigned version is identical except `setb al`. `setl` (“less”) tests SF ≠ OF; `setb` (“below”) tests CF = 1. That one instruction is the whole difference between signed and unsigned `<` in hardware.',
-      'Calling convention (System V ABI used by Linux on x86-64): the first six integer arguments arrive in RDI, RSI, RDX, RCX, R8, R9 and the return value goes in RAX. That is why the instructions above compare EDI with ESI. Some registers (RBX, RBP, R12–R15) must be preserved by a called function; the others may be overwritten.',
-      'Beyond the GPRs, x86-64 has vector registers (XMM/YMM/ZMM, 128–512 bits) for floating point and SIMD, segment registers, and control registers such as CR3 (page-table base, see the MMU lesson) that only the kernel can access.',
+      '**Compute.** The same bit pattern is both signed and unsigned; the ALU does not know which you mean, so it computes both kinds of overflow at once. 200 + 100 in 8 bits gives 44 with CF = 1 (wrong as unsigned) but OF = 0 (as signed, −56 + 100 = 44 is right). 100 + 50 gives 150 = −106 signed: OF = 1, CF = 0.',
+      '**Compare.** Real compiler output (gcc 13.3, -O2, x86-64) for `int lt_signed(int a, int b) { return a < b; }` is `xor eax,eax` / `cmp edi,esi` / `setl al` / `ret`. The unsigned version is identical except `setb al`. `setl` (“less”) tests SF ≠ OF; `setb` (“below”) tests CF = 1. That one instruction is the whole difference between signed and unsigned `<` in hardware.',
+      '**Pass arguments.** The System V ABI used by Linux on x86-64 passes the first six integer arguments in RDI, RSI, RDX, RCX, R8, R9 and returns the value in RAX. That is why the instructions above compare EDI with ESI. Some registers (RBX, RBP, R12–R15) must be preserved by a called function; the others may be overwritten.',
+      '**Beyond the GPRs.** x86-64 has vector registers (XMM/YMM/ZMM, 128–512 bits) for floating point and SIMD, segment registers, and control registers such as CR3 (page-table base, see the MMU lesson) that only the kernel can access.',
     ],
     experiments: [
       'Add `add8(127, 1)` to the program. Predict all four flags first.',
@@ -380,14 +380,14 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-memory', title: 'RAM, ROM, SRAM and DRAM',
-    summary: 'The memory technologies inside a computer: fast SRAM for caches, dense DRAM for main memory that must be refreshed, and non-volatile ROM and flash for firmware.',
+    summary: 'The memory technologies in a computer: fast SRAM for caches, dense DRAM for main memory (which must be refreshed), and non-volatile ROM and flash for firmware.',
     prerequisites: ['m2-latches'],
     intro: [
-      'Registers hold a few hundred bytes. Programs need gigabytes. Different memory technologies trade **speed**, **density** (bits per chip area) and **cost**, so a computer uses several of them.',
+      'Registers hold a few hundred bytes. Programs need gigabytes. Memory technologies trade **speed**, **density** (bits per chip area) and **cost**, so a computer uses several of them.',
       '**RAM** (random-access memory) can be read and written at any address in any order. It is **volatile**: it loses its contents when power is removed. There are two main kinds.',
-      '**SRAM** (static RAM) stores each bit in a tiny latch of typically **6 transistors**. It keeps its value as long as power is on, and it is fast, but those 6 transistors make it large and expensive per bit. It is used for CPU caches and register files.',
-      '**DRAM** (dynamic RAM) stores each bit as electric charge in a **capacitor**, with **1 transistor** to access it. It is far denser and cheaper, so main memory (your “8 GB of RAM”) is DRAM. The catch: the charge slowly leaks away, so every cell must be **refreshed** (read and rewritten) regularly — DDR4 specifies a refresh window of 64 ms at normal temperatures (DDR5: 32 ms). Reading a DRAM cell is also destructive, so the row is written back after every read.',
-      '**ROM** (read-only memory) keeps its contents without power (**non-volatile**). Today the “ROM” in a computer is usually **flash** memory, which can be rewritten, but slowly and in large blocks. Your PC’s UEFI firmware lives in a flash chip; SSDs and USB sticks are flash too.',
+      '**SRAM** (static RAM) stores each bit in a tiny latch of typically **6 transistors**. It holds its value as long as power is on, and it is fast, but 6 transistors per bit make it large and expensive. It is used for CPU caches and register files.',
+      '**DRAM** (dynamic RAM) stores each bit as electric charge in a **capacitor**, with **1 transistor** to access it. It is far denser and cheaper, so main memory (your “8 GB of RAM”) is DRAM. The catch: the charge slowly leaks, so **every DRAM cell must be refreshed** (read and rewritten) regularly. **DDR** memory sets the window: DDR4 specifies 64 ms at normal temperatures (DDR5: 32 ms). Reading a DRAM cell is also destructive, so the row is written back after every read.',
+      '**ROM** (read-only memory) keeps its contents without power: it is **non-volatile**. Today the “ROM” in a computer is usually **flash** memory, which can be rewritten, but slowly and in large blocks. Your PC’s UEFI firmware lives in a flash chip; SSDs and USB sticks are flash too.',
     ],
     terms: [
       { term: 'RAM', meaning: 'Random-access memory: read/write at any address; volatile.' },
@@ -404,11 +404,11 @@ export const module2: Lesson[] = [
       note: 'A model, not real device behaviour: each “cell” is an integer charge that drops by 15 per time unit. A cell reads as 1 while its charge is at least 50. Watch charge[] in the variables panel.',
     },
     internals: [
-      'A DRAM chip is a grid of cells. An access first opens a whole **row** (the row address is decoded, the row’s tiny charges are amplified by **sense amplifiers** into a row buffer), then selects a **column** within it. Opening a row is the slow part; reading more bytes from an already open row is quick. This is one reason sequential access to memory is faster than random access.',
-      'To save pins, the DRAM address is sent in two halves on the same wires: first the row address, then the column address. A DDR4 module has a 64-bit data bus (72 bits with ECC); a DDR5 module splits it into two independent 32-bit subchannels.',
-      'An SRAM cell is two cross-coupled inverters (the latch from the previous lessons, 4 transistors) plus 2 access transistors that connect it to the bit lines when its word line is selected. No capacitor, so no refresh and no destructive read.',
-      'Rough orders of magnitude (they vary a lot between products): an L1 cache (SRAM) access takes about 1 ns; a main-memory (DRAM) access that misses all caches takes on the order of 50–100 ns; a flash SSD read takes tens of microseconds. That gap is why caches exist.',
-      'Because DRAM stores tiny charges close together, repeatedly opening one row can disturb the charge in neighbouring rows (the **Rowhammer** effect). Error-correcting code (**ECC**) memory adds extra bits to detect and fix single-bit errors; servers use it routinely.',
+      '**Address a DRAM.** To save pins, the DRAM address is sent in two halves on the same wires: first the row address, then the column address. A DDR4 module has a 64-bit data bus (72 bits with ECC); a DDR5 module splits it into two independent 32-bit subchannels.',
+      '**Open a row.** A DRAM chip is a grid of cells. An access first opens a whole **row** (the row address is decoded, and **sense amplifiers** amplify the row’s tiny charges into a row buffer), then selects a **column** within it. Opening a row is the slow part; reading more bytes from an already open row is quick. This is one reason sequential access to memory is faster than random access.',
+      '**SRAM instead.** An SRAM cell is two cross-coupled inverters (the latch from the previous lessons, 4 transistors) plus 2 access transistors that connect it to the bit lines when its word line is selected. No capacitor, so no refresh and no destructive read.',
+      '**Speed gap.** Rough orders of magnitude (they vary a lot between products): an L1 cache (SRAM) access takes about 1 ns; a main-memory (DRAM) access that misses all caches takes on the order of 50–100 ns; a flash SSD read takes tens of microseconds. That gap is why caches exist.',
+      '**Reliability.** DRAM stores tiny charges close together, so repeatedly opening one row can disturb the charge in neighbouring rows (the **Rowhammer** effect). Error-correcting code (**ECC**) memory adds extra bits to detect and fix single-bit errors; servers use it routinely.',
     ],
     experiments: [
       'In the program, change the leak to 10 per unit. How long does data now survive without refresh?',
@@ -432,13 +432,13 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-buses', title: 'Memory addressing; address, data and control buses',
-    summary: 'How the CPU names a byte with an address, how high address bits select a chip and low bits select a cell, and what the address, data and control buses carry.',
+    summary: 'How the CPU names a byte with an address, how high address bits select a chip and low bits a cell, and what the address, data and control buses carry.',
     prerequisites: ['m2-muxdec', 'm2-memory'],
     intro: [
-      'Memory is a long row of bytes, each with a number: its **address**. With n address bits you can name 2ⁿ bytes: 16 bits → 64 KiB, 32 bits → 4 GiB, 48 bits → 256 TiB. This is the **address space**.',
-      'Classic computers connect the CPU to memory and devices with three groups of wires called **buses**. The **address bus** carries the address the CPU wants. The **data bus** carries the value being read or written (8, 16, 32 or 64 bits at once). The **control bus** carries signals that say what is happening: read or write, when the address is valid, which chip is selected, and the clock.',
-      'A read: the CPU puts the address on the address bus and asserts READ; the selected memory chip puts the byte(s) on the data bus; the CPU latches them. A write: the CPU puts both the address and the data on the buses and asserts WRITE; the memory stores the data.',
-      'Several chips share the buses, so something must decide which one answers. An **address decoder** — the decoder from an earlier lesson — looks at the **high** address bits and enables exactly one chip (its **chip select**). The **low** address bits go to every chip and pick the cell inside the chip that was enabled. The resulting table of “which addresses belong to which chip” is the **memory map**.',
+      'Memory is a long row of bytes, each with a number: its **address**. **n address bits name 2ⁿ bytes**: 16 bits → 64 KiB, 32 bits → 4 GiB, 48 bits → 256 TiB. That range is the **address space**.',
+      'Classic computers connect the CPU to memory and devices with three groups of wires. Each group is a **bus**. The **address bus** carries the address the CPU wants: **where**. The **data bus** carries the value being read or written (8, 16, 32 or 64 bits at once): **what**. The **control bus** says what is happening: read or write, when the address is valid, which chip is selected, and the clock.',
+      'A read: the CPU puts the address on the address bus and asserts READ; the selected memory chip puts the byte(s) on the data bus; the CPU latches them. A write: the CPU puts both the address and the data on the buses and asserts WRITE; the memory stores the data. Only one device may drive the data bus at a time; two at once is **bus contention**.',
+      'Several chips share the buses, so something must decide which one answers. An **address decoder** (the decoder from an earlier lesson) looks at the **high** address bits and enables exactly one chip through its **chip select**. The **low** bits go to every chip and pick the cell inside the enabled one. The table of “which addresses belong to which chip” is the **memory map**.',
     ],
     terms: [
       { term: 'Address', meaning: 'A number that identifies one byte of memory.' },
@@ -456,10 +456,10 @@ export const module2: Lesson[] = [
       note: 'An example memory map for a small 16-bit computer. select_chip is the address decoder; `a & 0x3FFF` is the part of the address each chip sees.',
     },
     internals: [
-      'Address decoding is why sizes and base addresses in memory maps are usually powers of two and aligned: a 16 KiB chip needs 14 address bits (2¹⁴ = 16384) for its cells, leaving the top 2 bits of a 16-bit address for the decoder. Decoding only some of the high bits (partial decoding) is cheaper but makes the same chip appear at several addresses — an alias.',
-      'Modern PCs no longer have one shared bus. The CPU talks to DRAM over dedicated **memory channels** (DDR) through an integrated memory controller, to devices over **PCI Express** point-to-point links, and between cores and caches over an on-chip interconnect (ring or mesh). These are packet-like protocols, but they still carry the same three kinds of information: an address, data, and a command saying what to do.',
-      'x86-64 programs use 64-bit pointers, but current CPUs implement fewer address bits. This machine’s `lscpu` reports “46 bits physical, 48 bits virtual”: virtual addresses use 48 bits (57 with 5-level paging on newer CPUs), and up to 2⁴⁶ bytes = 64 TiB of physical memory can be addressed.',
-      '**Alignment**: the data bus moves several bytes per transfer, and memory is organised in aligned chunks. An 8-byte value whose address is a multiple of 8 fits in one chunk. x86-64 tolerates misaligned accesses (sometimes more slowly, especially across a cache-line boundary); some other architectures fault on some misaligned accesses. C compilers align variables to avoid the problem.',
+      '**Decode.** Address decoding is why sizes and base addresses in memory maps are usually powers of two and aligned. A 16 KiB chip needs 14 address bits (2¹⁴ = 16384) for its cells, leaving the top 2 bits of a 16-bit address for the decoder. Decoding only some of the high bits (partial decoding) is cheaper but makes the same chip appear at several addresses: an alias.',
+      '**Transfer.** The data bus moves several bytes per transfer, and memory is organised in aligned chunks (**alignment**). An 8-byte value whose address is a multiple of 8 fits in one chunk. x86-64 tolerates misaligned accesses (sometimes more slowly, especially across a cache-line boundary); some other architectures fault on some misaligned accesses. C compilers align variables to avoid the problem.',
+      '**Address width.** x86-64 programs use 64-bit pointers, but current CPUs implement fewer address bits. This machine’s `lscpu` reports “46 bits physical, 48 bits virtual”: virtual addresses use 48 bits (57 with 5-level paging on newer CPUs), and up to 2⁴⁶ bytes = 64 TiB of physical memory can be addressed.',
+      '**Modern links.** Modern PCs no longer have one shared bus. The CPU talks to DRAM over dedicated **memory channels** (DDR) through an integrated memory controller, to devices over **PCI Express** point-to-point links, and between cores and caches over an on-chip interconnect (ring or mesh). These are packet-like protocols, but they still carry the same three kinds of information: an address, data, and a command saying what to do.',
     ],
     experiments: [
       'In the decoder lab, which output (chip) is selected for address 0x8004? Its two highest bits are 10.',
@@ -483,14 +483,15 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-fde', title: 'Fetch, decode and execute cycle',
-    summary: 'The loop every CPU runs forever: fetch the instruction at PC, decode its fields, execute it, and move PC on — shown with a toy instruction encoding and in the five classic stages.',
+    summary: 'The loop every CPU runs forever: fetch the instruction at PC, decode its fields, execute it, move PC on. Shown with a toy instruction encoding and in the five classic stages.',
     prerequisites: ['m2-cpu', 'm2-registers'],
     level: 'intermediate',
     intro: [
       'Everything a CPU does comes down to one loop, repeated billions of times per second: the **fetch–decode–execute cycle**.',
-      '**Fetch**: send the PC to memory, read the instruction bytes, and put them in the instruction register. Advance PC to the next instruction. **Decode**: split the instruction into fields — the opcode (what to do) and the operands (which registers, which constant, which address). The control unit turns this into control signals. **Execute**: the ALU computes, or a memory address is calculated and memory is read or written, or a jump writes a new value into PC. Then the cycle starts again.',
-      'Textbooks often refine this into five steps, one per hardware unit: **IF** (instruction fetch), **ID** (instruction decode and register read), **EX** (execute in the ALU), **MEM** (data memory access for loads and stores) and **WB** (write the result back to a register).',
-      'Jumps are not special: a jump is an instruction whose execute step writes PC. A loop in C becomes a conditional jump backwards. The program below decodes a toy 1-byte instruction format and runs a small loop.',
+      '**Fetch**: send PC to memory, read the instruction bytes into the instruction register, and advance PC. **Decode**: split the instruction into fields, the opcode (what to do) and the operands (which registers, constant or address); the control unit turns them into control signals. **Execute**: the ALU computes, or memory is read or written, or a jump writes a new value into PC. Then the cycle starts again.',
+      'How the fields are packed into bits is the **instruction encoding**. Instruction sets come in **fixed / variable length**: every ARM64 instruction is 4 bytes, while x86-64 instructions are 1 to 15 bytes.',
+      'Textbooks often refine the loop into five steps, one per hardware unit: **IF** (instruction fetch), **ID** (instruction decode and register read), **EX** (execute in the ALU), **MEM** (data memory access for loads and stores) and **WB** (write the result back to a register).',
+      '**A jump is just an instruction whose execute step writes PC.** A loop in C becomes a conditional jump backwards. The program below decodes a toy 1-byte instruction format and runs a small loop.',
     ],
     terms: [
       { term: 'Fetch', meaning: 'Read the instruction at the address in PC and advance PC.' },
@@ -506,10 +507,10 @@ export const module2: Lesson[] = [
       note: 'A toy encoding (a model). The fetch copies mem[pc] into ir and increments pc; decode is a shift and a mask; execute is the if/else chain. JNZ is a conditional jump: when A is not zero, it overwrites pc.',
     },
     internals: [
-      'Decoding with shifts and masks is exactly what hardware does with wires: the 4 high bits of the instruction go to the control unit’s opcode decoder, and the 4 low bits go to the ALU input as a constant. Fixed instruction formats make this trivial: in ARM64 every instruction is 32 bits and the register fields sit at fixed bit positions.',
-      'x86-64 decoding is much harder. Instructions are 1 to 15 bytes long with optional prefixes, so the CPU does not even know where the next instruction starts until it has partly decoded the current one. Cores pre-decode instruction boundaries and cache already decoded micro-operations to cope with this.',
-      'In the real x86-64 bytes from the CPU lab, `83 45 fc 05` is ADD: opcode 0x83 means “arithmetic with an 8-bit immediate”, the ModRM byte 0x45 encodes “memory at [rbp + disp8]” and also selects ADD, fc is the displacement −4, and 05 is the constant 5. The CPU decodes that in hardware for every instruction.',
-      'Real CPUs never do these steps strictly one at a time. They overlap them (pipelining), fetch and execute several instructions per cycle, and even execute instructions out of order. The visible result must still be as if each instruction ran fully, in program order — this is the contract the instruction set defines.',
+      '**Decode fixed fields.** Decoding with shifts and masks is exactly what hardware does with wires: the 4 high bits of the instruction go to the control unit’s opcode decoder, and the 4 low bits go to the ALU input as a constant. Fixed formats make this trivial: in ARM64 every instruction is 32 bits and the register fields sit at fixed bit positions.',
+      '**Find variable boundaries.** x86-64 decoding is much harder. Instructions are 1 to 15 bytes long with optional prefixes, so the CPU does not know where the next instruction starts until it has partly decoded the current one. Cores pre-decode instruction boundaries and cache already decoded micro-operations to cope.',
+      '**Decode a real one.** In the CPU lab’s x86-64 bytes, `83 45 fc 05` is ADD: opcode 0x83 means “arithmetic with an 8-bit immediate”, the ModRM byte 0x45 encodes “memory at [rbp + disp8]” and also selects ADD, fc is the displacement −4, and 05 is the constant 5. The CPU decodes that in hardware for every instruction.',
+      '**Overlap.** Real CPUs never do these steps strictly one at a time. They overlap them (pipelining), fetch and execute several instructions per cycle, and even execute out of order. The visible result must still be as if each instruction ran fully, in program order: that is the contract the instruction set defines.',
     ],
     experiments: [
       'In the program, change mem[0] to 0x15. How many times does OUT run?',
@@ -538,10 +539,10 @@ export const module2: Lesson[] = [
     prerequisites: ['m2-fde'],
     level: 'intermediate',
     intro: [
-      '**Machine code** is what the CPU actually executes: bytes such as `01 f7`. **Assembly language** is a text form of the same thing, one line per instruction: `add edi, esi`. An **assembler** translates assembly into machine code; a **disassembler** (like `objdump -d`) goes back the other way.',
-      'An instruction has a **mnemonic** (`add`, `mov`, `cmp`, `jle`, `ret`) and **operands**: registers (`eax`), **immediates** (constants, like `5`) and **memory operands** (`DWORD PTR [rbp-4]` = the 4 bytes at address rbp − 4).',
+      '**Machine code** is what the CPU actually executes: bytes such as `01 f7`. **Assembly language** is a text form of the same thing: `add edi, esi`. **One line of assembly = one machine instruction.** An **assembler** translates assembly into machine code; a **disassembler** (like `objdump -d`) goes the other way.',
+      'An instruction has a **mnemonic** (`add`, `mov`, `cmp`, `jle`, `ret`) and operands. An operand is a register (`eax`), an **immediate** (a constant, like `5`) or a **memory operand** (`DWORD PTR [rbp-4]` = the 4 bytes at address rbp − 4). A **label** such as `.L4` names an address a jump can target.',
       'On Linux there are two spellings of x86-64 assembly. gcc and objdump default to **AT&T syntax**: `addl %esi, %edi` (source first, `%` on registers, size suffix on the mnemonic). With `-masm=intel` / `-M intel` you get **Intel syntax**: `add edi, esi` (destination first). This module uses Intel syntax.',
-      'You can see the assembly for any C file with `gcc -S -O2 -masm=intel file.c`. All listings in this lesson are real output of gcc 13.3 and objdump (GNU binutils 2.42) on x86-64 Ubuntu 24.04. Another compiler or version may produce different, equally correct code.',
+      'See the assembly for any C file with `gcc -S -O2 -masm=intel file.c`. All listings in this lesson are real output of gcc 13.3 and objdump (GNU binutils 2.42) on x86-64 Ubuntu 24.04. Another compiler or version may produce different, equally correct code.',
     ],
     terms: [
       { term: 'Machine code', meaning: 'Instructions as the raw bytes the CPU executes.' },
@@ -559,11 +560,11 @@ export const module2: Lesson[] = [
       note: 'The comments are the real gcc 13.3 -O2 x86-64 output for each function (endbr64, a control-flow-protection marker, is omitted). Step the C and compare it with what the hardware will run.',
     },
     internals: [
-      'At -O0 gcc keeps every variable in memory so a debugger can see it. Real `gcc -O0 -masm=intel` output for `add3` is 12 instructions after an `endbr64` marker: `push rbp`, `mov rbp, rsp`, three stores of the arguments (`mov DWORD PTR -4[rbp], edi` …), loads back into edx and eax, `add edx, eax`, another load, `add eax, edx`, `pop rbp`, `ret`. At -O2 the same function is just `add edi, esi` / `lea eax, [rdi+rdx]` / `ret`: the arguments are already in registers, so nothing touches memory.',
-      '`lea` (load effective address) computes an address expression like rdi + rdx without accessing memory. Compilers love it as a free three-operand add. This is a good reminder that assembly expresses *what the hardware can do*, not the intent of the source.',
-      'Branches: at -O0 `max` becomes `cmp eax, DWORD PTR -8[rbp]` / `jle .L4` (jump if a ≤ b, signed) with two paths that each load the result into eax. At -O2 gcc removed the jump entirely: `cmp edi, esi` / `mov eax, esi` / `cmovge eax, edi` — a conditional move, the hardware 2-to-1 multiplexer from the earlier lesson.',
-      'Bytes from `objdump -d -M intel` of the -O2 object: `01 f7` = add edi,esi (2 bytes), `8d 04 17` = lea eax,[rdi+rdx*1] (3 bytes), `c3` = ret (1 byte). Different lengths for different instructions: x86-64 is a variable-length instruction set.',
-      'Functions return their value in RAX/EAX, which is why every path ends with the result in eax before `ret`. If a non-void function falls off the end without `return`, whatever happens to be in EAX becomes the “result” — and in C, using that value is undefined behaviour (the debug exercise).',
+      '**-O0.** gcc keeps every variable in memory so a debugger can see it. Real `gcc -O0 -masm=intel` output for `add3` is 12 instructions after an `endbr64` marker: `push rbp`, `mov rbp, rsp`, three stores of the arguments (`mov DWORD PTR -4[rbp], edi` …), loads back into edx and eax, `add edx, eax`, another load, `add eax, edx`, `pop rbp`, `ret`.',
+      '**-O2.** The same function is just `add edi, esi` / `lea eax, [rdi+rdx]` / `ret`: the arguments are already in registers, so nothing touches memory. `lea` (load effective address) computes an address expression like rdi + rdx without accessing memory; compilers use it as a free three-operand add. Assembly expresses what the hardware can do, not the intent of the source.',
+      '**Branches.** At -O0 `max` becomes `cmp eax, DWORD PTR -8[rbp]` / `jle .L4` (jump if a ≤ b, signed) with two paths that each load the result into eax. At -O2 gcc removed the jump entirely: `cmp edi, esi` / `mov eax, esi` / `cmovge eax, edi`. That is a conditional move, the hardware 2-to-1 multiplexer from the earlier lesson.',
+      '**Bytes.** From `objdump -d -M intel` of the -O2 object: `01 f7` = add edi,esi (2 bytes), `8d 04 17` = lea eax,[rdi+rdx*1] (3 bytes), `c3` = ret (1 byte). Different lengths for different instructions: x86-64 is a variable-length instruction set.',
+      '**Return.** Functions return their value in RAX/EAX, which is why every path ends with the result in eax before `ret`. If a non-void function falls off the end without `return`, whatever happens to be in EAX becomes the “result”, and in C using that value is undefined behaviour (the debug exercise).',
     ],
     experiments: [
       'On your own Linux machine, run `gcc -S -O0 -masm=intel add3.c -o -` and then `-O2`. Count the instructions of each version.',
@@ -590,14 +591,14 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-isa', title: 'x86-64 and ARM64 architecture',
-    summary: 'The two instruction sets you will meet most: x86-64 (CISC, variable-length) on PCs and servers, ARM64 (RISC, fixed 4-byte) on phones, Macs and many servers and switches — and what that means for your C code.',
+    summary: 'The two instruction sets you will meet most: x86-64 (CISC, variable-length) on PCs and servers, and ARM64 (RISC, fixed 4-byte) on phones, Macs and many servers and switches. Plus what that means for your C code.',
     prerequisites: ['m2-asm', 'm1-endian'],
     level: 'intermediate',
     intro: [
-      'An **instruction set architecture** (ISA) is the contract between software and hardware: the registers, the instructions and their encodings, how memory is addressed, and what happens on errors. Any CPU that implements the ISA runs the same machine code, whoever built it.',
-      '**x86-64** (also called AMD64 or Intel 64) is the 64-bit extension of Intel’s 1978 x86 design, designed by AMD (specification published in 2000) and later adopted by Intel. It runs most desktop PCs and data-centre servers. It is a **CISC** (complex instruction set computer): instructions are 1 to 15 bytes long, many can read or write memory directly, and decades of backward compatibility are kept.',
-      '**ARM64** (officially **AArch64**, part of Armv8-A and later) is ARM’s 64-bit architecture. It runs nearly all smartphones, Apple Silicon Macs, and many cloud servers and network devices. It is a **RISC** (reduced instruction set computer) design: every instruction is exactly 4 bytes, arithmetic works only on registers, and memory is accessed only by load and store instructions (a **load/store architecture**).',
-      'As a C programmer you mostly notice the ISA through the **ABI** (application binary interface): the sizes of types, how arguments are passed, the byte order and the alignment rules. The program prints some of these for the machine it runs on. Write portable C (fixed-width types, no assumptions about `char` signedness or pointer size) and the same source works on both.',
+      'An **instruction set architecture** (ISA) is the contract between software and hardware: the registers, the instructions and their encodings, how memory is addressed, and what happens on errors. **Any CPU that implements the ISA runs the same machine code, whoever built it.** One specific hardware design that implements it is a **microarchitecture**.',
+      '**x86-64** (also called **AMD64** or Intel 64) is the 64-bit extension of Intel’s 1978 x86 design, designed by AMD (specification published in 2000) and later adopted by Intel. It runs most desktop PCs and data-centre servers. It is **CISC** (complex instruction set computer): instructions are 1 to 15 bytes long, many can read or write memory directly, and decades of backward compatibility are kept.',
+      '**ARM64** (officially **AArch64**, part of Armv8-A and later) is ARM’s 64-bit architecture. It runs nearly all smartphones, Apple Silicon Macs, and many cloud servers and network devices. It is **RISC** (reduced instruction set computer): every instruction is exactly 4 bytes, arithmetic works only on registers, and only load and store instructions touch memory (a **load/store architecture**). A call stores its return address in the **link register** (LR), X30.',
+      'As a C programmer you mostly meet the ISA through the **ABI** (application binary interface): type sizes, how arguments are passed, byte order and alignment rules. The program prints some of these for the machine it runs on. Write portable C (fixed-width types, no assumptions about `char` signedness or pointer size) and the same source works on both.',
     ],
     terms: [
       { term: 'ISA', meaning: 'Instruction set architecture: the programmer-visible contract of a CPU family.' },
@@ -615,12 +616,12 @@ export const module2: Lesson[] = [
       note: 'Runs for real with gcc on x86-64, so it prints the x86-64 branch. Compiled for ARM64 Linux, the same source would take the __aarch64__ branch and report plain char as unsigned. We could not compile for ARM64 here (no cross compiler on the authoring machine), so no ARM64 output is shown.',
     },
     internals: [
-      'Registers. x86-64: 16 general-purpose 64-bit registers (RAX … R15), RIP, and RFLAGS with CF/ZF/SF/OF. ARM64: 31 general-purpose 64-bit registers X0–X30 (their low halves are W0–W30), a separate stack pointer SP, a zero register (XZR, reads as 0) and the NZCV condition flags (Negative, Zero, Carry, oVerflow). The program counter is not a general-purpose register on ARM64.',
-      'Calls. x86-64 `call` pushes the return address on the stack. ARM64 `bl` (branch with link) puts it in X30, the link register; a function that calls others saves X30 on the stack itself. Arguments: x86-64 Linux passes the first six integers in RDI, RSI, RDX, RCX, R8, R9 and returns in RAX; ARM64 passes the first eight in X0–X7 and returns in X0.',
-      'Memory operands. On x86-64 the real gcc -O0 output in the CPU lab contains `add DWORD PTR [rbp-0x4], 0x5` — one instruction that reads memory, adds and writes memory. On ARM64 the same work takes a load (`ldr`), an `add` and a store (`str`), because only loads and stores touch memory.',
-      'Encoding. The real x86-64 bytes for add3 at -O2 are 2, 3 and 1 byte long (`01 f7`, `8d 04 17`, `c3`). On ARM64 the equivalent function is typically two 4-byte `add` instructions on W registers and a 4-byte `ret` (described here, not captured: no ARM64 compiler was available). Fixed-length encoding makes ARM64 decoding simpler and wider; variable-length x86-64 code is often more compact.',
-      'Similarities matter as much as differences. Both are 64-bit, little-endian on Linux (ARM64 can also run big-endian, but that is rare), use LP64 (int 32-bit, long and pointers 64-bit), have 4 KiB pages by default (ARM64 also supports 16 and 64 KiB pages), and are implemented by deeply pipelined, out-of-order cores with branch prediction and caches. Internally, modern x86-64 cores translate their instructions into RISC-like micro-operations.',
-      'Memory ordering differs: x86-64 has a relatively strong model (TSO: stores are not reordered with other stores, loads not with other loads), while ARM64 is weakly ordered and allows more reordering. Correct multithreaded C (using atomics and locks) works on both; code that relies on accidental x86 ordering can break on ARM64.',
+      '**Registers.** x86-64: 16 general-purpose 64-bit registers (RAX … R15), RIP, and RFLAGS with CF/ZF/SF/OF. ARM64: 31 general-purpose 64-bit registers X0–X30 (their low halves are W0–W30), a separate stack pointer SP, a zero register (XZR, reads as 0) and the NZCV condition flags (Negative, Zero, Carry, oVerflow). The program counter is not a general-purpose register on ARM64.',
+      '**Calls.** x86-64 `call` pushes the return address on the stack. ARM64 `bl` (branch with link) puts it in X30, the link register; a function that calls others saves X30 on the stack itself. Arguments: x86-64 Linux passes the first six integers in RDI, RSI, RDX, RCX, R8, R9 and returns in RAX; ARM64 passes the first eight in X0–X7 and returns in X0.',
+      '**Memory operands.** The real gcc -O0 output in the CPU lab contains `add DWORD PTR [rbp-0x4], 0x5`: one x86-64 instruction that reads memory, adds and writes memory. On ARM64 the same work takes a load (`ldr`), an `add` and a store (`str`), because only loads and stores touch memory.',
+      '**Encoding.** The real x86-64 bytes for add3 at -O2 are 2, 3 and 1 byte long (`01 f7`, `8d 04 17`, `c3`). On ARM64 the equivalent function is typically two 4-byte `add` instructions on W registers and a 4-byte `ret` (described here, not captured: no ARM64 compiler was available). Fixed-length encoding makes ARM64 decoding simpler and wider; variable-length x86-64 code is often more compact.',
+      '**Common ground.** Both are 64-bit, little-endian on Linux (ARM64 can also run big-endian, but that is rare), use LP64 (int 32-bit, long and pointers 64-bit), have 4 KiB pages by default (ARM64 also supports 16 and 64 KiB pages), and are implemented by deeply pipelined, out-of-order cores with branch prediction and caches. Internally, modern x86-64 cores translate their instructions into RISC-like micro-operations.',
+      '**Memory ordering.** x86-64 has a relatively strong model (TSO: stores are not reordered with other stores, loads not with other loads), while ARM64 is weakly ordered and allows more reordering. Correct multithreaded C (using atomics and locks) works on both; code that relies on accidental x86 ordering can break on ARM64.',
     ],
     experiments: [
       'Predict what the program prints for `sizeof(int)`, then add a printf to check.',
@@ -646,14 +647,14 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-cache', title: 'CPU caches, cache lines and cache misses',
-    summary: 'Why a small fast memory in front of DRAM makes programs fast: cache lines, how an address splits into tag, index and offset, hits and misses, and the access patterns that cause misses.',
+    summary: 'Why a small fast memory in front of DRAM makes programs fast: cache lines, the tag/index/offset split, hits and misses, and the access patterns that cause misses.',
     prerequisites: ['m2-memory', 'm2-buses'],
     level: 'intermediate',
     intro: [
-      'A modern core can execute several instructions per nanosecond, but a trip to DRAM takes on the order of 100 ns. To hide this gap, CPUs keep copies of recently used memory in small, fast SRAM **caches**: **L1** (tiny and fastest, separate for instructions and data), **L2** (bigger, a bit slower), and usually a large shared **L3**.',
-      'Caches do not store single bytes. They store **cache lines**: aligned blocks, 64 bytes on x86-64 and most ARM64 chips (some, such as Apple’s M-series, use 128). When you read one byte that is not cached, the whole line containing it is fetched. This is why caches work: programs tend to use nearby data soon (**spatial locality**) and the same data again soon (**temporal locality**).',
-      'A **hit** means the line is in the cache: fast. A **miss** means it must be fetched from the next level: slow. Misses come in kinds: **compulsory** (first touch of a line), **capacity** (the working set is bigger than the cache) and **conflict** (several lines compete for the same slot even though the cache is not full).',
-      'Where can a line go? The cache is organised in **sets**. Some bits of the address (the **index**) choose the set; the lowest bits (the **offset**) choose the byte inside the line; the remaining high bits (the **tag**) are stored with the line to remember which memory block it holds. A **direct-mapped** cache has one slot (way) per set; an **N-way set-associative** cache has N slots per set, so N lines with the same index can coexist.',
+      'A modern core can execute several instructions per nanosecond, but a trip to DRAM takes on the order of 100 ns. To hide the gap, CPUs keep copies of recently used memory in small, fast SRAM. Each is a **cache**: **L1** (tiny and fastest, separate for instructions and data), **L2** (bigger, a bit slower), and usually a large shared **L3**.',
+      'Caches do not store single bytes. They store **cache lines**: aligned blocks, 64 bytes on x86-64 and most ARM64 chips (some, such as Apple’s M-series, use 128). **Read one uncached byte and the whole line comes with it.** That pays off because programs tend to use nearby data soon (**spatial locality**) and the same data again soon (**temporal locality**).',
+      'A **hit** means the line is in the cache: fast. A **miss** means it must come from the next level: slow. Misses come in kinds: **compulsory** (first touch of a line), **capacity** (the working set is bigger than the cache) and **conflict** (several lines compete for the same slot even though the cache is not full).',
+      'Where can a line go? The cache is organised in **sets**. The **index** bits of the address choose the set; the lowest bits, the **offset**, choose the byte inside the line; the remaining high bits, the **tag**, are stored with the line to remember which memory block it holds. A **direct-mapped** cache has one slot (way) per set; an **N-way set-associative** cache has N slots per set, so N lines with the same index can coexist. When a set is full, one line is thrown out (**eviction**), usually the least recently used (**LRU**).',
       'This machine’s L1 data cache, as reported by Linux in `/sys/devices/system/cpu/cpu0/cache/index0`, is 32 KiB, 8-way set-associative, with 64 sets of 64-byte lines (`getconf LEVEL1_DCACHE_LINESIZE` prints 64). It is a virtual machine, so these values come from the hypervisor and may not match the physical chip exactly; your machine will report its own numbers.',
     ],
     terms: [
@@ -673,11 +674,11 @@ export const module2: Lesson[] = [
       note: 'A model of a 64-byte direct-mapped cache with 16-byte lines, fed with the addresses of an 8×8 int matrix. Row order uses all 4 ints of each fetched line; column order jumps 32 bytes each time and keeps evicting what it just loaded.',
     },
     internals: [
-      'Address split for this machine’s L1d: 64-byte lines → 6 offset bits; 64 sets → 6 index bits (bits 11..6); the rest is the tag. 64 sets × 64 bytes = 4 KiB per way — exactly one page, which lets the L1 look up the set using address bits that are the same in the virtual and physical address (a common design trick: virtually indexed, physically tagged).',
-      'Typical latencies are roughly 4–5 cycles for L1, 10–20 for L2, 30–70 for L3 and 100+ ns for DRAM. These are ranges, not specifications: they vary by CPU and are best measured on your own machine (Module 10 covers profiling with perf).',
-      'Writes: most CPU caches are **write-back** — a write only updates the cached line and marks it **dirty**; the line is written to memory later, when it is evicted. With **write-allocate**, a write miss first fetches the line. This is why writing a single byte can cost a full 64-byte line read.',
-      'Hardware **prefetchers** watch the access pattern and fetch lines before they are requested. Sequential and constant-stride patterns are prefetched well; random pointer chasing (linked lists scattered in memory) is not, which is one reason arrays usually beat linked lists in practice.',
-      'C arrays are stored row by row (**row-major**). For `int m[1024][1024]`, the loop `for i … for j … m[i][j]` walks memory sequentially; swapping the loops walks it with a 4096-byte stride and touches a new cache line on every access. Same result, very different speed.',
+      '**Split the address.** For this machine’s L1d: 64-byte lines → 6 offset bits; 64 sets → 6 index bits (bits 11..6); the rest is the tag. 64 sets × 64 bytes = 4 KiB per way, exactly one page. That lets the L1 look up the set using address bits that are the same in the virtual and physical address (a common design trick: virtually indexed, physically tagged).',
+      '**Wait for the level.** Typical latencies are roughly 4–5 cycles for L1, 10–20 for L2, 30–70 for L3 and 100+ ns for DRAM. These are ranges, not specifications: they vary by CPU and are best measured on your own machine (Module 10 covers profiling with perf).',
+      '**Write back.** Most CPU caches are **write-back**: a write only updates the cached line and marks it **dirty**; the line is written to memory later, when it is evicted. With **write-allocate**, a write miss first fetches the line. That is why writing a single byte can cost a full 64-byte line read.',
+      '**Prefetch.** Hardware **prefetchers** watch the access pattern and fetch lines before they are requested. Sequential and constant-stride patterns are prefetched well; random pointer chasing (linked lists scattered in memory) is not, which is one reason arrays usually beat linked lists in practice.',
+      '**Loop order.** C arrays are stored row by row (**row-major**). For `int m[1024][1024]`, the loop `for i … for j … m[i][j]` walks memory sequentially; swapping the loops walks it with a 4096-byte stride and touches a new cache line on every access. Same result, very different speed.',
     ],
     experiments: [
       'In the lab, choose “sequential ints” with 16-byte lines. Why exactly 1 miss per 4 accesses? Now set the line size to 32.',
@@ -703,14 +704,14 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-pipeline', title: 'Pipelines and branch prediction',
-    summary: 'Overlapping instructions like an assembly line: data hazards, stalls and forwarding, and why CPUs guess the outcome of branches with predictors such as the 2-bit counter.',
+    summary: 'Overlapping instructions like an assembly line: data hazards, stalls and forwarding, and why CPUs guess branch outcomes with predictors such as the 2-bit counter.',
     prerequisites: ['m2-fde', 'm2-clock'],
     level: 'intermediate',
     intro: [
-      'Doing fetch, decode, execute, memory and write-back one instruction at a time leaves most of the hardware idle. A **pipeline** works like an assembly line: while instruction 1 is in EX, instruction 2 is being decoded and instruction 3 fetched. With 5 stages, up to 5 instructions are in flight, and ideally one instruction finishes every cycle. Each instruction still takes 5 cycles (**latency**), but **throughput** is up to 5 times higher.',
-      'Pipelines have **hazards** — situations where the next instruction cannot proceed. A **data hazard** happens when an instruction needs a result that an earlier instruction has not written yet (`add r2, r1, r1` right after `li r1, 5`). The simple fix is to **stall**: hold the instruction and insert bubbles. The better fix is **forwarding** (bypassing): send the ALU result straight from the end of EX into the next instruction’s EX, without waiting for write-back. A load still needs one stall, because its value only exists after MEM (the **load-use hazard**).',
-      'A **control hazard** comes from branches. The CPU must fetch the next instruction before it knows whether the branch is taken. Waiting would waste cycles on every branch, so CPUs **predict**: they guess the outcome and fetch along the guessed path. If the guess was wrong (a **misprediction**), the wrong-path instructions are **flushed** and fetch restarts at the right address. In the lab’s 5-stage model that costs 2 cycles; on a modern deep pipeline typically 15–20.',
-      'A classic predictor is the **2-bit saturating counter** per branch: values 0–1 predict not taken, 2–3 predict taken; a taken branch adds 1 (stopping at 3), a not-taken one subtracts 1 (stopping at 0). It takes two wrong guesses in a row to change its mind, so a loop branch that is taken many times and not taken once at the end is mispredicted only once per loop, not twice.',
+      'Doing fetch, decode, execute, memory and write-back one instruction at a time leaves most of the hardware idle. A **pipeline** works like an assembly line: while instruction 1 is in EX, instruction 2 is being decoded and instruction 3 fetched. With 5 stages, up to 5 instructions are in flight, and ideally one finishes every cycle. Each instruction still takes 5 cycles (**latency**), but **throughput** is up to 5 times higher, and cycles per instruction (**CPI**) approaches 1.',
+      'A **hazard** stops the next instruction from proceeding. A **RAW data hazard** (read-after-write) happens when an instruction needs a result an earlier one has not written yet (`add r2, r1, r1` right after `li r1, 5`). The simple fix is to **stall**: hold the instruction and insert a **bubble**. The better fix is **forwarding** (bypassing): send the ALU result straight from the end of EX into the next instruction’s EX, without waiting for write-back. A load still needs one stall, because its value only exists after MEM (the **load-use hazard**).',
+      'A **control hazard** comes from branches: the CPU must fetch the next instruction before it knows whether the branch is taken. Waiting would waste cycles on every branch, so CPUs guess the outcome and fetch along the guessed path: **branch prediction**. A wrong guess (a **misprediction**) means the wrong-path instructions are **flushed** and fetch restarts at the right address. In the lab’s 5-stage model that costs 2 cycles; on a modern deep pipeline typically 15–20.',
+      'A classic predictor is the **2-bit saturating counter** per branch: values 0–1 predict not taken, 2–3 predict taken; a taken branch adds 1 (stopping at 3), a not-taken one subtracts 1 (stopping at 0). **It takes two wrong guesses in a row to change its mind**, so a loop branch taken many times and not taken once at the end is mispredicted only once per loop, not twice.',
     ],
     terms: [
       { term: 'Pipeline', meaning: 'Overlapping the stages of consecutive instructions, like an assembly line.' },
@@ -731,17 +732,17 @@ export const module2: Lesson[] = [
       note: 'A model of two predictors watching the same loop branch (taken 3 times, then not taken). The 1-bit predictor misses twice per loop (at the exit and again at the next entry); the 2-bit counter misses only at the exit.',
     },
     internals: [
-      'Real code: gcc 13.3 -O1 compiles `for (int i = 0; i < n; i++) s += a[i];` into a loop body ending in `cmp rax, rcx` / `jne 17` — a backward conditional branch taken on every iteration except the last. That is exactly the pattern a saturating counter predicts well.',
-      'Stages and penalty: the deeper the pipeline, the later a branch is resolved and the more work a misprediction throws away. Modern cores have 14–20+ stages, so a misprediction costs on the order of 15–20 cycles. Their predictors (based on long histories of recent branch outcomes, such as TAGE-like designs) typically get well over 95% of branches right on ordinary code.',
-      'Branches are not only predicted for direction: a **branch target buffer** remembers where taken branches go, and a **return stack buffer** predicts the target of `ret`. Indirect jumps (function pointers, switch tables, virtual calls) need target prediction too.',
-      'Modern cores are also **superscalar** (several instructions per stage per cycle) and **out-of-order**: they look ahead dozens or hundreds of instructions and execute any whose inputs are ready, then **retire** results in program order. Speculative execution past predicted branches is what made the Spectre family of side-channel attacks possible.',
-      'What this means for C: data-dependent branches on random data are expensive (sorting the data first can make a loop much faster), and compilers sometimes replace short branches with branch-free code (`cmov`, as you saw in max at -O2).',
+      '**Compile.** gcc 13.3 -O1 compiles `for (int i = 0; i < n; i++) s += a[i];` into a loop body ending in `cmp rax, rcx` / `jne 17`: a backward conditional branch taken on every iteration except the last. That is exactly the pattern a saturating counter predicts well.',
+      '**Predict direction.** The deeper the pipeline, the later a branch is resolved and the more work a misprediction throws away. Modern cores have 14–20+ stages, so a misprediction costs on the order of 15–20 cycles. Their predictors (based on long histories of recent branch outcomes, such as TAGE-like designs) typically get well over 95% of branches right on ordinary code.',
+      '**Predict target.** A **branch target buffer** remembers where taken branches go, and a **return stack buffer** predicts the target of `ret`. Indirect jumps (function pointers, switch tables, virtual calls) need target prediction too.',
+      '**Run ahead.** Modern cores are also **superscalar** (several instructions per stage per cycle) and **out-of-order**: they look ahead dozens or hundreds of instructions and execute any whose inputs are ready, then **retire** results in program order. Speculative execution past predicted branches is what made the Spectre family of side-channel attacks possible.',
+      '**For C.** Data-dependent branches on random data are expensive (sorting the data first can make a loop much faster), and compilers sometimes replace short branches with branch-free code (`cmov`, as you saw in max at -O2).',
     ],
     experiments: [
       'Lab: “Dependent chain” with forwarding off, then on. How many stall cycles disappear?',
       'Lab: “Load-use hazard” with forwarding on. Why does one stall remain?',
       'Lab: “Loop with a branch”, N = 6, compare the three predictors’ misprediction counts and total cycles.',
-      'Program: change the outcome pattern to alternate 1, 0, 1, 0 … Which predictor does better now? (Both struggle — which is why real predictors use history.)',
+      'Program: change the outcome pattern to alternate 1, 0, 1, 0 … Which predictor does better now? (Both struggle; that is why real predictors use history.)',
     ],
     debug: {
       brief: 'A “2-bit counter” predictor performs as badly as a 1-bit one (5 misses of 12). Step it and watch counter.',
@@ -761,14 +762,15 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-multicore', title: 'Multicore processors and cache coherence',
-    summary: 'Several cores share memory but each has private caches. The MESI protocol keeps their copies consistent — and false sharing shows its cost.',
+    summary: 'Several cores share memory, but each has private caches. The MESI protocol keeps their copies consistent, and false sharing shows what that costs.',
     prerequisites: ['m2-cache'],
     level: 'advanced',
     intro: [
-      'Clock frequencies stopped rising quickly in the mid-2000s (power and heat), so chips got more **cores** instead: complete CPUs on one die, each running its own instruction stream. This machine reports 24 CPUs (`nproc` prints 24). With **SMT** (simultaneous multithreading, Intel calls it Hyper-Threading), one core can also run two hardware threads that share its execution units.',
+      'Clock frequencies stopped rising quickly in the mid-2000s (power and heat), so chips got more cores instead. A **core** is a complete CPU on the shared die, running its own instruction stream. This machine reports 24 CPUs (`nproc` prints 24). With **SMT** (simultaneous multithreading; Intel calls it **Hyper-Threading**), one core can also run two hardware threads that share its execution units.',
       'Cores share main memory, but each has its own L1 and (usually) L2 cache. That creates a problem: if core 0 and core 1 both cache the variable `x`, and core 0 writes it, core 1’s copy is stale. **Cache coherence** is the hardware guarantee that this cannot be observed: all cores see a single, consistent order of writes to each memory location.',
-      'The classic protocol is **MESI**: each cached line is in one of four states. **M**odified — only this cache has it, and it has been changed (dirty). **E**xclusive — only this cache has it, unchanged. **S**hared — several caches may have clean copies. **I**nvalid — not usable. Before a core writes a line, every other copy is **invalidated**, so a core can only write a line it holds alone (E or M).',
+      'The classic protocol is **MESI**: each cached line is in one of four states. **M**odified: only this cache has it, and it has been changed (dirty). **E**xclusive: only this cache has it, unchanged. **S**hared: several caches may have clean copies. **I**nvalid: not usable. Before a core writes a line, it must **invalidate** every other copy. **A core writes only a line it holds alone (E or M).** A write to a line it does not hold is a **read-for-ownership** (RFO): fetch and invalidate in one step.',
       'Caches learn about each other’s activity by **snooping** a shared interconnect or through a **directory** that records which cores hold each line. Real CPUs use variants: Intel uses MESIF and AMD uses MOESI, which add states to share data more efficiently.',
+      'Two costs follow. **False sharing**: cores writing different variables in one line make it bounce between them. And coherence covers one location only; the order of writes to different locations is set by the **memory consistency model**.',
     ],
     terms: [
       { term: 'Core', meaning: 'A complete processor (fetch, decode, execute, registers, L1) on a multicore chip.' },
@@ -786,11 +788,11 @@ export const module2: Lesson[] = [
       note: 'A model of MESI for one cache line and two cores. Each line of output is one memory operation, the protocol action it triggers, and the resulting states.',
     },
     internals: [
-      'Coherence works at cache-line granularity. If two threads write two different `int`s that share one 64-byte line, every write must invalidate the other core’s copy, and the line ping-pongs between the cores: **false sharing**. Counters updated by different threads can run many times slower because of it. The fix is to place hot per-thread data in separate lines (padding, or `alignas(64)` in C11).',
-      'The E state is an optimisation: a core that read a line nobody else has can later write it without any bus traffic (E → M silently). In the program’s second line you can see that write cause no message at all.',
-      'Coherence is not the same as ordering. Coherence talks about one memory location. The **memory consistency model** says in which order writes to *different* locations become visible. x86-64 is fairly strict (TSO); ARM64 allows more reordering. That is why multithreaded C must use atomics, locks or barriers (Module 9) and must not rely on “it works on my x86 machine”.',
-      'Shared caches: the L3 is typically shared by all cores on a chip and is often **inclusive** or tracks which cores hold which lines, so it can filter coherence traffic. On multi-socket servers, coherence also runs between chips, and memory attached to the other socket is slower to reach (NUMA: non-uniform memory access).',
-      'C17 makes concurrent unsynchronised access to the same non-atomic object by two threads, where at least one writes, a **data race**, which is undefined behaviour. Hardware coherence does not rescue such code, because the compiler may keep values in registers or reorder accesses.',
+      '**Silent write.** The E state is an optimisation: a core that read a line nobody else has can later write it without any bus traffic (E → M silently). In the program’s second line you can see that write cause no message at all.',
+      '**Line bouncing.** Coherence works at cache-line granularity. If two threads write two different `int`s that share one 64-byte line, every write must invalidate the other core’s copy, and the line ping-pongs between the cores: **false sharing**. Counters updated by different threads can run many times slower because of it. The fix is to place hot per-thread data in separate lines (padding, or `alignas(64)` in C11).',
+      '**Ordering.** Coherence is not the same as ordering. Coherence talks about one memory location. The **memory consistency model** says in which order writes to different locations become visible. x86-64 is fairly strict (TSO); ARM64 allows more reordering. That is why multithreaded C must use atomics, locks or barriers (Module 9) and must not rely on “it works on my x86 machine”.',
+      '**Shared levels.** The L3 is typically shared by all cores on a chip and is often **inclusive** or tracks which cores hold which lines, so it can filter coherence traffic. On multi-socket servers, coherence also runs between chips, and memory attached to the other socket is slower to reach (NUMA: non-uniform memory access).',
+      '**C rules.** C17 makes concurrent unsynchronised access to the same non-atomic object by two threads, where at least one writes, a **data race**, which is undefined behaviour. Hardware coherence does not rescue such code, because the compiler may keep values in registers or reorder accesses.',
     ],
     experiments: [
       'In the program, add `cpu_read(1);` at the end. What states do you predict?',
@@ -814,15 +816,15 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-mmu', title: 'MMU, TLB and hardware memory protection',
-    summary: 'Every address a program uses is virtual. The MMU translates it through page tables (a 4-level walk on x86-64), caches translations in the TLB, and enforces read/write/execute/user permissions.',
+    summary: 'Every address a program uses is virtual. The MMU translates it through page tables (a 4-level walk on x86-64), caches translations in the TLB, and enforces read, write, execute and user permissions.',
     prerequisites: ['m2-cache', 'm2-buses'],
     level: 'intermediate',
     intro: [
-      'The addresses in your C program — `&x`, a pointer, the value printed by `%p` — are **virtual addresses**. The memory chips are reached with **physical addresses**. The **MMU** (memory management unit), part of every core, translates one into the other on every single memory access.',
-      'Memory is divided into **pages**, normally 4 KiB. The low 12 bits of an address (the **page offset**) are not translated. The rest (the **virtual page number**) is looked up in **page tables** that the operating system builds in memory. The result is a **physical frame** number; frame × 4096 + offset is the physical address.',
-      'On x86-64 with 4-level paging, a 48-bit virtual address is split into four 9-bit indexes and the 12-bit offset. The CR3 register holds the physical address of the top table (PML4); the hardware reads one 8-byte entry from each level — PML4, PDPT, PD, PT — to reach the frame. That is the **page walk**: four extra memory reads per translation.',
-      'Four reads per access would be far too slow, so the MMU caches recent translations in the **TLB** (translation lookaside buffer). Most accesses hit in the TLB and need no walk at all.',
-      'Each page-table entry also carries **permission bits**: **P** (present), **R/W** (writable), **U/S** (user-accessible, or supervisor/kernel-only) and **NX** (no-execute). If an access breaks the rules — the page is not present, a write to a read-only page, user code touching kernel memory, executing data — the CPU raises a **page fault** and the kernel decides what to do. For a program’s invalid access, Linux sends **SIGSEGV**: the familiar “Segmentation fault”.',
+      'The addresses in your C program (`&x`, a pointer, the value printed by `%p`) are **virtual addresses**. The memory chips are reached with **physical addresses**. The **MMU** (memory management unit), part of every core, translates one into the other on every single memory access.',
+      'Memory is divided into pages, normally 4 KiB. The low 12 bits of an address, the **page offset**, are never translated. The rest, the virtual page number, is looked up in the **page table** that the operating system builds in memory. The result is a physical **frame** number; frame × 4096 + offset is the physical address. A **page** is the virtual block; a frame is the physical one.',
+      'On x86-64 with 4-level paging, a 48-bit virtual address splits into four 9-bit indexes and the 12-bit offset. The **CR3** register holds the physical address of the top table (PML4); the hardware reads one 8-byte entry from each level (PML4, PDPT, PD, PT) to reach the frame. That is the **page walk**: four extra memory reads per translation. Bits 63–48 are not translated: in a **canonical address** they all equal bit 47.',
+      'Four reads per access would be far too slow, so the MMU caches recent translations in the **TLB** (translation lookaside buffer). **Most accesses hit in the TLB and need no walk at all.**',
+      'Each page-table entry also carries permission bits: **P** (present), **R/W** (writable), **U/S** (user-accessible, or supervisor/kernel-only) and **NX** (no-execute). If an access breaks the rules (page not present, a write to a read-only page, user code touching kernel memory, executing data), the CPU raises a **page fault** and the kernel decides what to do. For a program’s invalid access, Linux sends **SIGSEGV**: the familiar “Segmentation fault”.',
     ],
     terms: [
       { term: 'Virtual / physical address', meaning: 'The address a program uses / the address sent to the memory hardware.' },
@@ -842,11 +844,11 @@ export const module2: Lesson[] = [
       note: 'The address is an example value in the style of a Linux stack address. The bit arithmetic is the real x86-64 split; the 2-entry TLB is a model (real TLBs have dozens to thousands of entries).',
     },
     internals: [
-      'Field positions: offset = bits 11–0, PT index = bits 20–12, PD index = bits 29–21, PDPT index = bits 38–30, PML4 index = bits 47–39. Each table is one 4 KiB page holding 512 entries of 8 bytes, which is why each index is 9 bits (2⁹ = 512). Newer CPUs support 5-level paging (57-bit addresses) and large pages (2 MiB or 1 GiB) that end the walk early and save TLB entries.',
-      'Entry bits (x86-64): bit 0 P, bit 1 R/W, bit 2 U/S, bits 51–12 the physical frame address, bit 63 NX. The MMU also sets the Accessed and Dirty bits so the kernel knows which pages were used or modified. Permissions combine across levels: a page is writable by user code only if every level allows writing and user access.',
-      'Each process has its own page tables, so the same virtual address in two processes maps to different physical memory. On a context switch the kernel loads a new CR3; tagging TLB entries with a process-context identifier (PCID) avoids flushing the whole TLB each time. When the kernel changes a mapping, it must invalidate stale TLB entries, including on other cores (a “TLB shootdown”).',
-      'Page faults are not always errors. Linux maps memory lazily: the first touch of a freshly allocated page faults, and the kernel then allocates a frame and fills in the entry (demand paging); copy-on-write after fork works the same way. Only accesses that no mapping allows become SIGSEGV. Module 8 covers this from the kernel side.',
-      'Protection in practice: code pages are mapped read + execute, data and stack read + write + NX, string literals and `const` globals read-only, and the kernel’s pages are supervisor-only. Page 0 is never mapped, which turns NULL pointer dereferences into a clean crash instead of silent corruption.',
+      '**Split.** offset = bits 11–0, PT index = bits 20–12, PD index = bits 29–21, PDPT index = bits 38–30, PML4 index = bits 47–39. Each table is one 4 KiB page holding 512 entries of 8 bytes, which is why each index is 9 bits (2⁹ = 512). Newer CPUs support 5-level paging (57-bit addresses) and large pages (2 MiB or 1 GiB) that end the walk early and save TLB entries.',
+      '**Check.** Entry bits (x86-64): bit 0 P, bit 1 R/W, bit 2 U/S, bits 51–12 the physical frame address, bit 63 NX. The MMU also sets the Accessed and Dirty bits so the kernel knows which pages were used or modified. Permissions combine across levels: a page is writable by user code only if every level allows writing and user access.',
+      '**Switch.** Each process has its own page tables, so the same virtual address in two processes maps to different physical memory. On a context switch the kernel loads a new CR3; tagging TLB entries with a process-context identifier (PCID) avoids flushing the whole TLB each time. When the kernel changes a mapping, it must invalidate stale TLB entries, including on other cores (a “TLB shootdown”).',
+      '**Fault.** Page faults are not always errors. Linux maps memory lazily: the first touch of a freshly allocated page faults, and the kernel then allocates a frame and fills in the entry (demand paging); copy-on-write after fork works the same way. Only accesses that no mapping allows become SIGSEGV. Module 8 covers this from the kernel side.',
+      '**Protect.** Code pages are mapped read + execute, data and stack read + write + NX, string literals and `const` globals read-only, and the kernel’s pages are supervisor-only. Page 0 is never mapped, which turns NULL pointer dereferences into a clean crash instead of silent corruption.',
     ],
     experiments: [
       'In the lab, translate the stack address with the TLB cold, then warm. How many memory reads does each need?',
@@ -873,15 +875,15 @@ export const module2: Lesson[] = [
 
   L({
     id: 'm2-mmio', title: 'Memory-mapped I/O',
-    summary: 'Devices are controlled by reading and writing their registers at physical addresses, just like memory — with volatile accesses, read-modify-write of bit fields, and side effects that ordinary memory does not have.',
+    summary: 'Devices are controlled by reading and writing their registers at physical addresses, like memory. Unlike memory, the accesses have side effects, so they must be volatile, and bit fields need read-modify-write.',
     prerequisites: ['m2-buses', 'm2-mmu', 'm1-bitmask'],
     level: 'intermediate',
     intro: [
-      'How does software tell a network card to send a packet, or read a temperature sensor? Most devices expose **registers**: small storage locations inside the device that control it and report its status. With **memory-mapped I/O** (MMIO), these registers are given physical addresses in the same address space as RAM. The address decoder sends accesses in that range to the device instead of to memory.',
-      'A driver then controls the device with ordinary loads and stores: writing a value to a **control register** turns a feature on; reading a **status register** tells whether the device is ready; writing a **data register** hands it a byte to send. On x86 there is also an older, separate **port I/O** space reached with special `in`/`out` instructions, but PCI Express devices are controlled mainly through MMIO.',
-      'Device registers are not memory. Reading one may have a **side effect** (clear an interrupt flag, pop a byte from a FIFO); a write *is* a command; and a status bit can change on its own because the hardware changed. So a C compiler must not cache, merge, remove or reorder these accesses. In C, the type qualifier `volatile` tells the compiler that every access is observable and must actually happen, in program order.',
-      'Registers are usually split into **bit fields**. To change one setting you must do a **read-modify-write**: read the register, change only your bits with a mask (`reg |= ENABLE;` or `reg &= ~ENABLE;`), and write it back. Writing a plain value replaces every other bit too.',
-      'User programs cannot touch device registers: the kernel maps them into its own address space and only drivers use them. In this lesson the device is a **model** — an array in a normal C program — so it can run safely here.',
+      'How does software tell a network card to send a packet, or read a temperature sensor? Most devices expose registers. A **device register** is a small storage location inside the device that controls it or reports its status. With **memory-mapped I/O** (**MMIO**), these registers get physical addresses in the same address space as RAM. The address decoder sends accesses in that range to the device instead of to memory. A PCI device learns its range from its **BAR** (base address register).',
+      'A driver then controls the device with ordinary loads and stores. Writing a **control register** turns a feature on; reading a **status register** tells whether the device is ready; writing a **data register** hands it a byte to send. Reading a status register over and over until a bit changes is **polling**. x86 also has an older, separate **port I/O** space reached with special `in`/`out` instructions, but PCI Express devices are controlled mainly through MMIO.',
+      '**Device registers are not memory.** Reading one may have a **side effect** (clear an interrupt flag, pop a byte from a FIFO); a write is a command; and a status bit can change on its own because the hardware changed. So a C compiler must not cache, merge, remove or reorder these accesses. In C, the **volatile** type qualifier tells the compiler that every access is observable and must actually happen, in program order.',
+      'Registers are usually split into **bit fields**. To change one setting you must **read-modify-write**: read the register, change only your bits with a mask (`reg |= ENABLE;` or `reg &= ~ENABLE;`), and write it back. Writing a plain value replaces every other bit too.',
+      'User programs cannot touch device registers: the kernel maps them into its own address space and only drivers use them. In this lesson the device is a **model**, an array in a normal C program, so it can run safely here.',
     ],
     terms: [
       { term: 'MMIO', meaning: 'Memory-mapped I/O: device registers placed at physical addresses and accessed with loads and stores.' },
@@ -899,11 +901,10 @@ export const module2: Lesson[] = [
       note: 'A user-space model: regs is a plain volatile array standing in for the device, and device_tick() stands in for the hardware setting TX_READY. On a real device you would get a pointer to the registers from the kernel instead.',
     },
     internals: [
-      'How the kernel does it (Linux driver code, shown for reading — not runnable here): `void __iomem *base = ioremap(phys_addr, size);` maps the device’s physical registers into kernel virtual memory as uncached; then `u32 v = readl(base + STATUS);` and `writel(v | ENABLE, base + CTRL);` perform 32-bit accesses. readl/writel are volatile accesses plus the ordering guarantees drivers need. The physical address usually comes from the device’s PCI BAR or from the device tree.',
-      'Caching: MMIO pages are mapped **uncacheable** (on x86 via the page attribute table and memory type range registers), because a cached copy of a status register would never see the hardware change it, and a cached write might never reach the device.',
-      '`volatile` controls only the compiler: it does not make an access atomic, does not order it with respect to other CPUs, and does not order normal memory writes against device writes. Drivers use barriers (wmb, dma_wmb …) or the ordering built into writel to make sure, for example, a packet descriptor in RAM is written before the “go” register is poked.',
-      'Common register conventions: **read-only** status bits, **write-1-to-clear** interrupt bits (writing 1 clears the bit, writing 0 leaves it), **read-to-clear** counters, and reserved bits that must be written back unchanged — the reason read-modify-write is the default pattern.',
-      'You can see the system’s physical memory map in `/proc/iomem`. As an unprivileged user on this machine every range prints as `00000000-00000000` (the kernel hides the addresses), but the names — System RAM, PCI Bus 0000:00, Video ROM … — show RAM and device regions side by side. Run it as root to see the real addresses.',
+      '**Map.** Linux driver code (shown for reading, not runnable here): `void __iomem *base = ioremap(phys_addr, size);` maps the device’s physical registers into kernel virtual memory as uncached. The physical address usually comes from the device’s PCI BAR or from the device tree. You can see the system’s physical memory map in `/proc/iomem`. As an unprivileged user on this machine every range prints as `00000000-00000000` (the kernel hides the addresses), but the names (System RAM, PCI Bus 0000:00, Video ROM …) show RAM and device regions side by side. Run it as root to see the real addresses.',
+      '**Bypass the cache.** MMIO pages are mapped **uncacheable** (on x86 via the page attribute table and memory type range registers), because a cached copy of a status register would never see the hardware change it, and a cached write might never reach the device.',
+      '**Access.** `u32 v = readl(base + STATUS);` and `writel(v | ENABLE, base + CTRL);` perform 32-bit accesses. readl/writel are volatile accesses plus the ordering guarantees drivers need. `volatile` alone controls only the compiler: it does not make an access atomic, does not order it with respect to other CPUs, and does not order normal memory writes against device writes. Drivers use barriers (wmb, dma_wmb …) or the ordering built into writel to make sure, for example, a packet descriptor in RAM is written before the “go” register is poked.',
+      '**Respect conventions.** **Read-only** status bits, **write-1-to-clear** interrupt bits (writing 1 clears the bit, writing 0 leaves it), **read-to-clear** counters, and reserved bits that must be written back unchanged. That last one is why read-modify-write is the default pattern.',
     ],
     experiments: [
       'In the program, change the firmware default to `LOOPBACK | 0x10` (an IRQ-enable bit). Does `|= ENABLE` keep it?',

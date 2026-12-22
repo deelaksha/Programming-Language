@@ -10,10 +10,10 @@ export const parts: Lesson[] = [
     summary: 'A queue serves items in arrival order: enqueue at the tail, dequeue at the head.',
     prerequisites: ['m7-stack'],
     intro: [
-      'A **queue** serves items in the order they arrived: **FIFO**, first in, first out. Items are added at the **tail** (**enqueue**) and removed at the **head** (**dequeue**), like people waiting at a counter. A stack is the opposite: the newest item leaves first.',
-      'The simplest array queue keeps two indexes. **head** is the index of the oldest item, the next one to leave. **tail** is the index where the next item will be stored. Enqueue does `q[tail++] = v`, dequeue does `return q[head++]`. Both are O(1).',
-      'The items in the queue are q[head] up to q[tail − 1], so the queue is **empty** when `head == tail` and holds `tail − head` items. Dequeue must check for empty first, and enqueue must check that tail has not reached the end of the array.',
-      'Queues appear wherever work must be served fairly in arrival order: packets waiting to be sent, print jobs, requests waiting for a server, keystrokes waiting to be read.',
+      'A **queue** is a line at a counter. Items leave in the order they arrived: **FIFO**, **first in, first out**. New items join at the **tail** (**enqueue**); the oldest leaves from the **head** (**dequeue**). A stack is the opposite: the newest item leaves first.',
+      'The simplest array queue keeps two indexes. **head** is the index of the oldest item, the next one to leave. **tail** is the index where the next item will be stored. Enqueue does `q[tail++] = v`; dequeue does `return q[head++]`. Both are O(1).',
+      'The queued items are q[head] up to q[tail − 1]. So the queue holds `tail − head` items, and it is **empty when head == tail**. Dequeue must check for empty first. Enqueue must check that tail has not reached the end of the array.',
+      'Queues appear wherever work is served fairly in arrival order: packets waiting to be sent, print jobs, requests waiting for a server, keystrokes waiting to be read.',
     ],
     terms: [
       { term: 'Queue', meaning: 'A collection where items are added at one end and removed at the other.' },
@@ -49,13 +49,13 @@ int main(void) {
 }
 ` },
     internals: [
-      'Two indexes are needed because the two ends move independently: tail moves on every enqueue, head on every dequeue. A stack needs only one index because it adds and removes at the same end.',
-      'In this version head and tail only ever move right. Slots before head have been dequeued but are never used again, so once tail reaches CAP the queue says "no room" even if it is completely empty. Shifting every item left on each dequeue would reuse the space but makes dequeue O(n).',
-      'A queue can also be a linked list with a head and a tail pointer: enqueue appends after the tail node, dequeue removes the head node, both O(1). It has no fixed size, but each item costs a malloc and a pointer.',
+      '**Two ends.** Two indexes are needed because the ends move independently: tail moves on every enqueue, head on every dequeue. A stack needs only one index because it adds and removes at the same end.',
+      '**No reuse.** In this version head and tail only ever move right. Slots before head have been dequeued but are never used again, so once tail reaches CAP the queue says "no room", even when it is completely empty. Shifting every item left on each dequeue would reuse the space, but makes dequeue O(n).',
+      '**Linked alternative.** A queue can also be a linked list with a head and a tail pointer: enqueue appends after the tail node, dequeue removes the head node, both O(1). It has no fixed size, but each item costs a malloc and a pointer.',
     ],
     experiments: [
-      'Example 1: enqueue 10, 20, 30, then dequeue once: the result is 10, the oldest item. A stack given the same pushes would pop 30 first.',
-      'Example 2: with CAP 4, after enqueue(10), enqueue(20) and one dequeue, head is 1 and tail is 2: one item (20) is queued, because tail − head = 1.',
+      'Example 1: enqueue 10, 20, 30, then dequeue once. The result is 10, the oldest item. A stack given the same pushes would pop 30 first.',
+      'Example 2: with CAP 4, after enqueue(10), enqueue(20) and one dequeue, head is 1 and tail is 2. One item (20) is queued, because tail − head = 1.',
       'Example 3: with CAP 4, enqueue four items and dequeue all four: head == tail == 4, so the queue is empty. Now enqueue(50) prints "no room", because tail == CAP, although every slot is free. This array queue never reuses its slots.',
     ],
     debug: { brief: 'Customers should be served in the order they arrived (10, 20, 30), but the program serves 30 first. Step dequeue and watch head and tail.', code: `#include <stdio.h>
@@ -89,18 +89,18 @@ int main(void) {
 
   L({
     id: 'm7-queue.2', title: 'Ring buffer',
-    summary: 'A ring buffer wraps its indexes around a fixed array with modulo and uses a count to tell full from empty.',
+    summary: 'A ring buffer wraps its indexes around a fixed array with modulo, and keeps a count to tell full from empty.',
     prerequisites: ['m7-queue.1'],
     intro: [
-      'The array queue from the previous part wastes every slot it has dequeued. A **ring buffer** (circular buffer) fixes that: treat the array as a circle. When an index steps past the last slot it wraps back to 0: `i = (i + 1) % CAP`. head and tail chase each other around the circle, every slot is reused, and enqueue and dequeue stay O(1).',
-      'Wrapping creates a new problem: telling **full from empty**. After the queue is emptied, head has caught up with tail. After it is filled, tail has gone all the way round and caught up with head. In both states **head == tail**, so the two indexes alone cannot tell them apart.',
-      'There are two standard fixes. Keep a **count** of stored items: empty when `count == 0`, full when `count == CAP`. Or **leave one slot always empty**: empty when `head == tail`, full when `(tail + 1) % CAP == head`. The second needs no extra variable but stores only CAP − 1 items. This part\'s program uses a count.',
-      'Ring buffers are everywhere in systems code: a network card and its driver exchange packets through rings of descriptors, device drivers buffer bytes in them (the Linux kernel has kfifo), and logging systems keep the most recent messages in one.',
+      'The array queue from the previous part wastes every slot it has dequeued. A **ring buffer** (circular buffer) bends the array into a circle. When an index steps past the last slot it wraps back to 0 with **modulo**, the `%` operator: `i = (i + 1) % CAP`. head and tail chase each other round the circle, every slot is reused, and enqueue and dequeue stay O(1).',
+      'Wrapping creates a new problem: telling **full from empty**. After the queue is emptied, head has caught up with tail. After it is filled, tail has gone all the way round and caught up with head. Both states have **head == tail**, so the two indexes alone cannot tell them apart.',
+      'There are two standard fixes. Keep a **count** of stored items: **empty when count == 0, full when count == CAP**. Or **leave one slot always empty**: empty when `head == tail`, full when `(tail + 1) % CAP == head`. The second needs no extra variable but stores only CAP − 1 items. This part\'s program uses a count.',
+      'Ring buffers are everywhere in systems code. A network card and its driver exchange packets through rings of descriptors, device drivers buffer bytes in them (the Linux kernel has kfifo), and logging systems keep the most recent messages in one.',
     ],
     terms: [
       { term: 'Ring buffer', meaning: 'A fixed array used as a circle: indexes wrap from the last slot back to 0.' },
       { term: 'Modulo, %', meaning: 'The remainder of a division. (i + 1) % 8 counts 0 … 7 and then wraps to 0.' },
-      { term: 'count', meaning: 'The number of items stored; it tells a full ring (count == CAP) from an empty one (count == 0).' },
+      { term: 'count', meaning: 'The number of items stored. It tells a full ring (count == CAP) from an empty one (count == 0).' },
     ],
     lab: { id: 'stackqueue', props: { mode: 'queue' }, caption: 'A ring buffer of capacity 8 with head, tail and count. Enqueue past slot 7 to see the wrap-around computed as index = (i + 1) % 8. Fill it and note that head equals tail; empty it and note that head equals tail again. Only count tells the two states apart.' },
     program: { note: 'CAP is only 3 so the wrap-around comes quickly. After 1 is dequeued, slot 0 is free: 3 goes to slot 2 and tail wraps to 0, so 4 lands in slot 0. Compare the two printed lines: head and tail are 1 and 1 when the ring is full AND when it is empty. Only count differs.', code: `#include <stdio.h>
@@ -132,15 +132,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The item at position i (counting from the oldest) lives at buf[(head + i) % CAP], and tail is always (head + count) % CAP. So a ring could store only head and count; keeping tail too is redundant but makes the code easier to read.',
-      'Division is relatively slow on CPUs. When CAP is a power of two, `(i + 1) % CAP` gives the same result as `(i + 1) & (CAP - 1)`, a single AND. The Linux kernel\'s kfifo rounds its size up to a power of two for this reason.',
-      'A full ring must decide what to do with a new item: refuse it (as here), make the producer wait until there is room, or overwrite the oldest item (common for logs and audio).',
+      '**Locate.** The item at position i (counting from the oldest) lives at buf[(head + i) % CAP], and tail is always (head + count) % CAP. So a ring could store only head and count; keeping tail as well is redundant but makes the code easier to read.',
+      '**Wrap cheaply.** Division is relatively slow on CPUs. When CAP is a power of two, `(i + 1) % CAP` gives the same result as `(i + 1) & (CAP - 1)`, a single AND. The Linux kernel\'s kfifo rounds its size up to a power of two for this reason.',
+      '**Handle full.** A full ring must decide what to do with a new item: refuse it (as here), make the producer wait until there is room, or overwrite the oldest item (common for logs and audio).',
     ],
     experiments: [
-      'Example 1: CAP is 8 and tail is 7. After one enqueue, `tail = (7 + 1) % 8` is 0: the next item goes into slot 0, freed earlier by a dequeue.',
+      'Example 1: CAP is 8 and tail is 7. After one enqueue, `tail = (7 + 1) % 8` is 0. The next item goes into slot 0, freed earlier by a dequeue.',
       'Example 2: CAP is 8, head is 6 and count is 3. The items, oldest first, are in slots (6 + 0) % 8 = 6, (6 + 1) % 8 = 7 and (6 + 2) % 8 = 0, and tail is (6 + 3) % 8 = 1.',
-      'Example 3: with the one-empty-slot rule and CAP 4, start at head = tail = 0 and enqueue 1, 2, 3: tail is 3, and (3 + 1) % 4 == 0 == head, so the ring is full with 3 items. One slot stays unused so that head == tail can only mean empty.',
-      'In the program, change CAP to 4 and predict the "full:" line before running it.',
+      'Example 3: with the one-empty-slot rule and CAP 4, start at head = tail = 0 and enqueue 1, 2, 3. tail is 3, and (3 + 1) % 4 == 0 == head, so the ring is full with 3 items. One slot stays unused so that head == tail can only mean empty.',
+      'In the program, change CAP to 4 and predict the "full:" line before you run it.',
     ],
     debug: { brief: 'Four values go into a ring buffer with four slots, but then the queue claims to be empty and nothing comes out. Step it and watch head and tail.', code: `#include <stdio.h>
 

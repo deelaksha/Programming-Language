@@ -10,23 +10,22 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const module5: Lesson[] = [
   L({
     id: 'm5-addresses', title: 'Memory cells and addresses',
-    summary: 'Memory is a long row of numbered bytes; every object occupies some of them, and its address is the number of its first byte.',
+    summary: 'Memory is one long row of numbered bytes. Every object fills some of them, and its address is the number of its first byte.',
     prerequisites: ['m3-vars', 'm3-arrays', 'm1-endian'],
     intro: [
-      'From a program\'s point of view, memory is one long row of **bytes** (8 bits each). Every byte has a number, its **address**, starting at 0 and counting up. On x86-64 an address is a 64-bit number, usually written in hex such as `0x7ffd89dfc0c9`. The CPU reads and writes memory by sending an address and getting back (or storing) the byte or bytes found there.',
-      'Every C **object** (a variable, an array, an element) occupies `sizeof` consecutive bytes. A `char` takes 1 byte, a `short` 2, an `int` 4 and a `long` 8 on x86-64 Linux. The address of an object is the address of its **first** (lowest) byte. `&x` asks for that address, and `printf("%p", (void *)&x)` prints it.',
-      'A multi-byte value has to be split into bytes. x86-64 is **little-endian**: the least significant byte goes to the lowest address. So `int i = 0x11223344` is stored as the bytes `44 33 22 11` at increasing addresses.',
-      'Array elements are **contiguous**: `a[1]` starts exactly `sizeof(a[0])` bytes after `a[0]`. Single variables are placed wherever the compiler decides. Their order and the gaps between them are not something your program can rely on.',
-      'Addresses are not stable between runs. Linux places the stack, the heap, libraries and the program itself at random positions each time it starts (**ASLR**, address space layout randomization), which makes attacks harder. The simulator in this workspace uses fixed, illustrative addresses; real mode shows the real ones.',
+      'To a program, memory is one long row of **bytes**, 8 bits each. Every byte has a number, its **address**, counting up from 0. On x86-64 an address is a 64-bit number, usually written in hex, such as `0x7ffd89dfc0c9`. The CPU reads or writes memory by sending an address and moving the byte or bytes stored there.',
+      'Every C **object** (a variable, an array, an element) fills a run of consecutive bytes, and the **sizeof** operator says how many. On x86-64 Linux a `char` takes 1 byte, a `short` 2, an `int` 4 and a `long` 8. **An object\'s address is the address of its first (lowest) byte.** The address-of operator &x gives that address, and the %p conversion prints it: `printf("%p", (void *)&x)`.',
+      'A multi-byte value is split into bytes. x86-64 is **little-endian**: the least significant byte goes to the lowest address, so `int i = 0x11223344` is stored as `44 33 22 11`. Array elements are **contiguous**: `a[1]` starts exactly `sizeof(a[0])` bytes after `a[0]`. Separate variables go wherever the compiler puts them; do not rely on their order or the gaps between them.',
+      'Addresses change from run to run. Linux places the stack, the heap, the libraries and the program itself at random positions at every start. This is **ASLR** (address space layout randomization), and it makes attacks harder. The simulator uses fixed, illustrative addresses; real mode shows the real ones.',
     ],
     terms: [
-      { term: 'Byte', meaning: '8 bits: the smallest unit of memory that has its own address.' },
-      { term: 'Address', meaning: 'The number of a byte in memory. The address of an object is the address of its first byte.' },
+      { term: 'Byte', meaning: '8 bits: the smallest unit of memory with its own address.' },
+      { term: 'Address', meaning: 'The number of a byte in memory. An object\'s address is the address of its first byte.' },
       { term: 'Object', meaning: 'In C, a region of memory that holds a value: a variable, an array, an element, an allocated block.' },
       { term: 'sizeof', meaning: 'Operator giving the number of bytes an object or type occupies, as a size_t computed at compile time.' },
       { term: '&x', meaning: 'The address-of operator: gives the address of x.' },
-      { term: '%p', meaning: 'printf conversion for a pointer value; it expects a void *, so other pointers are cast with (void *).' },
-      { term: 'Little-endian', meaning: 'Byte order where the least significant byte is stored at the lowest address (x86-64, and ARM64 as normally configured).' },
+      { term: '%p', meaning: 'printf conversion for a pointer value. It expects a void *, so cast other pointers with (void *).' },
+      { term: 'Little-endian', meaning: 'Byte order with the least significant byte at the lowest address (x86-64, and ARM64 as normally configured).' },
       { term: 'Contiguous', meaning: 'Side by side with no gaps, as array elements are.' },
       { term: 'ASLR', meaning: 'Address space layout randomization: Linux loads each region at a random address on every run.' },
     ],
@@ -60,13 +59,13 @@ int main(void) {
 }
 `, note: 'Open the Memory tab and step: each variable is a group of byte cells with an address and a size. The simulator\'s addresses are illustrative; switch to real mode to see real, randomized ones. The last line reads i one byte at a time through an unsigned char pointer (explained in the next lessons).' },
     internals: [
-      'The addresses your program sees are **virtual** addresses. The CPU\'s memory management unit (MMU) translates each one to a physical RAM location, page by page; the next lesson shows how. For now: every process sees its own private row of bytes numbered from 0 up to about 2^47 (128 TiB) on x86-64 Linux with 4-level page tables.',
-      'The CPU does not fetch single bytes from RAM. It loads whole 64-byte **cache lines**, and an instruction such as `mov eax, [rbp-4]` reads 4 bytes at once. The byte-numbered view is the programming model; the hardware moves memory in larger pieces.',
-      'Where locals go is decided by the compiler. In one real run (gcc 13.3, -O0, x86-64 Ubuntu) `c` was at ...0c9, `i` at ...0cc and `a[0]` at ...0ec: the scalars were packed together and the array placed 32 bytes higher, not in declaration order. With optimization some variables live only in registers and have no address at all, unless you take their address with `&`.',
-      'The standard only guarantees order inside a single object: array elements in increasing order, struct members in declaration order. Comparing the addresses of two unrelated variables with `<` is undefined behaviour in C17 (6.5.8); `==` and `!=` are fine.',
+      '**Place.** The compiler decides where locals go. In one real run (gcc 13.3, -O0, x86-64 Ubuntu) `c` was at ...0c9, `i` at ...0cc and `a[0]` at ...0ec: the scalars were packed together and the array sat 32 bytes higher, not in declaration order. With optimization some variables live only in registers and have no address at all, unless you take their address with `&`.',
+      '**Order.** The standard only guarantees order inside a single object: array elements in increasing order, struct members in declaration order. Comparing the addresses of two unrelated variables with `<` is undefined behaviour in C17 (6.5.8); `==` and `!=` are fine.',
+      '**Translate.** The addresses your program sees are **virtual**. The CPU\'s memory management unit (MMU) translates each one to a physical RAM location, page by page; the next lesson shows how. For now: every process sees its own private row of bytes, numbered from 0 up to about 2^47 (128 TiB) on x86-64 Linux with 4-level page tables.',
+      '**Fetch.** The CPU does not fetch single bytes from RAM. It loads whole 64-byte **cache lines**, and an instruction such as `mov eax, [rbp-4]` reads 4 bytes at once. The byte-numbered row is the programming model; the hardware moves memory in larger pieces.',
     ],
     experiments: [
-      'Change `i` to 0x01020304 and predict the "bytes of i" line before running.',
+      'Change `i` to 0x01020304 and predict the "bytes of i" line before you run.',
       'Add `long b[2];` and print the distance between `&b[1]` and `&b[0]`. What do you expect, and why?',
       'Run the program twice in real mode and compare the addresses. Which digits change?',
     ],
@@ -95,23 +94,22 @@ int main(void) {
 
   L({
     id: 'm5-virtual', title: 'Virtual vs physical memory', level: 'intermediate',
-    summary: 'Every process gets its own private address space; the MMU and the kernel\'s page tables map it, page by page, onto physical RAM.',
+    summary: 'Every process gets its own private address space. The MMU and the kernel\'s page tables map it, page by page, onto physical RAM.',
     prerequisites: ['m5-addresses'],
     intro: [
-      'The addresses a program uses are **virtual addresses**. They are not positions in the RAM chips. Each process has its own **virtual address space**, and the **MMU** (memory management unit, part of the CPU) translates every virtual address into a **physical address** while the instruction runs.',
-      'Translation works in fixed-size **pages**: 4096 bytes (4 KiB) on x86-64 by default. The kernel keeps a **page table** for every process that says, for each virtual page, which physical **frame** of RAM holds it and what is allowed (read, write, execute, user or kernel only). The low 12 bits of an address (the offset inside the page) are not translated; the upper bits are.',
-      'Why bother? **Isolation**: process A cannot even name process B\'s memory. **Simplicity**: every program can be linked as if it had the whole space to itself. **Flexibility**: pages can be shared (one copy of libc in RAM for every process), loaded lazily from disk, swapped out, or copied only when written (copy-on-write).',
-      'The program below shows it. After `fork()` the parent and the child are two processes with the same virtual addresses. The child changes `value`, yet the parent still reads 1 at the very same address. Same virtual address, different physical frames.',
-      'Physical addresses are deliberately hidden from ordinary programs. `/proc/self/pagemap` tells a process whether each of its pages is present in RAM, but since Linux 4.2 the frame numbers read as 0 unless the reader has the CAP_SYS_ADMIN capability.',
+      'The addresses a program uses are **virtual addresses**, not positions in the RAM chips. Each process has its own **virtual address space**. The **MMU** (memory management unit, part of the CPU) translates every virtual address into a **physical address** while the instruction runs. Think of it as a private phone book per process: the same name can lead to a different house.',
+      'Translation works in fixed-size pieces of 4096 bytes (4 KiB) on x86-64 by default: a **page** of virtual memory sits in a **frame** of RAM, one page / frame pair at a time. For every process the kernel keeps a **page table** that says which frame holds each page and what is allowed (read, write, execute, user or kernel only). The low 12 bits of an address, the offset inside the page, are not translated; the upper bits are. A small CPU cache, the **TLB**, remembers recent translations.',
+      'Why bother? **Isolation**: process A cannot even name process B\'s memory. **Simplicity**: every program is linked as if it had the whole space to itself. **Flexibility**: pages can be shared (one copy of libc in RAM for every process), loaded lazily, swapped out, or copied only when written. An access to a page that is not mapped, or not allowed, raises a **page fault**, and the kernel decides what happens next.',
+      'The program shows it. After **fork()** the parent and the child are two processes with the same virtual addresses. The child changes `value`, yet the parent still reads 1 at the very same address: same virtual address, different physical frames, thanks to **copy-on-write**. Physical addresses stay hidden: `/proc/self/pagemap` tells a process whether each page is present in RAM, but since Linux 4.2 the frame numbers read as 0 unless the reader has the CAP_SYS_ADMIN capability.',
     ],
     terms: [
-      { term: 'Virtual address', meaning: 'An address as a program sees it; translated by the MMU on every access.' },
+      { term: 'Virtual address', meaning: 'An address as a program sees it; the MMU translates it on every access.' },
       { term: 'Physical address', meaning: 'A location in RAM (or a device), as seen on the memory bus.' },
       { term: 'MMU', meaning: 'Memory management unit: CPU hardware that translates virtual addresses to physical ones and checks permissions.' },
       { term: 'Page / frame', meaning: 'A 4 KiB unit of virtual memory / of physical memory. Pages are mapped onto frames.' },
-      { term: 'Page table', meaning: 'A per-process tree of tables, kept by the kernel, that maps virtual pages to frames with permission bits.' },
+      { term: 'Page table', meaning: 'A per-process tree of tables, kept by the kernel, mapping virtual pages to frames with permission bits.' },
       { term: 'TLB', meaning: 'Translation lookaside buffer: a small cache inside the CPU holding recent page translations.' },
-      { term: 'Page fault', meaning: 'An exception raised when a page is not mapped or the access is not allowed; the kernel then either fixes the mapping or sends SIGSEGV.' },
+      { term: 'Page fault', meaning: 'An exception raised when a page is not mapped or the access is not allowed. The kernel then fixes the mapping or sends SIGSEGV.' },
       { term: 'fork()', meaning: 'POSIX call that creates a child process as a copy of the caller. Both continue from the same point.' },
       { term: 'Copy-on-write', meaning: 'After fork, parent and child share frames read-only; the first write to a page gives the writer its own copy.' },
     ],
@@ -157,15 +155,15 @@ int main(void) {
 }
 `, note: 'Real mode only (fork, /proc). Compare the child\'s and the parent\'s &value: identical virtual addresses, different values. The System calls tab shows the clone (fork) and the pagemap reads.' },
     internals: [
-      'On x86-64 with 4-level paging, a virtual address uses 48 bits: four 9-bit indexes (one per table level) and a 12-bit page offset. The CR3 register points to the top-level table of the running process; the kernel changes CR3 when it switches processes. Bits 48 to 63 must copy bit 47 (a **canonical** address), which is why user addresses top out near 0x7fffffffffff.',
-      'Walking four tables for every access would be slow, so the CPU caches translations in the **TLB**. A TLB miss costs a page-table walk (the tables themselves are cached). Huge pages (2 MiB or 1 GiB) cover more memory per TLB entry.',
-      'Mapping is lazy. malloc or mmap of 1 GiB only reserves virtual addresses. The first touch of each page causes a **page fault**; the kernel then finds a free frame, zero-fills it and installs the mapping. A fault on an address with no mapping at all, or a write to a read-only page, ends in SIGSEGV.',
-      'fork does not copy all of memory. It copies the page tables and marks private writable pages read-only in both processes. When the child writes `value = 2`, the write faults, the kernel copies just that 4 KiB page for the child, and the write is retried. That is **copy-on-write**, and it is why fork is cheap.',
-      'pagemap entries are 64-bit: bit 63 = present in RAM, bit 62 = swapped, bits 0–54 = frame number. The program reads entry number (address / 4096) at byte offset × 8. Exposing real frame numbers helped Rowhammer-style attacks, so Linux zeroes them for unprivileged readers.',
+      '**Split.** With 4-level paging on x86-64, a virtual address uses 48 bits: four 9-bit indexes (one per table level) and a 12-bit page offset. The CR3 register points to the running process\'s top-level table; the kernel changes CR3 when it switches processes. Bits 48 to 63 must copy bit 47 (a **canonical** address), which is why user addresses top out near 0x7fffffffffff.',
+      '**Cache.** Walking four tables on every access would be slow, so the CPU caches translations in the **TLB**. A TLB miss costs a page-table walk (the tables themselves are cached). Huge pages (2 MiB or 1 GiB) cover more memory per TLB entry.',
+      '**Fault.** Mapping is lazy. malloc or mmap of 1 GiB only reserves virtual addresses. The first touch of each page causes a **page fault**; the kernel finds a free frame, zero-fills it and installs the mapping. A fault on an address with no mapping at all, or a write to a read-only page, ends in SIGSEGV.',
+      '**Copy.** fork does not copy all of memory. It copies the page tables and marks private writable pages read-only in both processes. When the child writes `value = 2`, the write faults, the kernel copies just that 4 KiB page for the child, and the write is retried. That is **copy-on-write**, and it is why fork is cheap.',
+      '**Hide.** pagemap entries are 64-bit: bit 63 = present in RAM, bit 62 = swapped, bits 0–54 = frame number. The program reads entry number (address / 4096) at byte offset × 8. Real frame numbers helped Rowhammer-style attacks, so Linux zeroes them for unprivileged readers.',
     ],
     experiments: [
       'Print &value in two separate runs. Do they differ? Then compare child and parent inside one run.',
-      'Remove `value = 2;` from the child. The page is still shared (copy-on-write never copies it), but the program cannot tell: that is the point of the abstraction.',
+      'Remove `value = 2;` from the child. The page stays shared (copy-on-write never copies it), and the program cannot tell. That is the point of the abstraction.',
       'malloc 1 MiB and call show_page on an address in the middle of the block, before and after writing to it. Is that page present before the first write?',
     ],
     debug: {
@@ -205,13 +203,13 @@ int main(void) {
 
   L({
     id: 'm5-addrof', title: 'Address-of and dereference operators',
-    summary: '& takes the address of an object; * follows an address to the object stored there.',
+    summary: '& takes the address of an object. * follows an address to the object stored there.',
     prerequisites: ['m5-addresses'],
     intro: [
-      'A **pointer** is a variable whose value is an address. `int *p` declares p as "a pointer to int": it holds the address of an int.',
-      'Two operators connect objects and addresses. `&x` (**address-of**) gives the address of x. `*p` (**dereference**, also called indirection) means "the object at the address stored in p". So after `int *p = &x;`, the expression `*p` IS x: reading `*p` reads x, and `*p = 20` writes x.',
-      'This is the whole trick behind pointers: a function, a data structure or another part of the program can hold the address of an object and work on the object itself, without its name and without copying it.',
-      'The `*` symbol has two jobs. In a declaration (`int *p`) it says "p is a pointer". In an expression (`*p = 5`) it dereferences. `&` and `*` undo each other: `*&x` is x, and `&*p` equals p.',
+      'A **pointer** is a variable whose value is an address. `int *p` declares p as "a pointer to int": it holds the address of an int. The object it points to is its **pointee**.',
+      'Two operators link objects and addresses. The **address-of operator &** gives an address: `&x` is "the address of x". The **dereference (indirection) operator** goes back: `*p` is "the object at the address in p". **& turns an object into its address; the star turns an address back into the object.** After `int *p = &x;`, the expression `*p` IS x: reading `*p` reads x, and `*p = 20` writes x.',
+      'That is the whole trick. A function, a data structure or another part of the program can hold an object\'s address and work on the object itself, without its name and without a copy.',
+      'The `*` symbol has two jobs. In a declaration (`int *p`) it says "p is a pointer"; in an expression (`*p = 5`) it dereferences. `&` and `*` undo each other: `*&x` is x, and `&*p` equals p. Only an **lvalue**, an expression that names an object, has an address to take.',
     ],
     terms: [
       { term: 'Pointer', meaning: 'An object whose value is the address of another object (or NULL).' },
@@ -245,15 +243,15 @@ int main(void) {
 }
 `, note: 'Step it with the Memory tab open. The pointer diagram draws an arrow from p to the int it points at; watch the arrow move when p = &y runs, and watch x change when *p = 20 runs although x is not named on that line.' },
     internals: [
-      'At machine level a pointer is just a 64-bit integer in a register or in memory. `*p` compiles to a load or store that uses that value as an address: with gcc 13 at -O0, `*p = 20` becomes `mov rax, QWORD PTR [rbp-0x10]` (load p) then `mov DWORD PTR [rax], 0x14` (store 4 bytes at that address).',
-      'The pointer\'s TYPE tells the compiler how many bytes to read and how to interpret them: `*p` with `int *p` reads 4 bytes as a signed int; with `char *` it reads 1 byte. The address alone does not say what lives there.',
-      'You can only take the address of an lvalue that has storage: `&x`, `&a[2]`, `&*p` are fine; `&5` or `&(x + 1)` do not compile, and neither does `&` of a register variable.',
-      'Dereferencing a pointer that does not point to a live object (NULL, uninitialized, freed, out of bounds) is undefined behaviour. On Linux, NULL dereference typically ends with SIGSEGV because page 0 is never mapped; the other cases may silently read or overwrite unrelated data.',
+      '**Check.** You can only take the address of an lvalue that has storage. `&x`, `&a[2]` and `&*p` are fine; `&5` and `&(x + 1)` do not compile, and neither does `&` of a register variable.',
+      '**Type.** The pointer\'s TYPE tells the compiler how many bytes to read and how to interpret them: `*p` with `int *p` reads 4 bytes as a signed int; with `char *` it reads 1 byte. The address alone does not say what lives there.',
+      '**Compile.** At machine level a pointer is just a 64-bit integer in a register or in memory. `*p` becomes a load or store that uses it as an address: with gcc 13 at -O0, `*p = 20` is `mov rax, QWORD PTR [rbp-0x10]` (load p) then `mov DWORD PTR [rax], 0x14` (store 4 bytes there).',
+      '**Run.** Dereferencing a pointer that does not point to a live object (NULL, uninitialized, freed, out of bounds) is undefined behaviour. On Linux a NULL dereference typically ends with SIGSEGV because page 0 is never mapped; the other cases may silently read or overwrite unrelated data.',
     ],
     experiments: [
       'After `p = &y;`, add `*p = 0;` and predict x and y.',
       'Add `int **pp = &p;` and print `**pp`. How many arrows does the diagram draw?',
-      'Print `sizeof p` and `sizeof *p`. Why are they different?',
+      'Print `sizeof p` and `sizeof *p`. Why do they differ?',
     ],
     debug: {
       brief: 'The programmer wants to set mtu to 9000 through p. gcc warns, the simulator stops, and a real run crashes. Find the mistake.',
@@ -284,17 +282,17 @@ int main(void) {
     summary: 'How to read and write pointer declarations, why every pointer needs a value before use, and where const goes.',
     prerequisites: ['m5-addrof'],
     intro: [
-      'A pointer declaration names the type of the pointee: `int *p;` declares a pointer to int, `char *s;` a pointer to char, `double *d;` a pointer to double. All of them are 8 bytes on x86-64; only what they point AT differs.',
-      'The `*` belongs to the declarator, not to the type keyword. `int *r, n;` declares r as `int *` but n as a plain `int`. Many style guides therefore write one declaration per line, with the star next to the name.',
-      'A local pointer that is declared without a value is **uninitialized**: it holds leftover bytes, i.e. some random address. Using it is undefined behaviour. Always initialize a pointer: with the address of an object (`int *p = &speed;`), with the result of an allocation, or with **NULL** ("points nowhere") until you have something better.',
-      '`const` can protect the pointee, the pointer, or both. Read declarations from the name outwards, right to left: `const int *ro` is "ro is a pointer to int that is const" (you cannot write `*ro`), `int *const fixed` is "fixed is a const pointer to int" (you cannot re-point it), and `const int *const both` locks both.',
+      'A pointer declaration names the pointee\'s type: `int *p;` is a pointer to int, `char *s;` a pointer to char, `double *d;` a pointer to double. All are 8 bytes on x86-64; only what they point AT differs.',
+      'The `*` belongs to the **declarator** (the name part), not to the type keyword. `int *r, n;` makes r an `int *` but n a plain `int`. That is why many style guides write one declaration per line, with the star next to the name.',
+      'A local pointer declared without a value is an **uninitialized pointer**: it holds leftover bytes, some random address, and using it is undefined behaviour. **Always initialize a pointer**: with an object\'s address (`int *p = &speed;`), with an allocation\'s result, or with **NULL** ("points nowhere") until you have something better.',
+      '`const` can lock the pointee, the pointer, or both. Read from the name outwards, right to left. With const int *p, p is a pointer to a const int: you cannot write through it. With int *const p, p itself is const: you cannot re-point it. `const int *const both` locks both.',
     ],
     terms: [
       { term: 'Declarator', meaning: 'The part of a declaration with the name and the *, [ ] or ( ) that build the type around it.' },
       { term: 'Uninitialized pointer', meaning: 'A pointer whose value was never set: its contents are indeterminate (a "wild" pointer).' },
-      { term: 'NULL', meaning: 'A null pointer constant (defined in <stddef.h> and <stdio.h>); a pointer equal to it points to no object.' },
-      { term: 'const int *p', meaning: 'Pointer to const int: the pointee cannot be modified through p; p itself can change.' },
-      { term: 'int *const p', meaning: 'Const pointer to int: p cannot be re-pointed; *p can be modified.' },
+      { term: 'NULL', meaning: 'A null pointer constant (from <stddef.h> and <stdio.h>); a pointer equal to it points to no object.' },
+      { term: 'const int *p', meaning: 'Pointer to const int: you cannot modify the pointee through p, but p itself can change.' },
+      { term: 'int *const p', meaning: 'Const pointer to int: p cannot be re-pointed, but *p can be modified.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -321,15 +319,15 @@ int main(void) {
 }
 `, note: 'In the Variables panel, compare the types: r is int *, n is int. q shows NULL. The pointer diagram flags uninitialized and NULL pointers instead of drawing an arrow.' },
     internals: [
-      'Global and static pointers without an initializer start as null pointers (static storage is zero-initialized). Local pointers do not: their bytes are whatever an earlier call left in that stack slot.',
-      'The standard says a null pointer compares unequal to the address of any object. It does not say NULL is all-zero bits, but on x86-64 Linux it is: the 8 bytes are 00. Writing `if (p)` is the same test as `if (p != NULL)`.',
-      'The type of a pointer is checked: assigning a `double *` to an `int *` without a cast is a constraint violation (gcc warns "incompatible pointer type"; gcc 14 makes it an error). Only `void *` converts implicitly to and from other object pointer types (next lessons).',
-      'A const pointee is a promise checked at compile time: `*ro = 5` does not compile. It does not make the object itself read-only: `speed` can still change through its own name or another pointer. Casting const away and writing an object that was DEFINED const is undefined behaviour.',
+      '**Declare.** Global and static pointers without an initializer start as null pointers, because static storage is zero-initialized. Local pointers do not: their bytes are whatever an earlier call left in that stack slot.',
+      '**Compare.** The standard says a null pointer compares unequal to the address of any object. It does not say NULL is all-zero bits, but on x86-64 Linux it is: the 8 bytes are 00. `if (p)` is the same test as `if (p != NULL)`.',
+      '**Type-check.** Assigning a `double *` to an `int *` without a cast is a constraint violation: gcc warns "incompatible pointer type" (gcc 14 makes it an error). Only `void *` converts implicitly to and from other object pointer types (next lessons).',
+      '**Enforce.** A const pointee is a compile-time promise: `*ro = 5` does not compile. It does not make the object read-only: `speed` can still change through its own name or another pointer. Casting const away and writing an object that was DEFINED const is undefined behaviour.',
     ],
     experiments: [
       'Add `*ro = 5;` and read gcc\'s error (or the simulator\'s message).',
       'Change `int *r, n;` to `int *r, *n;` and fix the program so it compiles again.',
-      'Remove the initializer of q and step. What does the pointer diagram show?',
+      'Remove q\'s initializer and step. What does the pointer diagram show?',
     ],
     debug: {
       brief: 'The counter works sometimes and crashes other times. The simulator stops at the first *count. Find the cause.',
@@ -359,17 +357,17 @@ int main(void) {
 
   L({
     id: 'm5-ptrarith', title: 'Pointer arithmetic',
-    summary: 'p + k moves k ELEMENTS, not k bytes: the compiler scales by the size of the pointed-to type.',
+    summary: 'p + k moves k ELEMENTS, not k bytes: the compiler scales k by the size of the pointed-to type.',
     prerequisites: ['m5-ptrdecl', 'm3-arrays'],
     intro: [
-      'You can add an integer to a pointer that points into an array. If p points to `a[i]`, then `p + k` points to `a[i + k]`. The compiler multiplies k by the element size for you: for an `int *` that is 4, so `p + 3` is 12 bytes further.',
-      '`p++` moves to the next element; `p--` to the previous one. Subtracting two pointers into the same array gives the number of ELEMENTS between them (type `ptrdiff_t`), not bytes. Comparing them with `<` tells which comes first.',
-      'Arithmetic is only defined inside one array object, plus one special position: **one past the end**. For `int a[5]`, `a + 5` may be computed and compared (it is the usual loop stop marker), but not dereferenced. Computing `a + 6` or `a - 1` is already undefined behaviour.',
-      'To move in bytes, use a `char *` (or `unsigned char *`), whose element size is 1. This is how memory dumps, network parsers and allocators step through raw bytes.',
+      'You can add an integer to a pointer into an array. If p points to `a[i]`, then `p + k` points to `a[i + k]`. **The compiler multiplies k by the element size**: for an `int *` that is 4, so `p + 3` is 12 bytes further. This **scaling** is what makes **pointer arithmetic** step element by element.',
+      '`p++` moves to the next element, `p--` to the previous one. Subtracting two pointers into the same array gives the number of ELEMENTS between them, as a **ptrdiff_t**, not bytes. Comparing them with `<` tells which comes first.',
+      'Arithmetic is only defined inside one array, plus one extra position: **one past the end**. For `int a[5]`, `a + 5` may be computed and compared (it is the usual loop stop marker) but not dereferenced. Anything else is **out of bounds**: even computing `a + 6` or `a - 1` is undefined behaviour.',
+      'To move in bytes, use a `char *` (or `unsigned char *`), whose element size is 1. Memory dumps, network parsers and allocators step through raw bytes this way.',
     ],
     terms: [
-      { term: 'Pointer arithmetic', meaning: 'Adding/subtracting integers to/from pointers, scaled by sizeof(pointee).' },
-      { term: 'Scaling', meaning: 'The multiplication of the integer by the element size that the compiler performs.' },
+      { term: 'Pointer arithmetic', meaning: 'Adding or subtracting integers to or from pointers, scaled by sizeof(pointee).' },
+      { term: 'Scaling', meaning: 'The multiplication of the integer by the element size, done by the compiler.' },
       { term: 'ptrdiff_t', meaning: 'Signed integer type (in <stddef.h>) of the difference of two pointers; printed with %td.' },
       { term: 'One past the end', meaning: 'The address just after an array\'s last element: valid to compute and compare, not to dereference.' },
       { term: 'Out of bounds', meaning: 'Outside [first element, one past the end]: forming or using such a pointer is undefined behaviour.' },
@@ -402,14 +400,14 @@ int main(void) {
 }
 `, note: 'Watch q in the pointer diagram walk across the array, one int per q++. The loop stops when q reaches end (one past the last element) without dereferencing it.' },
     internals: [
-      'C defines `a[i]` as `*(a + i)`, so indexing IS pointer arithmetic. At the machine level `p + k` for `int *p` becomes one instruction such as `lea rax, [rdx + rcx*4]`: x86-64 addressing modes can scale by 1, 2, 4 or 8 for free.',
-      'For element sizes the addressing mode cannot scale (12 for a struct of three ints), the compiler multiplies (imul or a shift-and-add) and then adds. Either way the program source only says `p + k`.',
-      'Undefined behaviour here is not hypothetical. Optimizers assume pointer arithmetic stays in bounds; for example `p + n < p` (an "overflow check") can be folded to false, because it could only be true after UB. gcc at -O0 just computes the address, so an out-of-bounds pointer usually reads or writes whatever object happens to be next.',
-      '`void *` has no element size, so ISO C forbids arithmetic on it. gcc allows it as an extension (treating the size as 1) and warns only with -Wpointer-arith or -pedantic. Portable code converts to `char *` first.',
+      '**Define.** C defines `a[i]` as `*(a + i)`, so indexing IS pointer arithmetic.',
+      '**Compile.** `p + k` for `int *p` becomes one instruction such as `lea rax, [rdx + rcx*4]`: x86-64 addressing modes scale by 1, 2, 4 or 8 for free. For sizes the addressing mode cannot scale (12 for a struct of three ints), the compiler multiplies (imul or a shift-and-add) and then adds. The source only says `p + k`.',
+      '**Optimize.** Undefined behaviour here is not hypothetical. Optimizers assume pointer arithmetic stays in bounds, so `p + n < p` (an "overflow check") can be folded to false: it could only be true after UB. gcc at -O0 just computes the address, so an out-of-bounds pointer usually reads or writes whatever object is next.',
+      '**Avoid void.** `void *` has no element size, so ISO C forbids arithmetic on it. gcc allows it as an extension (treating the size as 1) and warns only with -Wpointer-arith or -pedantic. Portable code converts to `char *` first.',
     ],
     experiments: [
       'In the lab, pick `double` and k = 2. How many bytes does p move? Then pick `char` with the same k.',
-      'Pick the 12-byte struct and k = 1, then look at (char *)p + 1: which byte of a[0] does it land on?',
+      'Pick the 12-byte struct and k = 1, then look at (char *)p + 1. Which byte of a[0] does it land on?',
       'In the program, print `(long)(end - p)`. What is it, and why is computing `end` allowed?',
     ],
     debug: {
@@ -442,13 +440,13 @@ int main(void) {
 
   L({
     id: 'm5-voidnull', title: 'void, NULL, double and triple pointers',
-    summary: 'Generic void * pointers, the null pointer as "no object", and pointers to pointers for changing a caller\'s pointer.',
+    summary: 'Generic void * pointers, the null pointer as "no object", and pointers to pointers that let a function change a caller\'s pointer.',
     prerequisites: ['m5-ptrarith', 'm3-functions'],
     intro: [
-      '`void *` is the **generic object pointer**: it can hold the address of any object, and C converts it to and from any other object pointer type without a cast. You cannot dereference it or do arithmetic on it (it does not say how big the pointee is), so code converts it to a concrete type first. malloc returns `void *`; memcpy and qsort take `void *` parameters.',
-      '**NULL** is a null pointer constant. A null pointer points to no object. Functions return it to mean "nothing found" or "failed", and code compares with it before dereferencing. Dereferencing a null pointer is undefined behaviour; on Linux it typically ends in SIGSEGV.',
-      'A pointer is a variable too, so it has an address. `int **pp = &p;` is a **pointer to a pointer to int** (a double pointer). `*pp` is p, and `**pp` is the int p points to. `int ***ppp` adds another level. Each `*` follows one arrow.',
-      'The main use of `T **` is letting a function change the caller\'s pointer: `pick_max(v, 4, &m)` passes the address of m, and the function writes `*out = ...`. Other uses: arrays of strings (`char **argv`), 2-D tables of rows, and linked-list code that edits the "next" link itself.',
+      '`void *` is the **generic object pointer**. It can hold the address of any object, and C converts it to and from any other object pointer type without a cast. You cannot dereference it or do arithmetic on it, because it does not say how big the pointee is, so code converts it to a concrete type first. malloc returns `void *`; memcpy and qsort take `void *` parameters. This is how C writes **generic code**: a void * plus a size or a callback.',
+      '**NULL** is a null pointer constant, and a **null pointer** points to no object. Functions return it to mean "nothing found" or "failed", and code compares with it before dereferencing. **Never dereference a null pointer**: it is undefined behaviour, and on Linux it typically ends in SIGSEGV.',
+      'A pointer is a variable too, so it has an address. `int **pp = &p;` is a pointer to a pointer to int, a **double pointer**. `*pp` is p, and `**pp` is the int p points to. `int ***ppp` adds another level. Each star follows one arrow.',
+      'The main use of `T **` is letting a function change the caller\'s pointer. `pick_max(v, 4, &m)` passes the address of m, and the function writes `*out = ...`: out is an **out-parameter**. Other uses: arrays of strings (`char **argv`), 2-D tables of rows, and linked-list code that edits the "next" link itself.',
     ],
     terms: [
       { term: 'void *', meaning: 'Pointer to an object of unknown type. Converts implicitly to and from other object pointer types.' },
@@ -508,10 +506,10 @@ int main(void) {
 }
 `, note: 'Step into pick_max: out holds the address of main\'s m, so *out = ... changes m. At the end, follow the three arrows ppp → pp → m → v[1] in the pointer diagram.' },
     internals: [
-      'In C a `void *` converts implicitly (`int *ip = malloc(...)` needs no cast). C++ requires the cast; that is why some C code you read has casts on malloc that C itself does not need.',
-      'Function pointers are not object pointers: ISO C does not define converting a function pointer to `void *`. POSIX (dlsym) requires it to work, and it does on x86-64 Linux.',
-      'NULL is defined by the C library, typically as `((void *)0)`. The constant 0 in pointer context is also a null pointer constant, so `p == 0` works. On x86-64 Linux the bit pattern is all zeros and the page at address 0 is never mapped (vm.mmap_min_addr, typically 65536, keeps the lowest pages unmappable), so a NULL dereference faults instead of reading data.',
-      'Each level of indirection costs a memory load: `***ppp = 99` loads ppp\'s pointee (pp), then pp\'s pointee (m), then stores through m. Data structures with many levels (pointer-chasing) are slower than flat arrays because each load can miss the cache.',
+      '**Convert.** In C a `void *` converts implicitly: `int *ip = malloc(...)` needs no cast. C++ requires the cast, which is why some C code you read casts malloc\'s result although C does not need it.',
+      '**Function pointers.** They are not object pointers: ISO C does not define converting a function pointer to `void *`. POSIX (dlsym) requires it to work, and it does on x86-64 Linux.',
+      '**Null.** NULL is defined by the C library, typically as `((void *)0)`. The constant 0 in pointer context is also a null pointer constant, so `p == 0` works. On x86-64 Linux the bit pattern is all zeros and the page at address 0 is never mapped (vm.mmap_min_addr, typically 65536, keeps the lowest pages unmappable), so a NULL dereference faults instead of reading data.',
+      '**Load.** Each level of indirection costs a memory load: `***ppp = 99` loads ppp\'s pointee (pp), then pp\'s pointee (m), then stores through m. Structures with many levels (pointer-chasing) are slower than flat arrays because each load can miss the cache.',
     ],
     experiments: [
       'Change dump(&k, 4) to dump the first 8 bytes of v. Predict the bytes first.',
@@ -560,14 +558,14 @@ int main(void) {
     summary: 'An array is not a pointer, but in most expressions it decays to a pointer to its first element.',
     prerequisites: ['m5-ptrarith', 'm3-arrays'],
     intro: [
-      'An **array** is a block of elements stored side by side; `int a[4]` is 16 bytes of storage with a fixed address. A **pointer** is a separate 8-byte variable that holds an address. They are different things, but C converts one into the other very often.',
-      'In almost every expression an array **decays** into a pointer to its first element: `int *p = a;` means `p = &a[0]`. The three exceptions: `sizeof a` (the whole array, 16 bytes), `&a` (a pointer to the whole array, type `int (*)[4]`), and a string literal used to initialize a char array.',
+      'An **array** is a block of elements stored side by side: `int a[4]` is 16 bytes of storage at a fixed address. A **pointer** is a separate 8-byte variable that holds an address. They are different things, but C converts one into the other all the time.',
+      'In almost every expression an array **decays** into a pointer to its first element: `int *p = a;` means `p = &a[0]`. There are three exceptions. `sizeof a` gives the whole array (16 bytes). `&a` gives a pointer to the whole array, of type int (*)[4]. A string literal that initializes a char array is copied into it.',
       'Because of decay, `a[i]` and `p[i]` mean the same thing: `*(a + i)`. A pointer can move (`p++`); an array name cannot (`a++` does not compile).',
-      'A function **parameter** declared as an array is really a pointer: `long sum(int a[], int n)` is exactly `long sum(int *a, int n)`. The array is not copied, its length is lost, and `sizeof a` inside the function gives 8, the size of a pointer. That is why C functions take the length as a separate argument.',
+      'An **array parameter** is really a pointer: `long sum(int a[], int n)` is exactly `long sum(int *a, int n)`. The array is not copied, its length is lost, and `sizeof a` inside the function gives 8, the size of a pointer. **The element count idiom sizeof a / sizeof a[0] only works where a is a real array.** That is why C functions take the length as a separate argument.',
     ],
     terms: [
       { term: 'Decay', meaning: 'The automatic conversion of an array expression to a pointer to its first element.' },
-      { term: 'Array parameter', meaning: 'A parameter written as T a[]: adjusted by the compiler to T *a.' },
+      { term: 'Array parameter', meaning: 'A parameter written as T a[]: the compiler adjusts it to T *a.' },
       { term: 'int (*)[4]', meaning: 'Type of &a for int a[4]: pointer to an array of 4 ints. Adding 1 moves 16 bytes.' },
       { term: 'Element count idiom', meaning: 'sizeof a / sizeof a[0]: only valid where a is a real array, not a pointer.' },
     ],
@@ -603,10 +601,10 @@ int main(void) {
 }
 `, note: 'gcc warns on line 5 ("sizeof on array function parameter will return size of int *"): that warning is the lesson. Step into sum and compare the size of a there with its size in main.' },
     internals: [
-      'An array name is not stored anywhere: the compiler knows the array\'s address (an offset from RBP for a local, a symbol for a global) and uses it directly. A pointer variable is loaded from memory first. That is why `a = p` is impossible while `p = a` is fine.',
-      'Multidimensional arrays are arrays of arrays, stored row by row: `int m[3][4]` is 3 rows of 4 ints, and `m[i][j]` is at byte offset (i × 4 + j) × 4. `m` decays to `int (*)[4]`, a pointer to a row.',
-      'Passing an array of known size to a function can keep the size in the type: `void f(int (*row)[4])`. C99 also allows `void f(int n, int a[static n])`, a promise of at least n elements that gcc can check at call sites.',
-      'Strings are char arrays: `char word[] = "vlan"` is 5 bytes including the terminating `\\0`, and it is a modifiable copy. `char *w = "vlan"` is instead a pointer to a string literal, which must not be modified (next lessons).',
+      '**Name.** An array name is not stored anywhere. The compiler knows the array\'s address (an offset from RBP for a local, a symbol for a global) and uses it directly. A pointer variable must be loaded from memory first. That is why `a = p` is impossible while `p = a` is fine.',
+      '**Rows.** Multidimensional arrays are arrays of arrays, stored row by row: `int m[3][4]` is 3 rows of 4 ints, and `m[i][j]` is at byte offset (i × 4 + j) × 4. `m` decays to `int (*)[4]`, a pointer to a row.',
+      '**Pass.** A pointer to an array of known size keeps the size in the type: `void f(int (*row)[4])`. C99 also allows `void f(int n, int a[static n])`, a promise of at least n elements that gcc can check at call sites.',
+      '**Strings.** `char word[] = "vlan"` is a char array of 5 bytes including the terminating `\\0`, and it is a modifiable copy. `char *w = "vlan"` is a pointer to a string literal, which must not be modified (next lessons).',
     ],
     experiments: [
       'Print `sizeof &a` and `sizeof *&a` in main. Explain both numbers.',
@@ -646,16 +644,16 @@ int main(void) {
   }),
   L({
     id: 'm5-strstruct', title: 'String and structure pointers', level: 'intermediate',
-    summary: 'Walking strings with char pointers, string literals vs char arrays, and reaching struct members through pointers with ->.',
+    summary: 'Walk strings with char pointers, tell string literals from char arrays, and reach struct members through pointers with ->.',
     prerequisites: ['m5-arrays', 'm3-strings', 'm3-struct'],
     intro: [
-      'A C string is a char array ending with a `\\0` byte. Code usually handles strings through a `char *` that points at the first character, and walks with `p++` until `*p == \'\\0\'`. That is all `strlen` does.',
-      'There are two very different ways to "have a string". `char buf[] = "Ethernet4";` creates an **array** of 10 bytes and copies the literal into it: you may modify it. `const char *lit = "Ethernet0";` creates a **pointer** to the **string literal** itself, which lives in read-only memory: modifying it is undefined behaviour (in C the literal\'s type is `char[]` for historical reasons, so the compiler does not stop you; add the `const` yourself).',
-      'Structs are usually passed and linked by pointer: a pointer is 8 bytes, while copying a struct copies all of it, and only through a pointer can a function modify the caller\'s struct. For `struct port *pt`, the member access `(*pt).speed` is so common that C has a shorthand: `pt->speed`.',
-      'A struct may contain a pointer to its own type (`struct port *peer`). That is how linked lists, trees and graphs are built: each node holds the addresses of other nodes. Chains such as `pa->peer->peer->name` follow one arrow per `->`.',
+      'A C string is a char array that ends with a **terminating null**, the `\\0` byte. Code handles strings through a `char *` to the first character and walks with `p++` until `*p == \'\\0\'`. That is all `strlen` does.',
+      'There are two very different ways to "have a string": **char array vs char pointer**. `char buf[] = "Ethernet4";` creates an array of 10 bytes and copies the text into it, so you may modify it. `const char *lit = "Ethernet0";` points at the **string literal** itself, which lives in read-only memory. **Never modify a string literal**: it is undefined behaviour. In C the literal\'s type is `char[]` for historical reasons, so the compiler does not stop you; add the `const` yourself.',
+      'Structs are usually passed and linked by pointer. A pointer is 8 bytes, while copying a struct copies all of it, and only through a pointer can a function change the caller\'s struct. For `struct port *pt`, `(*pt).speed` is so common that C has a shorthand, the arrow: pt->speed.',
+      'A **self-referential struct** contains a pointer to its own type (`struct port *peer`). That is how linked lists, trees and graphs are built: each node holds the addresses of other nodes. A chain such as `pa->peer->peer->name` follows one arrow per `->`.',
     ],
     terms: [
-      { term: 'String literal', meaning: 'Text in double quotes in the source. It is stored once, in read-only data, and has static storage duration.' },
+      { term: 'String literal', meaning: 'Text in double quotes in the source. It is stored once, in read-only data, with static storage duration.' },
       { term: 'char array vs char pointer', meaning: 'char a[] = "x" is a modifiable copy; char *p = "x" points at the literal itself.' },
       { term: '->', meaning: 'Member access through a pointer: p->m is (*p).m.' },
       { term: 'Self-referential struct', meaning: 'A struct with a member that points to the same struct type.' },
@@ -706,10 +704,10 @@ int main(void) {
 }
 `, note: 'Real mode (the simulator has no structs). Watch the pointer diagram: pa → a, a.peer → b, b.peer → a. set_speed changes the caller\'s structs because it receives their addresses.' },
     internals: [
-      'gcc places string literals in `.rodata`, which is mapped read-only (see the process-map lesson). Identical literals may be merged into one copy, so two pointers to "eth0" can compare equal; the standard allows but does not require it.',
-      '`->` compiles to "load the pointer, add the member\'s offset, access": in set_speed, gcc 13 at -O0 emits `mov rax, QWORD PTR [rbp-0x8]` (load pt) and then `mov DWORD PTR [rax+0x10], edx` (store at pt + 16, the offset of speed). Member offsets are fixed at compile time (the alignment lesson shows how they are chosen).',
-      'Passing a struct by value is legal and copies it (the System V ABI passes large structs in memory). Passing `const struct port *` gives the efficiency of a pointer plus a compile-time promise not to modify.',
-      'Walking a string with a pointer assumes the `\\0` is there. A char array filled without it (for example by strncpy with a full-length source) makes strlen and printf("%s") run past the end of the array: a buffer over-read.',
+      '**Store.** gcc places string literals in `.rodata`, which is mapped read-only (see the process-map lesson). Identical literals may be merged into one copy, so two pointers to "eth0" can compare equal; the standard allows this but does not require it.',
+      '**Compile.** `->` becomes "load the pointer, add the member\'s offset, access". In set_speed, gcc 13 at -O0 emits `mov rax, QWORD PTR [rbp-0x8]` (load pt) and then `mov DWORD PTR [rax+0x10], edx` (store at pt + 16, the offset of speed). Member offsets are fixed at compile time; the alignment lesson shows how they are chosen.',
+      '**Pass.** Passing a struct by value is legal and copies it (the System V ABI passes large structs in memory). Passing `const struct port *` gives the efficiency of a pointer plus a compile-time promise not to modify.',
+      '**Walk.** Walking a string with a pointer assumes the `\\0` is there. A char array filled without it (for example by strncpy with a full-length source) makes strlen and printf("%s") run past the end of the array: a buffer over-read.',
     ],
     experiments: [
       'Replace `buf[8] = \'8\';` with `((char *)lit)[8] = \'8\';` and run it. What happens, and why?',
@@ -747,20 +745,20 @@ int main(void) {
 
   L({
     id: 'm5-funcptr', title: 'Function pointers', level: 'intermediate',
-    summary: 'Code has addresses too: store them in variables, pass them as callbacks, and build dispatch tables.',
+    summary: 'Code has addresses too. Store them in variables, pass them as callbacks, and build dispatch tables.',
     prerequisites: ['m5-voidnull', 'm3-functions', 'm3-typedef'],
     intro: [
       'A function\'s machine code lives in memory, so a function has an address. A **function pointer** stores that address, and calling through it runs the function. `int (*op)(int, int) = add;` declares op as "pointer to a function taking (int, int) and returning int" and points it at add.',
-      'The parentheses matter: `int (*op)(int, int)` is a pointer to a function, while `int *op(int, int)` would declare a function returning `int *`. A `typedef` makes this readable: `typedef int (*binop)(int, int);` and then `binop op = add;`.',
-      'A function name decays to its address (`add` and `&add` are the same), and a call works with or without the star: `op(2, 3)` and `(*op)(2, 3)` are identical.',
-      'This is how C does **callbacks** (qsort calls your comparison function; signal handlers; thread start routines), **dispatch tables** (an array indexed by command or opcode), and "objects with methods". The Linux kernel uses structs full of function pointers everywhere: `struct file_operations` holds a device\'s read, write and open functions, and `struct net_device_ops` a network driver\'s transmit function.',
+      'The parentheses matter: `int (*op)(int, int)` is a pointer to a function, while `int *op(int, int)` declares a function returning `int *`. A `typedef` makes it readable: `typedef int (*binop)(int, int);` and then `binop op = add;`.',
+      'A function name decays to its address (`add` and `&add` are the same), and a call works with or without the star: `op(2, 3)` and `(*op)(2, 3)` are identical. At machine level this is an **indirect call**: the target address is read at run time.',
+      'This is how C does a **callback**: qsort calls your comparison function (a **qsort comparator**), and signal handlers and thread start routines work the same way. It also gives the **dispatch table** (an array indexed by command or opcode) and "objects with methods". The Linux kernel uses structs full of function pointers everywhere: `struct file_operations` holds a device\'s read, write and open functions, and `struct net_device_ops` a network driver\'s transmit function.',
     ],
     terms: [
       { term: 'Function pointer', meaning: 'A pointer whose value is the address of a function\'s code.' },
       { term: 'Callback', meaning: 'A function passed to other code, which calls it back at the right moment.' },
       { term: 'Dispatch table', meaning: 'An array (or struct) of function pointers selected by an index or name.' },
       { term: 'Indirect call', meaning: 'A call whose target address is read from a register or memory at run time (call rax).' },
-      { term: 'qsort comparator', meaning: 'int cmp(const void *a, const void *b) returning <0, 0 or >0.' },
+      { term: 'qsort comparator', meaning: 'int cmp(const void *a, const void *b), returning <0, 0 or >0.' },
     ],
     program: { realOnly: true, code: `#include <stdio.h>
 #include <stdint.h>
@@ -806,10 +804,10 @@ int main(void) {
 }
 `, note: 'Real mode (the simulator does not support function pointers). Step into apply: the same line calls add, sub, then mul, chosen by the value of f. Stepping into qsort shows it calling ascending repeatedly.' },
     internals: [
-      'An indirect call compiles to `call rax` (or `call QWORD PTR [rax+8]` for a table entry) instead of `call add`. The CPU predicts the target with its branch predictor; a wrong guess costs a pipeline flush, which is why tight loops over function pointers are slower than direct calls.',
-      'A function pointer is 8 bytes on x86-64 Linux. ISO C does not allow converting it to `void *`; POSIX requires that it works (dlsym returns a void * that you convert), and it does here. The program prints add with %p that way.',
-      'Overwriting a function pointer or a return address is how many exploits take control: the program "calls" attacker-chosen code. Defences include marking data non-executable (NX), CET/IBT on newer Intel and AMD CPUs (indirect calls must land on an `endbr64` instruction; you can see it at the start of every function in gcc\'s output on Ubuntu), and placing function-pointer tables in read-only memory.',
-      'Calling through a pointer of the wrong type (for example a `void (*)(void)` that really points to `int f(int)`) is undefined behaviour, even if it "works".',
+      '**Compile.** An indirect call becomes `call rax` (or `call QWORD PTR [rax+8]` for a table entry) instead of `call add`.',
+      '**Predict.** The CPU guesses the target with its branch predictor. A wrong guess costs a pipeline flush, which is why tight loops over function pointers are slower than direct calls.',
+      '**Convert.** A function pointer is 8 bytes on x86-64 Linux. ISO C does not allow converting it to `void *`; POSIX requires that it works (dlsym returns a void * that you convert), and it does here. The program prints add with %p that way. Calling through a pointer of the wrong type (for example a `void (*)(void)` that really points to `int f(int)`) is undefined behaviour, even if it "works".',
+      '**Defend.** Overwriting a function pointer or a return address is how many exploits take control: the program "calls" attacker-chosen code. Defences include non-executable data (NX), CET/IBT on newer Intel and AMD CPUs (indirect calls must land on an `endbr64` instruction; you can see it at the start of every function in gcc\'s output on Ubuntu), and function-pointer tables in read-only memory.',
     ],
     experiments: [
       'Add a "div" entry to the table. What should it do when y is 0?',
@@ -852,13 +850,13 @@ int main(void) {
     summary: 'C copies every argument. To let a function change your variable, pass its address.',
     prerequisites: ['m5-addrof', 'm3-functions', 'm3-callstack'],
     intro: [
-      'C passes arguments **by value**: the function receives copies in its own parameters. If `swap(int a, int b)` exchanges a and b, it only exchanges its copies; the caller\'s variables do not change.',
-      'To let a function modify the caller\'s variable, pass the variable\'s **address**: `swap(&x, &y)`. The pointer is still copied, but the copy holds the same address, so `*a = *b` writes x itself. This is sometimes called "pass by reference", although C only simulates it with pointers.',
-      'Pointers also let a function return several results through **out-parameters** (`min_max(v, n, &lo, &hi)`), and let it work on large data without copying it: passing an array or a big struct passes one 8-byte address.',
-      'Mark pointer parameters `const` when the function only reads through them (`const int *v`). It documents the contract, the compiler enforces it, and callers can pass read-only data.',
+      'C uses **pass by value**: the function receives copies in its own parameters. If `swap(int a, int b)` exchanges a and b, it only exchanges its copies; the caller\'s variables do not change.',
+      '**To let a function change your variable, pass its address**: `swap(&x, &y)`. This is **pass by pointer**. The pointer is still copied, but the copy holds the same address, so `*a = *b` writes x itself. People sometimes call it "pass by reference", but C only simulates that with pointers.',
+      'Pointers also let a function return extra results, each through an **out-parameter** (`min_max(v, n, &lo, &hi)`), and work on large data without copying it: passing an array or a big struct passes one 8-byte address.',
+      'Mark pointer parameters `const` when the function only reads through them (`const int *v`). Such code is **const-correct**: the contract is documented, the compiler enforces it, and callers can pass read-only data.',
     ],
     terms: [
-      { term: 'Pass by value', meaning: 'The parameter is initialized with a copy of the argument; changing it does not affect the caller.' },
+      { term: 'Pass by value', meaning: 'The parameter starts as a copy of the argument; changing it does not affect the caller.' },
       { term: 'Pass by pointer', meaning: 'Passing an address so the function can read and write the caller\'s object.' },
       { term: 'Out-parameter', meaning: 'A pointer parameter used to deliver a result back to the caller.' },
       { term: 'const-correct', meaning: 'Using const on pointer parameters that are only read through.' },
@@ -894,10 +892,10 @@ int main(void) {
 }
 `, note: 'Step into swap and watch the call stack: swap\'s frame has its own a and b, but they hold the addresses of main\'s x and y. The arrows cross from swap\'s frame into main\'s frame.' },
     internals: [
-      'On x86-64 Linux (System V ABI) the first six integer or pointer arguments travel in registers RDI, RSI, RDX, RCX, R8 and R9. `swap(&x, &y)` puts two stack addresses in RDI and RSI; at -O0 swap stores them in its own frame so the debugger can show them.',
-      'Because only an address crosses the call, the callee can write anywhere through it. That is powerful and risky: a function that receives `int *` can modify, and with arithmetic, walk beyond, whatever the caller handed over.',
-      'The compiler must assume that writing through a pointer might change any object of a compatible type whose address escaped (aliasing). If two pointer parameters can never overlap, C99 `restrict` lets you promise that, and the optimizer can keep values in registers; memcpy\'s parameters are declared restrict.',
-      'Returning a pointer is fine when it points to something that outlives the call (a global, a heap block, or an element of the caller\'s array). Returning the address of the function\'s own local is a bug: see the lifetime lesson.',
+      '**Call.** On x86-64 Linux (System V ABI) the first six integer or pointer arguments travel in registers RDI, RSI, RDX, RCX, R8 and R9. `swap(&x, &y)` puts two stack addresses in RDI and RSI; at -O0 swap stores them in its own frame so the debugger can show them.',
+      '**Write.** Only an address crosses the call, so the callee can write anywhere through it. That is powerful and risky: a function that receives `int *` can modify, and with arithmetic walk beyond, whatever the caller handed over.',
+      '**Optimize.** The compiler must assume that a write through a pointer might change any object of a compatible type whose address escaped (aliasing). If two pointer parameters never overlap, C99 `restrict` lets you promise that, and the optimizer can keep values in registers; memcpy\'s parameters are declared restrict.',
+      '**Return.** Returning a pointer is fine when it points to something that outlives the call: a global, a heap block, or an element of the caller\'s array. Returning the address of the function\'s own local is a bug: see the lifetime lesson.',
     ],
     experiments: [
       'Call swap(&x, &x). What happens, and is it still correct?',
@@ -935,13 +933,13 @@ int main(void) {
 
   L({
     id: 'm5-segments', title: 'Text, rodata, data, BSS, heap and stack', level: 'intermediate',
-    summary: 'Where each kind of object lives in a running process, with a real memory map.',
+    summary: 'Where each kind of object lives in a running process, shown on a real memory map.',
     prerequisites: ['m5-virtual', 'm5-strstruct', 'm3-storage'],
     intro: [
-      'A running program\'s virtual address space is split into **regions** (mappings), each with its own permissions. Knowing which region an object lives in tells you how long it lives, whether it can be written, and what a bug there looks like.',
-      '**text**: the machine code; readable and executable, not writable. **rodata**: string literals and `const` globals; read-only. **data**: globals and statics with a non-zero initial value; read-write. **BSS**: globals and statics that start as zero; read-write, and they take no space in the executable file.',
-      'The **heap** is where malloc gets small blocks; it grows upward with the `brk` system call. Large blocks (128 KiB and more, by default in glibc) and shared libraries are mapped separately with `mmap`, higher up. The **stack** holds local variables, arguments and return addresses; it starts near the top of the user address space and grows down.',
-      'You can see all of this in `/proc/<pid>/maps` (or `/proc/self/maps` from inside the program). Each line is one mapping: address range, permissions `rwxp`, file offset, device, inode and the file or region name such as `[heap]` or `[stack]`.',
+      'A running program\'s virtual address space is split into regions (mappings), each with its own permissions. **The region an object lives in decides how long it lives, whether it can be written, and what a bug there looks like.**',
+      'The **text segment** holds the machine code: readable and executable, not writable. **rodata** holds string literals and `const` globals: read-only. **data** holds globals and statics with a non-zero initial value: read-write. **BSS** holds globals and statics that start as zero: read-write, and they take no space in the executable file.',
+      'The **heap** is where malloc gets small blocks; it grows upward with the `brk` system call. Large blocks (128 KiB and more, by default in glibc) and shared libraries are mapped separately with `mmap`, higher up, in the **mmap region**. The **stack** holds local variables, arguments and return addresses; it starts near the top of the user address space and grows down.',
+      'You can see all of this in `/proc/<pid>/maps`, or in /proc/self/maps from inside the program. Each line is one mapping: address range, permissions `rwxp`, file offset, device, inode, and the file or region name such as `[heap]` or `[stack]`. Note **section vs segment**: .text and .data are the linker\'s sections; the loader maps segments, each holding several sections with one set of permissions.',
     ],
     terms: [
       { term: 'text segment', meaning: 'Executable machine code (.text). Mapped r-x.' },
@@ -1003,14 +1001,14 @@ int main(void) {
 }
 `, note: 'Real mode. Each line shows an object\'s real address and the permissions and name of the mapping that contains it. Your executable is called prog in the sandbox. Run it twice: everything moves (ASLR), but the regions stay in the same order.' },
     internals: [
-      'The executable (ELF) is mapped from the file by the kernel and the dynamic loader as several LOAD segments: headers (r--), code (r-x), read-only data (r--) and data+bss (rw-). The extra r-- page right before the rw- one is **RELRO**: the GOT and .dynamic are written while symbols are resolved, then made read-only with mprotect before main runs.',
-      'BSS costs nothing in the file: `readelf -S` shows .bss as NOBITS with only a size. In the captured lab map, a 4000-byte zero array fits into the same rw- page as .data; a larger one would get extra anonymous zero pages.',
-      'malloc does not use a system call for every block. glibc grows the heap with brk in large steps (in the captured map, [heap] is 132 KiB although the program itself asked for 64 bytes; stdio\'s buffers took a few KiB more) and serves blocks from it. Requests at or above M_MMAP_THRESHOLD (128 KiB initially; glibc raises it dynamically when such blocks are freed) get their own mmap.',
-      'The main thread\'s stack mapping grows automatically when the program touches pages below it, up to the limit set by `ulimit -s` (RLIMIT_STACK, typically 8 MiB). Thread stacks are fixed-size mmap regions.',
-      'Order in the address space on x86-64 Linux (low to high): executable (randomized base, typically 0x55… or 0x56…), heap a random distance after it, then a huge gap, the mmap area with libraries (typically 0x7f…), and the stack at the top. The kernel itself lives in the upper half (addresses starting with 0xffff…) and is not accessible from user mode.',
+      '**Load.** The kernel and the dynamic loader map the executable (ELF) from the file as several LOAD segments: headers (r--), code (r-x), read-only data (r--) and data+bss (rw-). The extra r-- page right before the rw- one is **RELRO**: the GOT and .dynamic are written while symbols are resolved, then made read-only with mprotect before main runs.',
+      '**Zero-fill.** BSS costs nothing in the file: `readelf -S` shows .bss as NOBITS with only a size. In the captured lab map, a 4000-byte zero array fits into the same rw- page as .data; a larger one would get extra anonymous zero pages.',
+      '**Allocate.** malloc does not make a system call for every block. glibc grows the heap with brk in large steps (in the captured map, [heap] is 132 KiB although the program itself asked for 64 bytes; stdio\'s buffers took a few KiB more) and serves blocks from it. Requests at or above M_MMAP_THRESHOLD (128 KiB initially; glibc raises it dynamically when such blocks are freed) get their own mmap.',
+      '**Grow.** The main thread\'s stack mapping grows automatically when the program touches pages below it, up to the limit set by `ulimit -s` (RLIMIT_STACK, typically 8 MiB). Thread stacks are fixed-size mmap regions.',
+      '**Lay out.** Order on x86-64 Linux, low to high: the executable (randomized base, typically 0x55… or 0x56…), the heap a random distance after it, a huge gap, the mmap area with libraries (typically 0x7f…), and the stack at the top. The kernel itself lives in the upper half (addresses starting with 0xffff…) and is not accessible from user mode.',
     ],
     experiments: [
-      'In the lab, find which mapping holds banner and which holds main. Why are their permissions different?',
+      'In the lab, find which mapping holds banner and which holds main. Why do their permissions differ?',
       'In the program, change the 1 MiB malloc to 100 KiB. Does it move from an anonymous mapping to [heap]?',
       'Add `static int counter = 5;` inside main and locate it. Which region, and why not the stack?',
     ],
@@ -1049,10 +1047,10 @@ int main(void) {
     summary: 'What call and ret do, what a stack frame contains, and how the saved RBP chain links the frames.',
     prerequisites: ['m5-segments', 'm3-callstack'],
     intro: [
-      'Every function call gets a **stack frame**: a block of stack memory with the function\'s local variables, saved registers and the information needed to return. When the function returns, its frame is released (just by moving the stack pointer) and the memory will be reused by the next call.',
-      'Two registers manage the stack on x86-64. **RSP** (stack pointer) always points to the top of the stack, the lowest used address, because the stack grows down. **RBP** (base or frame pointer) points to a fixed place in the current frame so locals can be addressed as `[rbp-4]`, `[rbp-0x20]` and so on. gcc keeps RBP as a frame pointer at -O0 (and with -fno-omit-frame-pointer).',
-      '`call f` pushes the **return address**, the address of the instruction after the call, then jumps to f. f\'s prologue does `push rbp; mov rbp, rsp; sub rsp, N`: it saves the caller\'s RBP, makes its own frame base, and reserves N bytes for locals. The epilogue `leave; ret` undoes it: restore RSP and the caller\'s RBP, then pop the return address into RIP.',
-      'So in every such frame, `[rbp]` holds the caller\'s saved RBP and `[rbp+8]` holds the return address. Following the saved RBPs walks from frame to frame back to main: debuggers do this to print a backtrace. The program below prints those two slots for real.',
+      'Every function call gets a **stack frame**: a block of stack memory with the function\'s locals, saved registers and what it needs to return. When the function returns, its frame is released just by moving the stack pointer, and the next call reuses the memory.',
+      'Two registers manage the stack on x86-64. **RSP**, the stack pointer, always points to the top of the stack, the lowest used address, because the stack grows down. **RBP**, the base or frame pointer, points to a fixed place in the current frame, so locals sit at `[rbp-4]`, `[rbp-0x20]` and so on. gcc keeps RBP as a frame pointer at -O0 (and with -fno-omit-frame-pointer).',
+      '`call f` pushes the **return address**, the address of the instruction after the call, then jumps to f. f\'s **prologue / epilogue** build and release its frame. The prologue `push rbp; mov rbp, rsp; sub rsp, N` saves the caller\'s RBP, sets the new frame base and reserves N bytes for locals. The epilogue `leave; ret` restores RSP and the caller\'s RBP, then pops the return address into RIP.',
+      'So in every such frame, **[rbp] holds the saved RBP and [rbp+8] holds the return address**. Following the saved RBPs walks from frame to frame back to main; debuggers do this to print a **backtrace**. The program prints those two slots for real.',
     ],
     terms: [
       { term: 'Stack frame', meaning: 'The part of the stack used by one function call: locals, saved registers, return address.' },
@@ -1096,11 +1094,11 @@ int main(void) {
 }
 `, note: 'Real mode. Compare: depth3\'s saved rbp equals depth2\'s frame base (the chain), and each return address lies just after the call instruction in the caller (a few bytes after the caller\'s start address). Open the Registers and Assembly views to see the prologue and leave/ret.' },
     internals: [
-      'For `void greet(const char *name) { char buf[16]; ... }`, gcc 13.3 at -O0 on Ubuntu emits: `push rbp; mov rbp,rsp; sub rsp,0x30` and stores name at [rbp-0x28], the canary at [rbp-0x8] and buf at [rbp-0x20]. Without the stack protector (Debian\'s gcc 12, as in real mode here) it is `sub rsp,0x20` with buf at [rbp-0x10]. Either way the saved RBP is at [rbp] and the return address at [rbp+8], directly above the locals.',
-      'The System V ABI requires RSP to be 16-byte aligned at every call instruction, so frames are padded to multiples of 16. Leaf functions may use the 128-byte **red zone** below RSP without moving RSP at all.',
-      'Optimized code (-O2) usually omits the frame pointer and uses RBP as an ordinary register. Debuggers and profilers then unwind the stack using DWARF CFI tables (.eh_frame) instead of the RBP chain. That is why the program above reads the chain only at -O0 or with -fno-omit-frame-pointer.',
-      'A returned frame is not erased. Its bytes stay until the next call overwrites them, which is why reading an uninitialized local often shows a value from an earlier call (see the debug task) and why returning the address of a local is so dangerous.',
-      'The return address on the stack is plain data, writable by any bug that writes past a local array. Overwriting it redirects ret. Stack canaries, non-executable stacks, ASLR and Intel CET shadow stacks (on recent CPUs and kernels) all exist to defend this one slot.',
+      '**Build.** For `void greet(const char *name) { char buf[16]; ... }`, gcc 13.3 at -O0 on Ubuntu emits `push rbp; mov rbp,rsp; sub rsp,0x30` and stores name at [rbp-0x28], the canary at [rbp-0x8] and buf at [rbp-0x20]. Without the stack protector (Debian\'s gcc 12, as in real mode here) it is `sub rsp,0x20` with buf at [rbp-0x10]. Either way the saved RBP is at [rbp] and the return address at [rbp+8], directly above the locals.',
+      '**Align.** The System V ABI requires RSP to be 16-byte aligned at every call instruction, so frames are padded to multiples of 16. Leaf functions may use the 128-byte **red zone** below RSP without moving RSP at all.',
+      '**Unwind.** Optimized code (-O2) usually omits the frame pointer and uses RBP as an ordinary register. Debuggers and profilers then unwind the stack with DWARF CFI tables (.eh_frame) instead of the RBP chain. That is why the program reads the chain only at -O0 or with -fno-omit-frame-pointer.',
+      '**Release.** A returned frame is not erased. Its bytes stay until the next call overwrites them. That is why an uninitialized local often shows a value from an earlier call (see the debug task), and why returning the address of a local is so dangerous.',
+      '**Defend.** The return address on the stack is plain data, writable by any bug that writes past a local array. Overwriting it redirects ret. Stack canaries, non-executable stacks, ASLR and Intel CET shadow stacks (on recent CPUs and kernels) all exist to defend this one slot.',
     ],
     experiments: [
       'In the program, add a depth4 called from depth3 and check that the chain continues.',
@@ -1142,13 +1140,13 @@ int main(void) {
 
   L({
     id: 'm5-align', title: 'Alignment and padding', level: 'intermediate',
-    summary: 'Why an 8-byte double wants an address divisible by 8, and the invisible padding bytes this puts inside structs.',
+    summary: 'An 8-byte double wants an address divisible by 8, and that rule puts invisible padding bytes inside structs.',
     prerequisites: ['m5-strstruct', 'm3-struct'],
     intro: [
-      'Every type has an **alignment**: its address must be a multiple of that number. On x86-64 Linux, `char` has alignment 1, `short` 2, `int` and `float` 4, `long`, `double` and pointers 8. `_Alignof(T)` (C11) reports it.',
-      'Hardware is the reason. Memory is moved in aligned chunks; an aligned 8-byte value never straddles two cache lines or two pages, so one access suffices. x86-64 tolerates misaligned data (sometimes slower), but some instructions (aligned SSE loads such as movaps) and many other CPUs fault on it, and misaligned accesses are not guaranteed to be atomic.',
-      'To keep every member aligned, the compiler inserts **padding** inside structs. In `struct { char flag; double value; short id; }`, flag is at offset 0, then 7 padding bytes so value starts at 8, then id at 16, then 6 bytes of **tail padding** so the size (24) is a multiple of 8. Only 11 of the 24 bytes are data.',
-      '**offsetof(type, member)** (from <stddef.h>) gives a member\'s offset. Ordering members from largest to smallest alignment usually removes most padding: the same three fields in the order double, short, char take 16 bytes. Changing a struct\'s layout breaks any file format or network protocol that depends on it, so wire formats are better parsed field by field.',
+      'Every type has an **alignment**: its address must be a multiple of that number. On x86-64 Linux, `char` has alignment 1, `short` 2, `int` and `float` 4, `long`, `double` and pointers 8. For these basic types that is **natural alignment**, equal to the size. `_Alignof(T)` (C11) reports it. The platform\'s **ABI** fixes these numbers.',
+      'Hardware is the reason. Memory moves in aligned chunks, and an aligned 8-byte value never straddles two cache lines or two pages, so one access is enough. x86-64 tolerates misaligned data (sometimes more slowly), but some instructions (aligned SSE loads such as movaps) and many other CPUs fault on it, and misaligned accesses are not guaranteed to be atomic.',
+      'To keep every member aligned, the compiler inserts **padding** inside structs. In `struct { char flag; double value; short id; }`, flag is at offset 0, then 7 padding bytes so value starts at 8, then id at 16, then 6 bytes of **tail padding** so the size, 24, is a multiple of 8. Only 11 of the 24 bytes are data. gcc\'s **packed** attribute removes padding, at the cost of misaligned members.',
+      '**offsetof**(type, member), from <stddef.h>, gives a member\'s offset. **Order members from largest to smallest alignment** to remove most padding: the same three fields as double, short, char take 16 bytes. Changing a struct\'s layout breaks any file format or network protocol that depends on it, so parse wire formats field by field.',
     ],
     terms: [
       { term: 'Alignment', meaning: 'The number an object\'s address must be a multiple of; _Alignof(T).' },
@@ -1202,13 +1200,13 @@ int main(void) {
 }
 `, note: 'Real mode (structs). Compare loose (24 bytes), tight (16 bytes, same fields) and packed wire (11 bytes). arr[1] starts sizeof(struct loose) bytes after arr[0]: that is why tail padding exists.' },
     internals: [
-      'The layout rule (System V x86-64 ABI, which gcc follows): place each member at the next offset that is a multiple of its alignment; the struct\'s alignment is the largest member alignment; round sizeof up to a multiple of it. Arrays have the alignment of their element type. long double is 16 bytes with alignment 16 on x86-64.',
-      'Padding bytes have unspecified values. Copying a struct with memcpy or assignment may or may not copy them, and memcmp of two structs with equal members can report a difference. Writing a struct to a file or a socket also leaks whatever was in the padding (an information-disclosure bug the Linux kernel has had to fix many times).',
-      '`__attribute__((packed))` removes padding. gcc then generates code that works for misaligned members, but a pointer to such a member (int *p = &w.x) is assumed to be aligned and can break on strict CPUs; gcc warns with -Waddress-of-packed-member.',
-      'Alignment also applies to the stack and to the heap. The ABI keeps RSP 16-aligned at calls, and malloc returns memory aligned for any basic type (16 bytes on x86-64 glibc). For more, C11 has `_Alignas(64)` and `aligned_alloc`, used for example to give each thread\'s counter its own 64-byte cache line.',
+      '**Lay out.** The rule (System V x86-64 ABI, which gcc follows): place each member at the next offset that is a multiple of its alignment; the struct\'s alignment is the largest member alignment; round sizeof up to a multiple of it. Arrays have the alignment of their element type. long double is 16 bytes with alignment 16 on x86-64.',
+      '**Copy.** Padding bytes have unspecified values. Copying a struct with memcpy or assignment may or may not copy them, and memcmp of two structs with equal members can report a difference. Writing a struct to a file or a socket also leaks whatever was in the padding, an information-disclosure bug the Linux kernel has had to fix many times.',
+      '**Pack.** `__attribute__((packed))` removes padding. gcc then generates code that works for misaligned members, but a pointer to such a member (int *p = &w.x) is assumed to be aligned and can break on strict CPUs; gcc warns with -Waddress-of-packed-member.',
+      '**Allocate.** Alignment also applies to the stack and the heap. The ABI keeps RSP 16-aligned at calls, and malloc returns memory aligned for any basic type (16 bytes on x86-64 glibc). For more, C11 has `_Alignas(64)` and `aligned_alloc`, used for example to give each thread\'s counter its own 64-byte cache line.',
     ],
     experiments: [
-      'In the lab, try "char a; char b; int c;" and "char a; int c; char b;". Which is smaller and why?',
+      'In the lab, try "char a; char b; int c;" and "char a; int c; char b;". Which is smaller, and why?',
       'Add `long double x;` to the lab struct. What happens to the alignment of the whole struct?',
       'In the program, add `char tag;` at the end of struct tight. Does sizeof change? Why not?',
     ],
@@ -1248,13 +1246,13 @@ int main(void) {
   }),
   L({
     id: 'm5-objrep', title: 'Object representation and strict aliasing', level: 'advanced',
-    summary: 'Every object is a sequence of bytes you may inspect with unsigned char; reading it through an unrelated pointer type is undefined behaviour that optimizers exploit.',
+    summary: 'Every object is a sequence of bytes you may inspect with unsigned char. Reading it through an unrelated pointer type is undefined behaviour that optimizers exploit.',
     prerequisites: ['m5-voidnull', 'm5-align', 'm1-float', 'm3-union'],
     intro: [
-      'Every object is stored as `sizeof` bytes: its **object representation**. An `int` 1000 is `e8 03 00 00` on x86-64; a `float` 1.0 is `00 00 80 3f` (IEEE 754, little-endian); a null pointer is eight `00` bytes on this platform. The standard lets you look at those bytes through `unsigned char *` (or any character type), from any object.',
-      'Reading the same bytes as a DIFFERENT, unrelated type is another matter. The **strict aliasing rule** (C17 6.5p7) says an object may only be accessed through an lvalue of its own (compatible) type, a signed/unsigned or qualified version of it, an aggregate or union containing it, or a character type. `*(uint32_t *)&f` reads a float through a `uint32_t` lvalue: undefined behaviour, even though it "works" in a quick test.',
-      'Why such a rule? It lets the compiler assume that a store through an `int *` cannot change a `float`, so it can keep values in registers and reorder loads and stores. That assumption makes ordinary code faster; it also means type-punning code can silently break when optimization is turned on.',
-      'The defined ways to reinterpret bits: copy them with **memcpy** into an object of the other type (compilers turn a small memcpy into a single move instruction), or write one member of a **union** and read another (allowed in C; the bytes are reinterpreted; not allowed in C++). gcc also offers `-fno-strict-aliasing`, which the Linux kernel builds with.',
+      'Every object is stored as `sizeof` bytes: its **object representation**. An `int` 1000 is `e8 03 00 00` on x86-64; a `float` 1.0 is `00 00 80 3f` (IEEE 754, little-endian); a null pointer is eight `00` bytes on this platform. Some bits may not contribute to the value at all (**padding / trap bits**, such as struct padding). You may look at any object\'s bytes through `unsigned char *`: the **character types** may alias anything.',
+      'Reading the same bytes as a DIFFERENT, unrelated type is **type punning**, and the **strict aliasing rule** (C17 6.5p7) restricts it. **Access an object only through its own (compatible) type**, a signed/unsigned or qualified version of it, an aggregate or union containing it, or a character type. Which type counts is the object\'s **effective type**. `*(uint32_t *)&f` reads a float through a `uint32_t` lvalue: undefined behaviour, even though it "works" in a quick test.',
+      'Why such a rule? It lets the compiler assume that a store through an `int *` cannot change a `float`, so it can keep values in registers and reorder loads and stores. Ordinary code gets faster; type-punning code can silently break when optimization is on.',
+      'There are defined ways to reinterpret bits. Copy them with **memcpy** into an object of the other type (compilers turn a small memcpy into one move instruction), or write one member of a **union** and read another (allowed in C, where the bytes are reinterpreted; not allowed in C++). gcc also offers `-fno-strict-aliasing`, which the Linux kernel builds with.',
     ],
     terms: [
       { term: 'Object representation', meaning: 'The sequence of bytes that stores an object\'s value; sizeof(object) bytes.' },
@@ -1301,11 +1299,11 @@ int main(void) {
 }
 `, note: 'Real mode (float, double, unions). Each line is the real byte sequence, lowest address first. Compare float 1.0 with the memcpy line: the same 4 bytes, read as one little-endian uint32_t.' },
     internals: [
-      'The aliasing rule is about the LVALUE used for the access, not about pointer conversions: converting `float *` to `uint32_t *` is allowed; reading through it is the problem. Memory from malloc has no effective type until you store into it; the first store through a non-character type gives it one.',
-      'Optimizers use the rule through type-based alias analysis (TBAA). In the debug program, `set_and_read(int *i, float *f)` stores 1 through i, 0.0f through f, and returns *i. With gcc 13.3 -O2 the compiler returns the constant 1, assuming f cannot point at an int; at -O0 it reloads and returns 0. gcc -O2 also warns "dereferencing type-punned pointer will break strict-aliasing rules" for the cast in float_bits. Both measured on x86-64 Ubuntu 24.04.',
-      'memcpy(&bits, &f, 4) has defined behaviour and is free after optimization: gcc emits a single `movd eax, xmm0`. A union does the same job. C++20 adds std::bit_cast for it.',
-      'Character types can alias anything, which is why memcpy, memset, hexdump code and network parsers work on `unsigned char *`. Use unsigned char, not char: plain char is signed on x86-64, so bytes ≥ 0x80 would print as negative numbers.',
-      'Some representations are not what a beginner expects. -1 is ff ff ff ff (two\'s complement), 0.1 is 9a 99 99 99 99 99 b9 3f (0.1 cannot be represented exactly), and struct padding bytes have unspecified values. Do not compare structs with memcmp or hash their raw bytes unless you control the padding.',
+      '**Access.** The aliasing rule is about the LVALUE used for the access, not about pointer conversions: converting `float *` to `uint32_t *` is allowed; reading through it is the problem. Memory from malloc has no effective type until you store into it; the first store through a non-character type gives it one.',
+      '**Optimize.** Optimizers use the rule through type-based alias analysis (TBAA). In the debug program, `set_and_read(int *i, float *f)` stores 1 through i, 0.0f through f, and returns *i. With gcc 13.3 -O2 the compiler returns the constant 1, assuming f cannot point at an int; at -O0 it reloads and returns 0. gcc -O2 also warns "dereferencing type-punned pointer will break strict-aliasing rules" for the cast in float_bits. Both measured on x86-64 Ubuntu 24.04.',
+      '**Copy.** memcpy(&bits, &f, 4) has defined behaviour and costs nothing after optimization: gcc emits a single `movd eax, xmm0`. A union does the same job. C++20 adds std::bit_cast for it.',
+      '**Inspect.** Character types can alias anything, which is why memcpy, memset, hexdump code and network parsers work on `unsigned char *`. Use unsigned char, not char: plain char is signed on x86-64, so bytes ≥ 0x80 would print as negative numbers.',
+      '**Surprise.** Some representations are not what a beginner expects. -1 is ff ff ff ff (two\'s complement), 0.1 is 9a 99 99 99 99 99 b9 3f (0.1 cannot be represented exactly), and struct padding bytes have unspecified values. Do not compare structs with memcmp or hash their raw bytes unless you control the padding.',
     ],
     experiments: [
       'Add `bytes("int 1", ...)` for the value 1 and for 256. Predict the bytes.',
@@ -1352,10 +1350,10 @@ int main(void) {
     summary: 'Static, automatic and allocated storage: how long each object lives, and who is responsible for ending it.',
     prerequisites: ['m5-segments', 'm5-frames', 'm3-scope'],
     intro: [
-      'Every object has a **lifetime**: the part of the run during which storage is reserved for it and it keeps its value. Outside its lifetime the object does not exist, and any pointer to it becomes **dangling**: using it is undefined behaviour.',
-      'C has four **storage durations**. **Static**: globals and `static` locals; they live for the whole program and start as zero unless initialized. **Automatic**: ordinary locals and parameters; they live from entry into their block until the block ends (in practice, in the function\'s stack frame). **Allocated**: blocks from malloc/calloc/realloc; they live until free. **Thread**: `_Thread_local` objects, one per thread.',
+      'Every object has a **lifetime**: the part of the run during which storage is reserved for it and it keeps its value. Outside its lifetime the object does not exist, and any pointer to it becomes a **dangling pointer**. Using it is undefined behaviour.',
+      'C has four kinds of **storage duration**. **Static**: globals and `static` locals live for the whole program and start as zero unless initialized. **Automatic**: ordinary locals and parameters live from entry into their block until the block ends (in practice, in the function\'s stack frame). **Allocated**: blocks from malloc/calloc/realloc live until free. **Thread**: `_Thread_local` objects, one per thread.',
       'Scope and lifetime are different things. Scope is where a NAME is visible (compile time). Lifetime is when the OBJECT exists (run time). A `static` local has block scope but static lifetime; a heap block has no name at all, only pointers to it.',
-      'For allocated memory, C has no garbage collector, so programs follow an **ownership** convention: exactly one part of the code owns each block and must free it, once. A function that returns malloc\'d memory transfers ownership to the caller ("the caller must free the result"); a function that only receives a pointer to use during the call merely **borrows** it. Write the contract in a comment, as in the program.',
+      'C has no garbage collector, so programs follow an ownership convention: **each block has exactly one owner, which frees it once**. A function that returns malloc\'d memory makes an **ownership transfer** to the caller ("the caller must free the result"). A function that only uses a pointer during the call is not the owner: it may only **borrow** the block. Write the contract in a comment, as in the program.',
     ],
     terms: [
       { term: 'Lifetime', meaning: 'The period of execution during which an object exists and keeps its value.' },
@@ -1421,14 +1419,14 @@ int main(void) {
 }
 `, note: 'Real mode (malloc). Watch the regions: total and id in data/BSS, tmp and local on the stack, the name block on the heap. After free(name), name is set to NULL so it cannot dangle.' },
     internals: [
-      'Automatic objects exist exactly as long as their block in the abstract machine. In practice gcc reserves the whole frame at function entry, so a variable in an inner block may share a stack slot with another block\'s variable. After the function returns, the slot is reused by the next call.',
-      'C17 6.2.4p2: "The value of a pointer becomes indeterminate when the object it points to reaches the end of its lifetime." Even printing a dangling pointer\'s value is technically undefined; save the address as a uintptr_t beforehand if you need it for logging.',
-      'gcc catches the simplest lifetime bug at compile time: returning the address of a local gives "function returns address of local variable" (-Wreturn-local-addr), and gcc then actually returns NULL instead of the dangling address (visible in the disassembly as mov eax, 0), so the caller crashes immediately instead of corrupting memory later.',
-      'Common ownership patterns: create/destroy pairs (fopen/fclose, malloc/free, port_new/port_free); "caller allocates" APIs (snprintf(buf, cap, ...), the caller owns buf); reference counting for shared objects (the Linux kernel\'s kref, sk_buff users); and arena or pool allocators that free many objects at once.',
+      '**Reserve.** Automatic objects exist exactly as long as their block in the abstract machine. In practice gcc reserves the whole frame at function entry, so a variable in an inner block may share a stack slot with another block\'s variable. After the function returns, the slot is reused by the next call.',
+      '**End.** C17 6.2.4p2: "The value of a pointer becomes indeterminate when the object it points to reaches the end of its lifetime." Even printing a dangling pointer\'s value is technically undefined; save the address as a uintptr_t beforehand if you need it for logging.',
+      '**Warn.** gcc catches the simplest lifetime bug at compile time: returning the address of a local gives "function returns address of local variable" (-Wreturn-local-addr). gcc then actually returns NULL instead of the dangling address (visible in the disassembly as mov eax, 0), so the caller crashes at once instead of corrupting memory later.',
+      '**Own.** Common ownership patterns: create/destroy pairs (fopen/fclose, malloc/free, port_new/port_free); "caller allocates" APIs (snprintf(buf, cap, ...), where the caller owns buf); reference counting for shared objects (the Linux kernel\'s kref, sk_buff users); and arena or pool allocators that free many objects at once.',
     ],
     experiments: [
       'Remove `static` from `static int id = 0;`. What do the two ids become, and why?',
-      'Make copy_into keep its dst pointer in a global and use it after main\'s block ends. Which storage duration makes that safe and which does not?',
+      'Make copy_into keep its dst pointer in a global and use it after main\'s block ends. Which storage duration makes that safe, and which does not?',
       'Turn on the sanitizer in real mode and add `printf("%s", name);` after free. Read the AddressSanitizer report.',
     ],
     debug: {
@@ -1462,20 +1460,20 @@ int main(void) {
 
   L({
     id: 'm5-malloc', title: 'malloc, calloc, realloc and free', level: 'intermediate',
-    summary: 'Requesting heap memory at run time, growing it safely, and giving it back exactly once.',
+    summary: 'Request heap memory at run time, grow it safely, and give it back exactly once.',
     prerequisites: ['m5-lifetime', 'm5-voidnull'],
     intro: [
-      'Use the heap when the size is only known at run time, or when an object must outlive the function that creates it. `malloc(n)` returns a `void *` to n uninitialized bytes (or NULL on failure). Size requests in BYTES: for n ints write `malloc(n * sizeof *v)`.',
-      '`calloc(count, size)` allocates count × size bytes and fills them with zeros. It also checks that count × size does not overflow, which `malloc(count * size)` does not.',
-      '`realloc(p, newsize)` changes a block\'s size. It may grow it in place, or allocate a new block, copy the old contents and free the old block. So the block may MOVE: every old pointer into it becomes invalid. If it fails it returns NULL and leaves the old block alone, so never write `p = realloc(p, n)`: on failure you lose your only pointer. Use a temporary.',
-      '`free(p)` returns a block to the allocator. Free each block exactly once, only with a pointer malloc/calloc/realloc returned, and do not use it afterwards. `free(NULL)` does nothing, which makes cleanup code simpler.',
+      'Use the **heap** when the size is only known at run time, or when an object must outlive the function that creates it. **malloc**(n) returns a `void *` to n uninitialized bytes, or NULL on failure. **Sizes are in BYTES**: for n ints write `malloc(n * sizeof *v)`. The library code behind these calls is the **allocator**.',
+      '**calloc**(count, size) allocates count × size bytes and fills them with zeros. It also checks that count × size does not overflow, which `malloc(count * size)` does not.',
+      '**realloc**(p, newsize) changes a block\'s size. It may grow the block in place, or allocate a new one, copy the old contents and free the old block. So the block may MOVE, and every old pointer into it becomes invalid. On failure it returns NULL and leaves the old block alone, so never write `p = realloc(p, n)`: you would lose your only pointer. Use a temporary.',
+      '**free**(p) returns a block to the allocator. **Free each block exactly once**, only with a pointer that malloc, calloc or realloc returned, and do not use it afterwards. `free(NULL)` does nothing, which keeps cleanup code simple.',
     ],
     terms: [
       { term: 'Heap', meaning: 'Memory managed by the allocator for objects with allocated storage duration.' },
       { term: 'malloc', meaning: 'Allocate n bytes, uninitialized. Returns void * or NULL.' },
-      { term: 'calloc', meaning: 'Allocate count × size bytes, zero-filled, with overflow check.' },
+      { term: 'calloc', meaning: 'Allocate count × size bytes, zero-filled, with an overflow check.' },
       { term: 'realloc', meaning: 'Resize a block, possibly moving it; returns the (possibly new) address or NULL.' },
-      { term: 'free', meaning: 'Release a block; the pointer becomes dangling.' },
+      { term: 'free', meaning: 'Release a block; every pointer to it now dangles.' },
       { term: 'Allocator', meaning: 'The library code behind malloc and free (glibc ptmalloc on Linux).' },
     ],
     lab: { id: 'm5-heap', props: { scenario: 'realloc' }, caption: 'A heap allocator MODEL: see malloc find and split a free block, realloc grow a block in place when the next block is free, and move it (allocate, copy, free) when it is not. Switch to the "malloc, free and reuse" scenario, or type your own malloc/free/realloc sequence.' },
@@ -1511,14 +1509,14 @@ int main(void) {
 }
 `, note: 'Real mode (the simulator has no heap). Watch v in the pointer diagram before and after realloc: if the address changed, the block moved. The System calls tab shows brk when the heap grows.' },
     internals: [
-      'malloc does not call the kernel each time. glibc keeps a heap obtained with brk (and, for big blocks, separate mmap regions) and hands out pieces of it. The allocator internals lesson shows the chunk headers it uses.',
-      'The block you get is at least the size you asked for, aligned for any basic type (16 bytes on x86-64 glibc). malloc_usable_size (a glibc extension) reports the real size; you may only rely on the size you requested.',
-      'malloc(0) may return NULL or a unique pointer that must not be dereferenced (glibc returns a minimum-size block). realloc(p, 0) is a trap: C17 leaves its result implementation-defined, and C23 makes it undefined. Free explicitly instead.',
-      'On Linux, malloc rarely returns NULL for moderate sizes because memory is overcommitted: the kernel promises address space and assigns frames on first touch. If RAM really runs out later, the OOM killer ends a process. Still check for NULL: limits (ulimit -v, containers with memory limits such as this workspace\'s 256 MB sandbox) make failures real.',
+      '**Request.** malloc does not call the kernel each time. glibc keeps a heap obtained with brk (and, for big blocks, separate mmap regions) and hands out pieces of it. The allocator internals lesson shows the chunk headers it uses.',
+      '**Round.** The block you get is at least the size you asked for, aligned for any basic type (16 bytes on x86-64 glibc). malloc_usable_size (a glibc extension) reports the real size; you may only rely on the size you requested.',
+      '**Edge cases.** malloc(0) may return NULL or a unique pointer that must not be dereferenced (glibc returns a minimum-size block). realloc(p, 0) is a trap: C17 leaves its result implementation-defined, and C23 makes it undefined. Free explicitly instead.',
+      '**Overcommit.** On Linux, malloc rarely returns NULL for moderate sizes, because memory is overcommitted: the kernel promises address space and assigns frames on first touch. If RAM really runs out later, the OOM killer ends a process. Still check for NULL: limits (ulimit -v, containers with memory limits such as this workspace\'s 256 MB sandbox) make failures real.',
     ],
     experiments: [
       'Print v before and after realloc. Grow it to 8 ints, then to 100 000 ints. When does the address change?',
-      'Replace calloc with malloc and step to the line after it. In the Memory tab the four new cells show `?`: their contents are indeterminate, not zero. Do not print them. Instead write a loop that stores a value in every element first, then print — and compare with what calloc gives you without the loop.',
+      'Replace calloc with malloc and step to the line after it. In the Memory tab the four new cells show `?`: their contents are indeterminate, not zero. Do not print them. Write a loop that stores a value in every element first, then print, and compare with what calloc gives you without the loop.',
       'In the lab, run "malloc, free and reuse". Which block does the malloc(16) after free(p1) get?',
     ],
     debug: {
@@ -1560,10 +1558,10 @@ int main(void) {
     summary: 'The four classic heap bugs: what the standard says, what glibc typically does, and how to catch them.',
     prerequisites: ['m5-malloc'],
     intro: [
-      'A **memory leak** is a block that is never freed after its last pointer is lost or forgotten. It is not undefined behaviour, and the memory comes back when the process exits, but a long-running program (a daemon, a switch\'s control-plane process) that leaks a little per request eventually runs out of memory.',
-      'A **dangling pointer** still holds the address of a block (or local) whose lifetime ended. Using it is a **use-after-free** (UAF). Because the allocator reuses freed blocks quickly, the "freed" memory usually already belongs to someone else: reads return their data, writes corrupt it. UAF is one of the most exploited bug classes in C and C++ programs.',
-      'A **double free** passes the same block to free twice. The allocator may put the block on its free list twice, after which two later mallocs return the same memory. glibc detects the common cases and kills the program with SIGABRT, e.g. "free(): double free detected in tcache 2".',
-      'In C17 all three (use after free, double free, freeing a pointer not from malloc) are **undefined behaviour**: nothing is promised, including a crash. What you see depends on the allocator and on timing. To find them reliably, use tools: AddressSanitizer (`-fsanitize=address`, available in this workspace\'s real mode as the sanitizer option), Valgrind, and gcc\'s -Wuse-after-free / -Wfree-nonheap-object warnings for the obvious cases.',
+      'A **memory leak** is a block that is never freed after its last pointer is lost or forgotten. It is not undefined behaviour, and the memory comes back when the process exits. But a long-running program (a daemon, a switch\'s control-plane process) that leaks a little per request eventually runs out of memory.',
+      'A **dangling pointer** still holds the address of a block (or local) whose lifetime ended. Using it is a **use-after-free** (UAF). The allocator reuses freed blocks quickly, so the "freed" memory usually already belongs to someone else: reads return their data, writes corrupt it. UAF is one of the most exploited bug classes in C and C++ programs.',
+      'A **double free** passes the same block to free twice. The allocator may then list the block as free twice, and two later mallocs return the same memory. glibc keeps recently freed small blocks in its **tcache**, detects the common cases there, and kills the program with SIGABRT, e.g. "free(): double free detected in tcache 2".',
+      'In C17 all three (use after free, double free, freeing a pointer not from malloc) are **undefined behaviour**: nothing is promised, not even a crash. **Do not trust what a run shows; use tools.** **AddressSanitizer** (`-fsanitize=address`, this workspace\'s real-mode sanitizer option) keeps freed blocks in **quarantine** and reports the first bad access. Valgrind and gcc\'s -Wuse-after-free / -Wfree-nonheap-object warnings catch more.',
     ],
     terms: [
       { term: 'Memory leak', meaning: 'Allocated memory that is never freed although the program no longer needs it.' },
@@ -1618,10 +1616,10 @@ int main(void) {
 }
 `, note: 'Real mode. The new block gets the freed block\'s address: that is why a dangling pointer is dangerous. Compare the two addresses safely as integers. Then enable the sanitizer and add `printf("%s\\n", alias);` after malloc(24) to see ASan report heap-use-after-free.' },
     internals: [
-      'glibc keeps freed small blocks in per-thread **tcache** bins (up to 7 blocks per size class by default), stored as a singly linked list INSIDE the freed blocks. The next malloc of the same size class pops the most recently freed block. That is why b got exactly a\'s old address.',
-      'Since glibc 2.29, each tcache entry also stores a "key" that marks the block as being in the tcache; free checks it and aborts with "free(): double free detected in tcache 2". Since 2.32 the list pointers are mangled ("safe-linking") to make a corrupted pointer harder to exploit. Other bins have other checks (for example "double free or corruption (fasttop)"). None of this catches every case.',
-      'A UAF write into a freed block overwrites the allocator\'s list link. The next mallocs may then return an address chosen by whoever wrote the data, giving an attacker a write anywhere in memory. This is the essence of many heap exploits.',
-      'ASan replaces malloc and free, surrounds blocks with poisoned "redzones", delays reuse of freed memory (quarantine) and checks every load and store against a shadow map. It slows the program roughly 2× and uses more memory, so it is a testing tool, not a production setting. LeakSanitizer (part of ASan on Linux) reports leaks at exit; this workspace runs ASan with leak detection off.',
+      '**Cache.** glibc keeps freed small blocks in per-thread **tcache** bins (up to 7 blocks per size class by default), stored as a singly linked list INSIDE the freed blocks. The next malloc of the same size class pops the most recently freed block. That is why b got exactly a\'s old address.',
+      '**Check.** Since glibc 2.29, each tcache entry also stores a "key" that marks the block as being in the tcache; free checks it and aborts with "free(): double free detected in tcache 2". Since 2.32 the list pointers are mangled ("safe-linking") to make a corrupted pointer harder to exploit. Other bins have other checks (for example "double free or corruption (fasttop)"). None of this catches every case.',
+      '**Exploit.** A UAF write into a freed block overwrites the allocator\'s list link. The next mallocs may then return an address chosen by whoever wrote the data, giving an attacker a write anywhere in memory. This is the essence of many heap exploits.',
+      '**Detect.** ASan replaces malloc and free, surrounds blocks with poisoned "redzones", delays reuse of freed memory (quarantine) and checks every load and store against a shadow map. It slows the program roughly 2× and uses more memory, so it is a testing tool, not a production setting. LeakSanitizer (part of ASan on Linux) reports leaks at exit; this workspace runs ASan with leak detection off.',
     ],
     experiments: [
       'Remove the free(tmp) in the loop and run with the sanitizer. Does anything report it? (Leak detection is off here; under plain ASan with LeakSanitizer on, it would.)',
@@ -1660,14 +1658,13 @@ int main(void) {
 
   L({
     id: 'm5-overflow', title: 'Buffer overflows and stack overflow', level: 'advanced',
-    summary: 'Writing past an array reaches neighbouring data and, on the stack, the saved RBP and return address; recursing too deep exhausts the stack itself.',
+    summary: 'Writing past an array reaches neighbouring data and, on the stack, the saved RBP and return address. Recursing too deep exhausts the stack itself.',
     prerequisites: ['m5-frames', 'm5-heapbugs'],
     intro: [
-      'A **buffer overflow** writes past the end (or before the start) of an array. C does not check bounds: `buf[16] = x` on a 16-element array simply writes the next byte in memory. The C standard calls it undefined behaviour; in practice it overwrites whatever object lies next.',
-      'On the **stack**, the next things above a local array are other locals, then (on some builds) the **stack canary**, the **saved RBP** and the **return address** of the function. An overflow that reaches the return address controls where `ret` jumps: the classic stack-smashing attack. Typical culprits: strcpy, strcat, sprintf, gets (removed from C11), and loops with `<=` instead of `<`.',
-      'The **stack protector** (gcc -fstack-protector-strong, on by default in Ubuntu\'s gcc; not in Debian\'s gcc 12 used by this workspace\'s real mode) places a random **canary** between the locals and the saved RBP and checks it before returning. If it changed, the program prints "*** stack smashing detected ***: terminated" and aborts, so the corrupted return address is never used.',
-      'A **stack overflow** is different: the stack itself runs out, usually because of runaway recursion or huge local arrays. The main thread\'s stack is limited (RLIMIT_STACK, typically 8 MiB); below it the kernel keeps a guard gap, so touching it raises SIGSEGV.',
-      'Prevention: bounded functions (snprintf, strncpy with care, fgets), checking lengths before copying, compiler warnings (-Wall -Wextra, -Wstringop-overflow), and testing with AddressSanitizer, which reports stack-buffer-overflow at the exact write.',
+      'A **buffer overflow** writes past the end (or before the start) of an array. **C does not check bounds**: `buf[16] = x` on a 16-element array simply writes the next byte in memory. The standard calls it undefined behaviour; in practice it overwrites whatever object lies next. Typical culprits: strcpy, strcat, sprintf, gets (removed from C11), and an **off-by-one** loop with `<=` instead of `<`.',
+      'On the stack, the next things above a local array are other locals, then (on some builds) the **stack canary**, the saved RBP and the function\'s return address. An overflow that reaches the return address controls where `ret` jumps: the classic **stack smashing** attack. The **stack protector** (gcc -fstack-protector-strong, on by default in Ubuntu\'s gcc; not in Debian\'s gcc 12 used by this workspace\'s real mode) places a random canary between the locals and the saved RBP and checks it before returning. If it changed, the program prints `*** stack smashing detected ***: terminated` and aborts, so the corrupted return address is never used.',
+      'A **stack overflow** is different: the stack itself runs out, usually through runaway recursion or huge local arrays. The main thread\'s stack is limited (RLIMIT_STACK, typically 8 MiB). Below it the kernel keeps a **guard gap**, so touching it raises SIGSEGV.',
+      'Prevention: bounded functions (snprintf, strncpy with care, fgets), length checks before copying, compiler warnings (-Wall -Wextra, -Wstringop-overflow), and testing with AddressSanitizer, which reports stack-buffer-overflow at the exact write. Defences such as **NX / ASLR** only make overflows harder to exploit.',
     ],
     terms: [
       { term: 'Buffer overflow', meaning: 'A write beyond the bounds of an array (buffer).' },
@@ -1675,7 +1672,7 @@ int main(void) {
       { term: 'Stack smashing', meaning: 'Overflowing a stack buffer far enough to overwrite saved registers and the return address.' },
       { term: 'Stack canary', meaning: 'A secret value placed before the saved RBP and checked at function exit (-fstack-protector).' },
       { term: 'Stack overflow', meaning: 'Exhausting the stack\'s size limit, e.g. by deep recursion.' },
-      { term: 'Guard gap', meaning: 'Unmapped pages below the stack so an overflow faults instead of hitting other memory.' },
+      { term: 'Guard gap', meaning: 'Unmapped pages below the stack, so an overflow faults instead of hitting other memory.' },
       { term: 'NX / ASLR', meaning: 'Non-executable data pages, and randomized addresses: defences that make overflows harder to exploit.' },
     ],
     lab: { id: 'm5-stack', props: { input: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', protector: true }, caption: 'Type a name and step strcpy byte by byte through greet\'s real frame layout: buf, unused padding, the canary, the saved RBP, the return address. Toggle the stack protector to compare Ubuntu\'s default build with the workspace\'s Debian build. Try exactly 15, 16, 24 and 25 characters: the outcomes match runs of the real binaries.' },
@@ -1723,11 +1720,11 @@ int main(void) {
 }
 `, note: 'Real mode. safe_copy never writes more than cap bytes and reports truncation. The depth() line measures how much stack each recursive call uses; divide the stack limit by it to estimate the maximum depth.' },
     internals: [
-      'Measured with greet() from the lab (char buf[16]; strcpy(buf, name)) at -O0: with Ubuntu gcc 13.3\'s default -fstack-protector-strong, names up to 24 characters return normally (the 25th byte written, the \\0, lands on the canary\'s lowest byte, which glibc always sets to 0x00 precisely to stop string copies), and 25 or more abort with "stack smashing detected". With -fno-stack-protector (and Debian gcc 12.2, whose default it is), 16 or more characters crashed with SIGSEGV or SIGBUS in our tests.',
-      'The canary value is chosen randomly at program start and kept in thread-local storage at fs:0x28. -fstack-protector-strong instruments functions with local arrays or address-taken locals; -fstack-protector-all instruments every function. The check costs a few instructions per protected call.',
-      'Overflows within a struct or between adjacent objects are not caught by the canary at all: the debug program changes vlan, a field next to the array, and nothing complains. _FORTIFY_SOURCE (Ubuntu enables it when optimizing) replaces strcpy, memcpy and friends with checked versions when the compiler knows the destination size, and aborts with "buffer overflow detected".',
-      'Heap overflows corrupt the next chunk\'s header or data; glibc may detect the damage later in malloc or free (as in the malloc lesson\'s debug task), far from the faulty line.',
-      'Stack overflow numbers here: the program measured about 300 bytes per depth() call (304 on the sandbox\'s gcc 12, 320 with Ubuntu\'s stack protector), so 8 MiB allows roughly 27 000 levels. Threads usually get 8 MiB stacks from glibc too (the default follows RLIMIT_STACK), and kernel stacks are only 16 KiB on x86-64, which is why kernel code avoids recursion and big locals.',
+      '**Overflow.** Measured with greet() from the lab (char buf[16]; strcpy(buf, name)) at -O0. With Ubuntu gcc 13.3\'s default -fstack-protector-strong, names up to 24 characters return normally: the 25th byte written, the \\0, lands on the canary\'s lowest byte, which glibc always sets to 0x00 precisely to stop string copies. 25 or more abort with "stack smashing detected". With -fno-stack-protector (and Debian gcc 12.2, whose default it is), 16 or more characters crashed with SIGSEGV or SIGBUS in our tests.',
+      '**Guard.** The canary value is chosen randomly at program start and kept in thread-local storage at fs:0x28. -fstack-protector-strong instruments functions with local arrays or address-taken locals; -fstack-protector-all instruments every function. The check costs a few instructions per protected call.',
+      '**Blind spots.** Overflows within a struct or between adjacent objects are not caught by the canary at all: the debug program changes vlan, a field next to the array, and nothing complains. _FORTIFY_SOURCE (Ubuntu enables it when optimizing) replaces strcpy, memcpy and friends with checked versions when the compiler knows the destination size, and aborts with "buffer overflow detected".',
+      '**Heap.** Heap overflows corrupt the next chunk\'s header or data; glibc may detect the damage later in malloc or free (as in the malloc lesson\'s debug task), far from the faulty line.',
+      '**Exhaust.** Stack overflow numbers: the program measured about 300 bytes per depth() call (304 on the sandbox\'s gcc 12, 320 with Ubuntu\'s stack protector), so 8 MiB allows roughly 27 000 levels. Threads usually get 8 MiB stacks from glibc too (the default follows RLIMIT_STACK), and kernel stacks are only 16 KiB on x86-64, which is why kernel code avoids recursion and big locals.',
     ],
     experiments: [
       'In the lab, with the protector on, find the shortest name that aborts. Explain why one character less does not.',
@@ -1771,10 +1768,10 @@ int main(void) {
     summary: 'Inside malloc: block headers, size classes, free lists, splitting, coalescing and fragmentation, with glibc\'s real chunk sizes.',
     prerequisites: ['m5-heapbugs', 'm5-align'],
     intro: [
-      'An allocator manages a large region (the heap) and answers two questions fast: "give me n bytes" and "take this block back". To do so it keeps **metadata** next to each block. The common design: a small **header** right before the address malloc returns, holding the block\'s size and a few flag bits. free(p) reads p − 8 to learn the size: that is why free needs no size argument.',
-      'Free blocks are kept on **free lists**, linked through the free blocks themselves (the link is stored in the unused payload, so it costs no extra memory). malloc searches a list for a block big enough (first fit, best fit, or a list per **size class**) and, if the block is much larger than needed, **splits** it: the front part is returned and the rest stays free.',
-      'free puts a block back. If the neighbouring block in memory is free too, the allocator **coalesces** them into one larger block. Without coalescing, memory would end up as many small free pieces: **external fragmentation**, where enough bytes are free in total but no single piece fits a request. Rounding requests up to the block granularity wastes a little inside each block: **internal fragmentation**.',
-      'glibc\'s allocator (ptmalloc2) on x86-64 is the real thing behind malloc in this workspace: chunks are multiples of 16 bytes, at least 32; the 8-byte size field just before the user pointer has 3 flag bits (PREV_INUSE, IS_MMAPPED, NON_MAIN_ARENA); small freed chunks go to per-thread **tcache** bins first, then to fastbins, the unsorted bin, and small and large bins; big requests use mmap directly. The program below reads those headers on a real heap.',
+      'An allocator manages a large region, the heap, and answers two questions fast: "give me n bytes" and "take this block back". Each **chunk / block** carries metadata: a small **header** right before the address malloc returns, holding the block\'s size and a few flag bits. **free(p) reads the size at p − 8**, which is why free needs no size argument.',
+      'Free blocks sit on a **free list / bin**, linked through the free blocks themselves: the link lives in the unused payload and costs no extra memory. malloc searches a list for a block big enough (first fit, best fit, or one list per **size class**). If the block is much larger than needed, **splitting** cuts it: the front part is returned and the rest stays free.',
+      'free puts a block back. If its neighbour in memory is free too, **coalescing** merges them into one larger block. Without it, memory ends up as many small free pieces: **external fragmentation**, where enough bytes are free in total but no single piece fits. Rounding requests up to the block granularity wastes a little inside each block: **internal fragmentation**.',
+      'glibc\'s allocator (ptmalloc2) on x86-64 is the real thing behind malloc in this workspace. Chunks are multiples of 16 bytes, at least 32. The 8-byte size field just before the user pointer has 3 flag bits (PREV_INUSE, IS_MMAPPED, NON_MAIN_ARENA). Small freed chunks go to per-thread **tcache** bins first, then to fastbins, the unsorted bin, and small and large bins. New chunks are carved from the **top chunk** at the end of the heap; big requests use mmap directly. The program reads those headers on a real heap.',
     ],
     terms: [
       { term: 'Chunk / block', meaning: 'A unit of heap memory managed by the allocator, including its header.' },
@@ -1833,11 +1830,11 @@ int main(void) {
 }
 `, note: 'Real mode, glibc-specific: reading the size field at p − 8 is outside the object you were given, so this is an inspection trick for learning, not portable code. stdout is unbuffered so printf does not allocate between the mallocs.' },
     internals: [
-      'glibc\'s size rule on x86-64 (request2size): chunk = max(32, (n + 8 + 15) rounded down to a multiple of 16). Measured on glibc 2.36 and 2.39: malloc(1) and malloc(24) → 32-byte chunks with 24 usable bytes; malloc(25) and malloc(40) → 48 (40 usable); malloc(100) → 112 (104 usable); malloc(1000) → 1008 (1000 usable). The usable size is the chunk minus 8 because the next chunk\'s first field (prev_size) is only used while this chunk is free, so an in-use chunk may use it.',
-      'In the program the flags are 1 (PREV_INUSE: the chunk before is in use) for heap chunks, and 2 (IS_MMAPPED) for the 200 000-byte block, which got its own mmap because it is above the mmap threshold. Consecutive small mallocs are carved one after another from the top chunk, so the distance between them equals the chunk size.',
-      'tcache (since glibc 2.26) is a per-thread array of 64 singly linked lists for chunks up to 1032 bytes, at most 7 entries each by default, with no locking and no coalescing. That is why malloc(10) right after free(p[0]) returned the same address. Chunks that do not fit there go to fastbins (small, not coalesced immediately) or the unsorted bin, and are sorted into small/large bins later; neighbouring free chunks are coalesced using the PREV_INUSE bit and the prev_size field.',
-      'Other allocators make other trade-offs: jemalloc and tcmalloc use size-class "slabs" per thread to reduce contention and fragmentation; the Linux kernel uses the buddy allocator for pages and SLUB caches for objects (module 12); embedded systems often use fixed-size pools with no fragmentation at all.',
-      'Why heap bugs are dangerous follows directly from this design: the metadata lives inline, next to user data. An overflow past a block overwrites the next chunk\'s size; a UAF write overwrites a free-list link. glibc adds integrity checks (the debug task below triggers one), but the root fix is in the program.',
+      '**Size.** glibc\'s size rule on x86-64 (request2size): chunk = max(32, (n + 8 + 15) rounded down to a multiple of 16). Measured on glibc 2.36 and 2.39: malloc(1) and malloc(24) → 32-byte chunks with 24 usable bytes; malloc(25) and malloc(40) → 48 (40 usable); malloc(100) → 112 (104 usable); malloc(1000) → 1008 (1000 usable). Usable size is the chunk minus 8, because the next chunk\'s first field (prev_size) is only used while this chunk is free, so an in-use chunk may use it.',
+      '**Flag.** In the program the flags are 1 (PREV_INUSE: the chunk before is in use) for heap chunks, and 2 (IS_MMAPPED) for the 200 000-byte block, which got its own mmap because it is above the mmap threshold. Consecutive small mallocs are carved one after another from the top chunk, so the distance between them equals the chunk size.',
+      '**Reuse.** tcache (since glibc 2.26) is a per-thread array of 64 singly linked lists for chunks up to 1032 bytes, at most 7 entries each by default, with no locking and no coalescing. That is why malloc(10) right after free(p[0]) returned the same address. Chunks that do not fit there go to fastbins (small, not coalesced immediately) or the unsorted bin, and are sorted into small/large bins later; neighbouring free chunks are coalesced using the PREV_INUSE bit and the prev_size field.',
+      '**Compare.** Other allocators make other trade-offs: jemalloc and tcmalloc use size-class "slabs" per thread to reduce contention and fragmentation; the Linux kernel uses the buddy allocator for pages and SLUB caches for objects (module 12); embedded systems often use fixed-size pools with no fragmentation at all.',
+      '**Corrupt.** Heap bugs are dangerous because of this design: the metadata lives inline, next to user data. An overflow past a block overwrites the next chunk\'s size; a UAF write overwrites a free-list link. glibc adds integrity checks (the debug task triggers one), but the root fix is in the program.',
     ],
     experiments: [
       'Add malloc(0) and malloc(48) to the req array. Predict the chunk sizes with the rule above, then run.',

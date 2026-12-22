@@ -10,9 +10,9 @@ export const parts: Lesson[] = [
     summary: 'The & operator gives the address of a variable, and a pointer variable can store that address.',
     prerequisites: ['m5-addresses'],
     intro: [
-      'Every variable occupies some bytes of memory, and its **address** is the number of its first byte. The **address-of operator** `&` gives you that address: `&x` reads "the address of x".',
-      'An address can be stored in a variable made for it, a **pointer**. `int *p = &x;` declares p as "a pointer to int" and stores the address of x in it. The next lessons look at pointer declarations closely; for now, read `int *` as "address of an int".',
-      'Taking an address does not read or change x: it only says where x lives. Two different variables never share an address, so `&x == &y` is 0 (false), and after `p = &x`, `p == &x` is 1 (true).',
+      'Every variable fills some bytes of memory, and its **address** is the number of its first byte. The **address-of operator &** gives you that address: `&x` reads "the address of x".',
+      'An address can be kept in a variable made for it: a **pointer**. `int *p = &x;` declares p as "a pointer to int" and stores x\'s address in it. The next lessons look at declarations closely; for now, read the type `int *` as "address of an int".',
+      '**Taking an address does not read or change x: it only says where x lives.** Two different variables never share an address, so `&x == &y` is 0 (false), and after `p = &x`, `p == &x` is 1 (true). Only an **lvalue**, an expression that names an object in memory, has an address to take.',
       'The exact numbers change from run to run, so the programs here compare addresses with `==` instead of printing them. The simulator\'s Memory view shows the numbers for you.',
     ],
     terms: [
@@ -39,14 +39,14 @@ int main(void) {
 }
 `, note: 'Open the Memory tab: x, y and p each have their own address, and p\'s value is the address of x, drawn as an arrow. Step p = &y and watch the arrow move to y. The last line shows that taking addresses did not change x or y.' },
     internals: [
-      'Without optimization, gcc on x86-64 computes &x with a single lea instruction (load effective address), such as `lea rax, [rbp-0x14]`: it adds x\'s position in the stack frame to the frame\'s base address. No byte of x is read.',
-      'The type of &x depends on the type of x: if x is an int, &x is an `int *`; if c is a char, &c is a `char *`. The address alone does not say what lives there; the type does.',
-      'Only something stored in memory has an address. `&x` and `&a[2]` are fine, but `&5` and `&(x + 1)` do not compile: 5 and x + 1 are values, not objects. gcc reports "lvalue required as unary \'&\' operand".',
+      '**Check.** Only something stored in memory has an address. `&x` and `&a[2]` are fine, but `&5` and `&(x + 1)` do not compile: 5 and x + 1 are values, not objects. gcc reports "lvalue required as unary \'&\' operand".',
+      '**Type.** The type of &x follows the type of x: if x is an int, &x is an `int *`; if c is a char, &c is a `char *`. The address alone does not say what lives there; the type does.',
+      '**Emit.** Without optimization, gcc on x86-64 computes &x with a single lea instruction (load effective address), such as `lea rax, [rbp-0x14]`: it adds x\'s position in the stack frame to the frame\'s base address. No byte of x is read.',
     ],
     experiments: [
       'Example 1: `int a = 1, b = 2;` then `printf("%d\\n", &a == &b);` prints `0`. Two separate objects never share an address.',
       'Example 2: `int x = 10; int *p = &x;` then `printf("%d %d\\n", p == &x, x);` prints `1 10`. p holds x\'s address, and x itself is unchanged.',
-      'Example 3: `int *p = &(x + 1);` does not compile: x + 1 is a computed value that lives in no variable, so it has no address. gcc says "lvalue required as unary \'&\' operand".',
+      'Example 3: `int *p = &(x + 1);` does not compile. x + 1 is a computed value that lives in no variable, so it has no address. gcc says "lvalue required as unary \'&\' operand".',
       'Add `int z = 30;` and a line that makes p point at z. What does `p == &x` print now?',
     ],
     debug: {
@@ -78,9 +78,9 @@ int main(void) {
     summary: 'The * operator follows the address in a pointer to the object stored there, so *p can be read and assigned like that object.',
     prerequisites: ['m5-addrof.1'],
     intro: [
-      'The **dereference operator** `*` (also called indirection) goes the other way from `&`: `*p` means "the object at the address stored in p". So after `int *p = &x;`, the expression `*p` IS x: reading `*p` reads x, and `*p = 20;` writes x.',
-      'This is the point of pointers: a part of the program that holds only the address of an object can read and change the object itself, without knowing its name and without copying it.',
-      'The `*` symbol has two jobs. In a declaration (`int *p`) it says "p is a pointer". In an expression (`*p = 5`) it dereferences. `&` and `*` undo each other: `*&x` is x, and `&*p` equals p.',
+      'The **dereference (indirection) operator** `*` goes the other way from `&`: `*p` means "the object at the address stored in p". That object is the **pointee**. After `int *p = &x;`, the expression `*p` IS x: reading `*p` reads x, and `*p = 20;` writes x.',
+      '**Whoever holds an object\'s address can read and change the object itself**, without knowing its name and without copying it. That is the point of pointers. Storing a new address in p is **re-pointing**: after `p = &y;`, `*p` means y.',
+      'The `*` symbol has two jobs. In a declaration (`int *p`) it says "p is a pointer"; in an expression (`*p = 5`) it dereferences. `&` and `*` undo each other: `*&x` is x, and `&*p` equals p.',
     ],
     terms: [
       { term: 'Dereference (indirection) operator *', meaning: '*p designates the object p points to; it can be read or assigned.' },
@@ -110,9 +110,9 @@ int main(void) {
 }
 `, note: 'Step it with the Memory tab open. Watch x change when *p = 20 runs, although x is not named on that line. Then watch the arrow move when p = &y runs: from then on, *p means y.' },
     internals: [
-      'At machine level a pointer is a 64-bit number in a register or in memory. `*p` compiles to a load or store that uses that number as an address: with gcc at -O0, `*p = 20` becomes `mov rax, QWORD PTR [rbp-0x10]` (load p) then `mov DWORD PTR [rax], 0x14` (store 4 bytes at that address).',
-      'The pointer\'s type tells the compiler how many bytes to read or write and how to interpret them: `*p` with `int *p` reads 4 bytes as a signed int; with a `char *` it reads 1 byte.',
-      'Dereferencing a pointer that does not point to a live object (NULL, never set, or pointing past an array) is undefined behaviour. On Linux a NULL dereference usually ends with SIGSEGV because page 0 is never mapped; the other cases may silently read or overwrite unrelated data.',
+      '**Type.** The pointer\'s type tells the compiler how many bytes to read or write and how to interpret them: `*p` with `int *p` reads 4 bytes as a signed int; with a `char *` it reads 1 byte.',
+      '**Load and store.** At machine level a pointer is a 64-bit number in a register or in memory, and `*p` is a load or store that uses it as an address. With gcc at -O0, `*p = 20` becomes `mov rax, QWORD PTR [rbp-0x10]` (load p) then `mov DWORD PTR [rax], 0x14` (store 4 bytes at that address).',
+      '**Fault.** Dereferencing a pointer that does not point to a live object (NULL, never set, or pointing past an array) is undefined behaviour. On Linux a NULL dereference usually ends with SIGSEGV because page 0 is never mapped; the other cases may silently read or overwrite unrelated data.',
     ],
     experiments: [
       'Example 1: `int x = 3; int *p = &x; *p = *p + 4;` leaves x = 7. *p designates x, so the line is x = x + 4.',

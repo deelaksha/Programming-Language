@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-overflow.1', title: 'Array bounds',
-    summary: 'C does not check array bounds: a write past the end lands on whatever lies next, up to the saved RBP and return address on the stack.',
+    summary: 'C does not check array bounds. A write past the end lands on whatever lies next, up to the saved RBP and the return address on the stack.',
     prerequisites: ['m5-frames', 'm5-heapbugs'],
     intro: [
-      'An array of n elements has valid indexes 0 to n − 1. C does not check this: `buf[16] = x` on a 16-element array simply writes the next byte in memory. Writing past the end (or before the start) is a **buffer overflow**. The standard calls it undefined behaviour; in practice it overwrites whatever object lies next.',
-      'The usual causes are **off-by-one** mistakes (`i <= n` instead of `i < n`, or forgetting the room for a string\'s \'\\0\') and copying without checking the length: strcpy, strcat, sprintf and gets (removed in C11) all write as much as the source holds.',
-      'On the stack, the things above a local array are other locals, then (on some builds) the **stack canary**, the saved RBP and the function\'s **return address**. An overflow that reaches the return address controls where `ret` jumps: the classic stack-smashing attack. The defence is to bound every write: loops with `<`, and copies that are told the destination size, such as snprintf.',
+      'An array of n elements has valid indexes 0 to n − 1. **C does not check bounds.** `buf[16] = x` on a 16-element array simply writes the next byte in memory. Writing past the end, or before the start, is a **buffer overflow**. The standard calls it undefined behaviour. In practice it overwrites whatever object lies next.',
+      'The usual causes are **off-by-one** mistakes (`i <= n` instead of `i < n`, or no room for a string\'s \'\\0\') and copies that never check the length. strcpy, strcat, sprintf and gets (removed in C11) all write as much as the source holds.',
+      'On the stack, above a local array sit other locals, then (on some builds) the **stack canary**, the saved RBP and the function\'s return address. An overflow that reaches the return address controls where `ret` jumps. That is **stack smashing**, the classic attack.',
+      'The defence: **bound every write.** Loops use `<`. Copies are told the destination size, such as snprintf. When the text does not fit, snprintf cuts it to size and returns the full length. That is **truncation**: data is lost, but no byte lands outside the buffer.',
     ],
     terms: [
       { term: 'Buffer overflow', meaning: 'A write beyond the bounds of an array (buffer).' },
@@ -47,12 +48,13 @@ int main(void) {
 }
 `, note: 'The loop stops at i = 3, the last valid index. safe_copy is told the size of name, so snprintf never writes more than 8 bytes: "Eth0" fits, while "Ethernet100" (11 characters) is cut to 7 characters plus the \'\\0\', and the program says so.' },
     internals: [
-      'snprintf(dst, cap, ...) writes at most cap bytes including the \'\\0\', and returns the length the full result would have had. A return value of cap or more therefore means the output was truncated.',
-      'The stack protector (gcc -fstack-protector-strong, on by default in Ubuntu\'s gcc) puts a random canary between the locals and the saved RBP and checks it before returning. If it changed, glibc prints "*** stack smashing detected ***: terminated" and aborts, so the corrupted return address is never used. The canary\'s lowest byte is always 0x00, so a string copy cannot write past it while reproducing it.',
-      'Measured with the lab\'s greet() (char buf[16]; strcpy(buf, name)) at -O0 with Ubuntu gcc 13.3: names up to 24 characters return normally (the \'\\0\' of a 24-character name lands on the canary\'s zero byte), and 25 or more abort with "stack smashing detected". Overflows inside a struct or between neighbouring locals are not caught by the canary at all, as the debug task shows. AddressSanitizer reports stack-buffer-overflow at the exact write.',
+      '**Bounded copy.** snprintf(dst, cap, ...) writes at most cap bytes including the \'\\0\', and returns the length the full result would have had. A return value of cap or more therefore means the output was truncated.',
+      '**Canary check.** The stack protector (gcc -fstack-protector-strong, on by default in Ubuntu\'s gcc) puts a random canary between the locals and the saved RBP, and checks it before returning. If it changed, glibc prints "*** stack smashing detected ***: terminated" and aborts, so the corrupted return address is never used. The canary\'s lowest byte is always 0x00, so a string copy cannot write past it while reproducing it.',
+      '**Measured.** With the lab\'s greet() (char buf[16]; strcpy(buf, name)) at -O0 with Ubuntu gcc 13.3, names up to 24 characters return normally: the \'\\0\' of a 24-character name lands on the canary\'s zero byte. 25 or more abort with "stack smashing detected".',
+      '**Blind spots.** Overflows inside a struct or between neighbouring locals are not caught by the canary at all, as the debug task shows. AddressSanitizer reports stack-buffer-overflow at the exact write.',
     ],
     experiments: [
-      'Example 1: `int a[4]; for (int i = 0; i <= 4; i++) a[i] = 0;` writes a[4], one element past the end: undefined behaviour, and it overwrites whatever lies after a. With `i < 4` the loop stops at the last valid index, 3.',
+      'Example 1: `int a[4]; for (int i = 0; i <= 4; i++) a[i] = 0;` writes a[4], one element past the end. That is undefined behaviour, and it overwrites whatever lies after a. With `i < 4` the loop stops at the last valid index, 3.',
       'Example 2: `char buf[16]; strcpy(buf, s);` is safe only if s has at most 15 characters: 15 characters plus the \'\\0\' fill 16 bytes. strcpy cannot know the size of buf.',
       'Example 3: `char name[8]; snprintf(name, sizeof name, "%s", "Ethernet100");` stores "Etherne" (7 characters and the \'\\0\') and returns 11, the length it needed.',
     ],
@@ -90,12 +92,13 @@ int main(void) {
 
   L({
     id: 'm5-overflow.2', title: 'Stack exhaustion',
-    summary: 'Every call takes stack space; recursion that goes too deep runs past the stack\'s size limit and the process gets SIGSEGV.',
+    summary: 'Every call takes stack space. Recursion that goes too deep runs past the stack\'s size limit, and the process gets SIGSEGV.',
     prerequisites: ['m5-overflow.1'],
     intro: [
-      'A **stack overflow** is different from a buffer overflow: here the stack itself runs out. Every call pushes a frame (return address, saved RBP, locals) and the frame is popped only when the call returns. Recursion that is too deep, or never stops, keeps pushing until the stack\'s limit is reached.',
-      'The main thread\'s stack has a size limit, **RLIMIT_STACK**, typically 8 MiB on Linux (`ulimit -s` shows it in KiB). Below the stack the kernel keeps a **guard gap** of unmapped memory, so running past the limit raises **SIGSEGV** instead of silently overwriting other data.',
-      'Big local arrays use up the stack fast too: `char buf[10000000];` inside a function needs 10 MB in one frame, more than the whole default stack. Prevention: every recursion needs a base case that is surely reached, deep or unbounded work belongs in a loop, and big buffers belong on the heap.',
+      'A **stack overflow** is not a buffer overflow: here the stack itself runs out. Every call pushes a frame (return address, saved RBP, locals), and the frame is popped only when the call returns. Recursion that is too deep, or never stops, keeps pushing until it hits the stack\'s limit.',
+      'The main thread\'s stack has a size limit, **RLIMIT_STACK**, typically 8 MiB on Linux (`ulimit -s` shows it in KiB). Below the stack the kernel keeps a **guard gap** of unmapped memory. Running past the limit raises **SIGSEGV** instead of silently overwriting other data.',
+      'Big local arrays use up the stack fast too. `char buf[10000000];` inside a function needs 10 MB in one frame, more than the whole default stack.',
+      'Prevention: **every recursion needs a base case that is surely reached.** The **base case** is the input that returns without calling again. Deep or unbounded work belongs in a loop, and big buffers belong on the heap.',
     ],
     terms: [
       { term: 'Stack overflow', meaning: 'Exhausting the stack\'s size limit, for example by deep or endless recursion.' },
@@ -125,14 +128,14 @@ int main(void) {
 }
 `, note: 'Step into sum_rec and watch the call stack grow to 41 frames of sum_rec before the base case returns 0 and they unwind one by one. sum_loop computes the same 820 in a single frame. The simulator allows only about 120 nested calls; a real 8 MiB stack allows tens of thousands.' },
     internals: [
-      'Measured on x86-64 Linux at -O0, a recursive function with a 256-byte local array used about 300 bytes of stack per call, so an 8 MiB stack held roughly 27 000 levels. A function with only a few int locals needs far less, so depth limits vary widely with the frame size.',
-      'When the stack pointer moves into the guard gap, the first access there causes a page fault the kernel cannot satisfy, and it sends SIGSEGV. Because the stack itself is exhausted, a normal signal handler cannot run on it; sigaltstack provides a separate stack for that case.',
-      'Threads get their own stacks; glibc sizes them from RLIMIT_STACK too (8 MiB by default), and pthread_attr_setstacksize changes it. Linux kernel stacks are only 16 KiB on x86-64 in a typical build, which is why kernel code avoids recursion and big locals.',
+      '**Grow.** Each call moves the stack pointer down by one frame. Measured on x86-64 Linux at -O0, a recursive function with a 256-byte local array used about 300 bytes of stack per call, so an 8 MiB stack held roughly 27 000 levels. A function with only a few int locals needs far less, so depth limits vary widely with the frame size.',
+      '**Fault.** When the stack pointer moves into the guard gap, the first access there causes a page fault the kernel cannot satisfy, and it sends SIGSEGV. The stack itself is exhausted, so a normal signal handler cannot run on it; sigaltstack provides a separate stack for that case.',
+      '**Other stacks.** Threads get their own stacks. glibc sizes them from RLIMIT_STACK too (8 MiB by default), and pthread_attr_setstacksize changes it. Linux kernel stacks are only 16 KiB on x86-64 in a typical build, which is why kernel code avoids recursion and big locals.',
     ],
     experiments: [
-      'Example 1: `sum_rec(40)` needs 41 frames: 40 calls with n > 0 and one with n == 0 that returns at once. sum_rec(100000) would need 100 001 frames; with a small frame that may still fit in 8 MiB, with a bigger one it would not.',
-      'Example 2: `unsigned long f(unsigned long n) { return n + f(n - 1); }` has no base case. It recurses until the stack runs out; gcc 13 -Wall warns "infinite recursion detected" and a real run ends with SIGSEGV.',
-      'Example 3: `void g(void) { char big[16 * 1024 * 1024]; big[0] = 1; }` needs 16 MiB in one frame, twice the default limit: the first access below the limit faults. Allocating it with malloc instead uses the heap, which is not limited by RLIMIT_STACK.',
+      'Example 1: `sum_rec(40)` needs 41 frames: 40 calls with n > 0, and one with n == 0 that returns at once. sum_rec(100000) would need 100 001 frames. With a small frame that may still fit in 8 MiB; with a bigger one it would not.',
+      'Example 2: `unsigned long f(unsigned long n) { return n + f(n - 1); }` has no base case. It recurses until the stack runs out. gcc 13 -Wall warns "infinite recursion detected", and a real run ends with SIGSEGV.',
+      'Example 3: `void g(void) { char big[16 * 1024 * 1024]; big[0] = 1; }` needs 16 MiB in one frame, twice the default limit, so the first access below the limit faults. Allocate it with malloc instead: the heap is not limited by RLIMIT_STACK.',
     ],
     debug: {
       brief: 'sum_rec(10) should print 55. A real run dies with "Segmentation fault", and the simulator stops with a stack overflow. gcc -Wall even warns.',

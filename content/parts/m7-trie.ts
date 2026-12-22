@@ -8,17 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-trie.1', title: 'Trie lookup',
-    summary: 'A trie stores words one character per edge, and finds a word by walking its characters from the root.',
+    summary: 'A trie stores words one character per edge. It finds a word by walking its characters down from the root.',
     prerequisites: ['m7-bintree', 'm3-strings', 'm3-struct'],
     intro: [
-      "A **trie** (from re*trie*val, usually pronounced \"try\"), also called a **prefix tree**, stores a set of strings by their characters. Every edge stands for one character, and a stored word is a path that starts at the root. Words with a common beginning share the nodes of that beginning: \"car\", \"cart\" and \"cat\" all go through c then a.",
-      "A node does not store its own character: the character is which child slot it hangs from. With lowercase words a node has 26 child slots, indexed by `c - 'a'`, plus an **end-of-word flag**. The flag is essential: after inserting \"cart\", the path c-a-r exists, but \"car\" is a stored word only if the node at the end of that path is marked.",
-      "**Insert** walks the characters, creating each missing node on the way, and marks the last node. **Search** walks the characters; it fails as soon as an edge is missing, and otherwise succeeds only if the last node is marked. Both take one step per character, so their cost depends on the length L of the word, not on how many words are stored: O(L).",
+      "A **trie (prefix tree)** stores a set of strings by their characters. The name comes from retrieval and is usually pronounced \"try\". Every edge stands for one character, and a stored word is a path that starts at the root. Words with a common beginning share the nodes of that beginning: \"car\", \"cart\" and \"cat\" all go through c then a.",
+      "A node does not store its own character: the character is which child slot it hangs from. With lowercase words a node has 26 child slots, indexed by `c - 'a'`, plus an **end-of-word flag**. The flag is essential. After inserting \"cart\", the path c-a-r exists, but \"car\" is a stored word only if the node at the end of that path is marked.",
+      "**Insert** walks the characters, creating each missing node on the way, and marks the last node. **Search** walks the characters; it fails as soon as an edge is missing, and otherwise succeeds only if the last node is marked. Both take one step per character, so **the cost is O(L) for a word of length L, however many words are stored**.",
+      "This program keeps its nodes in a **node pool**: a fixed array that hands out one node at a time. A node is then named by its index instead of a pointer.",
     ],
     terms: [
       { term: 'Trie (prefix tree)', meaning: 'A tree in which each edge is one character and each stored string is a path from the root.' },
-      { term: 'End-of-word flag', meaning: 'Marks nodes where a stored word ends, as opposed to nodes that are only part of a longer word.' },
-      { term: 'Node pool', meaning: 'A fixed array of nodes handed out one by one; a node is then named by its index instead of a pointer.' },
+      { term: 'End-of-word flag', meaning: 'Marks the nodes where a stored word ends, as opposed to nodes that are only part of a longer word.' },
+      { term: 'Node pool', meaning: 'A fixed array of nodes handed out one by one; a node is named by its index instead of a pointer.' },
     ],
     lab: { id: 'trie', caption: 'Insert car, cat and cart, then search for each of them and for "ca". Every step follows one character edge. Watch which inserts create nodes, and which searches end on a marked node.' },
     program: { code: `#include <stdio.h>
@@ -58,14 +59,14 @@ int main(void) {
 }
 `, note: 'The nodes live in a pool: next[n][c] is the index of node n\'s child for letter \'a\' + c, and 0 means "no child" (no node can have the root as a child, so 0 is free to mean none). Step insert("cart"): it follows c, a, r through nodes that already exist and creates only the node for t. Then step search("ca"): the walk succeeds, but is_end of that node is false, so it prints 0.' },
     internals: [
-      "Sharing: the three words contain 10 characters but need only 5 nodes below the root, because \"car\", \"cat\" and \"cart\" share c-a, and \"cart\" reuses all of \"car\". The program prints 6 because it counts the root.",
-      "The usual pointer version is `struct tnode { struct tnode *next[26]; bool is_end; };`, with each node from calloc (zeroed, so every pointer starts NULL). On x86-64 Linux that struct is 216 bytes: 26 × 8 = 208 bytes of pointers, 1 for the bool, padded to a multiple of 8. Most of those pointers stay NULL, so memory, not speed, is the cost of a trie. The pool here uses 26 ints per node instead, and needs no malloc or free.",
-      "`c = *w - 'a'` assumes lowercase letters: any other byte gives an index outside 0–25, an out-of-bounds access. The program also never checks that used stays below MAXN. Real code validates its input and checks for space.",
-      "Details (optional): walking the characters of a prefix and then visiting every marked node below that point lists the stored words that start with the prefix (autocomplete). Visiting children in index order gives them in alphabetical order. Compressed tries (radix or Patricia trees) merge chains of single-child nodes to save memory.",
+      "**Share.** The three words contain 10 characters but need only 5 nodes below the root, because \"car\", \"cat\" and \"cart\" share c-a, and \"cart\" reuses all of \"car\". The program prints 6 because it counts the root.",
+      "**Lay out.** The usual pointer version is `struct tnode { struct tnode *next[26]; bool is_end; };`, with each node from calloc (zeroed, so every pointer starts NULL). On x86-64 Linux that struct is 216 bytes: 26 × 8 = 208 bytes of pointers, 1 for the bool, padded to a multiple of 8. Most of those pointers stay NULL, so memory, not speed, is the cost of a trie. The pool here uses 26 ints per node instead, and needs no malloc or free.",
+      "**Index.** `c = *w - 'a'` assumes lowercase letters: any other byte gives an index outside 0–25, an out-of-bounds access. The program also never checks that used stays below MAXN. Real code validates its input and checks for space.",
+      "**Extend.** Walking the characters of a prefix and then visiting every marked node below that point lists the stored words that start with the prefix (autocomplete). Visiting children in index order gives them in alphabetical order. Compressed tries (radix or Patricia trees) merge chains of single-child nodes to save memory.",
     ],
     experiments: [
       "Example 1: insert \"car\" into an empty trie. Three nodes are created below the root (c, a, r) and the r node is marked. Inserting \"cart\" afterwards creates only one node, t, because c-a-r already exists.",
-      "Example 2: with only \"cart\" stored, search(\"car\") walks c, a, r successfully, then reads is_end of the r node: false, so \"car\" is not found. The path exists, but no word ends there.",
+      "Example 2: with only \"cart\" stored, search(\"car\") walks c, a, r successfully, then reads is_end of the r node: false. So \"car\" is not found. The path exists, but no word ends there.",
       "Example 3: search(\"cars\") walks c, a, r, then looks for an s child of the r node. next[r][18] is 0, so the search stops and returns false after 4 steps, whatever else is stored.",
       "In the program, add insert(\"ca\"); before the printf lines. Predict the node count (unchanged: only a flag changes) and what search(\"ca\") prints (1).",
       "Insert \"dog\" as well and predict the node count before running (6 + 3 = 9).",
@@ -124,9 +125,10 @@ int main(void) {
     summary: 'A binary trie over address bits finds the longest stored prefix that matches an IPv4 address.',
     prerequisites: ['m7-trie.1'],
     intro: [
-      "A router's forwarding table holds **prefixes** such as 10.0.0.0/8 and 10.1.0.0/16. The number after the slash is the **prefix length**: how many leading bits of the address must match. 10.0.0.0/8 matches every address whose first 8 bits are 00001010 (that is, 10.x.x.x). An address often matches several prefixes, and the router must pick the **longest** one, because it is the most specific route. That rule is **longest-prefix match** (LPM).",
-      "A trie fits this exactly, using bits instead of letters: a **binary trie** has two child slots per node, one for bit 0 and one for bit 1. A prefix of length len is a path of len bits from the root, taken from the most significant bit, and its node stores the route. The default route 0.0.0.0/0 has length 0, so it sits at the root.",
-      "Lookup walks the 32 bits of the destination address from the root. Every node on the way that holds a route is a prefix that matches, and each one is longer than the one before, so the walk simply **remembers the last route it passed**. When the path ends (no child for the next bit), the remembered route is the longest match.",
+      "Each route in a router's forwarding table is a **prefix / prefix length** pair, such as 10.0.0.0/8 or 10.1.0.0/16. The number after the slash says how many leading bits of the address must match. 10.0.0.0/8 matches every address whose first 8 bits are 00001010 (that is, 10.x.x.x).",
+      "An address often matches several prefixes. The router must pick the **longest** one, because it is the most specific route. That rule is **longest-prefix match (LPM)**.",
+      "A trie fits this exactly, using bits instead of letters. A **binary trie** has two child slots per node, one for bit 0 and one for bit 1. A prefix of length len is a path of len bits from the root, taken from the most significant bit, and its node stores the route. The **default route** 0.0.0.0/0 has length 0, so it sits at the root.",
+      "Lookup walks the 32 bits of the destination address from the root. Every node on the way that holds a route is a matching prefix, each longer than the one before. So the walk simply **remembers the last route it passed**. When the path ends (no child for the next bit), the remembered route is the longest match.",
     ],
     terms: [
       { term: 'Prefix / prefix length', meaning: '10.1.0.0/16: the route covers every address whose first 16 bits equal those of 10.1.0.0.' },
@@ -175,12 +177,13 @@ int main(void) {
 }
 `, note: 'Addresses are written as 32-bit integers: 10.1.2.3 is 0x0A010203, one byte per hex pair. Step lookup(0x0A010203): best starts as C (the root), becomes A after 8 bits and B after 16, and the walk stops at bit 17 because the /16 node has no children. For 10.2.0.1 the path leaves the 10.1 branch after the first 14 bits, so A was the last route passed.' },
     internals: [
-      "`(addr >> (31 - i)) & 1` is bit i of the address counted from the most significant end: i = 0 is the top bit, the first bit of the first byte. Taking bits in this order is what makes a prefix a path from the root.",
-      "Inserting a /len prefix creates at most len nodes. The program has 17 nodes: the root, 8 for 10.0.0.0/8, and 8 more for 10.1.0.0/16, which shares the first 8 with the /8. A lookup does at most 32 steps whatever the table size, but a full table of hundreds of thousands of routes would need millions of 2-child nodes.",
-      "Details (optional): the Linux IPv4 routing table uses a compressed form of this idea, an LC-trie (net/ipv4/fib_trie.c), which skips single-child chains and lets one node consume several bits. Switch and router chips implement longest-prefix match in hardware.",
+      "**Bit order.** `(addr >> (31 - i)) & 1` is bit i of the address counted from the most significant end: i = 0 is the top bit, the first bit of the first byte. Taking bits in this order is what makes a prefix a path from the root.",
+      "**Insert.** Inserting a /len prefix creates at most len nodes. The program has 17 nodes: the root, 8 for 10.0.0.0/8, and 8 more for 10.1.0.0/16, which shares the first 8 with the /8.",
+      "**Lookup.** A lookup takes at most 32 steps, whatever the table size. But a full table of hundreds of thousands of routes would need millions of 2-child nodes.",
+      "**In practice.** The Linux IPv4 routing table uses a compressed form of this idea, an LC-trie (net/ipv4/fib_trie.c), which skips single-child chains and lets one node consume several bits. Switch and router chips implement longest-prefix match in hardware.",
     ],
     experiments: [
-      "Example 1: routes 0.0.0.0/0 → C, 10.0.0.0/8 → A, 10.1.0.0/16 → B. For 10.1.2.3 all three match; the walk passes C (root), A (depth 8) and B (depth 16), so B, the longest, wins.",
+      "Example 1: routes 0.0.0.0/0 → C, 10.0.0.0/8 → A, 10.1.0.0/16 → B. For 10.1.2.3 all three match. The walk passes C (root), A (depth 8) and B (depth 16), so B, the longest, wins.",
       "Example 2: for 10.2.0.1 (0x0A020001), the first 8 bits match 10.0.0.0/8, so A is remembered. The 10.1 branch needs bits 00000001 next, but 2 is 00000010: the paths split at bit 14, the walk ends, and A is the answer.",
       "Example 3: for 192.168.1.1 (0xC0A80101) the very first bit is 1, and the root has only a 0 child (10 starts with bit 0). The walk ends at once, so only the root's default route C matches.",
       "In the program, add insert(0x0A010200, 24, 'D'); (10.1.2.0/24). Predict the answer for 10.1.2.3 (D) and the new node count (17 + 8 = 25).",

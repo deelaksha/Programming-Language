@@ -9,12 +9,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-shm-mq.1', title: 'Shared memory',
-    summary: 'shm_open, ftruncate and mmap with MAP_SHARED put the same physical pages into two processes, so a store by one is seen by the other.',
+    summary: 'shm_open, ftruncate and mmap with MAP_SHARED put the same physical pages into two processes. A store by one is seen by the other.',
     prerequisites: ['m9-fork', 'm9-pipes', 'm3-struct'],
     intro: [
-      'A pipe copies every byte twice: from the writer into the kernel, and from the kernel into the reader. **Shared memory** avoids the copies: two processes map the **same physical pages** into their address spaces, so a value one process stores is there when the other loads it. It is the fastest way for processes to exchange data.',
-      'The POSIX API takes three steps. `shm_open("/name", O_CREAT | O_RDWR, 0600)` creates or opens a named **shared memory object** and returns a file descriptor. `ftruncate(fd, size)` gives it a size, because a new object is 0 bytes long. `mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)` maps it into memory and returns a pointer. When you are done, `munmap` removes the mapping and `shm_unlink` removes the name.',
-      'Shared memory gives **no synchronization**: the kernel does not know when the data is complete. The processes must agree on that themselves. In the program the parent simply waits for the child to end before it reads; m9-shm-mq.2 and the internals below show other ways.',
+      'A pipe copies every byte twice: from the writer into the kernel, and from the kernel into the reader. **Shared memory** avoids the copies. Two processes map the **same physical pages** into their address spaces, like two people writing on one whiteboard: a value one process stores is there when the other loads it. It is the fastest way for processes to exchange data.',
+      'The POSIX API takes three steps. With **shm_open / shm_unlink** you create (or open) and later remove a named **shared memory object**: `shm_open("/name", O_CREAT | O_RDWR, 0600)` returns a file descriptor. **ftruncate(fd, size)** gives it a size, because a new object is 0 bytes long. Then **mmap / munmap** map it and unmap it: `mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)` returns a pointer. **MAP_SHARED** is what makes stores reach the object, and so the other process.',
+      '**Shared memory gives no synchronization.** The kernel does not know when the data is complete, so the processes must agree on that themselves. In the program the parent simply waits for the child to end before it reads. m9-shm-mq.2 and the internals below show other ways.',
     ],
     terms: [
       { term: 'Shared memory object', meaning: 'A named block of memory that several processes can map; on Linux a file in /dev/shm.' },
@@ -55,9 +55,10 @@ int main(void) {
 }
 `, note: 'Runs for real. The child writes 10, 20, 30 into the shared struct and 99 into plain. After waitpid the parent reads both: the shared values arrived, because both processes map the same pages; plain is still 0, because fork gave the child its own copy of ordinary memory. waitpid is the synchronization here: once the child has ended, all its stores are done. In the System calls tab, shm_open appears as openat of "/dev/shm/m9-demo-shm".' },
     internals: [
-      'On Linux `shm_open` is a library function: it opens a file in `/dev/shm`, a tmpfs (RAM-backed) file system, so `ls -l /dev/shm` shows the object while it exists. Because it is a file, its size, permissions and lifetime follow file rules: it stays until `shm_unlink` (or a reboot), even after every process has exited. glibc 2.34 and later have shm_open in libc itself; older systems needed `-lrt`.',
-      'The processes map the same pages, but usually at **different virtual addresses**. Never store raw pointers inside shared memory; store offsets or array indexes instead. The program\'s `struct shared` holds only plain ints, so it works at any address.',
-      'When processes run at the same time, waiting for the writer to end is not an option. They then put a **process-shared semaphore** in the shared region (`sem_init(&sem, 1, 0)`, where 1 means "shared between processes"): the writer calls `sem_post` when the data is complete and the reader `sem_wait`s for it. Without such a signal the reader can see half-written data. Details (optional): the older System V calls `shmget` and `shmat` do the same job with numeric keys; `ipcs -m` lists them.',
+      '**Name.** On Linux `shm_open` is a library function: it opens a file in `/dev/shm`, a tmpfs (RAM-backed) file system, so `ls -l /dev/shm` shows the object while it exists. Because it is a file, its size, permissions and lifetime follow file rules. It stays until `shm_unlink` (or a reboot), even after every process has exited. glibc 2.34 and later have shm_open in libc itself; older systems needed `-lrt`.',
+      '**Map.** The processes map the same pages, but usually at **different virtual addresses**. Never store raw pointers inside shared memory; store offsets or array indexes instead. The program\'s `struct shared` holds only plain ints, so it works at any address.',
+      '**Synchronize.** When the processes run at the same time, waiting for the writer to end is not an option. They put a **process-shared semaphore** in the shared region (`sem_init(&sem, 1, 0)`, where 1 means "shared between processes"). The writer calls `sem_post` when the data is complete, and the reader `sem_wait`s for it. Without such a signal the reader can see half-written data.',
+      '**System V (optional).** The older System V calls `shmget` and `shmat` do the same job with numeric keys; `ipcs -m` lists them.',
     ],
     experiments: [
       'Example 1: after `int fd = shm_open("/x", O_CREAT | O_RDWR, 0600);`, `fstat` reports size 0 and the file `/dev/shm/x` exists. `ftruncate(fd, 4096)` makes it 4096 bytes.',
@@ -82,12 +83,12 @@ int main(void) {
 
   L({
     id: 'm9-shm-mq.2', title: 'Message queue',
-    summary: 'A POSIX message queue keeps whole messages in the kernel, and mq_receive returns the oldest message with the highest priority.',
+    summary: 'A POSIX message queue keeps whole messages in the kernel. mq_receive returns the oldest message with the highest priority.',
     prerequisites: ['m9-shm-mq.1'],
     intro: [
-      'A **POSIX message queue** sits between a pipe and shared memory. Like a pipe, the data goes through the kernel and the kernel handles the waiting. Unlike a pipe, it keeps **whole messages**: each `mq_send` puts one message in the queue, and each `mq_receive` takes exactly one message out, never half of one and never two glued together.',
-      'Every message has a **priority**, a small unsigned number. `mq_receive` always returns the message with the **highest priority**, and among messages with the same priority the oldest one first. So a queue can let urgent messages overtake ordinary ones.',
-      'The calls: `mq_open("/name", O_CREAT | O_RDWR, 0600, &attr)` creates or opens a queue and returns a descriptor of type `mqd_t`; `attr.mq_maxmsg` is the most messages it can hold and `attr.mq_msgsize` the largest message. `mq_send(q, data, len, prio)` adds a message, `mq_receive(q, buf, bufsize, &prio)` removes one, `mq_close` closes the descriptor and `mq_unlink` removes the name. mq_receive sleeps when the queue is empty, and mq_send sleeps when it is full.',
+      'A POSIX **message queue** sits between a pipe and shared memory. Like a pipe, the data goes through the kernel, and the kernel handles the waiting. Unlike a pipe, it keeps **whole messages**, like letters in a mailbox: each `mq_send` puts one message in, and each `mq_receive` takes exactly one out, never half of one and never two glued together.',
+      'Every message has a **priority**, a small unsigned number. **mq_receive always returns the message with the highest priority; among equal priorities, the oldest first.** So a queue can let urgent messages overtake ordinary ones.',
+      'The calls: `mq_open("/name", O_CREAT | O_RDWR, 0600, &attr)` creates or opens a queue and returns a descriptor of type **mqd_t**. The attributes **mq_maxmsg / mq_msgsize** set the most messages it can hold and the largest message. `mq_send(q, data, len, prio)` adds a message, `mq_receive(q, buf, bufsize, &prio)` removes one, `mq_close` closes the descriptor and `mq_unlink` removes the name. mq_receive sleeps when the queue is empty, and mq_send sleeps when it is full.',
     ],
     terms: [
       { term: 'Message queue', meaning: 'A kernel queue of separate messages, each with a priority: mq_open, mq_send, mq_receive.' },
@@ -128,13 +129,14 @@ int main(void) {
 }
 `, note: 'Runs for real. The child sends low, high, medium in that order and exits; the parent waits, so all three messages are queued before it receives. They come out by priority (9, 5, 1), not in the order they were sent, and each mq_receive returns one whole message with its own length. In the System calls tab: mq_open, then mq_timedsend and mq_timedreceive (glibc implements mq_send and mq_receive with them).' },
     internals: [
-      'POSIX message queues are kernel objects, visible as files under `/dev/mqueue` when that file system is mounted; `cat /dev/mqueue/m9-demo-mq` shows a line with the number of bytes queued. A queue stays until `mq_unlink`, even when no process has it open.',
-      'The limits come from `/proc/sys/fs/mqueue`. On the machine used for this course (gcc 13.3 on x86-64 Ubuntu), `msg_max` is 10 and `msgsize_max` is 8192, so an unprivileged mq_open asking for mq_maxmsg = 11 fails with EINVAL. mq_receive fails with `EMSGSIZE` ("Message too long") if its buffer is smaller than the queue\'s mq_msgsize, even when the waiting message is short.',
-      'Opened with `O_NONBLOCK`, mq_send on a full queue and mq_receive on an empty one fail at once with `EAGAIN` instead of sleeping. Choosing: a pipe is simplest; a message queue adds message boundaries and priorities; shared memory is fastest for large data but leaves the synchronization to you. glibc 2.34 and later have the mq functions in libc; older systems needed `-lrt`. Details (optional): the older System V calls `msgget`, `msgsnd` and `msgrcv` give a similar service.',
+      '**Object.** POSIX message queues are kernel objects, visible as files under `/dev/mqueue` when that file system is mounted. `cat /dev/mqueue/m9-demo-mq` shows a line with the number of bytes queued. A queue stays until `mq_unlink`, even when no process has it open.',
+      '**Limits.** The limits come from `/proc/sys/fs/mqueue`. On the machine used for this course (gcc 13.3 on x86-64 Ubuntu), `msg_max` is 10 and `msgsize_max` is 8192, so an unprivileged mq_open asking for mq_maxmsg = 11 fails with EINVAL. mq_receive fails with `EMSGSIZE` ("Message too long") if its buffer is smaller than the queue\'s mq_msgsize, even when the waiting message is short.',
+      '**Non-blocking.** Opened with `O_NONBLOCK`, mq_send on a full queue and mq_receive on an empty one fail at once with `EAGAIN` instead of sleeping.',
+      '**Choose.** A pipe is simplest. A message queue adds message boundaries and priorities. Shared memory is fastest for large data but leaves the synchronization to you. glibc 2.34 and later have the mq functions in libc; older systems needed `-lrt`. Details (optional): the older System V calls `msgget`, `msgsnd` and `msgrcv` give a similar service.',
     ],
     experiments: [
       'Example 1: send "a" with priority 3 and then "b" with priority 3. mq_receive returns "a" first: with equal priorities, the oldest message comes first.',
-      'Example 2: a queue created with mq_maxmsg = 2 and opened with O_NONBLOCK holds two messages; a third mq_send returns -1 with errno EAGAIN. Without O_NONBLOCK, that mq_send would sleep until a message is received.',
+      'Example 2: a queue created with mq_maxmsg = 2 and opened with O_NONBLOCK holds two messages. A third mq_send returns -1 with errno EAGAIN. Without O_NONBLOCK, that mq_send would sleep until a message is received.',
       'Example 3: the queue\'s mq_msgsize is 32 and you call `mq_receive(q, small, 8, NULL)`. It returns -1 with errno EMSGSIZE, even if the waiting message is only 2 bytes: the buffer must be at least mq_msgsize.',
       'In the program, give "medium" priority 9 as well. In which order are the three messages received now?',
     ],

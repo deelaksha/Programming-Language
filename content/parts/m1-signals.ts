@@ -8,27 +8,28 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m1SignalsParts: Lesson[] = [
   L({
     id: 'm1-signals.1', title: 'Voltage levels',
-    summary: 'A wire carries a voltage, and a digital input turns it into one plain decision: 1 or 0.',
+    summary: 'A wire carries a voltage. A digital input turns it into one decision: 1 or 0.',
     prerequisites: [],
     intro: [
-      'A computer is built from millions of tiny electrical switches joined by wires. Each wire carries a **voltage**: an electrical "pressure", measured in volts (V). A voltage can be any amount, like the position of a dimmer knob.',
-      'A digital circuit does not try to measure that amount exactly. It asks one yes/no question about the wire: **is the voltage clearly high, or clearly low?** High means yes, on, `1`. Low means no, off, `0`.',
-      'That single yes/no answer is a **bit**. Everything a computer stores, numbers, text, pictures and programs, is a pattern of these on/off answers.',
+      'A computer is millions of tiny electrical switches joined by wires. Each wire carries a **voltage**: an electrical "pressure", measured in volts (V). A voltage can be any amount, like the position of a dimmer knob.',
+      'A digital input does not measure that amount. It asks one yes/no question: **is the voltage clearly high, or clearly low?** High means yes, on, `1`. Low means no, off, `0`. A wire read this way carries a **digital signal**: a light switch, not a dimmer.',
+      'That one yes/no answer is a **bit**. Everything a computer stores (numbers, text, pictures, programs) is a pattern of these answers.',
     ],
     terms: [
-      { term: 'Voltage', meaning: 'Electrical pressure on a wire, measured in volts (V). Many logic chips run at 3.3 V or lower.' },
-      { term: 'Digital signal', meaning: 'A signal read as one of a fixed number of levels (here two), instead of any value.' },
+      { term: 'Voltage', meaning: 'Electrical pressure on a wire, in volts (V). Many logic chips run at 3.3 V or lower.' },
+      { term: 'Digital signal', meaning: 'A signal read as one of a fixed number of levels (here two), not as any value.' },
       { term: 'Bit', meaning: 'Binary digit: a single 0 or 1.' },
     ],
     lab: { id: 'signal', caption: 'Drag the input voltage slider all the way up, then all the way down. Ignore the numbers on the dashed lines for now (the next part explains them): watch only the Verdict box. Near the top every sample is read as 1; near the bottom every sample is read as 0. The input never reports the voltage itself.' },
     internals: [
-      'The receiving input is built from transistors that act as switches. When the wire is clearly high they switch fully one way; when it is clearly low they switch fully the other way. What they pass on to the rest of the chip is a clean 0 or 1, never the voltage.',
-      'Exact voltages drift with temperature, wire length and electrical noise. A two-way decision does not care about small drifts, which is why digital circuits use it.',
+      '**Switch.** The receiving input is built from transistors that act as switches. A clearly high wire switches them fully one way; a clearly low wire switches them fully the other way.',
+      '**Pass on.** What they hand to the rest of the chip is a clean 0 or 1, never the voltage.',
+      '**Ignore drift.** Exact voltages drift with temperature, wire length and electrical noise. A two-way decision does not care about small drifts. That is why digital circuits use it.',
     ],
     experiments: [
-      'Example 1: In the lab, drag the voltage to the top of the slider. The Verdict box says "always 1": every sample is clearly high, so every sample is read as 1.',
+      'Example 1: In the lab, drag the voltage to the top of the slider. The Verdict box says "always 1": every sample is clearly high, so every sample reads as 1.',
       'Example 2: Drag the voltage to 0. The Verdict box says "always 0": every sample is clearly low.',
-      'Example 3: A dimmer knob can sit anywhere between off and full; a light switch is either on or off. A digital input behaves like the switch: whatever the wire carries, its answer is one of two values.',
+      'Example 3: A dimmer knob can sit anywhere between off and full. A light switch is on or off. A digital input behaves like the switch: whatever the wire carries, its answer is one of two values.',
     ],
     debug: {
       brief: 'A student connects a dimmer knob\'s output wire to a digital input and expects the computer to see "half bright" when the knob is half-way. It only ever sees 0 or 1. Why?',
@@ -46,30 +47,30 @@ export const m1SignalsParts: Lesson[] = [
 
   L({
     id: 'm1-signals.2', title: 'HIGH and LOW',
-    summary: 'A logic input reads LOW at or below one threshold, HIGH at or above another, and nothing is guaranteed in between.',
+    summary: 'A logic input reads LOW at or below one threshold and HIGH at or above another. Nothing is guaranteed in between.',
     prerequisites: ['m1-signals.1'],
     intro: [
-      'Part 1 said "clearly high" and "clearly low". A real input defines those words with two **threshold** voltages, given in the chip\'s datasheet.',
-      'This course uses the common 3.3 V input standard called **LVTTL**. An LVTTL input guarantees: from 0 V up to **0.8 V** it reads **LOW (0)**; from **2.0 V** up to 3.3 V it reads **HIGH (1)**. The names are **V_IL** = 0.8 V (the highest voltage still guaranteed LOW) and **V_IH** = 2.0 V (the lowest voltage guaranteed HIGH).',
-      'Between 0.8 V and 2.0 V is the **undefined zone**. The input may read 0 or 1, and the answer can change from one moment to the next. Circuits are designed so that a signal only passes through this zone while switching, never stays there.',
+      'Part 1 said "clearly high" and "clearly low". A real input pins those words down with two **threshold** voltages, listed in the chip\'s datasheet.',
+      'This course uses the common 3.3 V input standard **LVTTL**. An LVTTL input guarantees: **0 V to 0.8 V reads LOW (0); 2.0 V to 3.3 V reads HIGH (1).** The two edges have names. **V_IL** = 0.8 V is the highest voltage still guaranteed LOW. **V_IH** = 2.0 V is the lowest voltage guaranteed HIGH.',
+      'Between 0.8 V and 2.0 V lies the **undefined zone**: no man\'s land. The input may read 0 or 1, and the answer can change from moment to moment. Circuits are designed so a signal only passes through this zone while switching. It never stays there.',
     ],
     terms: [
       { term: 'Threshold', meaning: 'A voltage boundary a logic input uses to decide LOW or HIGH.' },
       { term: 'LVTTL', meaning: 'Low-voltage TTL: a common 3.3 V logic standard.' },
       { term: 'V_IL', meaning: 'Input LOW voltage: the highest input voltage guaranteed to read as 0. 0.8 V for LVTTL.' },
       { term: 'V_IH', meaning: 'Input HIGH voltage: the lowest input voltage guaranteed to read as 1. 2.0 V for LVTTL.' },
-      { term: 'Undefined zone', meaning: 'Voltages between V_IL and V_IH: the reading is not guaranteed.' },
+      { term: 'Undefined zone', meaning: 'Voltages between V_IL and V_IH, where the reading is not guaranteed.' },
     ],
     lab: { id: 'signal', caption: 'Set noise to 0 first. Then drag the voltage slowly from 0 V to 3.3 V and watch the Verdict box. At or below the lower dashed line (V_IL, 0.8 V) it reads 0; at or above the upper dashed line (V_IH, 2.0 V) it reads 1; in the red band between them the lab marks every sample as unreliable.' },
     internals: [
-      'The thresholds are guarantees, not exact switching points. A particular chip switches somewhere inside the undefined zone, and that point moves with temperature and from chip to chip. The datasheet promises only the two ends: at or below V_IL the input reads 0, at or above V_IH it reads 1.',
-      'A HIGH may be anywhere from 2.0 V to 3.3 V, and a LOW anywhere from 0 V to 0.8 V. Wide ranges are what let a bit survive small changes in voltage.',
-      'Details (optional): a **clock** is a signal that switches between LOW and HIGH at a fixed rate (for example 3 GHz = 3 billion times per second). Circuits sample their inputs on clock edges, after the signals have had time to leave the undefined zone.',
+      '**Guarantee.** The thresholds are promises, not exact switching points. A given chip switches somewhere inside the undefined zone, and that point moves with temperature and from chip to chip. The datasheet promises only the two ends: at or below V_IL the input reads 0, at or above V_IH it reads 1.',
+      '**Wide ranges.** A HIGH may be anywhere from 2.0 V to 3.3 V, and a LOW anywhere from 0 V to 0.8 V. Those wide ranges let a bit survive small changes in voltage.',
+      '**Sample.** Details (optional): a **clock** is a signal that switches between LOW and HIGH at a fixed rate (for example 3 GHz = 3 billion times per second). Circuits sample their inputs on clock edges, after the signals have had time to leave the undefined zone.',
     ],
     experiments: [
-      'Example 1: With noise 0, set 3.1 V. 3.1 V is at or above 2.0 V, so the Verdict is "always 1".',
-      'Example 2: With noise 0, set 0.5 V. 0.5 V is at or below 0.8 V, so the Verdict is "always 0".',
-      'Example 3: With noise 0, set 1.4 V. 1.4 V is above 0.8 V and below 2.0 V: the undefined zone. Every sample is marked unreliable and the Verdict is "NOT reliable".',
+      'Example 1: With noise 0, set 3.1 V. It is at or above 2.0 V, so the Verdict is "always 1".',
+      'Example 2: With noise 0, set 0.5 V. It is at or below 0.8 V, so the Verdict is "always 0".',
+      'Example 3: With noise 0, set 1.4 V. It is above 0.8 V and below 2.0 V: the undefined zone. Every sample is marked unreliable and the Verdict is "NOT reliable".',
     ],
     debug: {
       brief: 'A hobbyist connects a 1.8 V sensor output directly to a 3.3 V LVTTL logic input. Sometimes it reads 1, sometimes 0, even though the sensor says "HIGH" the whole time. Use the lab to explain why.',
@@ -88,12 +89,12 @@ export const m1SignalsParts: Lesson[] = [
 
   L({
     id: 'm1-signals.3', title: 'Noise margins',
-    summary: 'A bit is read correctly as long as noise does not push the voltage across a threshold.',
+    summary: 'A bit reads correctly as long as noise does not push the voltage across a threshold.',
     prerequisites: ['m1-signals.2'],
     intro: [
-      '**Noise** is unwanted voltage added to a signal: from nearby wires, power supplies or radio waves. It makes the voltage wobble up and down around its intended level.',
-      'The bit stays correct as long as every wobble stays inside its range: a HIGH must stay at or above 2.0 V, a LOW at or below 0.8 V. The distance from a signal\'s level to the threshold it must not cross is the room it has for noise, its **noise margin**.',
-      'Example: a HIGH at 3.1 V can drop by up to 1.1 V and still read 1 (3.1 − 2.0 = 1.1). A HIGH at 2.2 V has only 0.2 V of room. Two levels far apart leave large margins on both sides, which is why computers use two levels and not ten.',
+      '**Noise** is unwanted voltage added to a signal, from nearby wires, power supplies or radio waves. It makes the voltage wobble around its intended level.',
+      'The bit stays correct as long as every wobble stays in its range: a HIGH at or above 2.0 V, a LOW at or below 0.8 V. The distance from a signal\'s level to the threshold it must not cross is its **noise margin**: **the room it has for noise**.',
+      'A HIGH at 3.1 V can drop by up to 1.1 V and still read 1 (3.1 − 2.0 = 1.1). A HIGH at 2.2 V has only 0.2 V of room. Two levels far apart leave large margins on both sides. That is why computers use two levels, not ten.',
     ],
     terms: [
       { term: 'Noise', meaning: 'Unwanted voltage that adds to a signal and makes it wobble.' },
@@ -101,14 +102,14 @@ export const m1SignalsParts: Lesson[] = [
     ],
     lab: { id: 'signal', caption: 'Now use the noise slider. The dots are 48 samples of the noisy voltage; red dots fell into the undefined zone. Keep a signal far from the dashed lines and it survives large noise; move it close to a line and a little noise makes it unreliable.' },
     internals: [
-      'Each receiver decides every bit again as a clean 0 or 1 and sends it on at full level. Noise that stayed inside the margin is thrown away at that moment. This is why copying digital data, over and over, loses nothing, while copying an analog tape adds a little hiss each time.',
-      'With ten levels in the same 3.3 V, each level would have only a fraction of a volt of room, so ordinary noise would turn one digit into its neighbour.',
-      'Details (optional): datasheets define the margin between a sending output and a receiving input. An LVTTL output promises at least 2.4 V for HIGH (V_OH) and at most 0.4 V for LOW (V_OL), so the guaranteed margin is 2.4 − 2.0 = 0.4 V for HIGH and 0.8 − 0.4 = 0.4 V for LOW.',
+      '**Re-decide.** Each receiver decides every bit again as a clean 0 or 1 and sends it on at full level. Noise that stayed inside the margin is thrown away right there. That is why copying digital data over and over loses nothing, while copying an analog tape adds a little hiss each time.',
+      '**Why two levels.** With ten levels in the same 3.3 V, each level would have only a fraction of a volt of room. Ordinary noise would turn one digit into its neighbour.',
+      '**Output vs input.** Details (optional): datasheets define the margin between a sending output and a receiving input. An LVTTL output promises at least 2.4 V for HIGH (V_OH) and at most 0.4 V for LOW (V_OL). So the guaranteed margin is 2.4 − 2.0 = 0.4 V for HIGH and 0.8 − 0.4 = 0.4 V for LOW.',
     ],
     experiments: [
-      'Example 1: Set 3.1 V and the maximum noise, ±1.0 V. The lowest sample is about 2.1 V, still at or above 2.0 V, so the Verdict stays "always 1".',
+      'Example 1: Set 3.1 V and the maximum noise, ±1.0 V. The lowest sample is about 2.1 V, still at or above 2.0 V. The Verdict stays "always 1".',
       'Example 2: Set 2.2 V and noise ±0.4 V. Samples can dip to 1.8 V, into the undefined zone, and the lab marks those red (press "new noise sample" if none do). The margin was only 0.2 V.',
-      'Example 3: Set 0.5 V and noise ±0.2 V. The highest sample stays below 0.7 V, which is at or below 0.8 V, so every sample is a valid LOW: "always 0".',
+      'Example 3: Set 0.5 V and noise ±0.2 V. The highest sample stays below 0.7 V, at or below 0.8 V, so every sample is a valid LOW: "always 0".',
     ],
     debug: {
       brief: 'A design drives a HIGH at 2.1 V into an LVTTL input. On the bench it works; inside a noisy machine the input sometimes reads 0. Use the lab to explain why.',

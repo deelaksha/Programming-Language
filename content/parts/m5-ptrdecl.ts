@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-ptrdecl.1', title: 'Declare a pointer',
-    summary: 'A pointer declaration names the type of the object it points to, and the * belongs to each name separately.',
+    summary: 'A pointer declaration names the type of the object it points to. The * belongs to each name separately.',
     prerequisites: ['m5-addrof'],
     intro: [
-      'A pointer declaration says what the pointer points AT: `int *ip;` declares a pointer to int, `char *cp;` a pointer to char, `long *lp;` a pointer to long. This pointed-to type is the **pointee type**. It decides how many bytes `*ip` reads and what they mean.',
+      'A pointer declaration says what the pointer points AT. `int *ip;` declares a pointer to int, `char *cp;` a pointer to char, `long *lp;` a pointer to long. This pointed-to type is the **pointee type**. It decides how many bytes `*ip` reads and what they mean: a char * reads one byte, an int * four.',
       'The pointers themselves are all the same size: 8 bytes on x86-64 Linux, because every one holds a 64-bit address. `sizeof ip` is 8, while `sizeof *ip` is the size of the int it points to, 4.',
-      'The `*` belongs to the name, not to the type keyword. `int *r, n;` declares r as an `int *` but n as a plain `int`. To declare two pointers, write the star twice: `int *r, *s;`. Many style guides write one declaration per line, with the star next to the name.',
+      '**The star belongs to the name, not to the type keyword.** The name together with its * (or [ ]) is a **declarator**. `int *r, n;` has two declarators, *r and n: r is an `int *`, but n is a plain `int`. To declare two pointers, write the star twice: `int *r, *s;`. Many style guides write one declaration per line, with the star next to the name.',
     ],
     terms: [
       { term: 'Pointee type', meaning: 'The type of the object a pointer points to: int in int *p.' },
@@ -39,15 +39,15 @@ int main(void) {
 }
 `, note: 'In the Variables panel, compare the types: ip and r are int *, cp is char *, and n is a plain int. The size lines show that every pointer is 8 bytes, while *ip is 4 bytes (an int) and *cp is 1 byte (a char).' },
     internals: [
-      'In memory a pointer is just 8 bytes holding an address; nothing in those bytes says what it points to. The pointee type exists only in the compiler: it uses it to pick the right load or store size (4 bytes for `*ip`, 1 byte for `*cp`) and to check that you use the pointer correctly.',
-      'The compiler checks pointer types. Storing a `char *` into an `int *` without a cast draws "assignment to \'int *\' from incompatible pointer type \'char *\'" from gcc (gcc 14 makes it an error), because *p would then read 4 bytes where only 1 belongs to the char.',
-      'C declarations mirror how the name is used: `int *ip;` says "*ip is an int". That is why the * goes with the name: in `int *r, n;`, *r is an int, and so is n.',
+      '**Declare.** C declarations mirror how the name is used: `int *ip;` says "*ip is an int". That is why the * goes with the name: in `int *r, n;`, *r is an int, and so is n.',
+      '**Check.** The compiler checks pointer types. Storing a `char *` into an `int *` without a cast draws "assignment to \'int *\' from incompatible pointer type \'char *\'" from gcc (gcc 14 makes it an error), because *p would then read 4 bytes where only 1 belongs to the char.',
+      '**Load and store.** In memory a pointer is just 8 bytes holding an address; nothing in those bytes says what it points to. The pointee type exists only in the compiler, which uses it to pick the right load or store size: 4 bytes for `*ip`, 1 byte for `*cp`.',
     ],
     experiments: [
       'Example 1: `long big = 5; long *lp = &big;` then `printf("%zu %zu\\n", sizeof lp, sizeof *lp);` prints `8 8` on x86-64 Linux with gcc: an 8-byte pointer to an 8-byte long.',
       'Example 2: `char c = \'z\'; char *cp = &c;` then `printf("%zu %zu\\n", sizeof cp, sizeof *cp);` prints `8 1`. The pointer is 8 bytes; the char it points to is 1.',
-      'Example 3: `int *a, *b;` declares two pointers, while `int *a, b;` declares one pointer and one int. With the second form, `b = &x;` draws a gcc warning, "makes integer from pointer without a cast".',
-      'Change `int *r, n;` to `int *r, *n;` and fix the rest of the program so it compiles again.',
+      'Example 3: `int *a, *b;` declares two pointers. `int *a, b;` declares one pointer and one int. With the second form, `b = &x;` draws a gcc warning, "makes integer from pointer without a cast".',
+      'Change `int *r, n;` to `int *r, *n;`, then fix the rest of the program so it compiles again.',
     ],
     debug: {
       brief: 'This program does not compile. The programmer thought both names on line 5 were pointers. Find the mistake.',
@@ -77,12 +77,12 @@ int main(void) {
 
   L({
     id: 'm5-ptrdecl.2', title: 'Initialize a pointer',
-    summary: 'A pointer must hold the address of an object, or NULL, before it is used; a local pointer with no initializer holds an indeterminate value.',
+    summary: 'A pointer must hold the address of an object, or NULL, before it is used. A local pointer with no initializer holds an indeterminate value.',
     prerequisites: ['m5-ptrdecl.1'],
     intro: [
-      'Like any local variable, a pointer declared inside a function without an initializer is **uninitialized**: its 8 bytes are leftovers, so it holds some unknown address. Reading or writing through it is undefined behaviour: it may crash, or silently change some other variable.',
-      'So give every pointer a value when you declare it: the address of an object (`int *p = &speed;`), or **NULL** if there is nothing to point at yet. NULL is the **null pointer**: a value that points to no object at all. A pointer can be tested against it: `if (q != NULL)`.',
-      'A null pointer is safe to store, copy and compare, but not to dereference. On Linux `*q` with q equal to NULL ends the program with SIGSEGV, which at least makes the bug visible at once.',
+      'A pointer declared inside a function without an initializer is an **uninitialized pointer**, like any other local. Its 8 bytes are leftovers, so it holds some unknown address: a "wild" pointer. Reading or writing through it is undefined behaviour. It may crash, or silently change some other variable.',
+      'So **give every pointer a value when you declare it**: the address of an object (`int *p = &speed;`), or **NULL** if there is nothing to point at yet. A pointer equal to NULL is a **null pointer**: it points to no object at all. You can test for it: `if (q != NULL)`.',
+      'A null pointer is safe to store, copy and compare, but not to dereference. On Linux, `*q` with q equal to NULL ends the program with SIGSEGV. That at least makes the bug visible at once.',
     ],
     terms: [
       { term: 'Uninitialized pointer', meaning: 'A pointer whose value was never set: its contents are indeterminate (a "wild" pointer).' },
@@ -110,12 +110,13 @@ int main(void) {
 }
 `, note: 'Step it: p shows an arrow to speed at once, while q is shown as NULL until q = &speed runs. global_p was never assigned and still compares equal to NULL, because globals start zeroed. The if checks q before using *q.' },
     internals: [
-      'Global and static pointers without an initializer start as null pointers, because static storage is zero-initialized before main runs. Local pointers get no such treatment: their bytes are whatever an earlier call left in that stack slot.',
-      'The standard does not say a null pointer is all-zero bits, but on x86-64 Linux it is: the 8 bytes are 00. Writing `if (p)` is the same test as `if (p != NULL)`. Linux never maps page 0, so a NULL dereference faults.',
-      'gcc -Wall can warn "\'p\' is used uninitialized", but it does not catch every case (for example when the pointer is only set on some paths). Initializing every pointer is the reliable defence.',
+      '**Start-up.** Global and static pointers without an initializer start as null pointers, because static storage is zero-initialized before main runs. Local pointers get no such treatment: their bytes are whatever an earlier call left in that stack slot.',
+      '**Compile.** gcc -Wall can warn "\'p\' is used uninitialized", but it does not catch every case (for example when the pointer is set only on some paths). Initializing every pointer is the reliable defence.',
+      '**Representation.** The standard does not say a null pointer is all-zero bits, but on x86-64 Linux it is: the 8 bytes are 00. Writing `if (p)` is the same test as `if (p != NULL)`.',
+      '**Fault.** Linux never maps page 0, so a NULL dereference faults.',
     ],
     experiments: [
-      'Example 1: `int *p;` inside main, then `*p = 5;` is undefined behaviour. p holds leftover bytes, so the 5 goes to an unknown address; the simulator stops, and gcc -Wall warns "\'p\' is used uninitialized".',
+      'Example 1: `int *p;` inside main, then `*p = 5;` is undefined behaviour. p holds leftover bytes, so the 5 goes to an unknown address. The simulator stops, and gcc -Wall warns "\'p\' is used uninitialized".',
       'Example 2: `int *q = NULL;` then `printf("%d\\n", q == NULL);` prints `1`. Comparing a null pointer is fine; only `*q` is forbidden.',
       'Example 3: `int *g;` written outside every function, then `printf("%d\\n", g == NULL);` inside main prints `1`. Globals start zeroed, and a zeroed pointer is a null pointer on x86-64 Linux.',
       'Remove the initializer of q (write `int *q;`) and step. What does the Variables panel show for q, and what does the simulator say at q == NULL?',
@@ -152,9 +153,10 @@ int main(void) {
     summary: 'const can protect the pointee (const int *p), the pointer itself (int *const p), or both.',
     prerequisites: ['m5-ptrdecl.2'],
     intro: [
-      'A pointer involves two things that might change: the address stored in the pointer, and the object at that address. `const` can lock either one, depending on where it is written.',
-      '`const int *ro` is a **pointer to const int**: you may not write `*ro = 5;`, but you may point ro somewhere else. Use it for a pointer that only reads. `int *const fixed` is a **const pointer** to int: it always points at the same int, but you may write `*fixed = 5;`. `const int *const both` locks both.',
-      'To read such a declaration, start at the name and go right to left: `int *const fixed` is "fixed is a const pointer to int"; `const int *ro` is "ro is a pointer to an int that is const".',
+      'A pointer involves two things that might change: the address stored in the pointer, and the object at that address. The qualifier **const** locks one of them. **Where you write const decides what it locks.**',
+      'const int *p is a **pointer to const int**. With `const int *ro`, you may not write `*ro = 5;`, but you may point ro somewhere else. Use it for a pointer that only reads.',
+      'int *const p is a **const pointer** to int. `int *const fixed` always points at the same int, but you may write `*fixed = 5;`. `const int *const both` locks both.',
+      'To read such a declaration, start at the name and go right to left. `int *const fixed` is "fixed is a const pointer to int". `const int *ro` is "ro is a pointer to an int that is const".',
     ],
     terms: [
       { term: 'const', meaning: 'A qualifier meaning "may not be modified through this name"; the compiler enforces it.' },
@@ -182,13 +184,13 @@ int main(void) {
 }
 `, note: 'Watch ro\'s arrow move from speed to mtu: a pointer to const may be re-pointed. Then *fixed = 1500 changes mtu, and *ro, which points at mtu too, now reads 1500. const on ro did not freeze mtu; it only stops writes through ro.' },
     internals: [
-      'const is checked when the program is compiled. `*ro = 5;` draws "error: assignment of read-only location \'*ro\'", and `fixed = &speed;` draws "error: assignment of read-only variable \'fixed\'". The compiled program contains no extra checks.',
-      'A pointer to const does not make the object read-only: speed can still change through its own name or through another, non-const pointer. It is a promise that this one pointer will only read.',
-      'Converting an `int *` to a `const int *` is automatic (adding a promise is safe). The other way needs a cast, and writing through it to an object that was DEFINED const, such as `const int limit = 5;`, is undefined behaviour.',
+      '**Compile time only.** const is checked when the program is compiled. `*ro = 5;` draws "error: assignment of read-only location \'*ro\'", and `fixed = &speed;` draws "error: assignment of read-only variable \'fixed\'". The compiled program contains no extra checks.',
+      '**A promise, not a lock.** A pointer to const does not make the object read-only. speed can still change through its own name, or through another, non-const pointer. It is a promise that this one pointer will only read.',
+      '**Conversions.** Converting an `int *` to a `const int *` is automatic: adding a promise is safe. The other way needs a cast. Writing through it to an object that was DEFINED const, such as `const int limit = 5;`, is undefined behaviour.',
     ],
     experiments: [
-      'Example 1: `const int *ro = &speed;` then `*ro = 5;` does not compile: gcc says "assignment of read-only location \'*ro\'". Reading `*ro` is fine.',
-      'Example 2: `int *const fixed = &mtu;` then `*fixed = 1500;` compiles and changes mtu, but `fixed = &speed;` does not compile: "assignment of read-only variable \'fixed\'".',
+      'Example 1: `const int *ro = &speed;` then `*ro = 5;` does not compile. gcc says "assignment of read-only location \'*ro\'". Reading `*ro` is fine.',
+      'Example 2: `int *const fixed = &mtu;` then `*fixed = 1500;` compiles and changes mtu. `fixed = &speed;` does not compile: "assignment of read-only variable \'fixed\'".',
       'Example 3: `const int *const both = &speed;` then both `*both = 1;` and `both = &mtu;` are rejected. Only reading `*both` is allowed.',
       'Add `int *w = &speed; *w = 130;` after the last printf, then print *ro. Which int does ro point at, and did the write through w change it?',
     ],

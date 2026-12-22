@@ -9,19 +9,19 @@ const c = String.raw; // C source below is written exactly as the learner sees i
 export const parts: Lesson[] = [
   L({
     id: 'm6-impl-mem.1', title: 'Copy disjoint ranges',
-    summary: 'memcpy copies exactly n bytes from one memory range to another range that does not overlap it.',
+    summary: 'memcpy copies exactly n bytes from one memory range to another. The two ranges must not overlap.',
     prerequisites: ['m6-impl-str', 'm3-arrays'],
     intro: [
-      'The **mem** functions in `<string.h>` work on raw bytes, not strings. They never look for a terminator; instead they take an explicit **byte count** n. So they can copy ints, structs, or text that contains 0 bytes. **memcpy(dst, src, n)** copies n bytes from src to dst and returns dst.',
-      'Its parameters have type `void *`, a pointer to an object of any type. Our `my_memcpy` converts both to `unsigned char *`, the type C lets you use to read and write the bytes of any object, and copies them front to back in a loop.',
-      'memcpy is only for **disjoint** ranges: the n bytes read and the n bytes written must not share any byte. The real memcpy\'s parameters are declared `restrict`, which is a promise that they do not overlap. Breaking that promise is undefined behaviour. The next part handles ranges that do overlap.',
+      'The **mem** functions in `<string.h>` work on raw bytes, not strings. They never look for a terminator. Instead they take an explicit **byte count n**, so they can copy ints, structs, or text with 0 bytes inside. **memcpy(dst, src, n)** copies n bytes from src to dst and returns dst.',
+      'Its parameters have type void *, a pointer to an object of any type. Our `my_memcpy` converts both to unsigned char *, the type C lets you use to read and write the bytes of any object. Then a loop copies them front to back.',
+      'memcpy is only for **disjoint** ranges: the n bytes read and the n bytes written share no byte. The real memcpy declares its parameters **restrict**, a promise that they do not overlap. **Break that promise and the behaviour is undefined.** The next part handles ranges that do overlap.',
     ],
     terms: [
       { term: 'void *', meaning: 'A pointer to an object of unspecified type. In C it converts to and from any object pointer type without a cast.' },
       { term: 'unsigned char *', meaning: 'The pointer type used to access the individual bytes of any object.' },
       { term: 'Byte count n', meaning: 'How many bytes to copy. For an array, use sizeof, not the number of elements.' },
       { term: 'Disjoint', meaning: 'Two byte ranges that share no byte, such as [0, 3) and [6, 9).' },
-      { term: 'restrict', meaning: 'A qualifier on a pointer parameter promising that the memory it reaches is not also reached through another pointer argument. memcpy\'s parameters are restrict.' },
+      { term: 'restrict', meaning: 'A pointer-parameter qualifier: the memory it reaches is not also reached through another pointer argument. memcpy\'s parameters are restrict.' },
     ],
     program: { code: c`#include <stdio.h>
 #include <stddef.h>
@@ -47,14 +47,14 @@ int main(void) {
 }
 `, note: 'The first call copies an array of ints: sizeof from is 12 bytes (3 ints of 4 bytes), and the loop copies them one byte at a time, so to ends up with the same three numbers. The second call copies bytes 0..2 of b ("ABC") onto bytes 6..8 within the same array. The ranges do not share a byte, so this is a valid memcpy: b becomes ABCDEFABCJ.' },
     internals: [
-      'Assigning `void *` to `unsigned char *` needs no cast in C. Through an unsigned char pointer every byte of an object can be read and written, whatever the object\'s type, which is why all the mem functions are written this way.',
-      'Because the ranges are disjoint, the copy order does not matter: no byte is written before it has been read. That is the freedom restrict gives the library. It may copy in any order and in large chunks.',
-      'Details (optional): glibc on x86-64 does not copy one byte at a time. At load time it chooses a version that moves 16, 32 or 64 bytes per instruction, and for large sizes uses `rep movsb`. With optimization, gcc also replaces a small fixed-size memcpy with a few move instructions, and may turn a hand-written copy loop into a call to memcpy.',
+      '**Convert.** Assigning `void *` to `unsigned char *` needs no cast in C. Through an unsigned char pointer every byte of an object can be read and written, whatever its type. That is why all the mem functions are written this way.',
+      '**Copy.** The ranges are disjoint, so copy order does not matter: no byte is written before it has been read. That is the freedom restrict gives the library. It may copy in any order and in large chunks.',
+      '**Optimize.** Details (optional): glibc on x86-64 does not copy one byte at a time. At load time it chooses a version that moves 16, 32 or 64 bytes per instruction, and for large sizes uses `rep movsb`. With optimization, gcc also replaces a small fixed-size memcpy with a few move instructions, and may turn a hand-written copy loop into a call to memcpy.',
     ],
     experiments: [
-      'Example 1: `char dst[4]; my_memcpy(dst, "hi", 3);` copies \'h\', \'i\' and the 0 byte, so dst is the string "hi". memcpy copies the terminator only because n counts it.',
-      'Example 2: `char src[4] = {\'a\', 0, \'b\', 0}; char dst[4]; my_memcpy(dst, src, 4);` copies all four bytes, including the 0 in the middle. A string copy would have stopped at index 1.',
-      'Example 3: `struct pt { int x, y; } p = {3, 4}, q; my_memcpy(&q, &p, sizeof p);` copies 8 bytes, so q.x is 3 and q.y is 4. memcpy does not care what type the bytes belong to.',
+      'Example 1: `char dst[4]; my_memcpy(dst, "hi", 3);` copies \'h\', \'i\' and the 0 byte, so dst is the string "hi". The terminator is copied only because n counts it.',
+      'Example 2: `char src[4] = {\'a\', 0, \'b\', 0}; char dst[4]; my_memcpy(dst, src, 4);` copies all four bytes, the middle 0 included. A string copy would have stopped at index 1.',
+      'Example 3: `struct pt { int x, y; } p = {3, 4}, q; my_memcpy(&q, &p, sizeof p);` copies 8 bytes: q.x is 3 and q.y is 4. memcpy does not care what type the bytes belong to.',
     ],
     debug: { brief: 'The program should print `to: 1 2 3`, but it prints `to: 1 0 0`.', code: c`#include <stdio.h>
 #include <stddef.h>
@@ -87,15 +87,15 @@ int main(void) {
 
   L({
     id: 'm6-impl-mem.2', title: 'Move overlapping ranges',
-    summary: 'memmove copies correctly even when the ranges overlap, by choosing to copy forwards or backwards.',
+    summary: 'memmove copies correctly even when the ranges overlap. It picks the copy direction from the addresses.',
     prerequisites: ['m6-impl-mem.1'],
     intro: [
-      'Sometimes the source and destination share bytes, for example when you shift text inside one buffer to make room at the front. That is **overlap**, and the library memcpy must not be used for it. **memmove(dst, src, n)** must give the result you would get by copying the n source bytes to a temporary buffer first, and then into dst.',
-      'See what a front-to-back loop does with overlap. A buffer holds "ABCDEFGHIJ" and you copy 5 bytes from offset 0 to offset 2. The loop writes byte 2 before it reads byte 2: by then byte 2 has already become \'A\'. The A and B repeat, and the result is "ABABABAHIJ" instead of "ABABCDEHIJ".',
-      'memmove avoids this by comparing the addresses. If the destination is above the source, it copies **back to front**, so every byte is read before anything overwrites it. If the destination is below the source, front to back is safe.',
+      'Sometimes source and destination share bytes, for example when you shift text inside one buffer to make room at the front. That is **overlap**, and the library memcpy must not be used for it. **memmove(dst, src, n)** must give the result of copying the n source bytes to a temporary buffer first, then into dst.',
+      'Watch a front-to-back loop fail. A buffer holds "ABCDEFGHIJ" and you copy 5 bytes from offset 0 to offset 2. The loop writes byte 2 before it reads byte 2, so by then byte 2 is already \'A\'. A and B repeat: "ABABABAHIJ" instead of "ABABCDEHIJ".',
+      'memmove fixes this by choosing the **copy direction** from the addresses. **Destination above source: copy back to front. Destination below source: copy front to back.** Either way, every byte is read before anything overwrites it.',
     ],
     terms: [
-      { term: 'Overlap', meaning: 'When the source and destination byte ranges share at least one byte.' },
+      { term: 'Overlap', meaning: 'The source and destination byte ranges share at least one byte.' },
       { term: 'Copy direction', meaning: 'Front to back (increasing addresses) or back to front. memmove picks the one that reads each byte before overwriting it.' },
     ],
     lab: { id: 'm6-memmove', caption: 'Set source 0, destination 2, n 5, choose the forward byte loop and step: watch \'A\' and \'B\' get copied again and again. Switch to memmove with the same numbers and step again. For the real memcpy, overlap is undefined behaviour: the forward loop is only one possible outcome.' },
@@ -126,14 +126,14 @@ int main(void) {
 }
 `, note: 'In the first call d is 2 bytes above s, so the second loop runs: i counts down from 5, and a[6] is written first from a[4]. Every source byte is read before the loop reaches it. Result: ABABCDEHIJ. The second call moves 4 bytes from offset 3 down to offset 0; d is below s, so the front-to-back loop is the safe one. If d equals s there is nothing to do.' },
     internals: [
-      'Why the direction works: when d > s, the bytes that both ranges share are at the high end of the source. Copying back to front reads them first, before the copy reaches them as destination bytes. When d < s it is the mirror image, and front to back reads each shared byte before it is written.',
-      'Calling your own byte loop on overlapping ranges, as the program does, is well-defined C. The library memcpy is different: it is undefined for overlap, not "it smears". It may copy in any order and in chunks, and the result has changed between glibc versions and CPUs.',
-      'Details (optional): the standard defines `<` between pointers only when both point into the same array, as they do here. A library like glibc can compare any two addresses because x86-64 has one flat address space. On glibc 2.39 for x86-64, memcpy and memmove come from the same source file, so an overlapping memcpy often appears to work; that is luck, not a guarantee. AddressSanitizer (`gcc -fsanitize=address`) reports it as "memcpy-param-overlap".',
+      '**Compare.** memmove first compares d and s. When d > s, the shared bytes sit at the high end of the source, so copying back to front reads them before the copy reaches them as destination bytes. When d < s it is the mirror image, and front to back reads each shared byte before it is written.',
+      '**Copy.** Running your own byte loop on overlapping ranges, as the program does, is well-defined C. The library memcpy is different: overlap is undefined, not "it smears". It may copy in any order and in chunks, and the result has changed between glibc versions and CPUs.',
+      '**Library.** Details (optional): the standard defines `<` between pointers only when both point into the same array, as they do here. A library like glibc can compare any two addresses because x86-64 has one flat address space. On glibc 2.39 for x86-64, memcpy and memmove come from the same source file, so an overlapping memcpy often appears to work; that is luck, not a guarantee. AddressSanitizer (`gcc -fsanitize=address`) reports it as "memcpy-param-overlap".',
     ],
     experiments: [
-      'Example 1: `char a[] = "123456";` and a forward byte loop copying 4 bytes from a to a + 1 gives "111116". a[1] = \'1\', then a[2] reads the new a[1], and so on. `memmove(a + 1, a, 4)` gives "112346".',
+      'Example 1: `char a[] = "123456";` and a forward byte loop copying 4 bytes from a to a + 1 gives "111116": a[1] = \'1\', then a[2] reads the new a[1], and so on. `memmove(a + 1, a, 4)` gives "112346".',
       'Example 2: `char s[] = "ABCDEFGHIJ"; my_memmove(s, s + 3, 4);` gives "DEFGEFGHIJ". d is below s, so it copies front to back: s[0] = \'D\', s[1] = \'E\', s[2] = \'F\', s[3] = \'G\'. Each source byte is read before it is overwritten.',
-      'Example 3: to insert a \'-\' in front of the string in `char buf[32] = "network";`, write `memmove(buf + 1, buf, strlen(buf) + 1); buf[0] = \'-\';`. The ranges overlap in 7 bytes, so memmove is required; memcpy here would be undefined behaviour.',
+      'Example 3: to put a \'-\' in front of the string in `char buf[32] = "network";`, write `memmove(buf + 1, buf, strlen(buf) + 1); buf[0] = \'-\';`. The ranges overlap in 7 bytes, so memmove is required. memcpy here would be undefined behaviour.',
     ],
     debug: { brief: 'my_memmove should turn "ABCDEFGHIJ" into "ABABCDEHIJ", but the program prints `ABABABAHIJ`.', code: c`#include <stdio.h>
 
@@ -173,9 +173,9 @@ int main(void) {
     summary: 'memset stores the same byte value into n consecutive bytes.',
     prerequisites: ['m6-impl-mem.2'],
     intro: [
-      '**memset(s, c, n)** sets n bytes, starting at s, to the value c, and returns s. Our `my_memset` converts c to unsigned char and stores that one byte n times.',
-      'The usual use is clearing memory: `memset(buf, 0, sizeof buf)`. A value made only of 0 bytes is 0 for every integer type, so this sets every element of an int array to 0.',
-      'memset writes **bytes**, not elements. `memset(nums, 1, sizeof nums)` on an int array sets every byte to 1, so each 4-byte int becomes 0x01010101 = 16843009, not 1. Only values whose bytes are all the same can be produced this way, such as 0 (all bytes 0x00) and -1 (all bytes 0xFF).',
+      '**memset(s, c, n)** sets n bytes, starting at s, to the value c, and returns s. Our `my_memset` converts c to unsigned char and stores that one byte n times. It is a **fill**: the same byte everywhere, like a paint roller.',
+      'The usual use is clearing memory: `memset(buf, 0, sizeof buf)`. A value made only of 0 bytes is 0 for every integer type, so this zeroes every element of an int array.',
+      '**memset writes bytes, not elements.** `memset(nums, 1, sizeof nums)` on an int array sets every byte to 1, so each 4-byte int becomes 0x01010101 = 16843009, not 1. Only values whose bytes are all equal can be made this way, such as 0 (all bytes 0x00) and -1 (all bytes 0xFF).',
     ],
     terms: [
       { term: 'Fill', meaning: 'Store the same value into every byte of a range.' },
@@ -206,14 +206,14 @@ int main(void) {
 }
 `, note: 'First, 7 bytes of line are set to \'-\' and the terminator is added by hand: memset knows nothing about strings. Then sizeof nums (12 bytes) are cleared, which makes all three ints 0. Filling with 0xFF makes each int\'s four bytes FF FF FF FF, which is -1 in two\'s complement.' },
     internals: [
-      'c is passed as an int but only `(unsigned char)c`, its low 8 bits, is stored. memset(p, 0x141, n) stores 0x41 (\'A\') in each byte.',
-      'All-zero bytes form the value 0 for every integer type, and on x86-64 Linux also for floating-point 0.0 and for null pointers, which is why `memset(p, 0, n)` is the common way to clear a struct. (Strictly, the C standard does not promise that a null pointer is all-zero bits.)',
-      'Details (optional): with optimization, gcc may delete a memset of a buffer that is never read again. To wipe a password or key, use glibc\'s `explicit_bzero` (or C23\'s `memset_explicit`), which the compiler must not remove.',
+      '**Truncate.** c is passed as an int, but only `(unsigned char)c`, its low 8 bits, is stored. memset(p, 0x141, n) stores 0x41 (\'A\') in each byte.',
+      '**Zero.** All-zero bytes form the value 0 for every integer type, and on x86-64 Linux also floating-point 0.0 and null pointers. That is why `memset(p, 0, n)` is the common way to clear a struct. (Strictly, the C standard does not promise that a null pointer is all-zero bits.)',
+      '**Optimize.** Details (optional): with optimization, gcc may delete a memset of a buffer that is never read again. To wipe a password or key, use glibc\'s `explicit_bzero` (or C23\'s `memset_explicit`), which the compiler must not remove.',
     ],
     experiments: [
       'Example 1: `char s[6]; memset(s, \'x\', 5); s[5] = \'\\0\';` makes s the string "xxxxx". memset fills 5 bytes; the terminator is a separate step.',
       'Example 2: `int v[2]; memset(v, 2, sizeof v);` sets all 8 bytes to 2, so v[0] is 0x02020202 = 33686018, not 2.',
-      'Example 3: `int v[4] = {9, 9, 9, 9}; memset(v, 0, 2 * sizeof v[0]);` clears only the first two ints: v is now 0 0 9 9. n is a byte count, so it controls exactly how much is cleared.',
+      'Example 3: `int v[4] = {9, 9, 9, 9}; memset(v, 0, 2 * sizeof v[0]);` clears only the first two ints: v is now 0 0 9 9. n is a byte count, so it says exactly how much is cleared.',
     ],
     debug: { brief: 'The counters should all start at 1, but the program prints `count[0] = 16843009`.', code: c`#include <stdio.h>
 #include <stddef.h>

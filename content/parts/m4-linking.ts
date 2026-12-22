@@ -12,18 +12,19 @@ const C = String.raw;
 export const parts: Lesson[] = [
   L({
     id: 'm4-linking.1', title: 'Static link',
-    summary: 'The linker matches every undefined name with one definition, places all sections, patches the addresses, and with -static copies library code in.',
+    summary: 'The linker matches every undefined name with one definition, places all sections and patches the addresses. With -static it also copies library code in.',
     prerequisites: ['m4-objfile', 'm4-tu'],
     intro: [
-      "The **linker** (`ld`, which gcc runs through a helper called `collect2`) joins object files and libraries into one executable. It does three jobs. **Symbol resolution**: each undefined name in one object, such as `U add` in main.o, is matched with exactly one definition, such as `T add` in util.o. **Layout**: all `.text` sections are put together, all `.data` sections together, and each gets its final address. **Relocation**: every hole the assembler left for an address is filled in.",
-      "Your files are not the only input. For `gcc main.o util.o -o prog`, gcc 13.3 on Ubuntu (shown with `gcc -###`) passes ld the start-up objects `Scrt1.o`, `crti.o` and `crtbeginS.o` first, then main.o and util.o, then `-lgcc -lgcc_s -lc -lgcc -lgcc_s`, then `crtendS.o` and `crtn.o`. Scrt1.o contains `_start`, the real entry point, which sets things up and calls `main`.",
-      "**Static linking** goes one step further for libraries: the library code the program uses is copied into the executable. With `gcc -static`, printf and everything it needs from the C library end up inside your file, so it runs without any library files on the target machine.",
+      "The **linker (ld)** joins object files and libraries into one executable. gcc does not call ld directly: it runs it through a helper called **collect2**. Think of a bookbinder: it gathers loose chapters into one book, numbers every page, then fills in every \"see page ___\" reference.",
+      "The linker does three jobs. **Symbol resolution**: each undefined name in one object, such as `U add` in main.o, is matched with exactly one definition, such as `T add` in util.o. **Layout**: all `.text` sections go together, all `.data` sections together, and each gets its final address. **Relocation**: every hole the assembler left for an address is filled in.",
+      "Your files are not the only input: gcc also passes the start-up **crt files**. For `gcc main.o util.o -o prog`, gcc 13.3 on Ubuntu (shown with `gcc -###`) gives ld `Scrt1.o`, `crti.o` and `crtbeginS.o` first, then main.o and util.o, then `-lgcc -lgcc_s -lc -lgcc -lgcc_s`, then `crtendS.o` and `crtn.o`. Scrt1.o contains `_start`, the real entry point, which sets things up and calls `main`.",
+      "**Static linking** goes one step further: the library code the program uses is copied into the executable. With `gcc -static`, printf and everything it needs from the C library end up inside your file. **A static executable runs without any library files on the target machine.**",
     ],
     terms: [
       { term: 'Linker (ld)', meaning: 'Joins object files and libraries into an executable: resolves symbols, lays out sections, applies relocations.' },
       { term: 'collect2', meaning: 'gcc\'s wrapper that runs ld; link errors end with "collect2: error: ld returned 1 exit status".' },
-      { term: 'Symbol resolution', meaning: 'Matching every undefined symbol with one definition from the inputs.' },
-      { term: 'Relocation', meaning: 'Patching a placeholder in the machine code with an address that is known only at link time.' },
+      { term: 'Symbol resolution', meaning: 'Matching every undefined symbol with exactly one definition from the inputs.' },
+      { term: 'Relocation', meaning: 'Patching a placeholder in the machine code with an address known only at link time.' },
       { term: 'crt files', meaning: 'C runtime start-up objects (Scrt1.o, crti.o, crtbeginS.o, crtendS.o, crtn.o) that gcc links into every program.' },
       { term: 'Static linking', meaning: 'Library code is copied into the executable at link time (gcc -static for everything).' },
     ],
@@ -48,13 +49,13 @@ int add(int a, int b) { counter++; return a + b; }
       note: 'One file here, but read it as two: the top half is main.c, which only declares counter and add, and the bottom half is util.c, which defines them. Compiled separately, main.o says "I need add and counter" and util.o says "I have them"; the linker connects the two. Either way the program prints r=5 counter=1.',
     },
     internals: [
-      "Symbol resolution on this machine: `nm main.o` shows `U add`, `U counter`, `T main`, `U printf`; `nm util.o` shows `T add`, `B counter`. After `gcc main.o util.o -o prog`, `nm prog` shows `0000000000001149 T main`, `000000000000118d T add`, `0000000000004014 B counter`, and still `U printf@GLIBC_2.2.5`: printf is left for later (the next part).",
-      "Relocation then fills the holes. In main.o the call to add is `e8 00 00 00 00` (a call with a zero placeholder). In prog it is `e8 29 00 00 00 call 118d <add>`: a jump 0x29 bytes forward from the next instruction (0x1164 + 0x29 = 0x118d). These addresses are offsets from wherever the program is loaded, because Ubuntu's gcc builds position-independent executables (PIE) by default.",
-      "Linked with `-static`, the same objects gave a 785 368-byte file instead of 16 056 bytes (gcc 13.3, glibc 2.39). `nm` on the static file lists 1 865 symbols, including `T printf` with a real address, against 32 for the dynamic one. `file` calls it `statically linked`, `readelf -h` says `Type: EXEC` (gcc -static here does not make a PIE), and `readelf -d` says `There is no dynamic section in this file.`",
+      "**Resolve.** On this machine `nm main.o` shows `U add`, `U counter`, `T main`, `U printf`, and `nm util.o` shows `T add`, `B counter`. After `gcc main.o util.o -o prog`, `nm prog` shows `0000000000001149 T main`, `000000000000118d T add`, `0000000000004014 B counter`, and still `U printf@GLIBC_2.2.5`: printf is left for later (the next part).",
+      "**Relocate.** In main.o the call to add is `e8 00 00 00 00`, a call with a zero placeholder. In prog it is `e8 29 00 00 00 call 118d <add>`: a jump 0x29 bytes forward from the next instruction (0x1164 + 0x29 = 0x118d). These addresses are offsets from wherever the program is loaded, because Ubuntu's gcc builds position-independent executables (PIE) by default.",
+      "**Copy (static).** Linked with `-static`, the same objects gave a 785 368-byte file instead of 16 056 bytes (gcc 13.3, glibc 2.39). `nm` on the static file lists 1 865 symbols, including `T printf` with a real address, against 32 for the dynamic one. `file` calls it `statically linked`, `readelf -h` says `Type: EXEC` (gcc -static here does not make a PIE), and `readelf -d` says `There is no dynamic section in this file.`",
     ],
     experiments: [
       'Example 1: `gcc main.o -o prog` without util.o. ld cannot resolve two names: `main.c:(.text+0x17): undefined reference to \'add\'` and `main.c:(.text+0x20): undefined reference to \'counter\'`, ending with `collect2: error: ld returned 1 exit status`. Compiling main.c alone worked; only linking needs the definitions.',
-      'Example 2: add dup.c containing `int counter = 5;` and link `gcc main.o util.o dup.o -o x`. ld refuses: `dup.o:(.data+0x0): multiple definition of \'counter\'; util.o:(.bss+0x0): first defined here`. Resolution needs exactly one definition, not zero and not two.',
+      'Example 2: add dup.c containing `int counter = 5;` and link `gcc main.o util.o dup.o -o x`. ld refuses: `dup.o:(.data+0x0): multiple definition of \'counter\'; util.o:(.bss+0x0): first defined here`. Resolution needs exactly one definition: not zero, not two.',
       'Example 3: `gcc main.o util.o -o prog_static -static`. It prints r=5 counter=1 like prog, but `ls -l` shows 785 368 bytes against 16 056 for prog (gcc 13.3, glibc 2.39), and `ldd prog_static` prints `not a dynamic executable`.',
       'In the lab, move .bss and watch only the counter relocation change. Why does the call to add not change?',
     ],
@@ -76,12 +77,13 @@ int add(int a, int b) { counter++; return a + b; }
 
   L({
     id: 'm4-linking.2', title: 'Dynamic link',
-    summary: 'A dynamically linked program only names its shared libraries; the dynamic loader maps them and connects the calls when the program starts.',
+    summary: 'A dynamically linked program only names its shared libraries. The dynamic loader maps them and connects the calls when the program starts.',
     prerequisites: ['m4-linking.1'],
     intro: [
-      "By default gcc links the C library **dynamically**. The executable does not contain printf. It records only the library's name, `NEEDED libc.so.6`, and leaves printf undefined (`U printf@GLIBC_2.2.5` in `nm prog`). The code stays in the **shared library** file `libc.so.6`.",
-      "When the program starts, the kernel first runs the **dynamic loader** named in the executable, `/lib64/ld-linux-x86-64.so.2` on x86-64 Linux. The loader maps libc.so.6 into the process, finds printf in it, and connects the program's calls to it. Only then does `main` run.",
-      "Dynamic linking saves disk and memory, since one copy of libc's code in memory is shared by every process, and a security fix in libc reaches every program without rebuilding them. Static linking gives one self-contained file that does not depend on the libraries installed on the target, which is popular for small containers, rescue tools and embedded systems.",
+      "By default gcc uses **dynamic linking** for the C library. The executable does not contain printf. It records only the library's name in a **NEEDED** entry (NEEDED libc.so.6) and leaves printf undefined (`U printf@GLIBC_2.2.5` in `nm prog`). The code stays in the **shared library (.so)** file libc.so.6. A static program carries its own copy; a dynamic one carries a reference.",
+      "When the program starts, the kernel first runs the **dynamic loader (ld.so)** named in the executable, `/lib64/ld-linux-x86-64.so.2` on x86-64 Linux. The loader maps libc.so.6 into the process, finds printf in it, and connects the program's calls to it. **Only then does main run.** The tool **ldd** lists which libraries a program needs and where the loader would find them.",
+      "The linker cannot write libc's address into the call, so the call goes to a small stub in the executable, a **PLT entry**, which jumps on to libc.",
+      "Dynamic linking saves disk and memory: one copy of libc's code in memory is shared by every process. A security fix in libc reaches every program without rebuilding them. Static linking gives one self-contained file that does not depend on the libraries installed on the target, which is popular for small containers, rescue tools and embedded systems.",
     ],
     terms: [
       { term: 'Dynamic linking', meaning: 'The executable only names its shared libraries; they are mapped and connected when it is loaded.' },
@@ -115,14 +117,14 @@ int main(void) {
       note: 'Runs with real gcc (the simulator has no files or /proc). The program reads its own list of memory mappings and reports whether the C library and the dynamic loader are in it. Built the normal, dynamic way, both are: yes, yes. Built with gcc -static on this machine it prints no, no, because the library code was copied into the executable and no loader was needed.',
     },
     internals: [
-      "The executable names its loader in a PT_INTERP entry: `readelf -p .interp prog` prints `/lib64/ld-linux-x86-64.so.2`, and `readelf -d prog` shows `(NEEDED) Shared library: [libc.so.6]`. The kernel maps the program and the loader; the loader reads NEEDED, maps each library, resolves the symbols, and finally jumps to the program's `_start`.",
-      "Because libc's address is not known at link time, the linker cannot patch the call to printf with its final address. In prog the call became `e8 ca fe ff ff call 1050 <printf@plt>`: a backward jump to a small stub, the **PLT entry**, which jumps on to libc's printf through an address the loader fills in (lesson on GOT and PLT).",
-      "`ldd prog` on this machine lists `linux-vdso.so.1`, `libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6` and `/lib64/ld-linux-x86-64.so.2`, each with a load address that changes from run to run. linux-vdso.so.1 is a tiny library the kernel itself places in every process. Details (optional): Ubuntu's gcc passes ld `-pie -z now -z relro` (visible with `gcc -###`); `-z now` makes the loader resolve every function when the program starts instead of on first call.",
+      "**Link.** Because libc's address is not known at link time, the linker cannot patch the call to printf with its final address. In prog the call became `e8 ca fe ff ff call 1050 <printf@plt>`: a backward jump to a small stub, the PLT entry, which jumps on to libc's printf through an address the loader fills in (lesson on GOT and PLT).",
+      "**Load.** The executable names its loader in a PT_INTERP entry: `readelf -p .interp prog` prints `/lib64/ld-linux-x86-64.so.2`, and `readelf -d prog` shows `(NEEDED) Shared library: [libc.so.6]`. The kernel maps the program and the loader. The loader reads NEEDED, maps each library, resolves the symbols, and finally jumps to the program's `_start`.",
+      "**Inspect.** `ldd prog` on this machine lists `linux-vdso.so.1`, `libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6` and `/lib64/ld-linux-x86-64.so.2`, each with a load address that changes from run to run. linux-vdso.so.1 is a tiny library the kernel itself places in every process. Details (optional): Ubuntu's gcc passes ld `-pie -z now -z relro` (visible with `gcc -###`); `-z now` makes the loader resolve every function when the program starts instead of on first call.",
     ],
     experiments: [
-      'Example 1: `file prog` says `ELF 64-bit LSB pie executable, x86-64 ... dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2`; `file prog_static` says `statically linked` and names no interpreter.',
-      'Example 2: `nm prog` still shows `U printf@GLIBC_2.2.5` after linking. The U means printf is not in the file; @GLIBC_2.2.5 records which version of glibc\'s printf the program was linked against, so the loader can find a compatible one.',
-      'Example 3: the same objects linked with `-Wl,--dynamic-linker=/lib64/ld-missing.so.2`, a loader that does not exist. The file is there and executable, but bash 5.2 reports `./prog_badinterp: cannot execute: required file not found` (exit status 127): the kernel cannot start the program because its loader is missing.',
+      'Example 1: `file prog` says `ELF 64-bit LSB pie executable, x86-64 ... dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2`. `file prog_static` says `statically linked` and names no interpreter.',
+      'Example 2: `nm prog` still shows `U printf@GLIBC_2.2.5` after linking. The U means printf is not in the file. @GLIBC_2.2.5 records which version of glibc\'s printf the program was linked against, so the loader can find a compatible one.',
+      'Example 3: link the same objects with `-Wl,--dynamic-linker=/lib64/ld-missing.so.2`, a loader that does not exist. The file is there and executable, but bash 5.2 reports `./prog_badinterp: cannot execute: required file not found` (exit status 127). The kernel cannot start the program because its loader is missing.',
       'If you have gcc locally, build the program again with -static and run it: both answers become no.',
     ],
     debug: {

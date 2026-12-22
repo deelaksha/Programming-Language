@@ -9,12 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm15-chips.1', title: 'CPU versus ASIC',
-    summary: 'At line rate a switch has a few nanoseconds per packet, so it uses an ASIC whose fixed pipeline accepts a new packet every clock cycle instead of a CPU that runs one packet\'s steps after another.',
+    summary: 'At line rate a switch has a few nanoseconds per packet. So it uses an ASIC, whose fixed pipeline accepts a new packet every clock cycle, instead of a CPU that runs one packet\'s steps after another.',
     prerequisites: ['m1-ethertype', 'm7-complexity'],
     intro: [
-      "A switch repeats one job for every packet: read the headers, decide where the packet goes, send it out. A **general-purpose CPU** can make that decision in software, and Linux does exactly that on a server. The problem is the rate. The decision must be made for every packet, as fast as packets arrive, on every port at once. That rate is called **line rate**.",
-      "The worst case is a stream of the smallest Ethernet frames, 64 bytes. On the wire each frame also needs 8 bytes of preamble and start delimiter and a 12-byte gap before the next frame, so it occupies 84 bytes = 672 bits. A 100 Gb/s port can deliver about **148.8 million packets per second**, one every 6.72 ns. A 3 GHz CPU core gets about 20 clock cycles per packet, less than the cost of one cache miss.",
-      "An **ASIC** (application-specific integrated circuit) is a chip designed for one job. In a switch ASIC, each processing step (parse, look up, check the ACL, choose a queue) is its own block of circuits, and the blocks are chained into a **pipeline**. A CPU core finishes all steps of one packet before it starts the next. A pipeline works on several packets at once, one per stage, so a new packet can enter every clock cycle.",
+      "A switch repeats one job for every packet: read the headers, decide where the packet goes, send it out. A general-purpose **CPU** can make that decision in software, and Linux does exactly that on a server. The problem is the rate. The decision must be made for every packet, as fast as packets arrive, on every port at once. That rate is **line rate**.",
+      "The worst case is a stream of the smallest Ethernet frames, 64 bytes. On the wire each frame also needs 8 bytes of preamble and start delimiter and a 12-byte gap before the next frame, so it occupies 84 bytes = 672 bits. A 100 Gb/s port can deliver about 148.8 million **packets per second (pps)**: one every 6.72 ns. A 3 GHz CPU core gets about 20 clock cycles per packet, less than the cost of one cache miss.",
+      "An **ASIC** (application-specific integrated circuit) is a chip designed for one job. In a switch ASIC, each processing step (parse, look up, check the ACL, choose a queue) is its own block of circuits, and the blocks are chained into a **pipeline**, like an assembly line. A CPU core finishes all steps of one packet before it starts the next. A pipeline works on several packets at once, one per stage, so **a new packet can enter every clock cycle**.",
+      "Two numbers describe speed, **throughput / latency**: how many packets finish per second, and how long one packet takes. A pipeline improves the first, not the second.",
     ],
     terms: [
       { term: 'Line rate', meaning: 'The maximum rate a port can carry. Forwarding at line rate means no packet waits because the decision is too slow.' },
@@ -48,13 +49,14 @@ int main(void) {
 }
 `, note: 'A model, not a real chip. Watch the stage array: from cycle 4 on, all four stages are busy with different packets and one packet finishes every cycle. The CPU loop needs 4 cycles for each packet, so it finishes 3 in the same 12 cycles.' },
     internals: [
-      "A pipeline does not make one packet faster: packet 1 still needs 4 cycles (its latency). It raises throughput, because each stage starts on the next packet as soon as it hands the current one on. After the pipeline fills, it finishes one packet per cycle; after C cycles a K-stage pipeline has finished C - K + 1 packets, a CPU core doing K steps per packet only C / K. A real switch pipeline has many more stages, and at about 1 GHz one pipeline can accept roughly one packet per nanosecond. Many switch chips have several pipelines, each serving a group of ports.",
-      "The price is flexibility. The steps an ASIC performs, its table formats and its actions are fixed when the chip is designed, and designing a chip is expensive and takes years. A CPU can run a new program tomorrow. CPUs still forward packets well with batching, polling and kernel-bypass frameworks on servers, but tens of cycles per packet leave no room for cache or branch misses, so they reach line rate for large packets or a few ports, not for 32 ports of minimum-size packets.",
-      "So a data-center switch has both: a switch ASIC for the per-packet work and a normal CPU next to it for the flexible, low-rate work (routing protocols, management, and writing the ASIC's tables).",
+      "**Fill.** A pipeline does not make one packet faster: packet 1 still needs 4 cycles (its latency). It raises throughput, because each stage starts on the next packet as soon as it hands the current one on.",
+      "**Steady state.** After the pipeline fills, it finishes one packet per cycle. After C cycles a K-stage pipeline has finished C - K + 1 packets; a CPU core doing K steps per packet has finished only C / K. A real switch pipeline has many more stages, and at about 1 GHz one pipeline can accept roughly one packet per nanosecond. Many switch chips have several pipelines, each serving a group of ports.",
+      "**Cost.** The price is flexibility. The steps an ASIC performs, its table formats and its actions are fixed when the chip is designed, and designing a chip is expensive and takes years. A CPU can run a new program tomorrow. CPUs still forward packets well with batching, polling and kernel-bypass frameworks on servers. But tens of cycles per packet leave no room for cache or branch misses, so they reach line rate for large packets or a few ports, not for 32 ports of minimum-size packets.",
+      "**Split.** So a data-center switch has both: a switch ASIC for the per-packet work, and a normal CPU next to it for the flexible, low-rate work (routing protocols, management, and writing the ASIC's tables).",
     ],
     experiments: [
-      'Example 1: the 64-byte frame on a 10 Gb/s port. It occupies 64 + 20 = 84 bytes = 672 bits on the wire, so the port carries at most 10 000 000 000 / 672 ≈ 14 880 952 frames per second, one every 67.2 ns.',
-      'Example 2: in the program, packet 1 enters in cycle 1 and completes in cycle 4, and packet 9 completes in cycle 12. Each packet still takes 4 cycles; what changed is that 4 packets are being worked on in every cycle.',
+      'Example 1: take the 64-byte frame on a 10 Gb/s port. It occupies 64 + 20 = 84 bytes = 672 bits on the wire, so the port carries at most 10 000 000 000 / 672 ≈ 14 880 952 frames per second, one every 67.2 ns.',
+      'Example 2: in the program, packet 1 enters in cycle 1 and completes in cycle 4, and packet 9 completes in cycle 12. Each packet still takes 4 cycles. What changed is that 4 packets are being worked on in every cycle.',
       'Example 3: change CYCLES to 100. The CPU loop finishes 100 / 4 = 25 packets and the pipeline 100 - 4 + 1 = 97. The longer it runs, the closer the pipeline gets to one packet per cycle, 4 times the CPU loop.',
       'Change STEPS to 8 (and print stage[0] to stage[7]). Does the pipeline\'s rate per cycle change once it is full? Does the CPU loop\'s?',
     ],
@@ -86,12 +88,13 @@ int main(void) {
 
   L({
     id: 'm15-chips.2', title: 'FPGA',
-    summary: 'An FPGA is a chip of small lookup tables and programmable wiring whose function is set by loading a bitstream, so its logic can be changed after the chip is built.',
+    summary: 'An FPGA is a chip of small lookup tables and programmable wiring. Its function is set by loading a bitstream, so its logic can change after the chip is built.',
     prerequisites: ['m15-chips.1'],
     intro: [
       "An ASIC's circuits are fixed when it is made. An **FPGA** (field-programmable gate array) is a chip whose circuits can be **configured after manufacture**, in the field, by loading a file called a **bitstream**. Load another bitstream and the same chip becomes a different circuit.",
-      "The trick is the **lookup table (LUT)**. A LUT with 4 inputs stores 16 bits, one for each combination of the inputs. The inputs are used as an index, and the stored bit at that index is the output. Any function of 4 inputs (AND, OR, XOR, or something odd) is just a different set of 16 bits. An FPGA holds many thousands of such LUTs, together with flip-flops that store values between clock cycles and programmable wiring that connects them. The bitstream fills in all the LUT bits and wiring switches.",
-      "For networking this means an FPGA can run a pipeline like an ASIC's, but one that you can change: a new protocol, a special header, a prototype. The cost is that the same function usually needs more silicon area and more power, and runs at a lower clock speed, than in an ASIC built for it.",
+      "The trick is the **LUT (lookup table)**: a tiny memory that stands in for logic. A 4-input LUT stores 16 bits, one for each combination of the inputs. The inputs form an index, and the stored bit at that index is the output. So the 16 bits are the function's **truth table**, and **any function of 4 inputs is just a different set of 16 bits**: AND, OR, XOR, or something odd.",
+      "An FPGA holds many thousands of LUTs, each paired with a **flip-flop** that stores a value between clock cycles, and programmable wiring that connects them. The bitstream fills in every LUT bit and wiring switch.",
+      "For networking, an FPGA can run a pipeline like an ASIC's, but one you can change: a new protocol, a special header, a prototype. The cost: the same function usually needs more silicon area and more power, and runs at a lower clock speed, than in an ASIC built for it.",
     ],
     terms: [
       { term: 'FPGA', meaning: 'Field-programmable gate array: a chip of configurable logic blocks and wiring whose function is set after manufacture.' },
@@ -124,14 +127,14 @@ int main(void) {
 }
 `, note: 'A model of one LUT. lut4 is the same code for all three rows; only the 16 configuration bits change. Watch idx: it picks one bit out of config, and that bit is the output.' },
     internals: [
-      "The LUT bits and wiring switches of most FPGAs are held in on-chip SRAM cells. SRAM forgets its contents when power is removed, so such an FPGA loads its bitstream at every power-up, usually from a flash memory chip on the board. Changing the design means writing a new bitstream there; some boards can also reload the FPGA while running.",
-      "Besides LUTs and flip-flops, FPGAs contain fixed **hard blocks** for jobs that would be wasteful to build from LUTs: block RAMs, arithmetic (DSP) blocks, and high-speed serial transceivers. A network design on an FPGA uses the transceivers for its ports, block RAM for tables and LUTs for the parsing and decision logic.",
-      "Where FPGAs show up around switches: prototypes of new chips, low-volume products, smart NICs in servers, and small helper chips on a switch board for glue logic. Large data-center switches use an ASIC for forwarding, because at high volume the ASIC's lower power and cost per port win.",
+      "**Power-up.** The LUT bits and wiring switches of most FPGAs are held in on-chip SRAM cells. SRAM forgets its contents when power is removed, so such an FPGA loads its bitstream at every power-up, usually from a flash memory chip on the board. Changing the design means writing a new bitstream there. Some boards can also reload the FPGA while running.",
+      "**Hard blocks.** Besides LUTs and flip-flops, FPGAs contain fixed **hard blocks** for jobs that would be wasteful to build from LUTs: block RAMs, arithmetic (DSP) blocks, and high-speed serial transceivers. A network design on an FPGA uses the transceivers for its ports, block RAM for tables, and LUTs for the parsing and decision logic.",
+      "**Where.** FPGAs show up around switches as prototypes of new chips, in low-volume products, in smart NICs in servers, and as small helper chips on a switch board for glue logic. Large data-center switches use an ASIC for forwarding, because at high volume the ASIC's lower power and cost per port win.",
     ],
     experiments: [
       'Example 1: config 0x8000 has only bit 15 set. Index 15 is inputs 1111, so the output is 1 only when all four inputs are 1: an AND gate. The model prints 1 only in the last column.',
       'Example 2: 0xFFFE has every bit set except bit 0. Only inputs 0000 (index 0) give 0: an OR gate.',
-      'Example 3: 0x6996 sets the bits whose index has an odd number of 1 bits (1, 2, 4, 7, 8, 11, 13, 14), so the output is the parity of the inputs: a 4-input XOR. The printed outputs alternate 0 1 0 1 0 as one more input becomes 1.',
+      'Example 3: 0x6996 sets the bits whose index has an odd number of 1 bits (1, 2, 4, 7, 8, 11, 13, 14). The output is the parity of the inputs: a 4-input XOR. The printed outputs alternate 0 1 0 1 0 as one more input becomes 1.',
       'Find the configuration for "at least two inputs are 1" and add it to bitstream[] and name[]. (Set every bit whose index has two or more 1 bits.)',
     ],
     debug: {
@@ -176,12 +179,12 @@ int main(void) {
 
   L({
     id: 'm15-chips.3', title: 'NPU',
-    summary: 'An NPU runs packet-processing software on many small cores, either run-to-completion (one core per packet) or as a pipeline of cores, trading some throughput for flexibility.',
+    summary: 'An NPU runs packet-processing software on many small cores, either run-to-completion (one core per packet) or as a pipeline of cores. It trades some throughput for flexibility.',
     prerequisites: ['m15-chips.2'],
     intro: [
-      "An **NPU** (network processing unit) sits between a CPU and an ASIC. It has **many small cores** that run software, like a CPU, but it is built for packets: it has hardware that moves packets into and out of memory, and helpers for common jobs such as table lookups, hashing and checksums. Because the per-packet logic is a program, an NPU can handle new protocols with a software update.",
-      "One packet on one core is still slow, so an NPU gets its rate from **parallelism**. In the **run-to-completion** model, each core takes a whole packet and runs the full program on it, start to finish; with 100 cores, 100 packets are processed at once. In the **pipeline** model, each core (or group of cores) does one step and passes the packet to the next, like the stages of an ASIC pipeline built from programmable cores.",
-      "Run-to-completion is simple to program (one ordinary program per packet) and copes with packets that need different amounts of work. Its cost is that packets can **finish out of order**: a packet that needs more work is overtaken by later, simpler ones. Packets of the same flow must leave in the order they arrived, so NPUs need a way to put them back in order.",
+      "An **NPU** (network processing unit) sits between a CPU and an ASIC. Like a CPU, it has **many small cores** that run software. Unlike a CPU, it is built for packets: hardware moves packets into and out of memory, and helpers handle common jobs such as table lookups, hashing and checksums. The per-packet logic is a program, so an NPU can learn new protocols with a software update.",
+      "One packet on one core is still slow, so an NPU gets its rate from **parallelism**. In the **run-to-completion** model, each core takes a whole packet and runs the full program on it, start to finish: with 100 cores, 100 packets are processed at once. In the **pipeline (of cores)** model, each core or group of cores does one step and passes the packet on, like the stages of an ASIC pipeline built from programmable cores.",
+      "Run-to-completion is simple to program (one ordinary program per packet) and copes with packets that need different amounts of work. Its cost is **reordering**: a packet that needs more work is overtaken by later, simpler ones. **Packets of the same flow must leave in the order they arrived**, so NPUs need a way to put them back in order.",
     ],
     terms: [
       { term: 'NPU', meaning: 'Network processing unit: a chip with many small cores and packet hardware that runs packet-processing software.' },
@@ -217,13 +220,13 @@ int main(void) {
 }
 `, note: 'A model, not a real NPU. Watch free_at: core 2 is busy with packet 2 until cycle 12, while cores 0 and 1 handle packets 3, 4 and 5. Packets 3 and 4 finish at cycle 8, before packet 2.' },
     internals: [
-      "A core waiting for a table in external memory would sit idle for many cycles. Many NPUs therefore give each core several **hardware threads**: when one thread waits for memory, the core switches to another packet's thread at once. The program stays simple and the core stays busy.",
-      "To restore order, NPUs track the arrival order of packets (often per flow) and hold a finished packet until all earlier packets of its flow have left. In the model, packets 3 and 4 would wait for packet 2 if they belonged to the same flow.",
-      "The trade-off against an ASIC: an NPU spends a budget of instructions per packet, so a heavier program means fewer packets per second per core, and more cores mean more power. A fixed pipeline does the same work every cycle regardless. NPUs suit routers that need deep, changing features at moderate rates; switch ASICs suit very high rates with a fixed feature set; programmable ASIC pipelines sit in between.",
+      "**Wait.** A core waiting for a table in external memory would sit idle for many cycles. So many NPUs give each core several **hardware threads**: when one thread waits for memory, the core switches to another packet's thread at once. The program stays simple and the core stays busy.",
+      "**Reorder.** To restore order, NPUs track the arrival order of packets (often per flow) and hold a finished packet until all earlier packets of its flow have left. In the model, packets 3 and 4 would wait for packet 2 if they belonged to the same flow.",
+      "**Budget.** An NPU spends a budget of instructions per packet. A heavier program means fewer packets per second per core, and more cores mean more power. A fixed pipeline does the same work every cycle regardless. NPUs suit routers that need deep, changing features at moderate rates. Switch ASICs suit very high rates with a fixed feature set. Programmable ASIC pipelines sit in between.",
     ],
     experiments: [
       'Example 1: packets 0, 1 and 2 start at cycle 0 on cores 0, 1 and 2. Packet 3 goes to core 0 because free_at[0] = 4 is the smallest (core 1 also has 4; the loop keeps the first).',
-      'Example 2: packet 2 takes 12 cycles and finishes at cycle 12. Packets 3 and 4 started at cycle 4 and finish at cycle 8, so two later packets overtake it: the program prints 2.',
+      'Example 2: packet 2 takes 12 cycles and finishes at cycle 12. Packets 3 and 4 start at cycle 4 and finish at cycle 8, so two later packets overtake it: the program prints 2.',
       'Example 3: the cost per core. One core at 1 GHz running a 250-cycle program handles 1 000 000 000 / 250 = 4 million packets per second. One 100 Gb/s port of minimum-size packets (about 148.8 million per second) would need 38 such cores.',
       'Change work[2] to 4. Do any packets still finish out of order? Then set CORES to 1: what happens to the finishing times?',
     ],

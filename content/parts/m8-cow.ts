@@ -7,13 +7,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-cow.1', title: 'Demand paging',
-    summary: 'Linux assigns RAM to a mapping one page at a time, at the first access, through page faults.',
+    summary: 'Linux gives a mapping RAM one page at a time, at the first access to each page, through page faults.',
     prerequisites: ['m8-paging', 'm8-process'],
     intro: [
-      'When a program calls mmap(), or malloc() for a large block, the kernel does not hand it any RAM. It only records a new VMA: "these addresses are valid, readable and writable". RAM is assigned page by page, at the first access, through the page faults of the previous lesson. This is **demand paging**. Programs start fast, and memory that is reserved but never used costs nothing.',
-      'Reads get a special shortcut. An untouched **anonymous** page must read as zeros, so on a read fault the kernel maps one shared, read-only **zero page** instead of allocating a frame. Only the first write to the page gets a private, zero-filled frame of its own.',
-      'The same lazy approach loads programs: the pages of an executable or library are read from the file, through the **page cache**, only when the code first touches them.',
-      'Because memory is promised before it exists, Linux can promise more than it has: **overcommit**. If programs then really touch it all and RAM (plus swap) runs out, the kernel\'s **OOM killer** chooses a process to kill.',
+      'When a program calls mmap(), or malloc() for a large block, the kernel hands it no RAM. It only records a new VMA: "these addresses are valid, readable and writable". A VMA is a promise, not memory. **RAM arrives page by page, at the first access, through a page fault.** This is **demand paging**. Programs start fast, and memory reserved but never used costs nothing.',
+      'Reads get a shortcut. **Anonymous memory** (heap, stack, not backed by a file) must read as zeros. So on a read fault the kernel maps one shared, read-only **zero page** instead of allocating a frame. Only the first write gives the page a private, zero-filled frame of its own.',
+      'Programs load the same lazy way. The pages of an executable or library are read from the file, through the **page cache**, only when the code first touches them.',
+      'Memory is promised before it exists, so Linux can promise more than it has: **overcommit**. If programs then touch it all and RAM plus swap runs out, the kernel\'s **OOM killer** picks a process to kill.',
     ],
     terms: [
       { term: 'Demand paging', meaning: 'Assigning physical pages only when they are first accessed, through page faults.' },
@@ -53,14 +53,15 @@ int main(void) {
 }
 `, note: 'Runs for real. mmap() itself adds no per-page faults: it only creates the VMA. Reading each page faults once (the kernel maps the zero page) and every byte read is 0. Writing each page faults again, because the zero page is read-only and the write needs a private frame. Exact counts can differ between machines, so the program prints comparisons; it prints four yes lines on the course machine and in the sandbox.' },
     internals: [
-      'A read fault on an untouched private anonymous page installs a read-only entry pointing at the zero page. A later write fault finds that entry present but read-only in a writable VMA; the kernel allocates a zeroed frame, points the entry at it and makes it writable. That is why each page in the program faulted twice: once to read, once to write.',
-      'The zero page explains a surprise: reading every page of a huge untouched block does not increase the process\'s resident memory (VmRSS in /proc/self/status), because all those pages map the same frame.',
-      'Details (optional): the overcommit policy is in `/proc/sys/vm/overcommit_memory`: 0 (heuristic, the default and the value on the course machine) refuses only obviously impossible requests, 1 always says yes, 2 enforces a strict limit (swap plus a ratio of RAM). Under policy 0 a malloc() can succeed and the process can still be killed later, when it touches the memory and none is left.',
+      '**Read fault.** A read of an untouched private anonymous page installs a read-only entry pointing at the zero page.',
+      '**Write fault.** A later write finds that entry present but read-only in a writable VMA. The kernel allocates a zeroed frame, points the entry at it and makes it writable. That is why each page in the program faulted twice: once to read, once to write.',
+      '**Resident memory.** The zero page explains a surprise: reading every page of a huge untouched block does not raise the process\'s resident memory (VmRSS in /proc/self/status). All those pages map the same frame.',
+      '**Overcommit policy (optional).** The overcommit policy is in `/proc/sys/vm/overcommit_memory`: 0 (heuristic, the default and the value on the course machine) refuses only obviously impossible requests, 1 always says yes, 2 enforces a strict limit (swap plus a ratio of RAM). Under policy 0 a malloc() can succeed and the process can still be killed later, when it touches the memory and none is left.',
     ],
     experiments: [
-      'Example 1: `char *p = malloc(1 << 30);` succeeds and the process\'s resident memory barely changes. glibc serves such a big request with mmap(), which only creates a VMA; frames come later, one per page touched.',
-      'Example 2: `int sum = buf[0];` on a fresh anonymous mapping reads 0. The read faults and the kernel maps the shared zero page; no new frame is used.',
-      'Example 3: starting a program does not read the whole executable. Its code pages are mapped from the file and read through the page cache on first execution: a major fault if the file is not cached yet, a minor fault if it is.',
+      'Example 1: `char *p = malloc(1 << 30);` succeeds, and the process\'s resident memory barely changes. glibc serves such a big request with mmap(), which only creates a VMA. Frames come later, one per page touched.',
+      'Example 2: `int sum = buf[0];` on a fresh anonymous mapping reads 0. The read faults and the kernel maps the shared zero page. No new frame is used.',
+      'Example 3: starting a program does not read the whole executable. Its code pages are mapped from the file and read through the page cache on first execution. That is a major fault if the file is not cached yet, a minor fault if it is.',
       'In the program, remove the read loop. The write loop still adds at least 64 faults: each write now gets its zeroed frame directly.',
     ],
     debug: {
@@ -80,12 +81,13 @@ int main(void) {
 
   L({
     id: 'm8-cow.2', title: 'Copy on write',
-    summary: 'After fork() parent and child share every page read-only, and a page is copied only when one of them writes to it.',
+    summary: 'After fork() parent and child share every page read-only. A page is copied only when one of them writes to it.',
     prerequisites: ['m8-cow.1'],
     intro: [
-      'fork() makes a child that is a copy of the parent, but it does not copy memory. The child gets a copy of the parent\'s page tables: both processes map the same frames. For private writable memory, the kernel marks the entries **read-only in both processes**. Reads run at full speed.',
-      'When either process writes, the CPU raises a fault: the entry is read-only, but the VMA allows writes. The kernel sees that the page is **copy-on-write** (COW): it copies the 4096 bytes to a new frame, points the writer\'s entry at the copy and makes it writable. From then on each side has its own page, so the child\'s writes are invisible to the parent.',
-      'Most forks are followed by exec(), which throws the whole address space away. With COW almost nothing was copied for nothing. The program below fills 100 pages with P, forks, and lets the child write C into each page: every write costs a COW fault, and the parent still sees P.',
+      'fork() makes a child that is a copy of the parent, but it does not copy memory. The child gets a copy of the parent\'s page tables, so both processes map the same frames. For private writable memory, the kernel marks the entries **read-only in both processes**. Reads run at full speed.',
+      'When either process writes, the CPU raises a fault: the entry is read-only, but the VMA allows writes. The kernel sees that the page is **copy-on-write (COW)**. It copies the 4096 bytes to a new frame, points the writer\'s entry at the copy and makes it writable. **Share until someone writes; then copy that one page.** From then on each side has its own page, and the child\'s writes are invisible to the parent.',
+      'The kernel copies only if the frame\'s **map count** is greater than one. If the writer is the last one mapping it, the entry is simply made writable again. COW applies to private mappings; with MAP_PRIVATE / MAP_SHARED you choose between a private copy on write and one page that everyone sees.',
+      'Most forks are followed by exec(), which throws the whole address space away. With COW almost nothing was copied for nothing, and vfork / posix_spawn skip even the page-table copy. The program below fills 100 pages with P, forks, and lets the child write C into each page. Every write costs a COW fault, and the parent still sees P.',
     ],
     terms: [
       { term: 'Copy-on-write (COW)', meaning: 'Sharing a page read-only between mappings and copying it only when one of them writes.' },
@@ -129,14 +131,15 @@ int main(void) {
 }
 `, note: 'Runs for real (the step view follows the parent; the child counts its own faults with getrusage). The child\'s writes fault once per page, because every entry was made read-only at fork. The child then sees C, while the parent\'s page was never changed and still holds P. On the course machine and in the sandbox: yes, C, P.' },
     internals: [
-      'At fork, copy_page_range() walks the parent\'s VMAs. For a private writable VMA with pages present, it copies each entry to the child and clears the write bit in BOTH entries, raising the page\'s map count. So the child\'s reads find present entries and cost no faults; with the parent lesson\'s program, reading the 100 pages in the child measured 0 faults on the course machine and in the sandbox.',
-      'On a write fault to a present, read-only entry in a writable VMA, do_wp_page() decides: if this process is the only one still mapping the page (the other side already copied it or exited), it just makes the entry writable again; otherwise it allocates a frame, copies the 4096 bytes, installs the copy writable and drops one reference to the original.',
-      'Details (optional): with MAP_SHARED instead of MAP_PRIVATE there is no COW: the child\'s writes go into the page the parent reads, and a test run on the course machine printed "parent sees buf[0] = C". Shared anonymous memory created before fork is one way for related processes to communicate; pipes and sockets are others.',
+      '**Fork.** copy_page_range() walks the parent\'s VMAs. For a private writable VMA with pages present, it copies each entry to the child and clears the write bit in BOTH entries, raising the page\'s map count. So the child\'s reads find present entries and cost no faults. With the parent lesson\'s program, reading the 100 pages in the child measured 0 faults on the course machine and in the sandbox.',
+      '**Write fault.** A write to a present, read-only entry in a writable VMA reaches do_wp_page(). If this process is the only one still mapping the page (the other side already copied it or exited), it just makes the entry writable again.',
+      '**Copy.** Otherwise it allocates a frame, copies the 4096 bytes, installs the copy writable and drops one reference to the original.',
+      '**Shared mappings (optional).** With MAP_SHARED instead of MAP_PRIVATE there is no COW: the child\'s writes go into the page the parent reads, and a test run on the course machine printed "parent sees buf[0] = C". Shared anonymous memory created before fork is one way for related processes to communicate; pipes and sockets are others.',
     ],
     experiments: [
-      'Example 1: `int x = 1;` then fork(), and the child does `x = 2;`. The child\'s write faults and gets its own copy of the page; the child sees x = 2, the parent still sees x = 1.',
-      'Example 2: after fork the child only reads the 100 pages. No faults and no copies: the entries were copied at fork, read-only, and reading is allowed.',
-      'Example 3: after the child has exited, the parent writes its 100 pages. Each write faults once (the entries are still read-only), but there is no copy: each page now has a single mapping, so the kernel just makes the entry writable again.',
+      'Example 1: `int x = 1;` then fork(), and the child does `x = 2;`. The child\'s write faults and gets its own copy of the page. The child sees x = 2; the parent still sees x = 1.',
+      'Example 2: after fork the child only reads the 100 pages. No faults and no copies: the entries were copied read-only at fork, and reading is allowed.',
+      'Example 3: after the child has exited, the parent writes its 100 pages. Each write faults once, because the entries are still read-only. But nothing is copied: each page now has a single mapping, so the kernel just makes the entry writable again.',
       'In the program, make the child write only every second page and predict the fault count.',
       'Change MAP_PRIVATE to MAP_SHARED and compare what the parent prints.',
     ],

@@ -11,22 +11,22 @@ const C = String.raw;
 export const m4MakeParts: Lesson[] = [
   L({
     id: 'm4-make.1', title: 'Make target',
-    summary: 'A Makefile rule names a target, its prerequisites and a recipe, and make runs the recipe only when the target is missing or older than a prerequisite.',
+    summary: 'A Makefile rule names a target, its prerequisites and a recipe. make runs the recipe only when the target is missing or older than a prerequisite.',
     prerequisites: ['m4-tu', 'm4-linking'],
     intro: [
-      "Typing every gcc command by hand stops working once a project has a few files. **Make** reads a file called `Makefile` that describes the build as **rules**. A rule has a **target** (the file to produce), its **prerequisites** (the files it is made from) and a **recipe** (the shell commands that make it):",
-      "`util.o: util.c` on one line, then `gcc -c util.c -o util.o` on the next line, indented with a **tab character**. The tab is required: it is how make tells a recipe line from a new rule.",
-      "Make decides by **modification time**, the time each file was last written. A target is rebuilt if it does not exist, or if any prerequisite is newer than it. Otherwise make says the target is up to date and runs nothing. `make` alone builds the first target in the file; `make util.o` builds just that one.",
-      "A target that is not a file, such as `clean`, is declared **.PHONY**, so make always runs its recipe. Inside a recipe, **automatic variables** name parts of the rule: `$@` the target, `$<` the first prerequisite, `$^` all prerequisites.",
+      "Typing every gcc command by hand stops working after a few files. **Make** reads a file called `Makefile` that describes the build as **rules**. Each rule is a small recipe card: a **target** (the file to produce), its **prerequisites** (the files it is made from) and a **recipe** (the shell commands that make it).",
+      "`util.o: util.c` goes on one line. `gcc -c util.c -o util.o` goes on the next, indented with a **tab character**. The tab is required: it is how make tells a recipe line from a new rule.",
+      "Make decides by **modification time**, the time each file was last written. **A target is rebuilt if it is missing or if any prerequisite is newer than it.** Otherwise make reports it up to date and runs nothing. `make` alone builds the first target in the file; `make util.o` builds just that one.",
+      "Some targets are actions, not files. Declare them **.PHONY**, as with `clean`, and make always runs their recipe. Inside a recipe, **automatic variables** name parts of the rule: `$@` the target, `$<` the first prerequisite, `$^` all prerequisites.",
     ],
     terms: [
-      { term: 'Make', meaning: 'A tool that runs the recipes of out-of-date targets, following the rules in a Makefile. GNU Make 4.3 on this machine.' },
+      { term: 'Make', meaning: 'Runs the recipes of out-of-date targets, following the rules in a Makefile. GNU Make 4.3 here.' },
       { term: 'Target', meaning: 'What a rule produces, usually a file: prog, util.o.' },
-      { term: 'Prerequisite', meaning: 'A file the target is made from; if it is newer than the target, the target is out of date.' },
-      { term: 'Recipe', meaning: 'The shell commands under a rule; each line must start with a tab.' },
-      { term: 'Modification time', meaning: 'The time a file\'s contents were last changed; ls -l shows it, touch sets it to now.' },
-      { term: '.PHONY', meaning: 'Declares targets such as clean or all that are names of actions, not files.' },
-      { term: 'Automatic variables', meaning: '$@ (the target), $< (the first prerequisite), $^ (all prerequisites).' },
+      { term: 'Prerequisite', meaning: 'A file the target is made from. If it is newer than the target, the target is out of date.' },
+      { term: 'Recipe', meaning: 'The shell commands under a rule. Each line must start with a tab.' },
+      { term: 'Modification time', meaning: 'When a file\'s contents last changed. ls -l shows it; touch sets it to now.' },
+      { term: '.PHONY', meaning: 'Marks targets such as clean or all as action names, not files.' },
+      { term: 'Automatic variables', meaning: '$@ is the target, $< the first prerequisite, $^ all prerequisites.' },
     ],
     program: {
       note: 'A C program cannot run make, so this one models the rule make applies to every target, with small numbers standing in for modification times. Step it and watch needs_rebuild: 1 means "run the recipe", 0 means "up to date". The four lines are the four cases make meets: no target, target newer, source edited, equal times (not newer, so no rebuild).',
@@ -52,14 +52,14 @@ int main(void) {
 `,
     },
     internals: [
-      "The Makefile used here (recipe lines start with a tab): `CC = gcc` · `CFLAGS = -std=c17 -Wall -Wextra -O2` · `OBJS = main.o util.o` · `prog: $(OBJS)` → `$(CC) $(CFLAGS) -o $@ $^` · `%.o: %.c util.h` → `$(CC) $(CFLAGS) -c $< -o $@` · `.PHONY: clean` · `clean:` → `rm -f prog $(OBJS)`. `%.o: %.c` is a **pattern rule**: one rule for every .o made from the .c of the same name. `$(CC)` expands the variable CC.",
-      "Real session (GNU Make 4.3): `$ make` → `gcc -std=c17 -Wall -Wextra -O2 -c main.c -o main.o`, `gcc ... -c util.c -o util.o`, `gcc ... -o prog main.o util.o`. `$ make` again → `make: 'prog' is up to date.` Make prints each recipe line before running it, runs each line in its own shell, and stops at the first command that fails (exit status not 0).",
-      "Details (optional): GNU Make on Linux compares timestamps with sub-second precision. `make -n` prints the commands it would run without running them; `make -n clean` printed `rm -f prog main.o util.o`.",
+      "**Read.** The Makefile used here (recipe lines start with a tab): `CC = gcc` · `CFLAGS = -std=c17 -Wall -Wextra -O2` · `OBJS = main.o util.o` · `prog: $(OBJS)` → `$(CC) $(CFLAGS) -o $@ $^` · `%.o: %.c util.h` → `$(CC) $(CFLAGS) -c $< -o $@` · `.PHONY: clean` · `clean:` → `rm -f prog $(OBJS)`. `%.o: %.c` is a **pattern rule**: one rule for every .o made from the .c of the same name. `$(CC)` expands the variable CC.",
+      "**Run.** Real session (GNU Make 4.3): `$ make` → `gcc -std=c17 -Wall -Wextra -O2 -c main.c -o main.o`, `gcc ... -c util.c -o util.o`, `gcc ... -o prog main.o util.o`. `$ make` again → `make: 'prog' is up to date.` Make prints each recipe line, runs it in its own shell, and stops at the first command that fails (exit status not 0).",
+      "**Preview.** GNU Make on Linux compares timestamps with sub-second precision. `make -n` prints the commands it would run without running them: `make -n clean` printed `rm -f prog main.o util.o`.",
     ],
     experiments: [
-      'Example 1: after a full build, `touch main.o` and `make` printed only `gcc -std=c17 -Wall -Wextra -O2 -o prog main.o util.o`. main.o is now newer than prog, so the link runs again; main.o itself is newer than main.c, so it is not recompiled.',
-      'Example 2: from a clean directory, `make util.o` printed only `gcc -std=c17 -Wall -Wextra -O2 -c util.c -o util.o`. Naming a target builds that target and what it needs, nothing else.',
-      'Example 3: with `.PHONY: clean` removed and a file called clean in the directory, `make clean` printed `make: \'clean\' is up to date.` and deleted nothing: the target exists and has no prerequisites, so it can never be out of date. With .PHONY restored it printed `rm -f prog main.o util.o`.',
+      'Example 1: after a full build, `touch main.o` then `make` printed only `gcc -std=c17 -Wall -Wextra -O2 -o prog main.o util.o`. main.o is now newer than prog, so the link runs again. main.o is also newer than main.c, so it is not recompiled.',
+      'Example 2: in a clean directory, `make util.o` printed only `gcc -std=c17 -Wall -Wextra -O2 -c util.c -o util.o`. Naming a target builds that target and what it needs. Nothing else.',
+      'Example 3: with `.PHONY: clean` removed and a file called clean in the directory, `make clean` printed `make: \'clean\' is up to date.` and deleted nothing. The target exists and has no prerequisites, so it can never be out of date. With .PHONY restored it printed `rm -f prog main.o util.o`.',
     ],
     debug: {
       brief: 'A Makefile was copied from a web page. Running make prints `Makefile.spaces:6: *** missing separator (did you mean TAB instead of 8 spaces?).  Stop.` and exits with status 2. Line 6 is the recipe `    $(CC) $(CFLAGS) -o $@ $^`, indented like the others. What is wrong?',
@@ -78,18 +78,19 @@ int main(void) {
 
   L({
     id: 'm4-make.2', title: 'Dependencies',
-    summary: 'Targets depend on each other in a graph, so a change rebuilds exactly the targets downstream of it, and header dependencies must be listed or generated.',
+    summary: 'Targets depend on each other in a graph, so a change rebuilds exactly the targets downstream of it. Header dependencies must be listed or generated.',
     prerequisites: ['m4-make.1'],
     intro: [
-      "Prerequisites can themselves be targets. `prog: main.o util.o` and `%.o: %.c util.h` form a **dependency graph**: prog depends on two object files, and each object file depends on its .c file and on util.h. Make walks the graph from the bottom up: it first brings each prerequisite up to date, then decides about the target.",
-      "That is why one edit causes a chain of rebuilds. Touch util.c and util.o becomes out of date; once util.o is rebuilt it is newer than prog, so prog is relinked. main.o is not affected and is reused. On a large project this is the difference between rebuilding one file and rebuilding everything.",
-      "Make knows only the dependencies you write down. Headers are the usual gap: if main.c includes util.h but the rule does not list it, editing util.h rebuilds nothing. gcc can compute the list: `gcc -MM main.c` prints `main.o: main.c util.h`, and `-MMD -MP` writes it to a `.d` file during each compile so the Makefile can include it.",
+      "Prerequisites can be targets too. `prog: main.o util.o` and `%.o: %.c util.h` form a **dependency graph**: prog depends on two object files, and each object file depends on its .c file and on util.h. Make walks the graph bottom up. It brings each prerequisite up to date first, then decides about the target.",
+      "So one edit ripples upward like a row of dominoes. Touch util.c and util.o is out of date. Once util.o is rebuilt it is newer than prog, so prog is relinked. main.o is untouched and reused. On a large project that is the difference between rebuilding one file and rebuilding everything.",
+      "**Make knows only the dependencies you write down.** Headers are the usual gap. This is the **header dependency** problem: if main.c includes util.h but the rule does not list it, editing util.h rebuilds nothing. gcc can compute the list with **-MM**: `gcc -MM main.c` prints `main.o: main.c util.h`. With **-MMD -MP**, gcc writes it to a `.d` file during each compile so the Makefile can include it.",
+      "A correct graph also enables a **parallel build (-j)**: make runs independent recipes at the same time.",
     ],
     terms: [
-      { term: 'Dependency graph', meaning: 'The targets and prerequisites of a build as nodes, with an edge from each target to what it is made from. Make rebuilds in an order that respects it.' },
+      { term: 'Dependency graph', meaning: 'Targets and prerequisites as nodes, with an edge from each target to what it is made from. Make rebuilds in an order that respects it.' },
       { term: 'Header dependency', meaning: 'An object file depends on every header its .c file includes, not only on the .c file.' },
       { term: '-MM', meaning: 'gcc option: print a make rule listing the non-system headers a .c file includes, instead of compiling.' },
-      { term: '-MMD -MP', meaning: 'gcc options: while compiling, also write the rule to a .d file (-MMD) and add an empty rule for each header so a deleted header does not stop make (-MP).' },
+      { term: '-MMD -MP', meaning: 'gcc options: while compiling, also write the rule to a .d file (-MMD), plus an empty rule per header so a deleted header does not stop make (-MP).' },
       { term: 'Parallel build (-j)', meaning: 'make -j N runs up to N recipes at once, when the graph allows it.' },
     ],
     program: {
@@ -129,14 +130,14 @@ int main(void) {
 `,
     },
     internals: [
-      "The real session behind the model (GNU Make 4.3, Makefile from m4-make.1 with `%.o: %.c util.h`): `$ touch util.c; make` → `gcc -std=c17 -Wall -Wextra -O2 -c util.c -o util.o` and `gcc ... -o prog main.o util.o`. `$ touch util.h; make` → both compiles and the link, because util.h is a prerequisite of every .o. `$ touch main.c; make` → `-c main.c -o main.o` and the link.",
-      "Generated dependencies: with `CFLAGS += -MMD -MP`, the pattern rule reduced to `%.o: %.c`, and the line `-include $(OBJS:.o=.d)` in the Makefile, the first build also wrote main.d containing `main.o: main.c util.h` and `util.h:`. After `touch util.h`, make rebuilt both objects and prog, with no header listed by hand. The leading `-` in `-include` tells make not to complain on the very first build, when no .d files exist yet.",
-      "`make -j8` runs independent recipes at the same time: main.o and util.o can compile together, but prog must wait for both. A Makefile that forgets a prerequisite may still work with plain make (because the rules happen to run in file order) and fail only sometimes with -j, when the order changes.",
+      "**Walk.** The real session behind the model (GNU Make 4.3, Makefile from m4-make.1 with `%.o: %.c util.h`): `$ touch util.c; make` → `gcc -std=c17 -Wall -Wextra -O2 -c util.c -o util.o` and `gcc ... -o prog main.o util.o`. `$ touch util.h; make` → both compiles and the link, because util.h is a prerequisite of every .o. `$ touch main.c; make` → `-c main.c -o main.o` and the link.",
+      "**Generate.** With `CFLAGS += -MMD -MP`, the pattern rule reduced to `%.o: %.c`, and the line `-include $(OBJS:.o=.d)` in the Makefile, the first build also wrote main.d containing `main.o: main.c util.h` and `util.h:`. After `touch util.h`, make rebuilt both objects and prog, with no header listed by hand. The leading `-` in `-include` keeps make quiet on the very first build, when no .d files exist yet.",
+      "**Schedule.** `make -j8` runs independent recipes at the same time: main.o and util.o can compile together, but prog must wait for both. A Makefile that forgets a prerequisite may work with plain make, because the rules happen to run in file order, and fail only sometimes with -j, when the order changes.",
     ],
     experiments: [
-      'Example 1: after `touch util.c`, the real `make` printed two commands, the compile of util.c and the link. main.o was reused because main.o does not depend on util.c; prog was relinked because the new util.o is newer than prog.',
-      'Example 2: `gcc -MM main.c util.c` printed `main.o: main.c util.h` and `util.o: util.c util.h`. gcc read the #include lines and wrote the rules that belong in the Makefile. System headers such as stdio.h are left out by -MM (-M would include them).',
-      'Example 3: in the model, pass main_c twice in the main.o line (as if util.h were not listed). Round 3 then prints ` util.o prog` instead of ` main.o util.o prog`: main.o is not rebuilt after the header changed, so it was compiled against the old util.h.',
+      'Example 1: after `touch util.c`, the real `make` printed two commands: the compile of util.c and the link. main.o was reused because it does not depend on util.c. prog was relinked because the new util.o is newer than prog.',
+      'Example 2: `gcc -MM main.c util.c` printed `main.o: main.c util.h` and `util.o: util.c util.h`. gcc read the #include lines and wrote the rules that belong in the Makefile. -MM leaves out system headers such as stdio.h (-M would include them).',
+      'Example 3: in the model, pass main_c twice in the main.o line, as if util.h were not listed. Round 3 then prints ` util.o prog` instead of ` main.o util.o prog`. main.o is not rebuilt after the header changed, so it stays compiled against the old util.h.',
     ],
     debug: {
       brief: 'A developer changed a struct in util.h and ran make. The Makefile\'s pattern rule is `%.o: %.c`, with no header listed. Real output after `touch util.h`: `$ make -f Makefile.nodep` → `make: \'prog\' is up to date.` The program then misbehaves. Why did make do nothing, and why is that dangerous?',
@@ -155,18 +156,18 @@ int main(void) {
 
   L({
     id: 'm4-make.3', title: 'CMake configuration',
-    summary: 'CMake reads CMakeLists.txt, and a configure step turns it into Makefiles with the compiler options and definitions you chose.',
+    summary: 'CMake reads CMakeLists.txt. A configure step turns it into Makefiles that carry the compiler options and definitions you chose.',
     prerequisites: ['m4-make.2'],
     intro: [
-      "Hand-written Makefiles must list every flag, every header dependency and every platform difference. **CMake** works one level higher: you describe **targets** in a file called `CMakeLists.txt`, for example `add_executable(prog main.c util.c)`, and CMake **generates** the build files (Makefiles by default on Linux, or Ninja files) for you, with header dependencies included.",
-      "Using CMake has two steps. The **configure** step, `cmake -S . -B build`, reads CMakeLists.txt, finds the compiler and writes the generated files into the separate `build` directory. The **build** step, `cmake --build build`, runs make (or Ninja) there. Settings chosen at configure time are stored in `build/CMakeCache.txt` and reused by later builds.",
-      "Configuration reaches your C code through the compiler command line. `set(CMAKE_C_STANDARD 17)` selects the C standard; `target_compile_definitions(prog PRIVATE APP_VERSION=3)` adds `-DAPP_VERSION=3`; `-DCMAKE_BUILD_TYPE=Release` on the configure command line selects optimisation and adds `-DNDEBUG`. The C file uses `#ifdef` and macros to see what was chosen.",
+      "A hand-written Makefile must list every flag, every header dependency and every platform difference. **CMake** works one level higher. You describe targets in a file called **CMakeLists.txt**, for example `add_executable(prog main.c util.c)`, and CMake generates the build files for you: Makefiles by default on Linux, or Ninja files. Header dependencies are included. Think of CMake as the architect and make as the builder.",
+      "Using CMake takes two steps. The **configure step**, `cmake -S . -B build`, reads CMakeLists.txt, finds the compiler and writes the generated files into a separate **build directory**, here `build`. The build step, `cmake --build build`, runs make (or Ninja) there. Settings chosen at configure time are stored in `build/CMakeCache.txt` and reused by later builds.",
+      "**Configuration reaches your C code through the compiler command line.** `set(CMAKE_C_STANDARD 17)` selects the C standard. `target_compile_definitions(prog PRIVATE APP_VERSION=3)` adds `-DAPP_VERSION=3`, a **-D (gcc)** macro definition. `-DCMAKE_BUILD_TYPE=Release` on the configure command line sets **CMAKE_BUILD_TYPE**, which selects optimisation and adds `-DNDEBUG`. The C file uses `#ifdef` and macros to see what was chosen.",
     ],
     terms: [
-      { term: 'CMake', meaning: 'A build-system generator: it reads CMakeLists.txt and writes Makefiles or Ninja files.' },
-      { term: 'CMakeLists.txt', meaning: 'The file that describes a CMake project: its targets, sources, options and dependencies.' },
+      { term: 'CMake', meaning: 'A build-system generator: reads CMakeLists.txt, writes Makefiles or Ninja files.' },
+      { term: 'CMakeLists.txt', meaning: 'Describes a CMake project: its targets, sources, options and dependencies.' },
       { term: 'Configure step', meaning: 'cmake -S <source dir> -B <build dir>: reads CMakeLists.txt and generates the build files.' },
-      { term: 'Build directory', meaning: 'A directory separate from the sources that holds generated files, objects and the program (an out-of-source build).' },
+      { term: 'Build directory', meaning: 'Holds generated files, objects and the program, apart from the sources (an out-of-source build).' },
       { term: 'CMAKE_BUILD_TYPE', meaning: 'Selects a configuration: Debug (-g), Release (-O3 -DNDEBUG with gcc), RelWithDebInfo, MinSizeRel.' },
       { term: '-D (gcc)', meaning: 'Defines a macro on the command line: -DAPP_VERSION=3 acts like #define APP_VERSION 3 at the top of the file.' },
     ],
@@ -195,14 +196,14 @@ int main(void) {
 `,
     },
     internals: [
-      "A CMakeLists.txt for the two-file project: `cmake_minimum_required(VERSION 3.16)` · `project(demo C)` · `set(CMAKE_C_STANDARD 17)` · `add_executable(prog main.c util.c)` · `target_compile_options(prog PRIVATE -Wall -Wextra)` · `target_compile_definitions(prog PRIVATE APP_VERSION=3)`. Each line describes the target; none of them is a compiler command. CMake is not installed on this machine, so no CMake output is quoted here.",
-      "What the definitions turn into can be checked with gcc directly. `gcc -O3 -DNDEBUG -DAPP_VERSION=3 main.c` (the options a Release configuration with that definition passes) built a program that printed `version: 3` and `build: release (NDEBUG is defined)`. NDEBUG is also what turns assert into nothing, which is why Release builds skip assertions.",
-      "Details (optional): the generated Makefiles in build/ are ordinary GNU Make files; `cmake --build build -- -j8` passes -j8 on to make. CMake records each object\'s header dependencies itself, so the problem from m4-make.2 does not arise. Changing a setting means re-running the configure step (for example `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`); deleting the build directory starts from scratch without touching the sources.",
+      "**Describe.** A CMakeLists.txt for the two-file project: `cmake_minimum_required(VERSION 3.16)` · `project(demo C)` · `set(CMAKE_C_STANDARD 17)` · `add_executable(prog main.c util.c)` · `target_compile_options(prog PRIVATE -Wall -Wextra)` · `target_compile_definitions(prog PRIVATE APP_VERSION=3)`. Each line describes the target. None is a compiler command. CMake is not installed on this machine, so no CMake output is quoted here.",
+      "**Compile.** The definitions end up as gcc options, which can be checked with gcc directly. `gcc -O3 -DNDEBUG -DAPP_VERSION=3 main.c` (what a Release configuration with that definition passes) built a program that printed `version: 3` and `build: release (NDEBUG is defined)`. NDEBUG also turns assert into nothing, which is why Release builds skip assertions.",
+      "**Rebuild.** The generated Makefiles in build/ are ordinary GNU Make files; `cmake --build build -- -j8` passes -j8 on to make. CMake records each object\'s header dependencies itself, so the problem from m4-make.2 does not arise. To change a setting, re-run the configure step (for example `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release`). Deleting the build directory starts from scratch without touching the sources.",
     ],
     experiments: [
       'Example 1: built with plain `gcc main.c`, the program prints `version: 0` and `build: debug (NDEBUG is not defined)`. Nothing defined APP_VERSION, so the #ifndef supplied the default.',
-      'Example 2: `gcc -O3 -DNDEBUG -DAPP_VERSION=3 main.c` gave `version: 3` and `build: release (NDEBUG is defined)`. These are the options CMake adds for `target_compile_definitions(prog PRIVATE APP_VERSION=3)` in a Release build; the C source did not change.',
-      'Example 3: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug` and `cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release` create two separate build directories from the same sources: one compiled with -g, one with -O3 -DNDEBUG. Each keeps its own CMakeCache.txt, so both can be rebuilt independently.',
+      'Example 2: `gcc -O3 -DNDEBUG -DAPP_VERSION=3 main.c` gave `version: 3` and `build: release (NDEBUG is defined)`. These are the options CMake adds for `target_compile_definitions(prog PRIVATE APP_VERSION=3)` in a Release build. The C source did not change.',
+      'Example 3: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug` and `cmake -S . -B build-rel -DCMAKE_BUILD_TYPE=Release` make two build directories from the same sources: one compiled with -g, one with -O3 -DNDEBUG. Each keeps its own CMakeCache.txt, so each rebuilds independently.',
     ],
     debug: {
       brief: 'CMakeLists.txt passes APP_VERSION=3 (gcc receives -DAPP_VERSION=3), yet the program prints `version: 0`. The build log shows a warning that everybody ignored. Run it in the simulator (which has no command-line definitions) and find the line that wins.',

@@ -14,9 +14,9 @@ export const parts: Lesson[] = [
     summary: 'A race condition is a bug whose result depends on how the steps of concurrent threads happen to interleave.',
     prerequisites: ['m9-sync', 'm9-atomics'],
     intro: [
-      'A **race condition** is a bug where the result depends on timing: which thread runs first, or how their steps interleave. The textbook case is the **lost update**: two threads run `count++`, which is three steps (load into a register, add 1, store back). If both load the same old value, both store old + 1, and one increment disappears.',
-      'Other races follow the same shape. **Check-then-act**: test that a file does not exist, then create it, while another process creates it in between. Any read-modify-write of shared state without a lock or an atomic operation is one.',
-      'Races are nasty because the program usually works. The bad interleaving may happen once in a million runs, only under load, or only on another machine. So a race is never shown by running a program and looking at its output; the program below replays both interleavings by hand, one step at a time, so you can see exactly where the update is lost.',
+      'A **race condition** is a bug where the result depends on timing: which thread runs first, or how their steps interleave. One such order of steps is an **interleaving**. The textbook case is the **lost update**. Two threads run `count++`, which is three steps: load into a register, add 1, store back. If both load the same old value, both store old + 1, and one increment disappears.',
+      'Other races have the same shape. In **check-then-act**, you test that a file does not exist and then create it, while another process creates it in between. **Any read-modify-write of shared state without a lock or an atomic operation is a race.**',
+      'Races are nasty because the program usually works. The bad interleaving may happen once in a million runs, only under load, or only on another machine. So running a program and looking at its output never shows a race. Tools such as **ThreadSanitizer (TSan)** watch the accesses instead. The program below replays both interleavings by hand, one step at a time, so you can see exactly where the update is lost.',
     ],
     terms: [
       { term: 'Race condition', meaning: 'A bug whose outcome depends on the relative timing of concurrent threads or processes.' },
@@ -51,13 +51,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Why races are rare: a time slice lasts milliseconds, and the gap between a load and its store is a few nanoseconds. On one core, losing an update needs a preemption exactly inside that gap. On several cores both threads really run at the same moment, and the gap is hit far more often. Adding printf to find a race often changes the timing enough to hide it (a "Heisenbug").',
-      'In C, unsynchronized access to a non-atomic object where at least one access writes is a **data race**, and a data race is undefined behaviour: the compiler may assume it never happens. Higher-level races such as check-then-act on files are not undefined behaviour but logic errors; the fix there is an operation the kernel does atomically, such as `open(path, O_CREAT | O_EXCL, 0600)`, which fails with EEXIST if the file already exists.',
-      'ThreadSanitizer finds data races at run time even when the output looks right. Compiled with `gcc -g -fsanitize=thread` (gcc 13.3, x86-64 Ubuntu, Linux 7.0) the debug program printed the correct count = 200000 in that run, yet TSan reported (addresses and build ids shortened): `WARNING: ThreadSanitizer: data race` / `Read of size 8 at 0x… by thread T2: #0 add race.c:9` / `Previous write of size 8 at 0x… by thread T1: #0 add race.c:9` / `Location is global \'count\' of size 8` / `SUMMARY: ThreadSanitizer: data race race.c:9 in add`, and the program exited with status 66.',
+      '**Timing.** Why races are rare: a time slice lasts milliseconds, and the gap between a load and its store is a few nanoseconds. On one core, losing an update needs a preemption exactly inside that gap. On several cores both threads really run at the same moment, and the gap is hit far more often. Adding printf to find a race often changes the timing enough to hide it (a "Heisenbug").',
+      '**Language rule.** In C, unsynchronized access to a non-atomic object where at least one access writes is a **data race**. A data race is undefined behaviour: the compiler may assume it never happens.',
+      '**Logic races.** Higher-level races such as check-then-act on files are not undefined behaviour but logic errors. The fix is an operation the kernel does atomically, such as `open(path, O_CREAT | O_EXCL, 0600)`, which fails with EEXIST if the file already exists.',
+      '**Detect.** ThreadSanitizer finds data races at run time even when the output looks right. Compiled with `gcc -g -fsanitize=thread` (gcc 13.3, x86-64 Ubuntu, Linux 7.0), the debug program printed the correct count = 200000 in that run, yet TSan reported (addresses and build ids shortened): `WARNING: ThreadSanitizer: data race` / `Read of size 8 at 0x… by thread T2: #0 add race.c:9` / `Previous write of size 8 at 0x… by thread T1: #0 add race.c:9` / `Location is global \'count\' of size 8` / `SUMMARY: ThreadSanitizer: data race race.c:9 in add`, and the program exited with status 66.',
     ],
     experiments: [
-      'Example 1: order "T1 load, T1 add, T1 store, T2 load, T2 add, T2 store": T2 loads the 1 that T1 stored, so count ends at 2. Nothing is lost when the steps do not overlap.',
-      'Example 2: order "T1 load, T2 load, T2 add, T2 store, T1 add, T1 store": T1 loaded 0 before T2 stored, so T1 stores 1 over T2\'s 1. count ends at 1 again, this time with T2\'s update lost.',
+      'Example 1: order "T1 load, T1 add, T1 store, T2 load, T2 add, T2 store". T2 loads the 1 that T1 stored, so count ends at 2. Nothing is lost when the steps do not overlap.',
+      'Example 2: order "T1 load, T2 load, T2 add, T2 store, T1 add, T1 store". T1 loaded 0 before T2 stored, so T1 stores 1 over T2\'s 1. count ends at 1 again, this time with T2\'s update lost.',
       'Example 3: check-then-act with files. Process A checks that lock.txt does not exist, then process B checks the same, then both create it, and both believe they own it. `open("lock.txt", O_CREAT | O_EXCL | O_WRONLY, 0600)` does the check and the create as one step in the kernel: exactly one of them succeeds.',
     ],
     debug: {
@@ -77,18 +78,18 @@ int main(void) {
 
   L({
     id: 'm9-races.2', title: 'Deadlock',
-    summary: 'A deadlock is a set of threads each waiting for a lock another of them holds; taking locks in one global order makes it impossible.',
+    summary: 'A deadlock is a set of threads each waiting for a lock another of them holds. Taking locks in one global order makes it impossible.',
     prerequisites: ['m9-races.1'],
     intro: [
-      'A **deadlock** is the opposite failure to a race: threads wait for each other forever. The classic case uses two locks. Thread 1 holds A and waits for B; thread 2 holds B and waits for A. Neither can continue, and nothing will ever change. The program does not crash; it just stops, using no CPU, so a deadlock looks like a hang.',
-      'A deadlock needs **four conditions** at once (Coffman, 1971): **mutual exclusion** (a lock has one owner), **hold and wait** (a thread holds one lock while waiting for another), **no preemption** (nobody can take a lock away) and **circular wait** (a cycle of threads, each waiting for the next). Break any one and deadlock is impossible. The practical rule breaks circular wait: **always take locks in one global order**, for example A before B everywhere.',
-      'Like a race, a deadlock depends on timing: if thread 1 takes both locks before thread 2 starts, everything works. The program forces the bad timing with a **barrier**, a meeting point that releases threads only when all of them have arrived, and asks for the second lock with `pthread_mutex_trylock`, which returns EBUSY instead of waiting. So it shows the deadlock situation and still ends.',
+      'A **deadlock** is the opposite failure to a race: threads wait for each other forever. The classic case uses two locks. Thread 1 holds A and waits for B; thread 2 holds B and waits for A. Picture two cars nose to nose on a one-lane bridge. Neither can continue, and nothing will ever change. The program does not crash; it just stops, using no CPU, so a deadlock looks like a hang.',
+      'A deadlock needs four conditions at once, the **Coffman conditions** (1971): **mutual exclusion** (a lock has one owner), **hold and wait** (a thread holds one lock while waiting for another), **no preemption** (nobody can take a lock away) and **circular wait** (a cycle of threads, each waiting for the next). Break any one and deadlock is impossible. **Lock ordering** breaks circular wait, and it is the practical rule: **always take locks in one global order**, for example A before B everywhere.',
+      'Like a race, a deadlock depends on timing. If thread 1 takes both locks before thread 2 starts, everything works. The program forces the bad timing with a **barrier**, a meeting point that releases threads only when all of them have arrived. It asks for the second lock with **pthread_mutex_trylock**, which returns EBUSY instead of waiting, so it shows the deadlock situation and still ends. Backing off and retrying has its own trap, **livelock**: threads that keep giving way to each other in step and never progress.',
     ],
     terms: [
       { term: 'Deadlock', meaning: 'A set of threads each waiting for a resource held by another in the set: none can proceed.' },
       { term: 'Coffman conditions', meaning: 'Mutual exclusion, hold and wait, no preemption, circular wait: all four are needed for deadlock.' },
-      { term: 'Lock ordering', meaning: 'A rule that all code takes locks in the same global order, which makes circular wait impossible.' },
-      { term: 'pthread_mutex_trylock', meaning: 'Takes the mutex if it is free (returns 0), otherwise returns EBUSY at once instead of waiting.' },
+      { term: 'Lock ordering', meaning: 'All code takes locks in the same global order, which makes circular wait impossible.' },
+      { term: 'pthread_mutex_trylock', meaning: 'Takes the mutex if it is free (returns 0); otherwise returns EBUSY at once instead of waiting.' },
       { term: 'Barrier', meaning: 'pthread_barrier_wait blocks until a set number of threads have called it, then releases them all.' },
       { term: 'Livelock', meaning: 'Threads keep reacting to each other (back off, retry, back off) without ever making progress.' },
     ],
@@ -129,14 +130,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Diagnosing a hang: run the program under gdb, interrupt it with Ctrl-C and type `thread apply all bt`. For a real A/B deadlock (two threads using pthread_mutex_lock, forced with a barrier), gdb 15.1 on x86-64 Ubuntu (glibc 2.39) showed thread 2 in `___pthread_mutex_lock (mutex=… <b>)` called from `t1 (arg=0x0) at dl.c:11`, thread 3 in `___pthread_mutex_lock (mutex=… <a>)` called from `t2 (arg=0x0) at dl.c:21`, both under `__GI___lll_lock_wait`, and main in `__pthread_clockjoin_ex` called from `main () at dl.c:32`. Two threads each waiting for the lock the other holds is the cycle. (Attaching with `gdb -p PID` instead may be refused when /proc/sys/kernel/yama/ptrace_scope is 1, as it was here.)',
-      'Deadlock prevention in large code: document a lock hierarchy; when two objects of the same kind must both be locked, order them by a fixed key such as an account number; never call unknown code (callbacks) while holding a lock; keep critical sections small. The Linux kernel\'s **lockdep** checks every lock acquisition at run time against the orders seen so far and warns about a possible cycle before it ever deadlocks.',
-      'Details (optional): deadlocks without two mutexes also exist: locking a default mutex twice in one thread, two processes each waiting to write into a full pipe the other should read, a signal handler that takes a lock the interrupted code already holds. `pthread_mutex_timedlock` gives up with ETIMEDOUT after a deadline; trylock and timedlock let a thread release what it holds and retry, which breaks hold and wait, but two threads that back off and retry in step can livelock.',
+      '**Diagnose.** To diagnose a hang, run the program under gdb, interrupt it with Ctrl-C and type `thread apply all bt`. For a real A/B deadlock (two threads using pthread_mutex_lock, forced with a barrier), gdb 15.1 on x86-64 Ubuntu (glibc 2.39) showed thread 2 in `___pthread_mutex_lock (mutex=… <b>)` called from `t1 (arg=0x0) at dl.c:11`, thread 3 in `___pthread_mutex_lock (mutex=… <a>)` called from `t2 (arg=0x0) at dl.c:21`, both under `__GI___lll_lock_wait`, and main in `__pthread_clockjoin_ex` called from `main () at dl.c:32`. Two threads each waiting for the lock the other holds is the cycle. (Attaching with `gdb -p PID` instead may be refused when /proc/sys/kernel/yama/ptrace_scope is 1, as it was here.)',
+      '**Prevent.** In large code, document a lock hierarchy. When two objects of the same kind must both be locked, order them by a fixed key such as an account number. Never call unknown code (callbacks) while holding a lock, and keep critical sections small.',
+      '**Check at run time.** The Linux kernel\'s **lockdep** checks every lock acquisition against the orders seen so far and warns about a possible cycle before it ever deadlocks.',
+      '**Other deadlocks (optional).** Deadlocks without two mutexes also exist: locking a default mutex twice in one thread, two processes each waiting to write into a full pipe the other should read, a signal handler that takes a lock the interrupted code already holds. `pthread_mutex_timedlock` gives up with ETIMEDOUT after a deadline. trylock and timedlock let a thread release what it holds and retry, which breaks hold and wait, but two threads that back off and retry in step can livelock.',
     ],
     experiments: [
       'Example 1: thread 1 takes A then B; thread 2 takes B then A. Schedule "T1 locks A, T2 locks B, T1 waits for B, T2 waits for A": a cycle, deadlock. Schedule "T1 locks A, T1 locks B, T1 unlocks both, then T2 runs": no problem. The same code can pass every test and still deadlock in production.',
       'Example 2: both threads take A then B. Whichever gets A first also gets B, because the other thread is waiting for A and holds nothing. No cycle can form, whatever the schedule: lock ordering breaks circular wait.',
-      'Example 3: `if (pthread_mutex_trylock(&b) == EBUSY) { pthread_mutex_unlock(&a); /* back off, retry later */ }` gives up A when B is busy. That breaks hold and wait, so the pair cannot deadlock, although two threads backing off and retrying in step could livelock.',
+      'Example 3: `if (pthread_mutex_trylock(&b) == EBUSY) { pthread_mutex_unlock(&a); /* back off, retry later */ }` gives up A when B is busy. That breaks hold and wait, so the pair cannot deadlock, though two threads backing off and retrying in step could livelock.',
     ],
     debug: {
       brief: 'A bank program has `transfer(from, to)` that does `pthread_mutex_lock(&from->lock); pthread_mutex_lock(&to->lock);`, moves the money and unlocks both. It passed every test. In production one thread ran transfer(&alice, &bob) while another ran transfer(&bob, &alice), and the program hung with 0 % CPU.',

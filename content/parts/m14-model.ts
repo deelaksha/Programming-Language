@@ -11,19 +11,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm14-model.1', title: 'Module versus driver',
-    summary: 'A driver is code that operates one kind of hardware; a module is a loadable file of kernel code. A module may hold zero, one or many drivers, and a driver may be built in instead.',
+    summary: 'A driver is code that operates one kind of hardware. A module is a loadable file of kernel code. One module can hold zero, one or many drivers, and a driver can be built in instead.',
     prerequisites: ['m3-struct', 'm3-functions'],
     intro: [
-      'A **device driver** is the part of the kernel that knows how to operate one kind of hardware: which registers start it, how it reports that data arrived, how to stop it. Applications never touch a network card directly. They call `read()`, `write()` or `send()`, and the kernel passes the request to the right driver.',
-      'A **kernel module** is something different: a file (`.ko`, "kernel object") of kernel code that can be loaded into the running kernel with `modprobe` and removed with `rmmod`. Distributions build most drivers as modules, so one kernel supports thousands of devices without loading code for all of them. So the two words answer different questions: **driver** says what the code does, **module** says how it is packaged.',
-      'They do not have to match one to one. A module may contain **no driver** (the `overlay` filesystem), **one** (`i2c_i801`, the Intel SMBus driver) or **several** (`parport_pc` registers a PCI driver and a platform driver). And a driver may be **built in**: linked into the kernel image, always present, never loaded or unloaded. On the course VM `ata_piix` is built in. The program below is a small table describing these four cases as /sys/module showed them.',
+      'A **device driver** is the kernel code that operates one kind of hardware: which registers start it, how it reports that data arrived, how to stop it. Applications never touch a network card directly. They call `read()`, `write()` or `send()`, and the kernel hands the request to the right driver.',
+      'A **kernel module (.ko)**, "kernel object", is a different thing: a file of kernel code that can be added to the running kernel and taken out again. The commands **modprobe / rmmod** load it and remove it, and **lsmod** lists what is loaded. Distributions build most drivers as modules, so one kernel supports thousands of devices without loading code for all of them. **Driver says what the code does; module says how it is packaged.**',
+      'The two do not match one to one. A module can contain **no driver** (the `overlay` filesystem), **one** (`i2c_i801`, the Intel SMBus driver) or **several** (`parport_pc` registers a PCI driver and a platform driver). A driver can also be **built-in**: linked into the kernel image, always present, never loaded or unloaded. On the course VM `ata_piix` is built in. The program below is a small table of these four cases as /sys/module showed them.',
     ],
     terms: [
-      { term: 'Device driver', meaning: 'Kernel code that operates one kind of hardware and offers it to the rest of the system through a standard interface.' },
-      { term: 'Kernel module (.ko)', meaning: 'A loadable file of kernel code. modprobe loads it (with its dependencies), rmmod removes it.' },
-      { term: 'Built-in', meaning: 'Linked into the kernel image itself, so it is always present and cannot be unloaded.' },
-      { term: 'modprobe / rmmod', meaning: 'The commands that load a module (resolving dependencies) and remove one.' },
-      { term: 'lsmod', meaning: 'Lists the currently loaded modules, read from /proc/modules. Built-in code is not listed.' },
+      { term: 'Device driver', meaning: 'Kernel code that operates one kind of hardware and offers it to the system through a standard interface.' },
+      { term: 'Kernel module (.ko)', meaning: 'A loadable file of kernel code. modprobe loads it with its dependencies; rmmod removes it.' },
+      { term: 'Built-in', meaning: 'Linked into the kernel image: always present, cannot be unloaded.' },
+      { term: 'modprobe / rmmod', meaning: 'Load a module (resolving its dependencies) / remove a loaded module.' },
+      { term: 'lsmod', meaning: 'Lists the loaded modules, read from /proc/modules. Built-in code never appears.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -49,15 +49,16 @@ int main(void) {
 }
 `, note: 'A MODEL: a table, not kernel code. The values were read from /sys/module on the course VM: /sys/module/parport_pc/drivers lists pci:parport_pc and platform:parport_pc, /sys/module/overlay has no drivers directory, and ata_piix has no initstate file because it is built in. Watch the totals: 3 modules but 4 drivers, so counting one never tells you the other.' },
     internals: [
-      '`/sys/module/<name>/` exists for every loaded module and also for built-in code that has parameters, a version or drivers. Loaded modules have an `initstate` file (it reads `live`) and a `refcnt`; built-in entries do not. A `drivers/` subdirectory, when present, lists the drivers the code registered as `<bus>:<driver>`, for example `pci:i801_smbus` under i2c_i801.',
-      '`lsmod` reads `/proc/modules`, which lists loaded modules only. On the course VM `virtio_net` drives the network card but is absent from lsmod: it is listed in `/lib/modules/7.0.0-43-generic/modules.builtin`, the file that records what was built in. `/sys/module/virtio_net/` still exists (it holds `parameters` and `uevent`) because built-in code with parameters gets an entry. `modinfo virtio_net` reports its filename as `(builtin)`.',
-      'Whether a driver is built in or a module is chosen when the kernel is configured (`=y` for built-in, `=m` for module in the kernel\'s .config). The driver\'s code is the same either way. Details (optional): a driver that must work before the root filesystem is mounted, such as the disk controller holding it, is either built in or placed in the initramfs, a small file system the boot loader loads together with the kernel.',
+      '**Configure.** When the kernel is configured, each driver is set to `=y` (built in) or `=m` (module) in the kernel\'s .config. The driver\'s code is the same either way.',
+      '**Boot.** A driver that must work before the root filesystem is mounted, such as the disk controller holding it, is either built in or placed in the initramfs: a small file system the boot loader loads together with the kernel.',
+      '**Record.** `/sys/module/<name>/` exists for every loaded module, and also for built-in code that has parameters, a version or drivers. Loaded modules have an `initstate` file (it reads `live`) and a `refcnt`; built-in entries do not. A `drivers/` subdirectory, when present, lists the drivers the code registered as `<bus>:<driver>`, for example `pci:i801_smbus` under i2c_i801.',
+      '**List.** `lsmod` reads `/proc/modules`, which holds loaded modules only. On the course VM `virtio_net` drives the network card but is absent from lsmod. It is listed in `/lib/modules/7.0.0-43-generic/modules.builtin`, the file that records what was built in. `/sys/module/virtio_net/` still exists (it holds `parameters` and `uevent`) because built-in code with parameters gets an entry. `modinfo virtio_net` reports its filename as `(builtin)`.',
     ],
     experiments: [
-      'Example 1: `overlay` is a module with 0 drivers: it adds the overlay filesystem that Docker uses, and drives no hardware. Loading it with modprobe creates no entry under any /sys/bus/*/drivers directory.',
-      'Example 2: `parport_pc` is one module with two drivers. Loading it registers both a PCI driver (for parallel-port cards) and a platform driver (for the built-in port), each listed in /sys/module/parport_pc/drivers.',
-      'Example 3: `ata_piix` is a driver that is not a module. `rmmod ata_piix` cannot remove it, and lsmod never shows it, yet `/sys/bus/pci/drivers/ata_piix` exists because the driver registered itself at boot.',
-      'Change ata_piix\'s is_module to 1 in the program. What do the totals become, and which real file would have to change for that to be true on a real system?',
+      'Example 1: `overlay` is a module with 0 drivers. It adds the overlay filesystem that Docker uses and drives no hardware. Loading it with modprobe creates no entry under any /sys/bus/*/drivers directory.',
+      'Example 2: `parport_pc` is one module with two drivers. Loading it registers a PCI driver (for parallel-port cards) and a platform driver (for the built-in port). Both are listed in /sys/module/parport_pc/drivers.',
+      'Example 3: `ata_piix` is a driver that is not a module. `rmmod ata_piix` cannot remove it and lsmod never shows it. Yet `/sys/bus/pci/drivers/ata_piix` exists, because the driver registered itself at boot.',
+      'Set ata_piix\'s is_module to 1 in the program. What do the totals become? Which real file would have to change for that to be true on a real system?',
     ],
     debug: {
       brief: 'A setup script reports the network driver "missing" and starts installing a driver package, although the network card works and is bound to virtio_net. Run the model of its check.',
@@ -95,20 +96,20 @@ int main(void) {
 
   L({
     id: 'm14-model.2', title: 'Device model',
-    summary: 'The Linux device model links buses, devices, drivers and classes: a bus\'s match function pairs devices with drivers, probe binds them, and sysfs shows it all.',
+    summary: 'The device model links buses, devices, drivers and classes. The bus\'s match function pairs a device with a driver, probe binds them, and sysfs shows the result.',
     prerequisites: ['m14-model.1'],
     intro: [
-      'To manage thousands of drivers the same way, Linux has the **device model**. A **bus** (PCI, USB, I2C, platform, virtio…) knows how to find devices and how to compare a device with a driver. A **device** (`struct device`) represents one piece of hardware the kernel knows about. A **driver** (`struct device_driver`) has `probe` and `remove` callbacks. A **class** groups devices by what they do for the user, such as `net` or `block`, whatever bus they sit on.',
-      'When a device and a driver on the same bus **match**, the core calls the driver\'s `probe()`. If probe returns 0, the device is **bound** to that driver; one device has at most one driver at a time. Matching runs in both directions: when a driver registers, it is tried against every unbound device on its bus; when a device is added, it is tried against every registered driver. So it does not matter which comes first.',
-      'Every one of these objects contains a **kobject**, a small structure with a name, a parent and a reference count, and every kobject appears as a directory in **sysfs** under `/sys`. That is how you can see the device model as a normal user. The program below is a user-space **model** of one bus: arrays stand in for its device and driver lists, and `bus_match()` plays the bus\'s match function.',
+      'Linux handles thousands of drivers the same way through the **device model**. A **bus** (PCI, USB, I2C, platform, virtio…) finds devices and knows how to compare a device with a driver. A **device** (`struct device`) is one piece of hardware the kernel knows about. A **driver** (`struct device_driver`) has `probe` and `remove` callbacks, and usually an **ID table** listing the devices it supports. A **class** groups devices by what they do for the user, such as `net` or `block`, whatever bus they sit on.',
+      'When a device and a driver on the same bus **match**, the core calls the driver\'s probe callback. If probe returns 0, the device is **bound** to that driver. One device has at most one driver at a time. Matching runs in both directions: a new driver is tried against every unbound device on its bus, and a new device is tried against every registered driver. **Load order does not matter: whichever arrives second triggers the match.**',
+      'Each of these objects contains a **kobject**: a small structure with a name, a parent and a reference count. Every kobject appears as a directory in **sysfs (/sys)**, so a normal user can browse the device model. The program below is a user-space model of one bus: arrays stand in for its device and driver lists, and `bus_match()` plays the bus\'s match function.',
     ],
     terms: [
-      { term: 'Device model', meaning: 'The kernel framework of buses, devices, drivers and classes that handles matching, probing, power management and sysfs.' },
-      { term: 'Bus', meaning: 'A type of connection (PCI, USB, I2C, platform) with its own way to enumerate devices and match drivers.' },
-      { term: 'Class', meaning: 'A grouping of devices by function (net, block, input), independent of the bus: /sys/class/<name>.' },
+      { term: 'Device model', meaning: 'The kernel framework of buses, devices, drivers and classes. It handles matching, probing, power management and sysfs.' },
+      { term: 'Bus', meaning: 'A type of connection (PCI, USB, I2C, platform) with its own way to find devices and match drivers.' },
+      { term: 'Class', meaning: 'Devices grouped by function (net, block, input), whatever their bus: /sys/class/<name>.' },
       { term: 'Probe', meaning: 'The driver callback that takes control of a matched device. Returning 0 means success.' },
       { term: 'Bound', meaning: 'A device whose driver probed successfully. One device has at most one driver at a time.' },
-      { term: 'kobject', meaning: 'The kernel structure embedded in devices, drivers and buses that gives each a name, a parent, a reference count and a sysfs directory.' },
+      { term: 'kobject', meaning: 'The structure inside every device, driver and bus that gives it a name, a parent, a reference count and a sysfs directory.' },
       { term: 'sysfs (/sys)', meaning: 'A virtual filesystem that shows the device model: buses, devices, drivers, classes and their attributes.' },
       { term: 'ID table', meaning: 'A driver\'s list of the devices it supports, such as PCI vendor:device pairs.' },
     ],
@@ -185,14 +186,16 @@ int main(void) {
 }
 `, note: 'A MODEL, not kernel code: arrays stand in for the bus\'s device and driver lists. Step into register_driver() and add_device() and watch both directions of matching: a new driver is tried against unbound devices, and a new device against registered drivers. Device 1234:abcd matches no driver and stays unbound; 8086:100e waits until e1000 registers last.' },
     internals: [
-      'In Linux 7.0 (include/linux/device/bus.h) a `struct bus_type` has, among others, `int (*match)(struct device *dev, const struct device_driver *drv)`, `probe`, `remove` and `uevent` callbacks. match returns a positive value for a match and 0 otherwise. PCI\'s match compares the device\'s vendor, device, subsystem and class codes with each entry of the driver\'s `id_table`; the driver core does not know those details, it only asks the bus and then calls probe. `driver_register()` walks the bus\'s unbound devices; `device_add()` walks its registered drivers.',
-      '`struct device` (include/linux/device.h) embeds `struct kobject kobj` and points to its `parent`, its `bus`, its bound `driver` and its `class`. `struct kobject` (include/linux/kobject.h) holds a name, a parent, a kset, a ktype and a `kref` reference count. The parent pointers form a tree, and that tree is `/sys/devices`. The other directories are views into it made of symbolic links: `/sys/bus/<bus>/devices`, `/sys/bus/<bus>/drivers/<driver>` and `/sys/class/<class>`.',
-      'One card on the course VM shows all four kinds of object. `readlink -f /sys/class/net/enp1s0` gives `/sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio1/net/enp1s0`: the PCI device 0000:01:00.0 (vendor 0x1af4, device 0x1041) is bound to the PCI driver `virtio-pci`, which creates a child device `virtio1` on the virtio bus; that device is bound to the virtio driver `virtio_net`, which registers the class `net` device enp1s0. The `driver` link of 0000:01:00.0 points to `../../../../bus/pci/drivers/virtio-pci`.',
+      '**Register.** `driver_register()` walks the bus\'s unbound devices; `device_add()` walks its registered drivers. Each device-driver pair goes to the bus to compare.',
+      '**Match.** In Linux 7.0 (include/linux/device/bus.h) a `struct bus_type` has, among others, `int (*match)(struct device *dev, const struct device_driver *drv)`, `probe`, `remove` and `uevent` callbacks. match returns a positive value for a match and 0 otherwise. PCI\'s match compares the device\'s vendor, device, subsystem and class codes with each entry of the driver\'s `id_table`. The driver core does not know those details: it only asks the bus, then calls probe.',
+      '**Link.** `struct device` (include/linux/device.h) embeds `struct kobject kobj` and points to its `parent`, its `bus`, its bound `driver` and its `class`. `struct kobject` (include/linux/kobject.h) holds a name, a parent, a kset, a ktype and a `kref` reference count.',
+      '**Show.** The parent pointers form a tree, and that tree is `/sys/devices`. The other directories are views into it made of symbolic links: `/sys/bus/<bus>/devices`, `/sys/bus/<bus>/drivers/<driver>` and `/sys/class/<class>`.',
+      '**One card, four objects.** `readlink -f /sys/class/net/enp1s0` on the course VM gives `/sys/devices/pci0000:00/0000:00:02.0/0000:01:00.0/virtio1/net/enp1s0`. The PCI device 0000:01:00.0 (vendor 0x1af4, device 0x1041) is bound to the PCI driver `virtio-pci`, which creates a child device `virtio1` on the virtio bus. That device is bound to the virtio driver `virtio_net`, which registers the class `net` device enp1s0. The `driver` link of 0000:01:00.0 points to `../../../../bus/pci/drivers/virtio-pci`.',
     ],
     experiments: [
-      'Example 1: register_driver(0) tries virtio-pci (vendor 0x1af4, any device) against the four unbound devices. Only 1af4:1041 has vendor 0x1af4, so it alone prints `virtio-pci: probe(1af4:1041) -> 0` and is bound.',
-      'Example 2: add_device(0x1af4, 0x1042) arrives after two drivers are registered, so the new device is tried against both. virtio-pci matches because its ID entry uses ANY for the device ID; i801_smbus does not (wrong vendor). The direction of the match is reversed, the result is the same.',
-      'Example 3: Device 8086:100e is still `(no driver)` in the final list, but register_driver(2) walks the unbound devices again, matches it, and the last line prints `e1000 device now bound to: e1000`. Load order does not decide the result; whichever comes second triggers the match.',
+      'Example 1: register_driver(0) tries virtio-pci (vendor 0x1af4, any device) against the four unbound devices. Only 1af4:1041 has vendor 0x1af4, so it alone prints `virtio-pci: probe(1af4:1041) -> 0` and becomes bound.',
+      'Example 2: add_device(0x1af4, 0x1042) arrives after two drivers are registered, so the new device is tried against both. virtio-pci matches because its ID entry uses ANY for the device ID; i801_smbus does not (wrong vendor). The match runs the other way, with the same result.',
+      'Example 3: Device 8086:100e still shows `(no driver)` in the final list. Then register_driver(2) walks the unbound devices again, matches it, and the last line prints `e1000 device now bound to: e1000`. Load order does not decide the result: whichever comes second triggers the match.',
       'On any Linux machine run `ls -l /sys/bus/pci/devices/*/driver` and `ls /sys/class/net`. Pick one network interface and follow its `device` link back to the bus and driver.',
     ],
     debug: {

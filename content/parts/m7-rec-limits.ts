@@ -9,20 +9,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-rec-limits.1', title: 'The depth bound: how deep recursion can go',
-    summary: 'Every active call holds a stack frame, the stack is limited to 8 MiB, so recursion depth has a hard limit.',
+    summary: 'Every active call holds a stack frame, and the stack is limited to 8 MiB. So recursion depth has a hard limit.',
     prerequisites: ['m7-rec-headtail', 'm7-rec-dc', 'm7-stack'],
     intro: [
-      'Every call that has started and not yet returned keeps its **stack frame**: the return address, saved registers and its local variables. The number of calls active at the same time is the **recursion depth**. Memory use is depth × frame size, and it stays in use until the calls return.',
-      'The stack has a fixed size. On Linux the main thread\'s stack is limited to **8 MiB** by default: `ulimit -s` prints 8192 (KiB). A call that needs stack beyond the limit touches memory that is not mapped, the kernel sends **SIGSEGV**, and the process dies. That is a **stack overflow**; the shell prints "Segmentation fault" and the exit status is 139 (128 + signal 11).',
-      'So the question to ask about a recursive function is: how does its depth grow with the input? `sum_to(n)`, one call per number, is n + 1 deep. A function that splits its range in half each time is only about log₂ n deep. A depth that grows with the size of the data is a warning sign; a depth of log n is almost always safe.',
-      'The most common overflow is not big data but a **base case that is never reached**: the arguments step past it, or stop moving toward it. Then the depth has no bound at all.',
+      'Every call that has started and not yet returned keeps its **stack frame**: the return address, saved registers and its local variables. The number of calls active at once is the **recursion depth**. **Stack used = depth × frame size**, and it stays used until the calls return.',
+      'The stack is a box of fixed size. On Linux the main thread gets **8 MiB** by default: the shell command ulimit -s prints `8192` (KiB). A call that needs stack past the limit touches unmapped memory, the kernel sends **SIGSEGV**, and the process dies. That is a **stack overflow**. The shell prints "Segmentation fault" and the exit status is 139 (128 + signal 11).',
+      'So ask of every recursive function: how does its depth grow with the input? `sum_to(n)`, one call per number, is n + 1 deep. A function that halves its range on each call is only about log₂ n deep. A depth that grows with the size of the data is a warning sign; a depth of log n is almost always safe.',
+      'The most common overflow is not big data but an **unreachable base case**: the arguments step past it, or stop moving toward it. Then the depth has no bound at all.',
     ],
     terms: [
       { term: 'Recursion depth', meaning: 'How many calls of the function are active (started, not yet returned) at the same moment.' },
-      { term: 'Stack overflow', meaning: 'Using more stack than the limit; on Linux the access hits unmapped memory and the kernel kills the process with SIGSEGV.' },
-      { term: 'ulimit -s', meaning: 'The shell command that shows or sets the stack size limit, in KiB, for programs started from that shell.' },
+      { term: 'Stack overflow', meaning: 'Using more stack than the limit. On Linux the access hits unmapped memory and the kernel kills the process with SIGSEGV.' },
+      { term: 'ulimit -s', meaning: 'Shell command that shows or sets the stack size limit, in KiB, for programs started from that shell.' },
       { term: 'SIGSEGV', meaning: 'Signal 11, segmentation violation: an access to memory the process may not use.' },
-      { term: 'Unreachable base case', meaning: 'A base case that exists but that some inputs never reach, so the recursion does not stop.' },
+      { term: 'Unreachable base case', meaning: 'A base case that exists but that some inputs never reach, so the recursion never stops.' },
     ],
     program: {
       note: 'Both functions add up 1 to 64 and both print 2080. The global depth counter goes up on entry and down on return, and max_depth keeps the highest value it reached. sum_to needs 65 frames at once (n = 64 down to 0); sum_range needs only 7, because each call halves its range (64, 32, 16, 8, 4, 2, 1). Step it and compare the call stack panel during the two calls.',
@@ -55,14 +55,15 @@ int main(void) {
 `,
     },
     internals: [
-      'How big is a frame? For `long sum_to(long n) { if (n == 0) return 0; return n + sum_to(n - 1); }`, gcc 13.3 at -O0 on x86-64 uses 32 bytes per call: 8 for the return address, 8 for the saved frame pointer (`pushq %rbp`) and 16 reserved for the local copy of n (`subq $16, %rsp`; the stack stays 16-byte aligned). 8 MiB / 32 bytes is about 262,000 calls. Measured on our test machine: sum_to(250000) works, sum_to(262000) crashes with SIGSEGV.',
-      'Large locals make frames large. A function with a local `char buf[4096]` measured 4160 bytes per call with the same compiler and -O0, and crashed at about 2,050 nested calls. Linux grows the main stack page by page as deeper addresses are touched, up to the limit; below it lies unmapped memory, so running past the limit faults instead of silently overwriting other data.',
-      'Details (optional): optimization changes the picture. With gcc -O2, sum_to is compiled into a loop (the generated code contains no call instruction) and sum_to(1000000) prints 500000500000, while the same source at -O0 crashes. A bug that crashes only in the debug build is often a recursion depth problem. Raising the limit (`ulimit -s unlimited`) only moves the wall: if the depth grows with the input, a big enough input still crashes.',
+      '**Frame.** How big is one frame? For `long sum_to(long n) { if (n == 0) return 0; return n + sum_to(n - 1); }`, gcc 13.3 at -O0 on x86-64 uses 32 bytes per call: 8 for the return address, 8 for the saved frame pointer (`pushq %rbp`) and 16 reserved for the local copy of n (`subq $16, %rsp`; the stack stays 16-byte aligned).',
+      '**Limit.** 8 MiB / 32 bytes is about 262,000 calls. Measured on our test machine: sum_to(250000) works, sum_to(262000) crashes with SIGSEGV. Large locals make frames large: a function with a local `char buf[4096]` measured 4160 bytes per call with the same compiler and -O0, and crashed at about 2,050 nested calls.',
+      '**Fault.** Linux grows the main stack page by page as deeper addresses are touched, up to the limit. Below it lies unmapped memory, so running past the limit faults instead of silently overwriting other data.',
+      '**Optimize.** Optimization changes the picture. With gcc -O2, sum_to is compiled into a loop (the generated code contains no call instruction) and sum_to(1000000) prints 500000500000, while the same source at -O0 crashes. A bug that crashes only in the debug build is often a recursion depth problem. Raising the limit (`ulimit -s unlimited`) only moves the wall: if the depth grows with the input, a big enough input still crashes.',
     ],
     experiments: [
-      'Example 1: sum_to(64) above is 65 calls deep. At 32 bytes per frame (gcc -O0) that is 2080 bytes of stack, nothing. sum_to(1000000) is 1,000,001 calls deep: about 32 MB, four times the 8 MiB limit, so at -O0 it dies with SIGSEGV.',
-      'Example 2: sum_range(1, 1000000) halves its range on every call, so its depth is about log₂ 1,000,000 + 1 ≈ 21. It handles a million numbers with a few hundred bytes of stack: the work is the same as sum_to\'s, the depth is not.',
-      'Example 3: `int count(int n) { if (n == 10) return 0; return 1 + count(n + 3); }` called as count(0) sees n = 0, 3, 6, 9, 12, … and never 10. The base case is unreachable, so the depth has no bound and the stack eventually overflows. Writing the test as `n >= 10` makes it impossible to skip.',
+      'Example 1: sum_to(64) above is 65 calls deep. At 32 bytes per frame (gcc -O0) that is 2080 bytes of stack: nothing. sum_to(1000000) is 1,000,001 calls deep, about 32 MB. That is four times the 8 MiB limit, so at -O0 it dies with SIGSEGV.',
+      'Example 2: sum_range(1, 1000000) halves its range on every call, so its depth is about log₂ 1,000,000 + 1 ≈ 21. It handles a million numbers with a few hundred bytes of stack. The work is the same as sum_to\'s; the depth is not.',
+      'Example 3: `int count(int n) { if (n == 10) return 0; return 1 + count(n + 3); }` called as count(0) sees n = 0, 3, 6, 9, 12, … and never 10. The base case is unreachable, the depth has no bound, and the stack eventually overflows. Writing the test as `n >= 10` makes it impossible to skip.',
       'Change sum_to(64) to sum_to(32) in the program. Predict the max depth first (33), then run it.',
     ],
     debug: {
@@ -111,18 +112,18 @@ int main(void) {
 
   L({
     id: 'm7-rec-limits.2', title: 'Replace recursion with iteration',
-    summary: 'Turn tail recursion into a plain loop, and any recursion into a loop with an explicit stack you manage yourself.',
+    summary: 'Tail recursion becomes a plain loop. Any other recursion becomes a loop with an explicit stack you manage yourself.',
     prerequisites: ['m7-rec-limits.1'],
     intro: [
       'When the depth of a recursion grows with the data, replace it with a loop. There are two recipes.',
-      '**Tail recursion** (the recursive call is the last thing the function does) becomes a plain loop: the base-case test becomes the loop condition, and the arguments of the recursive call become assignments to the variables. `sum(n, acc)` calling `sum(n - 1, acc + n)` turns into `while (n != 0) { acc += n; n--; }`. Nothing piles up, because nothing waits for a call to return.',
-      'Any other recursion becomes a loop with an **explicit stack**: an array that your code pushes to and pops from, holding what the frames would have held. Push where the function would call, pop where it would return. The array lives where you choose (a local array, a global, the heap), can be much larger than 8 MiB, and when it is full your code can report an error instead of crashing.',
-      'When to keep recursion: the depth is small and bounded (divide and conquer, balanced trees, nesting with a depth limit), or the problem is tree-shaped and a loop would need a hand-made stack anyway. When to use a loop: the depth grows with the number of items, such as walking a long linked list one node per call.',
+      '**Recipe 1:** tail recursion becomes a plain loop. A **tail call** is the last thing a function does, so nothing waits for it. The base-case test becomes the loop condition, and the arguments of the recursive call become assignments to the variables. `sum(n, acc)` calling `sum(n - 1, acc + n)` turns into `while (n != 0) { acc += n; n--; }`. Nothing piles up.',
+      '**Recipe 2:** any other recursion becomes a loop with an **explicit stack**: an array your code pushes to and pops from, holding what the frames would have held. Each **push / pop** mirrors the recursion: push where the function would call, pop where it would return. The array lives where you choose (a local array, a global, the heap), can be much larger than 8 MiB, and when it is full your code can report an error instead of crashing.',
+      'Keep recursion when the depth is small and bounded (divide and conquer, balanced trees, nesting with a depth limit), or when the problem is tree-shaped and a loop would need a hand-made stack anyway. Use a loop when the depth grows with the number of items, such as walking a long linked list one node per call.',
     ],
     terms: [
-      { term: 'Tail call', meaning: 'A call that is the last action of a function: its result is returned unchanged.' },
-      { term: 'Explicit stack', meaning: 'An array (or list) managed by your own code that replaces the call stack when converting recursion to a loop.' },
-      { term: 'Push / pop', meaning: 'Add an item on top of the stack / remove the top item.' },
+      { term: 'Tail call', meaning: 'A call that is the last action of a function; its result is returned unchanged.' },
+      { term: 'Explicit stack', meaning: 'An array (or list) your own code manages, replacing the call stack when recursion becomes a loop.' },
+      { term: 'Push / pop', meaning: 'Push adds an item on top of the stack; pop removes the top item.' },
     ],
     program: {
       note: 'Step through digits_rec and see four frames pile up before the first digit prints. Then step through digits_loop: the stack array plays the role of those frames, the do-while loop pushes like the calls, and the while loop pops like the returns. Both print 4096.',
@@ -155,13 +156,14 @@ int main(void) {
 `,
     },
     internals: [
-      'In digits_rec, each frame holds one n and the place to resume (the putchar). digits_loop stores only what is still needed after the "call": the digit n % 10. Converting in general means pushing the arguments and, if there are several places a call can return to, a marker for where to resume.',
-      'The explicit stack here is a local array of 10 ints (40 bytes) regardless of n, because an int has at most 10 decimal digits. For data whose depth is not bounded, put the stack on the heap and grow it, or check `top` against the capacity and report an error.',
-      'Details (optional): gcc at -O2 often turns tail calls into jumps by itself (sum_to from the previous part compiled to a loop at -O2), but C does not guarantee it, and at -O0 it does not happen. Writing the loop yourself makes the program correct at every optimization level.',
+      '**Frame.** In digits_rec, each frame holds one n and the place to resume (the putchar).',
+      '**Push.** digits_loop stores only what is still needed after the "call": the digit n % 10. In general, converting means pushing the arguments and, if a call can return to several places, a marker for where to resume.',
+      '**Size.** The explicit stack here is a local array of 10 ints (40 bytes) whatever n is, because an int has at most 10 decimal digits. For data whose depth is not bounded, put the stack on the heap and grow it, or check `top` against the capacity and report an error.',
+      '**Optimize.** gcc at -O2 often turns tail calls into jumps by itself (sum_to from the previous part compiled to a loop at -O2). But C does not guarantee it, and at -O0 it does not happen. Writing the loop yourself makes the program correct at every optimization level.',
     ],
     experiments: [
       'Example 1: digits_rec(4096) calls digits_rec(409), digits_rec(40) and digits_rec(4): four frames at once. The innermost prints 4, and each of the others prints its own last digit (0, 9, 6) as it resumes. Output: 4096.',
-      'Example 2: tail recursion to loop. `long sum(long n, long acc) { if (n == 0) return acc; return sum(n - 1, acc + n); }` becomes `while (n != 0) { acc = acc + n; n = n - 1; } return acc;`. sum(100, 0) and the loop with n = 100, acc = 0 both give 5050, but the loop uses one frame however large n is.',
+      'Example 2: tail recursion to loop. `long sum(long n, long acc) { if (n == 0) return acc; return sum(n - 1, acc + n); }` becomes `while (n != 0) { acc = acc + n; n = n - 1; } return acc;`. sum(100, 0) and the loop with n = 100, acc = 0 both give 5050. The loop uses one frame however large n is.',
       'Example 3: digits_loop(0). The do-while body runs once before the test, so 0 is pushed and then printed: output 0. A while (n > 0) loop would test first, push nothing and print nothing.',
       'Replace digits_loop(4096) with digits_loop(2147483647), the largest int on x86-64 Linux with gcc. It pushes 10 digits, exactly filling the array.',
     ],

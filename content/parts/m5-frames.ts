@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     summary: 'Each function call gets its own stack frame for its locals, built by the prologue and released by the epilogue.',
     prerequisites: ['m5-segments', 'm3-callstack'],
     intro: [
-      'Every function call gets a **stack frame**: a block of stack memory holding that call\'s local variables, a few saved register values, and what it needs to get back to its caller. A recursive function called three times has three frames, each with its own copy of every local.',
-      'Two registers manage frames on x86-64. **RSP** (stack pointer) holds the lowest address in use, the top of the stack. **RBP** (base or frame pointer) points to a fixed place inside the current frame, so locals can be reached at fixed offsets such as `[rbp-0x4]`. gcc keeps RBP as a frame pointer at -O0.',
-      'The **prologue** at the start of a function builds the frame: `push rbp` (save the caller\'s RBP), `mov rbp, rsp` (this frame\'s base), `sub rsp, N` (reserve N bytes for locals). The **epilogue** releases it: `leave` moves RSP back to RBP and pops the caller\'s RBP. Nothing is erased: the bytes stay until a later call reuses the space.',
+      'Every function call gets a **stack frame**: a block of stack memory holding that call\'s locals, a few saved register values, and what it needs to get back to its caller. **One call, one frame**: a recursive function called three times has three frames, each with its own copy of every local.',
+      'Two registers manage frames on x86-64. **RSP**, the stack pointer, holds the lowest address in use, the top of the stack. **RBP**, the base or frame pointer, points to a fixed place inside the current frame, so locals sit at fixed offsets such as `[rbp-0x4]`. gcc keeps RBP as a frame pointer at -O0.',
+      'The **prologue / epilogue** pair builds and releases the frame. The prologue runs `push rbp` (save the caller\'s RBP), `mov rbp, rsp` (this frame\'s base) and `sub rsp, N` (reserve N bytes for locals). The epilogue runs **leave**, which moves RSP back to RBP and pops the caller\'s RBP. Nothing is erased: the bytes stay until a later call reuses the space.',
     ],
     terms: [
       { term: 'Stack frame', meaning: 'The part of the stack used by one function call: locals, saved registers, return information.' },
@@ -40,9 +40,9 @@ int main(void) {
 }
 `, note: 'Step into each call and watch the call stack: depth(1), depth(2) and depth(3) each have their own frame with their own local (10, 20, 30). When depth(3) returns, its frame is gone, and depth(2) finds its local still 20: the deeper call never touched it.' },
     internals: [
-      'For `void greet(const char *name) { char buf[16]; ... }`, gcc 13.3 at -O0 on Ubuntu emits `push rbp; mov rbp,rsp; sub rsp,0x30`. It stores the parameter name at [rbp-0x28], buf at [rbp-0x20] and a stack-protector canary at [rbp-0x8]: parameters passed in registers get a slot in the frame too.',
-      'The System V x86-64 ABI requires RSP to be a multiple of 16 at every call instruction, so frame sizes are rounded up. A **leaf function** (one that calls nothing) may use the 128 bytes below RSP, the **red zone**, without moving RSP at all: gcc -O0 compiles `int add(int a, int b) { int s = a + b; return s; }` with locals at [rbp-0x14], [rbp-0x18] and [rbp-0x4] and no sub rsp.',
-      'Details (optional): optimized code (-O2) usually omits the frame pointer and uses RBP as an ordinary register; locals are then addressed from RSP or kept in registers only. -fno-omit-frame-pointer keeps the RBP frame at any optimization level.',
+      '**Build.** For `void greet(const char *name) { char buf[16]; ... }`, gcc 13.3 at -O0 on Ubuntu emits `push rbp; mov rbp,rsp; sub rsp,0x30`. It stores the parameter name at [rbp-0x28], buf at [rbp-0x20] and a stack-protector canary at [rbp-0x8]. Parameters passed in registers get a slot in the frame too.',
+      '**Align.** The System V x86-64 ABI requires RSP to be a multiple of 16 at every call instruction, so frame sizes are rounded up. A **leaf function** (one that calls nothing) may use the 128 bytes below RSP, the **red zone**, without moving RSP at all: gcc -O0 compiles `int add(int a, int b) { int s = a + b; return s; }` with locals at [rbp-0x14], [rbp-0x18] and [rbp-0x4] and no sub rsp.',
+      '**Optimize.** Details (optional): optimized code (-O2) usually omits the frame pointer and uses RBP as an ordinary register; locals are then addressed from RSP or kept in registers only. -fno-omit-frame-pointer keeps the RBP frame at any optimization level.',
     ],
     experiments: [
       'Example 1: in the program, depth(1) calls depth(2), which calls depth(3). Three frames are on the stack at once, each with its own local: 10, 20 and 30. The "leave" lines print the same values as the "enter" lines.',
@@ -78,12 +78,12 @@ int main(void) {
 
   L({
     id: 'm5-frames.2', title: 'Return address',
-    summary: 'call pushes the address of the next instruction and ret pops it; with a frame pointer it sits at [rbp+8], above the saved RBP.',
+    summary: 'call pushes the address of the next instruction and ret pops it. With a frame pointer it sits at [rbp+8], above the saved RBP.',
     prerequisites: ['m5-frames.1'],
     intro: [
-      'How does a function know where to go back to? `call f` pushes the **return address**, the address of the instruction right after the call, onto the stack, then jumps to f. At the end, `ret` pops that address into RIP, the instruction pointer, and execution continues in the caller.',
-      'The prologue runs after the call, so the frame is stacked on top of the return address: `push rbp` puts the caller\'s **saved RBP** just below it. With a frame pointer, every frame therefore has `[rbp]` = the caller\'s saved RBP and `[rbp+8]` = the return address, directly above the locals.',
-      'The saved RBPs form a chain: each points at the caller\'s frame base, whose own [rbp] points one frame further up, all the way to main. Debuggers follow this chain to print a **backtrace**, the list of calls that are active.',
+      'How does a function know where to go back to? `call f` pushes the **return address**, the address of the instruction right after the call, onto the stack, then jumps to f. At the end, `ret` pops that address into **RIP**, the instruction pointer, and the caller carries on.',
+      'The prologue runs after the call, so the frame is stacked on top of the return address: `push rbp` puts the caller\'s **saved RBP** just below it. So with a frame pointer, **[rbp] is the saved RBP and [rbp+8] is the return address**, directly above the locals. The gcc builtins __builtin_frame_address(0) and __builtin_return_address(0) give C code the frame base and the return address.',
+      'The saved RBPs form a chain like a trail of breadcrumbs: each points at the caller\'s frame base, whose own [rbp] points one frame further up, all the way to main. Debuggers follow this chain to print a **backtrace**, the list of active calls.',
     ],
     terms: [
       { term: 'Return address', meaning: 'The address of the instruction after a call; pushed by call, popped by ret.' },
@@ -117,10 +117,10 @@ int main(void) {
 }
 `, note: 'Real mode, compiled at -O0 so RBP is a frame pointer. callee reads two slots of its own frame: fp[1] is [rbp+8] and fp[0] is [rbp]. It prints yes/no comparisons instead of addresses, because addresses change on every run.' },
     internals: [
-      'In the compiled program (gcc 13.3 -O0), main contains `call 1169 <callee>` at offset 0x123f; the next instruction starts at 0x1244, 23 bytes after main\'s first instruction. That address is what call pushes, so it is what callee finds at [rbp+8].',
-      'The epilogue undoes the prologue in reverse: `leave` (or `pop rbp` when RSP was never moved) restores the caller\'s RBP, leaving RSP pointing at the return address; `ret` then pops it into RIP.',
-      'The return address is plain data in writable stack memory, right above the locals. A bug that writes past the end of a local array can overwrite it, and ret then jumps wherever the bytes say. Stack canaries, a non-executable stack, ASLR and, on recent CPUs and kernels, Intel CET shadow stacks all exist to defend this slot.',
-      'Details (optional): when the frame pointer is omitted (-O2), debuggers and profilers cannot follow the RBP chain; they unwind using the DWARF call-frame tables stored in the executable\'s .eh_frame section.',
+      '**Call.** In the compiled program (gcc 13.3 -O0), main contains `call 1169 <callee>` at offset 0x123f; the next instruction starts at 0x1244, 23 bytes after main\'s first instruction. That address is what call pushes, so it is what callee finds at [rbp+8].',
+      '**Return.** The epilogue undoes the prologue in reverse: `leave` (or `pop rbp` when RSP was never moved) restores the caller\'s RBP, leaving RSP pointing at the return address; `ret` then pops it into RIP.',
+      '**Defend.** The return address is plain data in writable stack memory, right above the locals. A bug that writes past the end of a local array can overwrite it, and ret then jumps wherever the bytes say. Stack canaries, a non-executable stack, ASLR and, on recent CPUs and kernels, Intel CET shadow stacks all exist to defend this slot.',
+      '**Unwind.** Details (optional): when the frame pointer is omitted (-O2), debuggers and profilers cannot follow the RBP chain; they unwind using the DWARF call-frame tables in the executable\'s .eh_frame section.',
     ],
     experiments: [
       'Example 1: in main, `call 1169 <callee>` is 5 bytes long at 0x123f, so the return address it pushes is 0x1244, the instruction after it. When callee executes ret, execution resumes there and main prints "back in main".',

@@ -8,18 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-ospf-bgp.1', title: 'OSPF: link state and shortest paths',
-    summary: 'OSPF routers flood descriptions of their links to each other and each runs Dijkstra over the same map to find its next hops.',
+    summary: 'OSPF routers flood descriptions of their links to each other. Each router then runs Dijkstra over the same map to find its next hops.',
     prerequisites: ['m11-lpm', 'm7-dijkstra'],
     intro: [
       'Typing static routes into hundreds of routers does not scale, and static routes do not react when a link fails. A **routing protocol** lets routers tell each other what they can reach and recompute routes on their own. **OSPF** (Open Shortest Path First, version 2 for IPv4 in RFC 2328) is the classic protocol for the inside of one organization.',
-      'OSPF is a **link-state** protocol. Neighbouring routers first find each other with Hello packets. Each router then describes its own links and their **costs** in a **link-state advertisement** (LSA) and floods it to every router in its **area**. Every router ends up with the same map, the **link-state database** (LSDB).',
-      'Each router then runs **Dijkstra\'s shortest-path algorithm** (from m7-dijkstra) over the LSDB with itself as the source. OSPF calls this **SPF**. The result gives, for every other router, the lowest total cost and the **next hop**: the neighbour where the cheapest path starts. That next hop is what goes into the routing table.',
+      'OSPF is a **link-state** protocol: every router gets the same map. Neighbouring routers first find each other with Hello packets. Each router then describes its own links and their **costs** in a **link-state advertisement** (LSA) and floods it to every router in its **area**. Every router ends up with the same **link-state database** (LSDB).',
+      'Each router then runs **Dijkstra\'s shortest-path algorithm** (from m7-dijkstra) over the LSDB, with itself as the source. OSPF calls this **SPF**. For every other router it gives the lowest total cost and the **next hop**: the neighbour where the cheapest path starts. **Only the next hop goes into the routing table.**',
       'The program is R1\'s view of a five-router network. It runs Dijkstra over a fixed cost table and prints each destination\'s cost and next hop. When two paths cost the same, it keeps the one it found first.',
     ],
     terms: [
-      { term: 'Routing protocol', meaning: 'A protocol routers use to exchange reachability information and build their routing tables automatically.' },
+      { term: 'Routing protocol', meaning: 'A protocol routers use to exchange what they can reach and build their routing tables automatically.' },
       { term: 'OSPF', meaning: 'Open Shortest Path First: a link-state routing protocol for use inside one organization. OSPFv2 (RFC 2328) runs directly over IP as protocol 89.' },
-      { term: 'Cost', meaning: 'A number an administrator gives each OSPF link; lower is better. Often reference bandwidth ÷ link bandwidth.' },
+      { term: 'Cost', meaning: 'A number an administrator gives each OSPF link. Lower is better. Often reference bandwidth ÷ link bandwidth.' },
       { term: 'LSA / LSDB', meaning: 'Link-state advertisement: one router\'s description of its links / link-state database: all the LSAs of an area.' },
       { term: 'Area', meaning: 'A group of OSPF routers that share one LSDB.' },
       { term: 'SPF', meaning: 'Shortest path first: OSPF\'s name for running Dijkstra over the LSDB.' },
@@ -58,14 +58,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Every router runs SPF on its own copy of the same LSDB, so their results agree and packets do not loop. Only the next hop is installed in the routing table; the rest of the path is each later router\'s decision, made from the same map.',
-      'When a link fails, the routers at each end flood new LSAs, and every router in the area reruns SPF. The time until all routers agree again is called **convergence**; with tuned timers it is usually well under a second.',
-      'Details (optional): real OSPF does not throw away equal-cost paths. RFC 2328 (section 16.1) keeps every next hop whose path ties for the lowest cost, and the router spreads traffic over them (**ECMP**, equal-cost multipath). In the program, both R4 and R5 have two equal-cost paths, one via R2 and one via R3. Other details: Hello and dead intervals default to 10 s and 40 s on broadcast links; routers on a shared segment elect a designated router to reduce flooding; large networks are split into areas around a backbone, area 0.',
+      '**Compute.** Every router runs SPF on its own copy of the same LSDB, so their results agree and packets do not loop. Only the next hop is installed in the routing table. The rest of the path is each later router\'s decision, made from the same map.',
+      '**Converge.** When a link fails, the routers at each end flood new LSAs, and every router in the area reruns SPF. The time until all routers agree again is **convergence**. With tuned timers it is usually well under a second.',
+      '**ECMP.** Real OSPF does not throw away equal-cost paths. RFC 2328 (section 16.1) keeps every next hop whose path ties for the lowest cost, and the router spreads traffic over them (**ECMP**, equal-cost multipath). In the program, both R4 and R5 have two equal-cost paths, one via R2 and one via R3.',
+      '**Timers and areas.** Hello and dead intervals default to 10 s and 40 s on broadcast links. Routers on a shared segment elect a designated router to reduce flooding. Large networks are split into areas around a backbone, area 0.',
     ],
     experiments: [
       'Example 1: R1 reaches R3 directly for cost 2, so R3\'s next hop is R3 itself. R2 (cost 1) is also a direct neighbour, so its next hop is R2.',
-      'Example 2: R4 can be reached via R2 (1 + 3 = 4) or via R3 (2 + 2 = 4). R2 is finalized first (distance 1), sets R4 to 4 with next hop R2, and the later offer from R3 (also 4) is not strictly smaller, so the program prints `R4: cost 4, next hop R2`. Real OSPF would install both next hops.',
-      'Example 3: R5 is first reached directly through R3 for 2 + 5 = 7. When R4 is finalized at cost 4, the link R4–R5 (cost 1) offers 5 < 7, so R5 becomes cost 5 and inherits R4\'s next hop, R2.',
+      'Example 2: R4 can be reached via R2 (1 + 3 = 4) or via R3 (2 + 2 = 4). R2 is finalized first (distance 1) and sets R4 to 4 with next hop R2. The later offer from R3, also 4, is not strictly smaller, so the program prints `R4: cost 4, next hop R2`. Real OSPF would install both next hops.',
+      'Example 3: R5 is first reached directly through R3 for 2 + 5 = 7. When R4 is finalized at cost 4, the link R4–R5 (cost 1) offers 5 < 7. R5 becomes cost 5 and inherits R4\'s next hop, R2.',
       'Change the R3–R4 cost to 1 in both directions (cost[2][3] and cost[3][2]). Which next hop does R4 get now, and why does R5 change too?',
       'In the lab, step Dijkstra from different sources. Is the path from A to D the same as the path from D to A on an undirected graph?',
     ],
@@ -117,22 +118,22 @@ int main(void) {
 
   L({
     id: 'm11-ospf-bgp.2', title: 'BGP: choosing the best path',
-    summary: 'BGP routers exchange paths to each prefix between networks and pick one best path per prefix by a fixed order of tie-breakers, local policy first.',
+    summary: 'BGP routers exchange paths to each prefix between networks. For each prefix they pick one best path by a fixed order of tie-breakers, local policy first.',
     prerequisites: ['m11-ospf-bgp.1'],
     intro: [
-      'OSPF works inside one organization, where every router may see the whole map. Between organizations no one shares their map. **BGP** (Border Gateway Protocol, version 4, RFC 4271) connects **autonomous systems** (AS): networks run under one routing policy, each with an AS number. Two BGP routers (**peers**) talk over a TCP connection to port 179.',
+      'OSPF works inside one organization, where every router may see the whole map. Between organizations no one shares their map. **BGP** (Border Gateway Protocol, version 4, RFC 4271) connects networks, each an **autonomous system** (AS): a network run under one routing policy, with its own AS number. Two BGP routers (**peers**) talk over a TCP connection to port 179.',
       'A BGP router announces **prefixes** together with **path attributes**. The most important is **AS_PATH**, the list of ASes the announcement has passed through. A router that sees its own AS number in an AS_PATH rejects the route: the announcement has looped. BGP between different ASes is **eBGP**; BGP between routers of the same AS is **iBGP**.',
-      'A router may hear several paths to the same prefix. It keeps them all and picks one **best path** by comparing attributes in a fixed order. The program uses: highest **LOCAL_PREF**, shortest AS_PATH, lowest **ORIGIN**, lowest **MED** (only between paths from the same neighbouring AS), eBGP over iBGP, lowest IGP cost to the next hop, lowest router ID. The first attribute that differs decides.',
-      'Policy comes first. LOCAL_PREF is set by the router\'s own administrator, so an operator can prefer one provider whatever the path lengths are. The program compares four paths to 203.0.113.0/24 and prints which step decided each comparison.',
+      'A router may hear several paths to the same prefix. It keeps them all and picks one **best path** by comparing attributes in a fixed order. The program uses: highest **LOCAL_PREF**, shortest AS_PATH, lowest **ORIGIN**, lowest **MED** (only between paths from the same neighbouring AS), eBGP over iBGP, lowest IGP cost to the next hop, lowest **router ID**. **The first attribute that differs decides.**',
+      'Policy comes first. The router\'s own administrator sets LOCAL_PREF, so an operator can prefer one provider whatever the path lengths are. The program compares four paths to 203.0.113.0/24 and prints which step decided each comparison.',
     ],
     terms: [
       { term: 'BGP', meaning: 'Border Gateway Protocol: a path-vector protocol that exchanges prefixes with path attributes over TCP port 179 (BGP-4, RFC 4271).' },
       { term: 'Autonomous system (AS)', meaning: 'A network under one routing policy, identified by an AS number. 64496–64511 are reserved for documentation.' },
       { term: 'eBGP / iBGP', meaning: 'BGP between routers of different ASes / of the same AS.' },
       { term: 'AS_PATH', meaning: 'The list of ASes an announcement has passed through. Shorter is preferred; one\'s own AS in it means a loop.' },
-      { term: 'LOCAL_PREF', meaning: 'Local preference: a number set by policy inside one AS; higher wins. It is not sent to eBGP peers.' },
-      { term: 'ORIGIN', meaning: 'How the prefix entered BGP: IGP (0), EGP (1) or INCOMPLETE (2); lower wins.' },
-      { term: 'MED', meaning: 'Multi-exit discriminator: a hint from a neighbouring AS about which of its links to use; lower wins.' },
+      { term: 'LOCAL_PREF', meaning: 'Local preference: a number set by policy inside one AS. Higher wins. It is not sent to eBGP peers.' },
+      { term: 'ORIGIN', meaning: 'How the prefix entered BGP: IGP (0), EGP (1) or INCOMPLETE (2). Lower wins.' },
+      { term: 'MED', meaning: 'Multi-exit discriminator: a hint from a neighbouring AS about which of its links to use. Lower wins.' },
       { term: 'Router ID', meaning: 'A 32-bit number identifying a BGP router (RFC 4271 calls it the BGP Identifier).' },
     ],
     program: { note: 'Each path is one struct; the fields follow the decision order. better() returns at the first attribute that differs and reports its name. R2 beats R1 on AS_PATH length (2 < 3). R2 and R3 both come from AS 64502, so their MEDs are compared and R3 (20) wins. R4 has a lower IGP cost, but it is iBGP, and the eBGP step comes before IGP cost, so R3 stays best.', code: String.raw`#include <stdio.h>
@@ -170,14 +171,16 @@ int main(void) {
 }
 ` },
     internals: [
-      'RFC 4271 section 9.1 describes the decision. LOCAL_PREF gives the "degree of preference" (section 9.1.1). Ties are broken by section 9.1.2.2 in this order: a) fewest ASes in the AS_PATH, b) lowest ORIGIN, c) lowest MED among routes from the same neighbouring AS, d) eBGP-learned over iBGP-learned, e) lowest interior (IGP) cost to the next hop, f) lowest BGP Identifier, g) lowest peer address. The program implements steps a–f.',
-      'Implementations add steps of their own. **Weight** is a Cisco extension (FRR offers it too): a number local to one router, checked before LOCAL_PREF and never sent to peers. It is not in RFC 4271. The RFC also removes MED losers per neighbouring AS as a group, while the program compares paths in pairs; because MED is compared only within one AS, pairwise results can depend on the order of comparison. Implementations offer a "deterministic MED" option that groups paths by AS first.',
-      'Details (optional): an iBGP router does not pass routes learned from one iBGP peer to another (to prevent loops inside an AS), so iBGP needs a full mesh or **route reflectors**. Large data centres (RFC 7938) run eBGP on every link instead. SONiC runs **FRR** (bgpd, ospfd, zebra); the routes zebra selects are written to the APPL_DB and from there programmed into the switch ASIC.',
+      '**Decide.** RFC 4271 section 9.1 describes the decision. LOCAL_PREF gives the "degree of preference" (section 9.1.1). Ties are broken by section 9.1.2.2 in this order: a) fewest ASes in the AS_PATH, b) lowest ORIGIN, c) lowest MED among routes from the same neighbouring AS, d) eBGP-learned over iBGP-learned, e) lowest interior (IGP) cost to the next hop, f) lowest BGP Identifier, g) lowest peer address. The program implements steps a–f.',
+      '**Extend.** Implementations add steps of their own. **Weight** is a Cisco extension (FRR offers it too): a number local to one router, checked before LOCAL_PREF and never sent to peers. It is not in RFC 4271.',
+      '**MED groups.** The RFC removes MED losers per neighbouring AS as a group, while the program compares paths in pairs. Because MED is compared only within one AS, pairwise results can depend on the order of comparison. Implementations offer a "deterministic MED" option that groups paths by AS first.',
+      '**iBGP.** An iBGP router does not pass routes learned from one iBGP peer to another (to prevent loops inside an AS), so iBGP needs a full mesh or **route reflectors**. Large data centres (RFC 7938) run eBGP on every link instead.',
+      '**SONiC.** SONiC runs **FRR** (bgpd, ospfd, zebra). The routes zebra selects are written to the APPL_DB and from there programmed into the switch ASIC.',
     ],
     experiments: [
-      'Example 1: R1 (AS_PATH length 3) against R2 (length 2): LOCAL_PREF is 100 for both, so AS_PATH length decides and R2 wins. The program prints `R2 vs R1: R2 wins on AS_PATH length`.',
-      'Example 2: R2 and R3 both come from AS 64502 and tie on LOCAL_PREF, AS_PATH length and ORIGIN. Their MEDs are compared: 20 < 50, so R3 wins on MED.',
-      'Example 3: R4 has IGP cost 5, lower than R3\'s 10, but R4 was learned over iBGP. The eBGP-over-iBGP step comes first, so R3 wins before IGP cost is looked at.',
+      'Example 1: R1 (AS_PATH length 3) against R2 (length 2). LOCAL_PREF is 100 for both, so AS_PATH length decides and R2 wins. The program prints `R2 vs R1: R2 wins on AS_PATH length`.',
+      'Example 2: R2 and R3 both come from AS 64502 and tie on LOCAL_PREF, AS_PATH length and ORIGIN. So their MEDs are compared: 20 < 50, and R3 wins on MED.',
+      'Example 3: R4 has IGP cost 5, lower than R3\'s 10, but R4 was learned over iBGP. The eBGP-over-iBGP step comes first, so R3 wins before IGP cost is even looked at.',
       'Set R4\'s LOCAL_PREF to 200. At which comparison is it decided, and which path is best?',
       'Change R3\'s neighbour AS to 64504, so R2 and R3 come from different ASes. Is MED still compared? Which step now decides R3 vs R2?',
     ],

@@ -8,17 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-format.1', title: 'printf contract',
-    summary: 'A printf conversion specification is %[flags][width][.precision][length]conversion, and the argument must have exactly the type it names.',
+    summary: 'A printf conversion specification is %[flags][width][.precision][length]conversion. The argument must have exactly the type it names.',
     prerequisites: ['m6-stdio'],
     intro: [
       'A **conversion specification** is everything from a `%` to its conversion letter. Its parts always come in this order: `%[flags][width][.precision][length]conversion`. Only the `%` and the conversion are required. `%-08.3lf` reads as: flags `-` and `0`, width 8, precision 3, length modifier `l`, conversion `f`.',
-      'The **conversion** says what to print: `d`/`i` a signed int, `u` `o` `x` `X` an unsigned int in decimal, octal and hex, `c` a character, `s` a string, `f` `e` `g` a double, `%%` a percent sign. **Flags**: `-` left-justifies, `+` always prints a sign, a space puts a space where a `+` would go, `#` adds `0x` or a leading `0`, `0` pads with zeros. The **width** is a minimum: shorter output is padded, longer output is never cut. The **precision** means minimum digits for integers (`%.3d` prints `007`), digits after the point for `%f` and `%e`, significant digits for `%g`, and maximum bytes for `%s`. Either can be `*`, taken from an int argument.',
-      'The **length modifier** names the argument\'s size: `hh` char, `h` short, `l` long, `ll` long long, `z` size_t, `L` long double. This is the contract: printf does not know its arguments\' types, only what the format claims. `%d` with a long, or `%f` with an int, makes printf read the wrong bytes: **undefined behaviour**, not a formatting choice.',
+      'The conversion letter says what to print: `d`/`i` a signed int; `u` `o` `x` `X` an unsigned int in decimal, octal and hex; `c` a character; `s` a string; `f` `e` `g` a double; `%%` a percent sign. Each **flag** tweaks the look: `-` left-justifies, `+` always prints a sign, a space puts a space where a `+` would go, `#` adds `0x` or a leading `0`, `0` pads with zeros.',
+      'The **field width** is a minimum: shorter output is padded, longer output is never cut. The **precision** means minimum digits for integers (`%.3d` prints `007`), digits after the point for `%f` and `%e`, significant digits for `%g`, and maximum bytes for `%s`. Either can be `*`, taken from an int argument. Floating values round once, to nearest with **ties to even**.',
+      'The **length modifier** names the argument\'s size: `hh` char, `h` short, `l` long, `ll` long long, `z` size_t, `L` long double. This is the contract. **printf does not know its arguments\' types, only what the format claims.** `%d` with a long, or `%f` with an int, makes printf read the wrong bytes: undefined behaviour, not a formatting choice.',
     ],
     terms: [
       { term: 'Conversion specification', meaning: 'A % directive: %[flags][width][.precision][length]conversion.' },
       { term: 'Flag', meaning: 'One of - + space # 0 right after the %: justification, sign, alternate form, zero padding.' },
-      { term: 'Field width', meaning: 'The minimum number of characters a conversion produces; shorter output is padded, longer output is not cut.' },
+      { term: 'Field width', meaning: 'The minimum number of characters a conversion produces. Shorter output is padded; longer output is not cut.' },
       { term: 'Precision', meaning: 'After a dot: minimum digits (integers), digits after the point (%f %e), significant digits (%g), maximum bytes (%s).' },
       { term: 'Length modifier', meaning: 'hh h l ll j z t L: the size of the argument the conversion reads.' },
       { term: 'Ties to even', meaning: 'The rounding rule: a value exactly halfway between two candidates rounds to the one whose last digit is even.' },
@@ -46,15 +47,16 @@ int main(void) {
 }
 `, note: 'Each line shows one family. On the first line the same 42 is padded right, padded left, signed and spaced; -7 with %05d keeps the sign in front of the zeros. %#x adds 0x and %#o a leading 0. %ld matches the long and %zu the size_t from sizeof. On the fourth line 2.675 prints as 2.67: the double nearest 2.675 is `2.67499999999999982236431605997495353221893310546875`, just below the halfway point, and printf rounds that exact stored value. The last line takes its width (12) and precision (3) from int arguments.' },
     internals: [
-      'glibc\'s `vfprintf` makes one pass over the format. It copies the literal text before each `%` in one block, reads the specification with a table-driven state machine, then fetches the next argument with `va_arg` using the type the specification names. Nothing checks that type: on x86-64 an int arrives in an integer register and a double in an xmm register, so `printf("%d", 2.5)` reads an integer register the caller never set.',
-      'Integers are turned into digits from the right, by repeated division by the base. The precision then adds leading zeros, `#` adds its prefix, the sign is chosen, and the width decides how many padding characters go where. Floating values are converted exactly: glibc uses multi-precision integer arithmetic to get every decimal digit of the stored binary value, then rounds once at the requested precision, to nearest with ties to even. So `%.0f` prints 0 for 0.5 and 2 for both 1.5 and 2.5.',
-      'Details (optional): the default argument promotions explain two rules. A float argument is passed as a double, so `%f` serves both float and double; a char or short is passed as an int, and `%hhd` or `%hd` converts it back. gcc\'s `-Wformat` (part of -Wall) checks a literal format against the argument types at compile time; `%n`, which stores the number of characters printed so far through an int pointer, is why a user-supplied format is a security hole.',
+      '**Parse.** glibc\'s `vfprintf` makes one pass over the format. It copies the literal text before each `%` in one block, then reads the specification with a table-driven state machine.',
+      '**Fetch.** It takes the next argument with `va_arg`, using the type the specification names. Nothing checks that type. On x86-64 an int arrives in an integer register and a double in an xmm register, so `printf("%d", 2.5)` reads an integer register the caller never set.',
+      '**Format.** Integers become digits from the right, by repeated division by the base. The precision then adds leading zeros, `#` adds its prefix, the sign is chosen, and the width decides how many padding characters go where. Floating values are converted exactly: glibc uses multi-precision integer arithmetic to get every decimal digit of the stored binary value, then rounds once at the requested precision, to nearest with ties to even. So `%.0f` prints 0 for 0.5 and 2 for both 1.5 and 2.5.',
+      '**Details (optional).** The default argument promotions explain two rules. A float argument is passed as a double, so `%f` serves both float and double. A char or short is passed as an int, and `%hhd` or `%hd` converts it back. gcc\'s `-Wformat` (part of -Wall) checks a literal format against the argument types at compile time. `%n` stores the number of characters printed so far through an int pointer; it is why a user-supplied format is a security hole.',
     ],
     experiments: [
       'Example 1: `printf("[%6.2f]", 3.14159)` prints `[  3.14]`: rounded to 2 decimals (4 characters), padded on the left to width 6. With `%-6.2f` the two spaces move to the right: `[3.14  ]`.',
       'Example 2: `printf("[%5.3d]", 7)` prints `[  007]`. The precision asks for at least 3 digits; the width then pads to 5 with spaces.',
       'Example 3: `printf("%.0f %.0f %.0f", 0.5, 1.5, 2.5)` prints `0 2 2`. All three are exactly halfway and exactly representable, so ties go to the even neighbour.',
-      'In the lab, build a specification with conversion f and precision 2, and try 2.675, 2.625 and 2.635. For each, decide from the exact stored value whether it is below, above or exactly half before checking the output.',
+      'In the lab, build a specification with conversion f and precision 2, and try 2.675, 2.625 and 2.635. For each, decide from the exact stored value whether it is below, above or exactly half, then check the output.',
     ],
     debug: {
       brief: 'The interface has received 5000000000 bytes, but the program prints `rx 705032704 bytes` (on x86-64 Linux with gcc). Why?',
@@ -82,12 +84,13 @@ int main(void) {
 
   L({
     id: 'm6-format.2', title: 'scanf contract',
-    summary: 'scanf conversions store through pointers, skip leading whitespace (except %c and %[), treat the width as a maximum, and return the number of items assigned.',
+    summary: 'scanf stores through pointers, skips leading whitespace (except for %c and %[), treats the width as a maximum, and returns the number of items assigned.',
     prerequisites: ['m6-format.1'],
     intro: [
-      '**scanf** reads with the same notation as printf, the other way round, and under different rules. `scanf` reads stdin, `fscanf(f, ...)` a stream, and `sscanf(text, ...)` a string; all three follow the same contract. Every argument is a **pointer**: scanf has to store into your variables, so it needs their addresses (`&vlan`). An array name such as `name` is already a pointer to its first element.',
+      'scanf is printf in reverse, with its own rules. `scanf` reads stdin, `fscanf(f, ...)` a stream, and sscanf a string: `sscanf(text, ...)`. All three follow one contract. **Every argument is a pointer**: scanf stores into your variables, so it needs their addresses (`&vlan`). An array name such as `name` already is a pointer to its first element.',
       'The length modifier matters even more than in printf: `%d` stores an int, `%ld` a long, `%f` a **float** and `%lf` a **double**. Every conversion except `%c`, `%[` and `%n` first skips whitespace, and a whitespace character in the format skips any amount of it, so `" %c"` reads the next non-blank character. A width is a **maximum**: `%11s` stores at most 11 characters plus the `\'\\0\'`, which protects a 12-byte array. `%s` with no width can overflow any array.',
-      'The **return value** is the number of items **assigned**. When the input does not fit the format, scanf stops: a **matching failure**, and the variables after that point keep their old values. If the input ends before the first conversion, it returns **EOF** (an **input failure**). Checking the return value is how you know which variables were actually written.',
+      'Two more forms: a **scanset** such as `%[a-z]` reads the longest run of characters from a set, and **assignment suppression**, `%*d`, reads a value and throws it away.',
+      'The **return value** is the number of items **assigned**. scanf stops early for one of two reasons, matching failure / input failure. On a matching failure the input does not fit the format, and the variables after that point keep their old values. On an input failure the input ran out; if that happens before the first conversion, scanf returns **EOF**. Checking the return value is how you know which variables were written.',
     ],
     terms: [
       { term: 'sscanf', meaning: 'scanf that reads from a string instead of stdin.' },
@@ -118,13 +121,13 @@ int main(void) {
 }
 `, note: 'sscanf follows exactly the scanf contract, but reads from a string, so the program needs no input. The first call converts three items: %11s stops at the space, %d and %lf skip the blanks before their numbers. " %c" skips the two spaces and stores \'x\'. "abc" cannot start an int: a matching failure, 0 items, and x keeps -1. An empty string ends before the first conversion, so the result is EOF, -1 in glibc.' },
     internals: [
-      'glibc\'s scanf engine reads one character at a time and can push back exactly **one**. When a number turns out to be invalid partway through, the characters already read are gone: with input "1e+x", `%lf` consumes "1e+", sees "x", and pushes back only the "x". Numbers are converted by the same code as strtol and strtod.',
-      'scanf stores with the size the length modifier names, through a pointer that is not promoted. That is why `%f` and `%lf` differ in scanf but not in printf: printf receives a double value either way, while scanf receives a float * or a double * and must write 4 or 8 bytes. An out-of-range number, such as "99999999999" for `%d`, is undefined behaviour.',
-      'After a matching failure the offending characters stay unread. With scanf on stdin, a loop that retries `scanf("%d", &x)` on input "abc" fails forever on the same "abc". Reading a whole line with fgets and parsing it with sscanf avoids that.',
+      '**Read.** glibc\'s scanf engine reads one character at a time and can push back exactly **one**. When a number turns out to be invalid partway through, the characters already read are gone: with input "1e+x", `%lf` consumes "1e+", sees "x", and pushes back only the "x". Numbers are converted by the same code as strtol and strtod.',
+      '**Store.** scanf stores with the size the length modifier names, through a pointer that is not promoted. That is why `%f` and `%lf` differ in scanf but not in printf. printf receives a double value either way; scanf receives a float * or a double * and must write 4 or 8 bytes. An out-of-range number, such as "99999999999" for `%d`, is undefined behaviour.',
+      '**Stop.** After a matching failure the offending characters stay unread. With scanf on stdin, a loop that retries `scanf("%d", &x)` on input "abc" fails forever on the same "abc". Reading a whole line with fgets and parsing it with sscanf avoids that.',
     ],
     experiments: [
       'Example 1: `sscanf("42 abc", "%d %d", &a, &b)` returns 1. The first %d assigns 42; the second fails on "abc", so b keeps its old value.',
-      'Example 2: `sscanf("5 x", "%d%c", &n, &c)` stores the space in c, not \'x\': %c does not skip whitespace. With `"%d %c"` it stores \'x\'.',
+      'Example 2: `sscanf("5 x", "%d%c", &n, &c)` stores the space in c, not \'x\', because %c does not skip whitespace. With `"%d %c"` it stores \'x\'.',
       'Example 3: `char n3[4]; sscanf("Eth1/3", "%3s", n3)` stores "Eth" and returns 1. The width stops after 3 characters and leaves room for the \'\\0\'.',
       'In the playground, use scanf("%d %d", &a, &b) instead of sscanf, type "12 abc" in the stdin box, and print scanf\'s return value.',
     ],

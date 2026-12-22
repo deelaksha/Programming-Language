@@ -14,14 +14,14 @@ export const parts: Lesson[] = [
     summary: "gcc -E, -S and -c stop the build after preprocessing, compiling or assembling, so you can look at each stage's output.",
     prerequisites: ['m4-compile', 'm4-objfile', 'm4-elfsec'],
     intro: [
-      "This lab takes small programs through the build by hand and looks inside the results with the standard tools. It starts with the build itself. A plain `gcc hello.c -o hello` runs four stages and keeps only the last result. Three options stop it early and keep the result of one stage.",
-      "`gcc -E` stops after preprocessing and writes preprocessed C (by convention a **.i** file). `gcc -S` stops after compiling and writes assembly (**.s**). `gcc -c` stops after assembling and writes an object file (**.o**). Linking the object, `gcc hello.o -o hello`, gives the executable.",
-      "Each option names the stage gcc stops after, and the output of each stage is the input of the next: you can hand gcc a .i, a .s or a .o and it carries on from there.",
+      "This lab takes small programs through the build by hand and looks inside the results with the standard tools. First, the build itself. A plain `gcc hello.c -o hello` runs four stages and keeps only the last result. Three options stop it early, like getting off a train at an earlier station.",
+      "**-E** stops after preprocessing and writes preprocessed C (by convention a **.i** file). **-S** stops after compiling and writes assembly (**.s**). **-c** stops after assembling and writes an object file (**.o**). Linking the object, `gcc hello.o -o hello`, gives the executable.",
+      "**Each option names the stage gcc stops after.** The output of each stage is the input of the next, so you can hand gcc a .i, a .s or a .o and it carries on from there. To keep every intermediate file from one full build, use **-save-temps**.",
     ],
     terms: [
-      { term: '-E', meaning: 'Stop after preprocessing; output is preprocessed C (.i). Without -o it goes to the terminal.' },
-      { term: '-S', meaning: 'Stop after compiling; output is assembly (.s).' },
-      { term: '-c', meaning: 'Stop after assembling; output is an object file (.o), not yet linked.' },
+      { term: '-E', meaning: 'Stop after preprocessing. Output is preprocessed C (.i); without -o it goes to the terminal.' },
+      { term: '-S', meaning: 'Stop after compiling. Output is assembly (.s).' },
+      { term: '-c', meaning: 'Stop after assembling. Output is an object file (.o), not yet linked.' },
       { term: '-save-temps', meaning: 'Run the whole build but keep every intermediate file (.i, .s, .o).' },
     ],
     lab: { id: 'pipeline', caption: 'The whole journey of hello.c, with the real output of each stage from gcc 13.3 and binutils 2.42. Stop the build at each stage and compare with the examples below.' },
@@ -40,15 +40,15 @@ int main(void) {
 `,
     },
     internals: [
-      "gcc is a **driver**: it runs other programs. On this machine it runs cc1 (preprocess and compile), as (assemble) and collect2/ld (link). -E, -S and -c tell the driver which of these to skip. `gcc -save-temps hello.c -o h2` runs everything and keeps h2-hello.i, h2-hello.s and h2-hello.o.",
-      "The .i is large because #include <stdio.h> pastes in the header: `wc -l hello.i` gives `551 hello.i` with -std=c17, and 823 lines without it (the default gnu17 mode exposes more GNU declarations). The .s is 51 lines. On the file system: hello.c 132 bytes, hello.i 14909, hello.s 769, hello.o 1520, hello 15960.",
-      "Each stage can be restarted: `gcc -std=c17 -c hello.s -o fromasm.o` assembles the saved assembly, and `cmp fromasm.o hello.o` prints nothing, because the two object files are byte for byte the same.",
+      "**Drive.** gcc is a **driver**: it runs other programs. On this machine it runs cc1 (preprocess and compile), as (assemble) and collect2/ld (link). -E, -S and -c tell the driver which of these to skip. `gcc -save-temps hello.c -o h2` runs everything and keeps h2-hello.i, h2-hello.s and h2-hello.o.",
+      "**Measure.** The .i is large because #include <stdio.h> pastes in the header. `wc -l hello.i` gives `551 hello.i` with -std=c17, and 823 lines without it (the default gnu17 mode exposes more GNU declarations). The .s is 51 lines. On disk: hello.c 132 bytes, hello.i 14909, hello.s 769, hello.o 1520, hello 15960.",
+      "**Restart.** Any stage can be resumed. `gcc -std=c17 -c hello.s -o fromasm.o` assembles the saved assembly, and `cmp fromasm.o hello.o` prints nothing: the two object files are byte for byte the same.",
     ],
     experiments: [
-      "Example 1: `gcc -std=c17 -E hello.c -o hello.i` then `tail hello.i` shows main with `int n = 13;`. The macro START was replaced before the compiler proper ever saw the code, and the #define line itself is gone: `grep -c START hello.i` prints `0`.",
-      "Example 2: `gcc -std=c17 -S hello.c -o hello.s` writes assembly. Inside main are the lines `movl $13, -4(%rbp)`, `addl $5, -4(%rbp)` and `call printf@PLT`: n lives at -4(%rbp) in main's stack frame, and printf is called but not defined here.",
-      "Example 3: `gcc -std=c17 -c hello.c -o hello.o` then `gcc hello.o -o hello` then `./hello` prints `n = 18`. The -c step produced machine code for main only; the second command linked it with the C library's start-up code and printf.",
-      "Mistype printf as prinft and build in two steps: `gcc -std=c17 -c typo.c -o typo.o` only warns (implicit declaration of function 'prinft') and exits 0. The link step fails: `undefined reference to 'prinft'`, `collect2: error: ld returned 1 exit status`. Only the linker looks for the definition.",
+      "Example 1: `gcc -std=c17 -E hello.c -o hello.i` then `tail hello.i` shows main with `int n = 13;`. START was replaced before the compiler proper saw the code, and the #define line itself is gone: `grep -c START hello.i` prints `0`.",
+      "Example 2: `gcc -std=c17 -S hello.c -o hello.s` writes assembly. Inside main are `movl $13, -4(%rbp)`, `addl $5, -4(%rbp)` and `call printf@PLT`. n lives at -4(%rbp) in main's stack frame. printf is called but not defined here.",
+      "Example 3: `gcc -std=c17 -c hello.c -o hello.o` then `gcc hello.o -o hello` then `./hello` prints `n = 18`. The -c step produced machine code for main only. The second command linked it with the C library's start-up code and printf.",
+      "Mistype printf as prinft and build in two steps. `gcc -std=c17 -c typo.c -o typo.o` only warns (implicit declaration of function 'prinft') and exits 0. The link step fails: `undefined reference to 'prinft'`, `collect2: error: ld returned 1 exit status`. Only the linker looks for the definition.",
     ],
     debug: {
       brief: "A student wanted the assembly of hello.c and typed `gcc -std=c17 -s hello.c`. No hello.s appeared. `ls` shows only `a.out  hello.c`. What happened?",
@@ -70,15 +70,16 @@ int main(void) {
     summary: 'objdump -d disassembles the machine code in an object file or executable, one instruction per line.',
     prerequisites: ['m4-tools.1'],
     intro: [
-      "`gcc -S` shows the assembly the compiler meant to write. **objdump -d** shows what is actually in a compiled file: it reads the machine-code bytes in the executable sections and **disassembles** them, turning each byte sequence back into an instruction.",
-      "Each line has three columns: the address (an offset in a .o, a virtual address in an executable), the instruction's bytes in hex, and the instruction in AT&T syntax (source first, destination second). `-M intel` switches to Intel syntax (destination first).",
-      "It works on any ELF file, including programs you did not build and have no source for.",
+      "`gcc -S` shows the assembly the compiler meant to write. **objdump -d** shows what is actually in a compiled file. It reads the machine-code bytes in the executable sections and translates them back. To **disassemble** is to turn each byte sequence back into an instruction.",
+      "Each line has three columns: the address (an offset in a .o, a virtual address in an executable), the instruction's bytes in hex, and the instruction in AT&T syntax (**source first, destination second**). `-M intel` switches to Intel syntax (destination first).",
+      "Two variants help most. **objdump -r / -dr** shows relocations, the holes the linker still has to fill. **--disassemble=NAME** limits the listing to one function.",
+      "objdump works on any ELF file, including programs you did not build and have no source for.",
     ],
     terms: [
       { term: 'Disassemble', meaning: 'Decode machine-code bytes back into readable instructions.' },
-      { term: 'objdump -d', meaning: 'Disassemble the executable sections (.text and friends).' },
-      { term: 'objdump -r / -dr', meaning: 'Show relocations; with -d they are printed under the instruction they patch.' },
-      { term: '--disassemble=NAME', meaning: 'Disassemble only the function NAME.' },
+      { term: 'objdump -d', meaning: 'Disassembles the executable sections (.text and friends).' },
+      { term: 'objdump -r / -dr', meaning: 'Shows relocations. With -d they appear under the instruction they patch.' },
+      { term: '--disassemble=NAME', meaning: 'Disassembles only the function NAME.' },
     ],
     program: {
       note: 'add5 is small enough to read in full in the disassembly. Run it: r = 42. In the examples, look for the 0x25 (37) passed to add5 and the 0x5 it adds.',
@@ -96,14 +97,15 @@ int main(void) {
 `,
     },
     internals: [
-      "objdump decodes bytes from the start of each symbol it knows. x86-64 instructions vary in length (1 to 15 bytes), so it must decode in order; that is why the byte column has different widths: `c3` is ret, `83 c0 05` is add $0x5,%eax.",
-      "In a .o the calls to other functions are not filled in yet. The call opcode e8 is followed by four zero bytes, and a relocation tells the linker what to put there. In the linked executable the bytes are the real displacement and objdump prints the target's name.",
-      "Details (optional): `endbr64` at the start of each function is a CET landing-pad instruction; Ubuntu's gcc adds it by default (-fcf-protection). On CPUs without CET it does nothing.",
+      "**Decode.** objdump decodes bytes from the start of each symbol it knows. x86-64 instructions vary in length (1 to 15 bytes), so it must decode in order. That is why the byte column has different widths: `c3` is ret, `83 c0 05` is add $0x5,%eax.",
+      "**Holes.** In a .o the calls to other functions are not filled in yet. The call opcode e8 is followed by four zero bytes, and a relocation tells the linker what to put there.",
+      "**Linked.** In the executable those bytes are the real displacement, and objdump prints the target's name.",
+      "**Landing pads.** `endbr64` at the start of each function is a CET landing-pad instruction. Ubuntu's gcc adds it by default (-fcf-protection). On CPUs without CET it does nothing.",
     ],
     experiments: [
-      "Example 1: `gcc -std=c17 -c add.c -o add.o` then `objdump -d add.o` shows add5 at offset 0: `0: f3 0f 1e fa endbr64`, `4: 55 push %rbp`, `5: 48 89 e5 mov %rsp,%rbp`, `8: 89 7d fc mov %edi,-0x4(%rbp)`, `b: 8b 45 fc mov -0x4(%rbp),%eax`, `e: 83 c0 05 add $0x5,%eax`, `11: 5d pop %rbp`, `12: c3 ret`. The argument arrives in %edi, the result leaves in %eax.",
+      "Example 1: `gcc -std=c17 -c add.c -o add.o` then `objdump -d add.o` shows add5 at offset 0: `0: f3 0f 1e fa endbr64`, `4: 55 push %rbp`, `5: 48 89 e5 mov %rsp,%rbp`, `8: 89 7d fc mov %edi,-0x4(%rbp)`, `b: 8b 45 fc mov -0x4(%rbp),%eax`, `e: 83 c0 05 add $0x5,%eax`, `11: 5d pop %rbp`, `12: c3 ret`. The argument arrives in %edi; the result leaves in %eax.",
       "Example 2: `objdump -dr add.o` shows main's calls as holes: `24: e8 00 00 00 00 call 29 <main+0x16>` with `25: R_X86_64_PLT32 add5-0x4` under it, and `40: e8 00 00 00 00 call 45 <main+0x32>` with `41: R_X86_64_PLT32 printf-0x4`. After linking, `objdump -d add` shows `116d: e8 d7 ff ff ff call 1149 <add5>` and `1189: e8 c2 fe ff ff call 1050 <printf@plt>`.",
-      "Example 3: build with -O2 and disassemble: add5 shrinks to `lea 0x5(%rdi),%eax` and `ret`, and main contains `mov $0x2a,%edx` and no call to add5 at all. gcc computed 37 + 5 = 42 (0x2a) at compile time. (It also calls `__printf_chk`, Ubuntu's checked printf, instead of printf.)",
+      "Example 3: build with -O2 and disassemble. add5 shrinks to `lea 0x5(%rdi),%eax` and `ret`. main contains `mov $0x2a,%edx` and no call to add5 at all: gcc computed 37 + 5 = 42 (0x2a) at compile time. It also calls `__printf_chk`, Ubuntu's checked printf, instead of printf.",
       "`objdump -d -M intel add.o` prints the same bytes in Intel syntax: `8b 45 fc` becomes `mov eax,DWORD PTR [rbp-0x4]` instead of `mov -0x4(%rbp),%eax`.",
     ],
     debug: {
@@ -126,13 +128,14 @@ int main(void) {
     summary: 'readelf prints the ELF structures of a file: its header (-h), sections (-S), segments (-l), symbols (-s) and raw section bytes (-x).',
     prerequisites: ['m4-tools.2'],
     intro: [
-      "Object files and executables on Linux are **ELF** files. objdump shows code; **readelf** shows the structure around it. `-h` prints the ELF header (file type, machine, entry point), `-S` the section headers, `-l` the program headers (segments), `-s` the symbol table and `-x NAME` a hex dump of one section. Add `-W` for wide lines.",
-      "The same questions give different answers for an object file and an executable. An object file (type REL) has sections but no segments and no entry point. An executable (type EXEC, or DYN for a position-independent executable) has segments that tell the kernel what to map and where to start.",
+      "Object files and executables on Linux are **ELF** files. objdump shows the code; **readelf** shows the structure around it, like a floor plan of the file. Add `-W` for wide lines.",
+      "**readelf -h** prints the ELF header (file type, machine, entry point). **readelf -S** prints the section headers. **readelf -l** prints the program headers (segments). `-s` prints the symbol table, and **readelf -x NAME** hex-dumps one section.",
+      "The same questions give different answers for an object file and an executable. **An object file (type REL) has sections but no segments and no entry point.** An executable (type EXEC, or DYN for a position-independent executable) has segments that tell the kernel what to map and where to start.",
     ],
     terms: [
-      { term: 'readelf -h', meaning: 'Print the ELF header: class, endianness, type, machine, entry point, header counts.' },
-      { term: 'readelf -S', meaning: 'Print section headers: name, type, address, file offset, size, flags.' },
-      { term: 'readelf -l', meaning: 'Print program headers (segments) and which sections each segment contains.' },
+      { term: 'readelf -h', meaning: 'Prints the ELF header: class, endianness, type, machine, entry point, header counts.' },
+      { term: 'readelf -S', meaning: 'Prints section headers: name, type, address, file offset, size, flags.' },
+      { term: 'readelf -l', meaning: 'Prints program headers (segments) and which sections each segment contains.' },
       { term: 'readelf -x NAME', meaning: 'Hex dump of the bytes of section NAME.' },
     ],
     program: {
@@ -149,14 +152,14 @@ int main(void) {
 `,
     },
     internals: [
-      "readelf parses only the ELF format and is not built on the BFD library that objdump uses, so it shows the file exactly as the ELF structures describe it. It never runs the file.",
-      "Sections are the linker's view (named pieces: .text, .data, .rodata). Segments are the loader's view (ranges to map with R, W, E permissions). `readelf -lW` ends with a \"Section to Segment mapping\" table that joins the two.",
-      "On x86-64 the bytes in the file are little-endian: the int 7 is stored as 07 00 00 00.",
+      "**Parse.** readelf reads only the ELF format and is not built on the BFD library that objdump uses, so it shows the file exactly as the ELF structures describe it. It never runs the file.",
+      "**Two views.** Sections are the linker's view: named pieces such as .text, .data, .rodata. Segments are the loader's view: ranges to map with R, W, E permissions. `readelf -lW` ends with a \"Section to Segment mapping\" table that joins the two.",
+      "**Bytes.** On x86-64 the bytes in the file are little-endian: the int 7 is stored as 07 00 00 00.",
     ],
     experiments: [
       "Example 1: `readelf -h elf` (the linked executable) shows `Type: DYN (Position-Independent Executable file)`, `Machine: Advanced Micro Devices X86-64`, `Entry point address: 0x1060`, `Number of program headers: 13`. For the object file, `readelf -h elf.o` shows `Type: REL (Relocatable file)`, `Entry point address: 0x0`, `Number of program headers: 0`.",
       "Example 2: `readelf -SW elf.o` lists `[ 3] .data PROGBITS … 000080 000004 00 WA` (4 bytes at file offset 0x80, writable and allocated) and `[ 4] .bss NOBITS … 000000`. `readelf -x .data elf.o` prints `0x00000000 07000000`: counter's initial value, little-endian. `readelf -x .rodata elf.o` shows the format string `counter = %d..`.",
-      "Example 3: `readelf -lW elf` shows `INTERP … [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]` and four LOAD segments with flags `R`, `R E`, `R` and `RW`. The mapping table puts .text in the `R E` segment (03) and .data and .bss in the `RW` one (05). `readelf -sW elf` shows `counter` at `0000000000004010`, size 4, OBJECT, GLOBAL.",
+      "Example 3: `readelf -lW elf` shows `INTERP … [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]` and four LOAD segments with flags `R`, `R E`, `R` and `RW`. The mapping table puts .text in the `R E` segment (03), and .data and .bss in the `RW` one (05). `readelf -sW elf` shows `counter` at `0000000000004010`, size 4, OBJECT, GLOBAL.",
       "`readelf -l elf.o` prints `There are no program headers in this file.`",
     ],
     debug: {
@@ -179,14 +182,15 @@ int main(void) {
     summary: 'nm lists the symbols in an object file or executable with their value and a type letter such as T, D, B or U.',
     prerequisites: ['m4-tools.3'],
     intro: [
-      "**nm** prints one line per symbol: its value (an offset in a .o, an address in an executable), a **type letter**, and its name. It answers \"is this function defined here, or only used here?\" faster than any other tool.",
-      "The common letters: **T** code (.text), **D** initialized data (.data), **B** zero-initialized data (.bss), **R** read-only data, **U** undefined (used here, defined elsewhere). Upper case means global (visible to other files); lower case means local, which is what `static` at file scope gives you.",
+      "**nm** prints one line per symbol: its value (an offset in a .o, an address in an executable), a **type letter**, and its name. Think of it as the file's table of contents. It answers \"is this function defined here, or only used here?\" faster than any other tool.",
+      "The common letters: **T** code (.text), **D** initialized data (.data), **B** zero-initialized data (.bss), **R** read-only data, **U** undefined (used here, defined elsewhere). **Upper case means global, visible to other files. Lower case means local**, which is what `static` at file scope gives you. So **T / t** and **D / d, B / b** come in pairs.",
+      "Options filter the list: **nm -u / -g / -n / -D** show only undefined symbols, only globals, sort by address, or read the dynamic symbol table.",
     ],
     terms: [
-      { term: 'nm', meaning: 'List symbols: value, type letter, name.' },
+      { term: 'nm', meaning: 'Lists symbols: value, type letter, name.' },
       { term: 'T / t', meaning: 'Symbol in the text (code) section; global / local.' },
       { term: 'D / d, B / b', meaning: 'Initialized data (.data) / zero-initialized data (.bss); upper case global, lower case local.' },
-      { term: 'U', meaning: 'Undefined: referenced here, must be found by the linker elsewhere.' },
+      { term: 'U', meaning: 'Undefined: referenced here; the linker must find it elsewhere.' },
       { term: 'nm -u / -g / -n / -D', meaning: 'Only undefined / only global / sort by address / dynamic symbol table.' },
     ],
     program: {
@@ -209,14 +213,15 @@ int main(void) {
 `,
     },
     internals: [
-      "nm reads the symbol table (.symtab). The type letter comes from the section the symbol is defined in and its binding (global or local). U symbols have no section, so they have no value.",
-      "Since gcc 10 the default is -fno-common, so a global with no initializer such as `int hits;` is placed in .bss and shows as B.",
-      "A local symbol (t, d) is still listed but the linker will not use it to resolve a reference from another file. A stripped executable has no .symtab: nm says `no symbols`, and `nm -D` reads the dynamic symbol table instead, which only holds what the dynamic loader needs.",
+      "**Read.** nm reads the symbol table (.symtab). The type letter comes from the section the symbol is defined in and from its binding, global or local. U symbols have no section, so they have no value.",
+      "**Place.** Since gcc 10 the default is -fno-common, so a global with no initializer such as `int hits;` is placed in .bss and shows as B.",
+      "**Link.** A local symbol (t, d) is still listed, but the linker will not use it to resolve a reference from another file.",
+      "**Strip.** A stripped executable has no .symtab: nm says `no symbols`. `nm -D` reads the dynamic symbol table instead, which holds only what the dynamic loader needs.",
     ],
     experiments: [
-      "Example 1: `gcc -std=c17 -c syms.c -o syms.o` then `nm syms.o` prints `0000000000000000 B hits`, `0000000000000012 T main`, `U printf`, `0000000000000004 d scale`, `0000000000000000 D total`, `0000000000000000 t twice`. Values are offsets inside each section, so several symbols are at 0.",
+      "Example 1: `gcc -std=c17 -c syms.c -o syms.o` then `nm syms.o` prints `0000000000000000 B hits`, `0000000000000012 T main`, `U printf`, `0000000000000004 d scale`, `0000000000000000 D total`, `0000000000000000 t twice`. Values are offsets inside each section, so several symbols sit at 0.",
       "Example 2: `nm -u syms.o` prints only `U printf`. `nm -g syms.o` prints only the globals: `B hits`, `T main`, `U printf`, `D total`. The static scale and twice are left out.",
-      "Example 3: after linking, `nm syms` shows real addresses and extra symbols from the C runtime: `000000000000115b T main`, `0000000000004010 D total`, `000000000000401c B hits`, `0000000000001060 T _start`, and `U printf@GLIBC_2.2.5`. printf is still undefined: it is resolved at run time from libc, and the version tag says which version of printf was linked against.",
+      "Example 3: after linking, `nm syms` shows real addresses and extra symbols from the C runtime: `000000000000115b T main`, `0000000000004010 D total`, `000000000000401c B hits`, `0000000000001060 T _start`, and `U printf@GLIBC_2.2.5`. printf is still undefined: it is resolved at run time from libc. The version tag says which version of printf was linked against.",
       "`nm -D syms` lists only the dynamic symbols: `U __libc_start_main@GLIBC_2.34`, `U printf@GLIBC_2.2.5`, and weak (w) symbols such as `__gmon_start__`.",
     ],
     debug: {
@@ -236,18 +241,19 @@ int main(void) {
 
   L({
     id: 'm4-tools.5', title: 'Inspect trusted dependencies',
-    summary: 'ldd lists every shared library a program will load but may execute code from it, so use it only on trusted binaries; objdump -p or readelf -d read the NEEDED entries safely.',
+    summary: 'ldd lists every shared library a program will load, but it may execute code from the program, so use it only on trusted binaries. objdump -p or readelf -d read the NEEDED entries safely.',
     prerequisites: ['m4-tools.4'],
     intro: [
       "A dynamically linked program names the shared libraries it needs in its dynamic section, one **NEEDED** entry per library. **ldd** goes further: it shows the whole tree of libraries that will be loaded and the path each one resolves to.",
-      "ldd gets that answer by running the dynamic loader on the program. The ldd(1) manual page (man-pages on Ubuntu 24.04) warns: \"you should never employ ldd on an untrusted executable, since this may result in the execution of arbitrary code. A safer alternative when dealing with untrusted executables is: `$ objdump -p /path/to/program | grep NEEDED`\". `readelf -d` shows the same entries. They only read the file.",
-      "The cost of the safe way: it shows only the program's direct dependencies, not the libraries those libraries need, and not where they will be found.",
+      "ldd gets that answer by running the dynamic loader on the program. **Asking ldd means running the file.** The ldd(1) manual page (man-pages on Ubuntu 24.04) warns: \"you should never employ ldd on an untrusted executable, since this may result in the execution of arbitrary code. A safer alternative when dealing with untrusted executables is: `$ objdump -p /path/to/program | grep NEEDED`\".",
+      "**objdump -p** and **readelf -d** show the same entries, and they only read the file: like reading a parcel's label instead of opening it.",
+      "The cost of the safe way: it shows only the program's direct dependencies. Not the libraries those libraries need, and not where they will be found.",
     ],
     terms: [
       { term: 'NEEDED', meaning: 'A dynamic-section entry naming one shared library the file depends on directly.' },
-      { term: 'ldd', meaning: 'Prints the full tree of shared libraries a program will load, with resolved paths. It runs the loader on the program: trusted binaries only.' },
-      { term: 'objdump -p', meaning: 'Print the private headers, including the dynamic section; grep NEEDED for direct dependencies.' },
-      { term: 'readelf -d', meaning: 'Print the dynamic section: NEEDED, RUNPATH, FLAGS such as BIND_NOW, and more.' },
+      { term: 'ldd', meaning: 'Prints the full tree of shared libraries a program will load, with resolved paths. Runs the loader on the program: trusted binaries only.' },
+      { term: 'objdump -p', meaning: 'Prints the private headers, including the dynamic section. grep NEEDED for direct dependencies.' },
+      { term: 'readelf -d', meaning: 'Prints the dynamic section: NEEDED, RUNPATH, FLAGS such as BIND_NOW, and more.' },
     ],
     program: {
       note: 'A program that needs nothing but the C library. Run it here; the examples show what ldd, objdump -p and readelf -d report for it when built with gcc 13.3 on Ubuntu 24.04.',
@@ -260,15 +266,16 @@ int main(void) {
 `,
     },
     internals: [
-      "On glibc, ldd is a bash script. It runs the program through the dynamic loader with the environment variable LD_TRACE_LOADED_OBJECTS=1, which makes the loader print each library it maps and exit instead of calling main. `LD_TRACE_LOADED_OBJECTS=1 ./deps` prints the same list as `ldd deps`: the kernel really executed the file.",
-      "That is the risk. The file chooses its own interpreter in PT_INTERP, and the man page notes that where a program names an interpreter other than ld-linux.so, some versions of ldd may execute the program directly, so code chosen by the file's author runs with your permissions. objdump -p and readelf -d parse the bytes and never execute anything.",
-      "ldd's load addresses come from the randomised memory layout (ASLR), so they change on every run. The library names and paths do not.",
+      "**Trace.** On glibc, ldd is a bash script. It runs the program through the dynamic loader with the environment variable LD_TRACE_LOADED_OBJECTS=1, which makes the loader print each library it maps and exit instead of calling main. `LD_TRACE_LOADED_OBJECTS=1 ./deps` prints the same list as `ldd deps`: the kernel really executed the file.",
+      "**Risk.** The file chooses its own interpreter in PT_INTERP. The man page notes that where a program names an interpreter other than ld-linux.so, some versions of ldd may execute the program directly. Code chosen by the file's author then runs with your permissions.",
+      "**Read safely.** objdump -p and readelf -d parse the bytes and never execute anything.",
+      "**Addresses.** ldd's load addresses come from the randomised memory layout (ASLR), so they change on every run. The library names and paths do not.",
     ],
     experiments: [
       "Example 1 (trusted binary you just built): `ldd deps` prints `linux-vdso.so.1 (0x00007f30d06af000)`, `libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f30d0400000)`, `/lib64/ld-linux-x86-64.so.2 (0x00007f30d06b1000)`. A second run printed `0x00007f9cd1725000` for the vdso: only the addresses changed. linux-vdso.so.1 is provided by the kernel and has no file.",
       "Example 2 (safe on any file): `objdump -p deps | grep NEEDED` prints one line, `NEEDED libc.so.6`. `readelf -d deps | grep -E 'NEEDED|FLAGS'` prints `(NEEDED) Shared library: [libc.so.6]`, `(FLAGS) BIND_NOW` and `(FLAGS_1) Flags: NOW PIE`. The loader itself is not a NEEDED entry: `readelf -lW deps` shows it as the INTERP segment, /lib64/ld-linux-x86-64.so.2.",
-      "Example 3 (walking the tree by hand): ldd listed ld-linux-x86-64.so.2 because libc needs it: `readelf -d /lib/x86_64-linux-gnu/libc.so.6 | grep NEEDED` prints `(NEEDED) Shared library: [ld-linux-x86-64.so.2]`. Repeating readelf -d on each NEEDED library gives the tree that ldd shows, without executing anything.",
-      "`ldd hello.o` prints `not a dynamic executable` and exits with status 1: an object file has no dynamic section and cannot be loaded.",
+      "Example 3 (walking the tree by hand): ldd listed ld-linux-x86-64.so.2 because libc needs it. `readelf -d /lib/x86_64-linux-gnu/libc.so.6 | grep NEEDED` prints `(NEEDED) Shared library: [ld-linux-x86-64.so.2]`. Repeat readelf -d on each NEEDED library and you get the tree ldd shows, without executing anything.",
+      "`ldd hello.o` prints `not a dynamic executable` and exits with status 1. An object file has no dynamic section and cannot be loaded.",
     ],
     debug: {
       brief: 'A colleague found an unknown binary, update-helper, in a download folder and wants to know which libraries it uses. Their plan is `ldd ./update-helper`. What is wrong with the plan, and what should they run instead?',
@@ -287,17 +294,18 @@ int main(void) {
 
   L({
     id: 'm4-tools.6', title: 'Identify file',
-    summary: 'file identifies a file from the bytes it contains, and for ELF files reports class, type, architecture, linking and whether it is stripped.',
+    summary: 'file identifies a file from the bytes it contains. For ELF files it reports class, type, architecture, linking and whether it is stripped.',
     prerequisites: ['m4-tools.5'],
     intro: [
-      "**file** answers \"what is this?\" by reading the start of the file, not its name. An ELF file begins with the **magic number** 7f 45 4c 46 (0x7f then the letters E L F), and file decodes the header that follows.",
-      "For an ELF file one line tells you: 32- or 64-bit, byte order, type (relocatable, executable, pie executable, shared object), architecture, statically or dynamically linked, the interpreter, and whether the symbol table was **stripped**. It is the first command to run on any unknown binary, and it only reads the file.",
+      "**file** answers \"what is this?\" by reading the start of the file, not its name. **The content decides, never the extension.** An ELF file begins with the **magic number** 7f 45 4c 46 (0x7f, then the letters E L F), like a stamp on the first page. file decodes the header that follows.",
+      "For an ELF file, one line tells you: 32- or 64-bit, byte order, type (relocatable, executable, pie executable, shared object), architecture, statically or dynamically linked, the interpreter, and whether the symbol table was **stripped**. It is the first command to run on any unknown binary, and it only reads the file.",
+      "**file -i** prints a MIME type instead of the description.",
     ],
     terms: [
-      { term: 'file', meaning: 'Identifies a file type from its content using a database of magic numbers.' },
+      { term: 'file', meaning: 'Identifies a file type from its content, using a database of magic numbers.' },
       { term: 'Magic number', meaning: 'Fixed bytes at the start of a file that mark its format. ELF: 7f 45 4c 46.' },
       { term: 'Stripped', meaning: 'The symbol table (.symtab) and debug information were removed, e.g. by strip or gcc -s. The program still runs.' },
-      { term: 'file -i', meaning: 'Print a MIME type instead of a description.' },
+      { term: 'file -i', meaning: 'Prints a MIME type instead of a description.' },
     ],
     program: {
       note: 'The program is ordinary; the examples build it several ways (object, executable, stripped, static, with -g) and show how file describes each build.',
@@ -311,13 +319,14 @@ int main(void) {
 `,
     },
     internals: [
-      "file (version 5.45 here) runs tests in order: file-system tests (empty, directory), then magic tests against the start of the content, then language tests for text. The extension is never consulted, so a renamed file is still identified correctly.",
-      "\"pie executable\" means ELF type DYN with an interpreter; Ubuntu's gcc links PIE by default. -static gives type EXEC, \"statically linked\" and no interpreter. The BuildID is a hash the linker writes into a note section; it is the same for a binary and its stripped copy.",
+      "**Test.** file (version 5.45 here) runs tests in order: file-system tests (empty, directory), then magic tests against the start of the content, then language tests for text. The extension is never consulted, so a renamed file is still identified correctly.",
+      "**Decode.** \"pie executable\" means ELF type DYN with an interpreter; Ubuntu's gcc links PIE by default. -static gives type EXEC, \"statically linked\" and no interpreter.",
+      "**Fingerprint.** The BuildID is a hash the linker writes into a note section. It is the same for a binary and its stripped copy.",
     ],
     experiments: [
       "Example 1: `file ident.c ident.o` prints `ident.c: C source, ASCII text` and `ident.o: ELF 64-bit LSB relocatable, x86-64, version 1 (SYSV), not stripped`. LSB means little-endian.",
       "Example 2: `file ident` prints `ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=445a5fcd…, for GNU/Linux 3.2.0, not stripped`. After `strip` on a copy, the same line ends in `stripped`, and the file shrinks from 15960 to 14472 bytes. It still prints `a square has 4 sides`.",
-      "Example 3: `gcc -std=c17 -static ident.c -o ident-static` then `file ident-static` prints `ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=3f1ad5f2…, for GNU/Linux 3.2.0, not stripped`. No interpreter, type EXEC, and 785280 bytes because the C library code is copied in. `ldd ident-static` prints `not a dynamic executable`.",
+      "Example 3: `gcc -std=c17 -static ident.c -o ident-static` then `file ident-static` prints `ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=3f1ad5f2…, for GNU/Linux 3.2.0, not stripped`. No interpreter, type EXEC, and 785280 bytes, because the C library code is copied in. `ldd ident-static` prints `not a dynamic executable`.",
       "`gcc -g` adds `with debug_info, not stripped` to the line. `file -i ident ident.c` prints `application/x-pie-executable; charset=binary` and `text/x-c; charset=us-ascii`. `head -c 16 ident | od -A x -t x1` shows the magic: `7f 45 4c 46 02 01 01 00 …` (02 = 64-bit, 01 = little-endian).",
     ],
     debug: {
@@ -337,15 +346,15 @@ int main(void) {
 
   L({
     id: 'm4-tools.7', title: 'Measure sections',
-    summary: 'size reports the text, data and bss totals of a file; bss costs memory at run time but no bytes in the file.',
+    summary: 'size reports the text, data and bss totals of a file. bss costs memory at run time but no bytes in the file.',
     prerequisites: ['m4-tools.6'],
     intro: [
       "**size** prints how much of a file is code and constants (**text**), initialized writable data (**data**) and zero-initialized data (**bss**), plus the total in decimal (dec) and hex.",
-      "bss only records a length. The loader gives the program that many zero bytes at start-up, so a large zeroed array costs memory when the program runs but almost nothing in the file. An array with a non-zero initializer is different: every byte of its starting value must be stored in .data.",
+      "**bss only records a length.** It is an IOU for zeros: the loader hands the program that many zero bytes at start-up. So a large zeroed array costs memory when the program runs but almost nothing in the file. An array with a non-zero initializer is different: every byte of its starting value must be stored in .data.",
       "`size -A` (System V format) lists every section separately instead of three totals.",
     ],
     terms: [
-      { term: 'size', meaning: 'Print text, data and bss totals (Berkeley format, the default) or every section (-A).' },
+      { term: 'size', meaning: 'Prints text, data and bss totals (Berkeley format, the default) or every section (-A).' },
       { term: 'text (in size)', meaning: 'All allocated, read-only sections: .text, .rodata, .eh_frame, notes and more.' },
       { term: 'data / bss (in size)', meaning: 'Allocated writable sections with contents in the file / without contents (NOBITS).' },
     ],
@@ -365,14 +374,14 @@ int main(void) {
 `,
     },
     internals: [
-      "Berkeley-format size groups sections by their flags, not their names: text is every allocated non-writable section. For sizes.o, `size -A` lists `.text 83`, `.rodata 32`, `.note.gnu.property 32`, `.eh_frame 56`, and 83 + 32 + 32 + 56 = 203, the text total. `.comment` (46) is not allocated, so it is not counted.",
-      "Section sizes are not file sizes. sizes.o is 1872 bytes and the executable 16040 bytes: headers, symbol and string tables and alignment padding are not in any of the three columns, and bss is in the columns but not in the file.",
-      "In the executable the bss length is the RW segment's MemSiz minus its FileSiz (readelf -l); the loader fills the difference with zeros.",
+      "**Group.** Berkeley-format size groups sections by their flags, not their names: text is every allocated non-writable section. For sizes.o, `size -A` lists `.text 83`, `.rodata 32`, `.note.gnu.property 32`, `.eh_frame 56`, and 83 + 32 + 32 + 56 = 203, the text total. `.comment` (46) is not allocated, so it is not counted.",
+      "**Compare with disk.** Section sizes are not file sizes. sizes.o is 1872 bytes and the executable 16040 bytes. Headers, symbol and string tables and alignment padding are in none of the three columns. bss is in the columns but not in the file.",
+      "**Load.** In the executable, the bss length is the RW segment's MemSiz minus its FileSiz (readelf -l). The loader fills the difference with zeros.",
     ],
     experiments: [
-      "Example 1: `size sizes.o sizes` prints `text 203 data 16 bss 4000` for sizes.o and `text 1449 data 616 bss 4032` for the executable. 4000 = 1000 ints of 4 bytes; 16 = table's 4 ints. The linker adds start-up code (text) and runtime data such as .dynamic and .got (data), which is why the executable's totals are larger.",
-      "Example 2: change zeros to 100000 elements and relink: size prints `bss 400032`, but `ls -l` shows the executable is still 16040 bytes. 400 000 extra bytes of memory at run time, zero extra bytes on disk.",
-      "Example 3: change the declaration to `static int zeros[1000] = {1};` and compile with -c: size prints `text 203 data 4016 bss 0`, and the object file grows from 1872 to 5832 bytes. One non-zero element means the whole 4000-byte starting value is stored in .data.",
+      "Example 1: `size sizes.o sizes` prints `text 203 data 16 bss 4000` for sizes.o and `text 1449 data 616 bss 4032` for the executable. 4000 = 1000 ints of 4 bytes; 16 = table's 4 ints. The linker adds start-up code (text) and runtime data such as .dynamic and .got (data), so the executable's totals are larger.",
+      "Example 2: change zeros to 100000 elements and relink. size prints `bss 400032`, but `ls -l` shows the executable is still 16040 bytes: 400 000 extra bytes of memory at run time, zero extra bytes on disk.",
+      "Example 3: change the declaration to `static int zeros[1000] = {1};` and compile with -c. size prints `text 203 data 4016 bss 0`, and the object file grows from 1872 to 5832 bytes. One non-zero element puts the whole 4000-byte starting value in .data.",
     ],
     debug: {
       brief: 'A student wanted zeros[0] to start at 1, so they changed the declaration to `static int zeros[1000] = {1};`. The program is still correct, but sizes.o grew from 1872 to 5832 bytes and size now reports data 4016, bss 0. Explain the jump.',

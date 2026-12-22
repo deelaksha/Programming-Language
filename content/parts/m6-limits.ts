@@ -8,18 +8,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-limits.1', title: 'Integer limits',
-    summary: '<limits.h> names the range of every integer type, so you can check against the limit before an operation overflows.',
+    summary: '<limits.h> names the range of every integer type. Check against the limit before an operation can overflow.',
     prerequisites: ['m6-stdint', 'm1-float', 'm3-overflow'],
     intro: [
-      'Every integer type has a range, and the range depends on the platform. `<limits.h>` names them: `CHAR_BIT` (bits per byte, 8 on all mainstream systems), `SCHAR_MIN`/`SCHAR_MAX`, `CHAR_MIN`/`CHAR_MAX`, `SHRT_MAX`, `INT_MIN`/`INT_MAX`, `UINT_MAX`, `LONG_MAX`, `LLONG_MAX` and so on. Use these names instead of magic numbers such as 2147483647.',
-      'You need the limits mostly to **check before you compute**. Signed overflow is undefined behaviour, so testing the result afterwards (`if (a + b < a)`) is too late: the compiler may assume overflow never happens and delete the test. The correct check compares against the limit first: for b > 0, `a + b` overflows exactly when `a > INT_MAX - b`, and `INT_MAX - b` itself cannot overflow.',
+      'Every integer type has a range, and the range depends on the platform. `<limits.h>` gives each edge a name: CHAR_BIT (bits per byte, 8 on all mainstream systems), `SCHAR_MIN`/`SCHAR_MAX`, CHAR_MIN/`CHAR_MAX`, `SHRT_MAX`, **INT_MAX / INT_MIN**, `UINT_MAX`, `LONG_MAX`, `LLONG_MAX` and so on. Use these names, not magic numbers such as 2147483647.',
+      'The sizes come from the platform\'s **data model (LP64)** on Linux x86-64: int is 32 bits, long and pointers 64 bits. Other platforms differ, which is exactly why the names exist.',
+      'You need the limits mostly to **check before you compute**. Signed overflow is undefined behaviour, so testing the result afterwards (`if (a + b < a)`) is too late: the compiler may assume overflow never happens and delete the test. Compare against the limit first. For b > 0, `a + b` overflows exactly when `a > INT_MAX - b`, and `INT_MAX - b` itself cannot overflow.',
       'Check against the limit of the type that will hold the result. A short counter needs `SHRT_MAX`, not `INT_MAX`.',
     ],
     terms: [
       { term: 'CHAR_BIT', meaning: 'Number of bits in a byte (a char). At least 8; exactly 8 on POSIX systems.' },
       { term: 'INT_MAX / INT_MIN', meaning: 'Largest and smallest int: 2147483647 and -2147483648 where int is 32 bits.' },
       { term: 'CHAR_MIN', meaning: '0 if plain char is unsigned, SCHAR_MIN (-128) if it is signed. Signed on x86-64 Linux, unsigned on ARM64 Linux.' },
-      { term: 'Data model (LP64)', meaning: 'Which sizes a platform gives int, long and pointers. LP64 (Linux on x86-64): int 32 bits, long and pointers 64 bits.' },
+      { term: 'Data model (LP64)', meaning: 'The sizes a platform gives int, long and pointers. LP64 (Linux on x86-64): int 32 bits, long and pointers 64 bits.' },
     ],
     lab: { id: 'overflow', caption: 'Pick an integer type and press +1 / -1 near its limits. The limits you hit are exactly INT_MAX, UINT_MAX and friends from limits.h. Unsigned types wrap (defined); for signed types the lab shows what the hardware does, but in C signed overflow is undefined behaviour.' },
     program: { code: `#include <stdio.h>
@@ -41,15 +42,15 @@ int main(void) {
 }
 `, note: 'The values are those of x86-64 Linux (LP64): plain char is signed, so CHAR_MIN is -128. Watch the if: a + b is never computed, because the check compares a with INT_MAX - b, which is safe to compute. Change b to 5 and the addition is allowed and gives exactly INT_MAX.' },
     internals: [
-      'The integer limits come from the data model. Linux on x86-64 and ARM64 uses LP64: int 32 bits, long and pointers 64 bits. 64-bit Windows uses LLP64, where long stays 32 bits. The standard promises only minimums: INT_MAX at least 32767, LONG_MAX at least 2147483647.',
-      'Checks without undefined behaviour: for addition, `(b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b)`; for multiplication of positive values, `a > INT_MAX / b`. gcc also provides `__builtin_add_overflow(a, b, &r)`, which returns true on overflow and compiles to an add plus a test of the CPU\'s overflow flag.',
-      'Details (optional): C23 standardizes these as ckd_add, ckd_sub and ckd_mul in <stdckdint.h>, and requires two\'s complement, so INT_MIN is always -INT_MAX - 1.',
+      '**Platform.** The integer limits come from the data model. Linux on x86-64 and ARM64 uses LP64: int 32 bits, long and pointers 64 bits. 64-bit Windows uses LLP64, where long stays 32 bits. The standard promises only minimums: INT_MAX at least 32767, LONG_MAX at least 2147483647.',
+      '**Check.** Tests without undefined behaviour: for addition, `(b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b)`; for multiplication of positive values, `a > INT_MAX / b`. gcc also provides `__builtin_add_overflow(a, b, &r)`, which returns true on overflow and compiles to an add plus a test of the CPU\'s overflow flag.',
+      '**Standard.** Details (optional): C23 standardizes these as ckd_add, ckd_sub and ckd_mul in <stdckdint.h>, and requires two\'s complement, so INT_MIN is always -INT_MAX - 1.',
     ],
     experiments: [
-      'Example 1: with `int a = 2147483000, b = 1000;`, the test `a > INT_MAX - b` compares 2147483000 with 2147482647: true, so the addition is refused before it can overflow.',
-      'Example 2: `printf("%u\\n", UINT_MAX);` prints 4294967295, and `UINT_MAX + 1u` is 0: unsigned arithmetic wraps, so no check is needed to avoid undefined behaviour, only to avoid a wrong answer.',
-      'Example 3: `printf("%d\\n", SHRT_MAX);` prints 32767. A short counter must be checked against SHRT_MAX: comparing it with INT_MAX is always true.',
-      'In the lab, choose signed 8-bit and press +1 at 127. Then choose unsigned 8-bit and press +1 at 255. Which one does C define?',
+      'Example 1: with `int a = 2147483000, b = 1000;`, the test `a > INT_MAX - b` compares 2147483000 with 2147482647. It is true, so the addition is refused before it can overflow.',
+      'Example 2: `printf("%u\\n", UINT_MAX);` prints 4294967295, and `UINT_MAX + 1u` is 0. Unsigned arithmetic wraps, so a check is needed only to avoid a wrong answer, not undefined behaviour.',
+      'Example 3: `printf("%d\\n", SHRT_MAX);` prints 32767. Check a short counter against SHRT_MAX: comparing it with INT_MAX is always true.',
+      'In the lab, choose signed 8-bit and press +1 at 127. Then choose unsigned 8-bit and press +1 at 255. Which of the two does C define?',
     ],
     debug: {
       brief: 'A port counter stored in a short has a guard before every increment, yet it goes from 32767 to -32768. gcc -Wextra prints a warning about the guard.',
@@ -78,17 +79,18 @@ int main(void) {
 
   L({
     id: 'm6-limits.2', title: 'Float limits',
-    summary: '<float.h> describes the precision and range of float and double: digits, epsilon, largest and smallest normal values.',
+    summary: '<float.h> describes the precision and range of float and double: digits, epsilon, and the largest and smallest normal values.',
     prerequisites: ['m6-limits.1'],
     intro: [
-      '`<float.h>` describes the floating-point types. On x86-64 Linux, float and double are IEEE 754 binary32 and binary64. `FLT_MANT_DIG`/`DBL_MANT_DIG` give the **significand** precision in bits (24 and 53). `FLT_DIG`/`DBL_DIG` give the decimal digits guaranteed to survive a round trip (6 and 15). `FLT_MAX`/`DBL_MAX` are the largest finite values, and `FLT_MIN`/`DBL_MIN` the smallest **normal** positive values.',
-      '`FLT_EPSILON`/`DBL_EPSILON` is the gap between 1.0 and the next representable value: about 1.19e-07 for float and 2.22e-16 for double. It tells you how coarse the number line is near 1.0.',
-      'The gap grows with the magnitude. At 2^24 = 16777216 the gap between floats is 2, so adding 1.0f to that float changes nothing. And many decimal fractions are not representable at all, which is why `0.1 + 0.2 == 0.3` is false.',
+      '`<float.h>` describes the floating-point types. On x86-64 Linux, float and double are IEEE 754 binary32 and binary64. `FLT_MANT_DIG`/`DBL_MANT_DIG` give the **significand (mantissa) precision** in bits: 24 and 53. `FLT_DIG`/`DBL_DIG` give the decimal digits guaranteed to survive a round trip: 6 and 15.',
+      '`FLT_MAX`/`DBL_MAX` are the largest finite values. `FLT_MIN`/`DBL_MIN` are the smallest positive values of full precision: **normal / subnormal** is that line. Below it, subnormals reach toward 0 with fewer bits.',
+      '**Epsilon** (`FLT_EPSILON`/`DBL_EPSILON`) is the gap between 1.0 and the next representable value: about 1.19e-07 for float and 2.22e-16 for double. It is the ULP, the unit in the last place, at 1.0. Think of a ruler whose marks get further apart as the numbers grow.',
+      '**The gap grows with the magnitude.** At 2^24 = 16777216 floats are 2 apart, so adding 1.0f there changes nothing. And many decimal fractions are not representable at all, which is why `0.1 + 0.2 == 0.3` is false.',
     ],
     terms: [
       { term: 'Significand (mantissa) precision', meaning: 'How many binary digits a floating-point value carries: 24 for float, 53 for double (including the implicit leading 1).' },
       { term: 'Epsilon', meaning: 'The difference between 1.0 and the next larger representable value of the type.' },
-      { term: 'Normal / subnormal', meaning: 'Normal values have full precision; subnormals fill the gap between 0 and the smallest normal value with reduced precision.' },
+      { term: 'Normal / subnormal', meaning: 'Normal values have full precision. Subnormals fill the gap between 0 and the smallest normal value, with reduced precision.' },
       { term: 'ULP', meaning: 'Unit in the last place: the gap between a floating-point value and its neighbour. Epsilon is the ULP of 1.0.' },
     ],
     lab: { id: 'float', caption: 'Press 1 and read the fraction field: all zeros. Click the last fraction bit: the value becomes 1.00000011920928955, which is 1 + FLT_EPSILON, the next float after 1. Then press 16777217 and see that the float stored is 16777216: near 2^24, floats are 2 apart.' },
@@ -113,15 +115,15 @@ int main(void) {
 }
 `, note: 'The float.h values are those of IEEE 754 binary32/binary64. Adding DBL_EPSILON to 1.0 reaches the next double, but a quarter of it rounds back to 1.0. %.17g prints enough digits to show the exact double that 0.1 + 0.2 produced, 0.30000000000000004. At 2^24 a float cannot hold the next integer, so adding 1 changes nothing.' },
     internals: [
-      'Epsilon is the gap at 1.0 only. Near 1000 the gap between doubles is about 1.1e-13; near 1e-6 it is about 2e-22. So `fabs(a - b) <= DBL_EPSILON` is too strict for large values and too loose for tiny ones. Compare with a relative tolerance, `fabs(a - b) <= rel * fmax(fabs(a), fabs(b))`, with rel chosen for your problem.',
-      '0.1, 0.2 and 0.3 have no exact binary representation. The doubles nearest to 0.1 and 0.2 add up (after rounding) to 0.30000000000000004440892098500626…, one ULP above the double nearest to 0.3. %.17g always shows enough digits to tell two doubles apart.',
-      'Details (optional): FLT_EVAL_METHOD says whether intermediate results are computed in a wider type. It is 0 on x86-64 (SSE arithmetic in the declared type). DBL_DECIMAL_DIG (C11) is 17: the digits needed to print any double so that it reads back exactly.',
+      '**Scale.** Epsilon is the gap at 1.0 only. Near 1000 the gap between doubles is about 1.1e-13; near 1e-6 it is about 2e-22. So `fabs(a - b) <= DBL_EPSILON` is too strict for large values and too loose for tiny ones. Compare with a relative tolerance, `fabs(a - b) <= rel * fmax(fabs(a), fabs(b))`, with rel chosen for your problem.',
+      '**Round.** 0.1, 0.2 and 0.3 have no exact binary representation. The doubles nearest to 0.1 and 0.2 add up (after rounding) to 0.30000000000000004440892098500626…, one ULP above the double nearest to 0.3. %.17g always shows enough digits to tell two doubles apart.',
+      '**Evaluate.** Details (optional): FLT_EVAL_METHOD says whether intermediate results are computed in a wider type. It is 0 on x86-64 (SSE arithmetic in the declared type). DBL_DECIMAL_DIG (C11) is 17: the digits needed to print any double so that it reads back exactly.',
     ],
     experiments: [
-      'Example 1: `double x = 0.1 + 0.2; printf("%d\\n", x == 0.3);` prints 0, while `printf("%g\\n", x);` prints 0.3: %g shows only 6 significant digits and hides the difference.',
-      'Example 2: `float f = 16777217.0f;` stores 16777216. 16777217 lies exactly halfway between the floats 16777216 and 16777218, and rounding to even picks 16777216.',
+      'Example 1: `double x = 0.1 + 0.2; printf("%d\\n", x == 0.3);` prints 0, yet `printf("%g\\n", x);` prints 0.3. %g shows only 6 significant digits and hides the difference.',
+      'Example 2: `float f = 16777217.0f;` stores 16777216. 16777217 lies exactly halfway between the floats 16777216 and 16777218, and round-to-even picks 16777216.',
       'Example 3: `printf("%g\\n", DBL_MIN / 2);` prints 1.11254e-308: a subnormal, smaller than DBL_MIN but not zero.',
-      'Print FLT_MAX with %g (3.40282e+38) and compare it with DBL_MAX: the extra exponent bits of double give the much wider range.',
+      'Print FLT_MAX with %g (3.40282e+38) and compare it with DBL_MAX. The extra exponent bits of double give a far wider range.',
     ],
     debug: {
       brief: 'A packet counter stored in a float starts at 16777200 and 100 packets arrive, but it reports 16777216 instead of 16777300. No warning, no crash. Where did 84 packets go?',

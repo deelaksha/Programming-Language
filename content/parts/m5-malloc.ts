@@ -8,18 +8,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-malloc.1', title: 'Allocate with malloc',
-    summary: 'malloc(n) reserves n bytes on the heap at run time and returns their address, or NULL if it cannot.',
+    summary: 'malloc(n) reserves n bytes on the heap at run time and returns their address. When it cannot, it returns NULL.',
     prerequisites: ['m5-lifetime', 'm5-voidnull'],
     intro: [
-      'Use the **heap** when the size is only known at run time, or when an object must outlive the function that creates it. `malloc(n)` (declared in stdlib.h) reserves a block of n bytes and returns a `void *` to its first byte. C converts that `void *` to your pointer type without a cast.',
-      'malloc counts **bytes**, not elements. For n ints write `malloc(n * sizeof *v)`: `sizeof *v` is the size of one element, and it stays right if v\'s type changes later.',
-      'malloc can fail, and then returns NULL. Always check before using the pointer. The bytes it gives you are **uninitialized**: their values are indeterminate, so write every element before you read it. The program\'s last line, free(v), gives the block back; the next part is about it.',
+      'The **heap** is memory you ask for while the program runs. Use it when the size is only known at run time, or when an object must outlive the function that creates it. `malloc(n)`, declared in stdlib.h, reserves a block of n bytes and returns a `void *` to its first byte. C converts that `void *` to your pointer type without a cast.',
+      '**malloc counts bytes, not elements.** For n ints write `malloc(n * sizeof *v)`. `sizeof *v` is the size of one element, and it stays right if v\'s type changes later.',
+      'Behind malloc sits the **allocator**: the library code that hands out blocks and takes them back. It can fail, and then malloc returns NULL. Check the pointer before you use it.',
+      'The bytes you get are **uninitialized memory**: their values are indeterminate. Write every element before you read it. The program\'s last line, free(v), gives the block back; the next part covers it.',
     ],
     terms: [
-      { term: 'Heap', meaning: 'Memory managed by the allocator for objects with allocated storage duration.' },
+      { term: 'Heap', meaning: 'Memory the allocator manages for objects with allocated storage duration.' },
       { term: 'malloc', meaning: 'Reserve n bytes, uninitialized. Returns void * to the block, or NULL on failure.' },
       { term: 'Allocator', meaning: 'The library code behind malloc and free (glibc\'s malloc on Linux).' },
-      { term: 'Uninitialized memory', meaning: 'Bytes that nothing has written yet: their value is indeterminate and must not be read.' },
+      { term: 'Uninitialized memory', meaning: 'Bytes nothing has written yet. Their value is indeterminate; do not read them.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -40,14 +41,14 @@ int main(void) {
 }
 `, note: 'Step the malloc line: a 16-byte block appears on the heap, its cells shown as unknown. The first loop fills every element; only then does the second loop read them. v itself is an ordinary local on the stack that holds the block\'s address.' },
     internals: [
-      'malloc does not ask the kernel for every request. glibc keeps a heap it grows with the brk system call (and, for big blocks, separate mmap regions) and hands out pieces of it. The allocator-internals lesson shows how.',
-      'The block you get is at least the size you asked for and aligned for any basic type (16 bytes on x86-64 with glibc). You may only use the bytes you requested.',
-      'Details (optional): on Linux, malloc rarely returns NULL for moderate sizes, because memory is overcommitted: the kernel promises address space and assigns real frames on first touch. Limits such as ulimit -v or a container\'s memory limit make failures real, so the check stays.',
+      '**Request.** malloc does not ask the kernel for every request. glibc keeps a heap, grows it with the brk system call (big blocks get separate mmap regions), and hands out pieces of it. The allocator-internals lesson shows how.',
+      '**Hand out.** The block is at least the size you asked for and aligned for any basic type (16 bytes on x86-64 with glibc). You may use only the bytes you requested.',
+      '**First touch.** Details (optional): on Linux, malloc rarely returns NULL for moderate sizes, because memory is overcommitted. The kernel promises address space and assigns real frames on first touch. Limits such as ulimit -v or a container\'s memory limit make failures real, so the check stays.',
     ],
     experiments: [
-      'Example 1: `double *d = malloc(10 * sizeof *d);` reserves 80 bytes on x86-64: ten doubles of 8 bytes each. `malloc(10)` would reserve only 10 bytes, room for one double.',
-      'Example 2: `int *v = malloc(4 * sizeof *v);` and then reading `v[2]` before writing it reads an indeterminate value. In the simulator it is a warning; with real glibc the number may even look plausible, which is why the bug hides. Write first, then read.',
-      'Example 3: `char *s = malloc(6); if (s == NULL) return 1; strcpy(s, "hello");` uses all 6 bytes: 5 letters plus the \'\\0\'. The NULL check comes before the first use of s.',
+      'Example 1: `double *d = malloc(10 * sizeof *d);` reserves 80 bytes on x86-64: ten doubles of 8 bytes each. `malloc(10)` reserves only 10 bytes, room for one double.',
+      'Example 2: `int *v = malloc(4 * sizeof *v);` followed by a read of `v[2]` before any write reads an indeterminate value. The simulator warns. Real glibc may return a plausible-looking number, which is how the bug hides. Write first, then read.',
+      'Example 3: `char *s = malloc(6); if (s == NULL) return 1; strcpy(s, "hello");` fills all 6 bytes: 5 letters plus the \'\\0\'. The NULL check comes before the first use of s.',
     ],
     debug: {
       brief: 'A real run aborts with "malloc(): corrupted top size" before printing anything. The bug is not on the line where it crashes.',
@@ -80,12 +81,12 @@ int main(void) {
 
   L({
     id: 'm5-malloc.2', title: 'Release with free',
-    summary: 'free(p) gives a block back to the allocator: once per block, only with a pointer malloc returned.',
+    summary: 'free(p) gives a block back to the allocator. Call it once per block, and only with a pointer malloc returned.',
     prerequisites: ['m5-malloc.1'],
     intro: [
-      '`free(p)` ends the lifetime of the block p points to and returns it to the allocator, which can hand it out again. Three rules: free each block **exactly once**; pass only a pointer that malloc (or calloc or realloc) returned, not a pointer into the middle of the block or to a local; and do not use the block afterwards.',
-      'free does not change p: it still holds the old address, which now dangles. Setting it to NULL right after free (`free(a); a = NULL;`) makes the mistake visible and makes a second free harmless, because `free(NULL)` is defined to do nothing.',
-      'When a function owns several blocks and one allocation fails, free the ones already obtained before returning. Otherwise they leak.',
+      '**free** returns a borrowed block. `free(p)` ends the lifetime of the block p points to and gives it back to the allocator, which can hand it out again. Three rules: **free each block exactly once, pass only the address malloc returned, never touch the block afterwards.** malloc here also means calloc and realloc. A pointer into the middle of the block, or to a local, is not allowed.',
+      'free does not change p. It still holds the old address, which now dangles. Set it to NULL right after free: `free(a); a = NULL;`. A later use then fails visibly, and a second free becomes harmless, because free(NULL) is defined to do nothing.',
+      'When a function owns several blocks and one allocation fails, it must free the blocks it already has before it returns. That code is the **cleanup path**. Without it, those blocks leak.',
     ],
     terms: [
       { term: 'free', meaning: 'Release a block back to the allocator; pointers to it now dangle.' },
@@ -113,14 +114,14 @@ int main(void) {
 }
 `, note: 'Step the free lines and watch each block in the heap view become freed, while a and b keep their old addresses until they are set to NULL. The last free(a) passes NULL, and the simulator notes that it does nothing.' },
     internals: [
-      'free does not give memory back to the kernel each time. glibc puts the block on one of its free lists so the next malloc of a similar size can reuse it quickly; only large blocks from mmap, or free space at the top of the heap, go back to the system.',
-      'glibc keeps a small header just before each block. On x86-64 the block\'s size is stored in the 8 bytes right before p, and free(p) reads it there. That is why p must be exactly the address malloc returned: with any other address, free reads unrelated bytes as a size.',
-      'glibc checks some of this. A pointer that is not a valid block start (for example misaligned) makes it abort with "free(): invalid pointer"; it cannot catch every case.',
+      '**Read the header.** glibc keeps a small header just before each block. On x86-64 the block\'s size sits in the 8 bytes right before p, and free(p) reads it there. That is why p must be exactly the address malloc returned: with any other address, free reads unrelated bytes as a size.',
+      '**Check.** glibc checks some of this. A pointer that is not a valid block start (for example misaligned) makes it abort with "free(): invalid pointer". It cannot catch every case.',
+      '**Recycle.** free does not give memory back to the kernel each time. glibc puts the block on one of its free lists, so the next malloc of a similar size can reuse it quickly. Only large blocks from mmap, or free space at the top of the heap, go back to the system.',
     ],
     experiments: [
       'Example 1: `int *p = malloc(sizeof *p); *p = 5; free(p); p = NULL;` is the full pattern: allocate, check (omitted here), use, free once, forget the address.',
-      'Example 2: `free(NULL);` does nothing, by the C standard. That is why `free(a); a = NULL; ... free(a);` is safe: the second call receives NULL.',
-      'Example 3: `char *s = malloc(8); ... free(s + 1);` is undefined: s + 1 is not an address malloc returned. glibc aborts with "free(): invalid pointer"; gcc 13 even warns at compile time ("free called on pointer with nonzero offset").',
+      'Example 2: `free(NULL);` does nothing; the C standard says so. That makes `free(a); a = NULL; ... free(a);` safe: the second call receives NULL.',
+      'Example 3: `char *s = malloc(8); ... free(s + 1);` is undefined, because s + 1 is not an address malloc returned. glibc aborts with "free(): invalid pointer". gcc 13 even warns at compile time ("free called on pointer with nonzero offset").',
     ],
     debug: {
       brief: 'The program prints "10 20 30" and then a real run aborts with "free(): invalid pointer". The simulator stops at the same line.',
@@ -155,14 +156,14 @@ int main(void) {
     summary: 'calloc(count, size) reserves count × size bytes, all set to zero, and checks the multiplication for overflow.',
     prerequisites: ['m5-malloc.2'],
     intro: [
-      '`calloc(count, size)` reserves room for count elements of size bytes each and sets **every byte to 0**. For an array of ints that means every element starts at 0, so counters and totals can be incremented straight away.',
-      'calloc also checks that count × size does not overflow. `malloc(count * size)` does not: if the multiplication wraps around, malloc quietly returns a block that is too small. calloc returns NULL instead.',
-      'Like malloc, calloc returns NULL on failure, and its block is released with free. Use malloc when you will write every element anyway; use calloc when you need zeros.',
+      '**calloc** is malloc with a clean slate. `calloc(count, size)` reserves room for count elements of size bytes each, and the block comes back **zero-filled: every byte is 0**. In an array of ints every element starts at 0, so counters and totals can be incremented straight away.',
+      'calloc also guards against **multiplication overflow**. `malloc(count * size)` does not: if the product wraps around, malloc quietly returns a block that is too small. calloc checks count × size and returns NULL instead.',
+      'Like malloc, calloc returns NULL on failure, and its block is released with free. Use malloc when you will write every element anyway. Use calloc when you need zeros.',
     ],
     terms: [
       { term: 'calloc', meaning: 'Reserve count × size bytes, all zero, with an overflow check. Returns NULL on failure.' },
       { term: 'Zero-filled', meaning: 'Every byte set to 0: ints are 0, and on x86-64 doubles are 0.0 and pointers are NULL.' },
-      { term: 'Multiplication overflow', meaning: 'count × size too large for size_t, so it wraps to a small number.' },
+      { term: 'Multiplication overflow', meaning: 'count × size is too large for size_t, so it wraps to a small number.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -181,14 +182,15 @@ int main(void) {
 }
 `, note: 'Step the calloc line: the five new cells show 0, not unknown. counts[votes[i]]++ reads a count and adds 1, which is safe only because calloc put a 0 there first. Option 2 got no votes and still prints 0.' },
     internals: [
-      'For big requests glibc gets fresh pages from the kernel with mmap, and the kernel always hands out zeroed pages, so calloc can skip clearing them. For small blocks reused from glibc\'s free lists, calloc clears the bytes itself.',
-      'Fresh heap memory from the kernel is zero too, which is why a malloc block sometimes happens to contain zeros on a real run. That is luck, not a promise: a reused block holds whatever the previous owner left.',
-      'Details (optional): all-bits-zero means 0 for integers. For double and pointers it means 0.0 and NULL on x86-64 Linux, but the C standard does not promise that on every platform.',
+      '**Big block.** For big requests glibc gets fresh pages from the kernel with mmap. The kernel always hands out zeroed pages, so calloc can skip clearing them.',
+      '**Small block.** For small blocks reused from glibc\'s free lists, calloc clears the bytes itself.',
+      '**Why malloc sometimes shows zeros.** Fresh heap memory from the kernel is zero too, so a malloc block sometimes happens to contain zeros on a real run. That is luck, not a promise: a reused block holds whatever the previous owner left.',
+      '**What zero means.** Details (optional): all-bits-zero means 0 for integers. For double and pointers it means 0.0 and NULL on x86-64 Linux, but the C standard does not promise that on every platform.',
     ],
     experiments: [
       'Example 1: `int *z = calloc(4, sizeof *z);` then `printf("%d %d %d %d\\n", z[0], z[1], z[2], z[3]);` prints `0 0 0 0`. calloc has written every byte.',
       'Example 2: `double *t = calloc(3, sizeof *t);` gives three doubles of 0.0 on x86-64 Linux, so `t[i] += x;` can add to a running total at once.',
-      'Example 3: `calloc(SIZE_MAX, 2)` returns NULL, because SIZE_MAX × 2 does not fit in size_t. `malloc(SIZE_MAX * 2)` would instead ask for SIZE_MAX − 1 bytes (the product wraps) and also fail, but a smaller wrap could give a block that is too small without any error.',
+      'Example 3: `calloc(SIZE_MAX, 2)` returns NULL, because SIZE_MAX × 2 does not fit in size_t. `malloc(SIZE_MAX * 2)` asks for SIZE_MAX − 1 bytes instead (the product wraps) and also fails. A smaller wrap could give a block that is too small, with no error at all.',
     ],
     debug: {
       brief: 'Someone replaced calloc with malloc. On a real run the counts happened to look right; the simulator prints garbage and warns. What is wrong?',
@@ -223,12 +225,12 @@ int main(void) {
 
   L({
     id: 'm5-malloc.4', title: 'Resize with realloc',
-    summary: 'realloc changes a block\'s size and may move it, so assign its result to a temporary and replace the old pointer only on success.',
+    summary: 'realloc changes a block\'s size and may move it. Store its result in a temporary and replace the old pointer only on success.',
     prerequisites: ['m5-malloc.3'],
     intro: [
-      '`realloc(p, newsize)` changes the size of the block p points to. The old contents (up to the smaller of the two sizes) are kept. When growing, the new bytes are uninitialized: write them before reading them.',
-      'realloc may grow the block in place, or allocate a new block, copy the contents and free the old one. So the block may **move**: after a successful realloc, use only the pointer it returned. Every old pointer into the block may dangle.',
-      'If realloc fails it returns NULL and leaves the old block untouched. So never write `p = realloc(p, n);`: on failure that overwrites your only pointer with NULL, and the old block leaks. Assign to a temporary, check it, and only then replace p.',
+      '**realloc** resizes a block. `realloc(p, newsize)` keeps the old contents, up to the smaller of the two sizes. When it grows the block, the new bytes are uninitialized: write them before you read them.',
+      'realloc may grow the block in place. Or it may allocate a new block, copy the contents and free the old one. So the block may **move**: **after a successful realloc, use only the pointer it returned.** Every old pointer into the block may dangle.',
+      'If realloc fails, it returns NULL and leaves the old block untouched. So never write `p = realloc(p, n);`. On failure that overwrites your only pointer with NULL, and the old block leaks. Store the result in a **temporary pointer**, check it, and only then replace p.',
     ],
     terms: [
       { term: 'realloc', meaning: 'Resize a block, possibly moving it; returns the (possibly new) address, or NULL with the old block unchanged.' },
@@ -259,14 +261,14 @@ int main(void) {
 }
 `, note: 'Step the realloc line. The simulator always moves the block: it copies the first 12 bytes (0, 10, 20) to a new 24-byte block and frees the old one. The three new elements are unknown until the loop writes them. Real glibc may grow the block in place instead; the code is correct either way.' },
     internals: [
-      'glibc grows a block in place when the memory right after it is free (or is the top of the heap); otherwise it allocates, copies and frees. Which one happens depends on what else is allocated, so code must never assume either.',
-      'Growing one element at a time costs a copy each time the block moves. Growable arrays usually double their capacity instead, so the total copying stays proportional to the final size.',
-      'Details (optional): realloc(NULL, n) behaves like malloc(n). realloc(p, 0) is a trap: C17 leaves its result implementation-defined and C23 makes it undefined. To release a block, call free.',
+      '**In place or move.** glibc grows a block in place when the memory right after it is free, or is the top of the heap. Otherwise it allocates, copies and frees. Which one happens depends on what else is allocated, so code must never assume either.',
+      '**Copy cost.** Growing one element at a time costs a copy each time the block moves. Growable arrays usually double their capacity instead, so the total copying stays proportional to the final size.',
+      '**Edge cases.** Details (optional): realloc(NULL, n) behaves like malloc(n). realloc(p, 0) is a trap: C17 leaves its result implementation-defined and C23 makes it undefined. To release a block, call free.',
     ],
     experiments: [
-      'Example 1: `int *tmp = realloc(v, 8 * sizeof *v); if (tmp == NULL) { free(v); return 1; } v = tmp;` is the safe pattern. If realloc fails, v still points to the old, valid block and can be freed.',
-      'Example 2: `v = realloc(v, 8 * sizeof *v);` works when realloc succeeds, but on failure it stores NULL in v. The old block is still allocated and nothing points to it any more: a leak.',
-      'Example 3: shrinking `realloc(v, 2 * sizeof *v)` keeps v[0] and v[1] and gives up the rest. After it, v[2] is outside the block.',
+      'Example 1: `int *tmp = realloc(v, 8 * sizeof *v); if (tmp == NULL) { free(v); return 1; } v = tmp;` is the safe pattern. If realloc fails, v still points to the old, valid block, which can be freed.',
+      'Example 2: `v = realloc(v, 8 * sizeof *v);` works when realloc succeeds. On failure it stores NULL in v. The old block is still allocated and nothing points to it any more: a leak.',
+      'Example 3: shrinking with `realloc(v, 2 * sizeof *v)` keeps v[0] and v[1] and gives up the rest. After it, v[2] is outside the block.',
     ],
     debug: {
       brief: 'first points at v[0]. After a successful realloc the program prints first = 7, but the simulator warns, and AddressSanitizer reports heap-use-after-free. Why?',

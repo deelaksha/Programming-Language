@@ -7,15 +7,15 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-misc-headers.1', title: 'Integer macros: printing fixed-width types with inttypes.h',
-    summary: 'The PRI and SCN macros from <inttypes.h> give the right printf and scanf conversion for each fixed-width integer type on every platform.',
+    summary: 'The PRI and SCN macros from <inttypes.h> give the right printf and scanf conversion for each fixed-width integer type, on every platform.',
     prerequisites: ['m3-fixedwidth', 'm3-printf', 'm3-strings', 'm1-text'],
     intro: [
-      '`int64_t` is `long` on x86-64 Linux but `long long` on 32-bit Linux and on Windows, so no single `%ld` or `%lld` is right everywhere. `<inttypes.h>` solves this. It defines string macros holding the right length modifier and conversion for each fixed-width type: `PRId64`, `PRIu32`, `PRIx64` for printf, and `SCNd64` and friends for scanf.',
-      'You use them with **string literal concatenation**: adjacent string literals are joined at compile time, so `"rx = %" PRId64 "\\n"` becomes `"rx = %ld\\n"` on x86-64 Linux and `"rx = %lld\\n"` where int64_t is long long. The `%` stays in your text; the macro supplies the rest.',
-      'The header also includes `<stdint.h>` and adds helpers for `intmax_t`, the widest signed integer type: `strtoimax` converts text to it, and the `j` length modifier prints it (`%jd`).',
+      '`int64_t` is `long` on x86-64 Linux but `long long` on 32-bit Linux and on Windows. No single `%ld` or `%lld` is right everywhere. `<inttypes.h>` fixes this with string macros, the **PRId64, PRIx32, SCNd64…** family, each holding the right length modifier and conversion for one fixed-width type. PRI macros are for printf, SCN macros for scanf.',
+      'You glue them in with **string literal concatenation**: adjacent string literals are joined at compile time. `"rx = %" PRId64 "\\n"` becomes `"rx = %ld\\n"` on x86-64 Linux and `"rx = %lld\\n"` where int64_t is long long. **You write the %; the macro supplies the rest.**',
+      'The header also includes `<stdint.h>` and adds helpers for the widest signed integer type, **intmax_t / %jd**: `strtoimax` converts text to it, and the `j` length modifier prints it.',
     ],
     terms: [
-      { term: 'PRId64, PRIx32, SCNd64…', meaning: 'Macros from <inttypes.h> that expand to the printf/scanf conversion text for a fixed-width type, e.g. PRId64 is "ld" on x86-64 Linux.' },
+      { term: 'PRId64, PRIx32, SCNd64…', meaning: 'Macros from <inttypes.h> that expand to the printf/scanf conversion text for a fixed-width type. PRId64 is "ld" on x86-64 Linux.' },
       { term: 'String literal concatenation', meaning: 'Adjacent string literals are joined at compile time: "%" "ld" becomes "%ld".' },
       { term: 'intmax_t / %jd', meaning: 'The widest signed integer type, printed with the j length modifier.' },
     ],
@@ -37,12 +37,12 @@ int main(void) {
 }
 `, note: 'The first line prints the macros themselves: on x86-64 Linux PRId64 is "ld" and PRIx32 is "x". Every other printf glues a "%" (and a width, as in %08) to a macro, so the compiler sees one ordinary format string. SCNd64 does the same job for sscanf, which stores 123456789012 into the int64_t.' },
     internals: [
-      'The PRI macros are plain string literals chosen by the C library to match its own type definitions. On x86-64 glibc `int64_t` is `long`, so PRId64 is "ld"; on 32-bit x86 it is `long long` and the macro is "lld". For the 8-, 16- and 32-bit types the printf macros need no length modifier at all (PRId32 is "d"), because those arguments are promoted to int or unsigned int; the scanf macros do need one (SCNd16 is "hd"), because scanf stores through a pointer.',
-      'A conversion that does not match the argument\'s type is undefined behaviour even where the sizes happen to match, and -Wall (-Wformat) reports a length-modifier mismatch such as %lld for int64_t, as the debug exercise shows. Details (optional): gcc does not warn about a signedness mismatch such as PRId64 for a uint64_t unless you add -Wformat-signedness.',
+      '**Expand.** The PRI macros are plain string literals chosen by the C library to match its own type definitions. On x86-64 glibc `int64_t` is `long`, so PRId64 is "ld"; on 32-bit x86 it is `long long` and the macro is "lld". For the 8-, 16- and 32-bit types the printf macros need no length modifier (PRId32 is "d"), because those arguments are promoted to int or unsigned int. The scanf macros do need one (SCNd16 is "hd"), because scanf stores through a pointer.',
+      '**Check.** A conversion that does not match the argument\'s type is undefined behaviour even where the sizes happen to match. -Wall (-Wformat) reports a length-modifier mismatch such as %lld for int64_t, as the debug exercise shows. Details (optional): gcc does not warn about a signedness mismatch such as PRId64 for a uint64_t unless you add -Wformat-signedness.',
     ],
     experiments: [
-      'Example 1: `printf("%" PRId64 "\\n", (int64_t)-5);` The three literals "%", "ld" and "\\n" are joined at compile time into "%ld\\n", and it prints -5.',
-      'Example 2: the program\'s `uint64_t total = 18446744073709551615u;` printed with `"%" PRIu64` shows 18446744073709551615. Printed with `"%" PRId64` it shows -1: the same 64 bits read as signed. gcc -Wall -Wformat=2 does not warn here; -Wformat-signedness does.',
+      'Example 1: `printf("%" PRId64 "\\n", (int64_t)-5);` The three literals "%", "ld" and "\\n" are joined at compile time into "%ld\\n". It prints -5.',
+      'Example 2: the program\'s `uint64_t total = 18446744073709551615u;` printed with `"%" PRIu64` shows 18446744073709551615. With `"%" PRId64` it shows -1: the same 64 bits read as signed. gcc -Wall -Wformat=2 does not warn here; -Wformat-signedness does.',
       'Example 3: `intmax_t im = strtoimax("-42", NULL, 10); printf("%jd %jd\\n", im, INTMAX_MAX);` prints `-42 9223372036854775807` on x86-64 Linux, where intmax_t is 64 bits. (Real gcc: the simulator does not know intmax_t.)',
     ],
     debug: {
@@ -72,12 +72,12 @@ int main(void) {
 
   L({
     id: 'm6-misc-headers.2', title: 'Wide characters: wchar_t and L"…"',
-    summary: 'A wchar_t holds one whole character code, so a wide string has one element per character, while UTF-8 char text may use several bytes per character.',
+    summary: 'A wchar_t holds one whole character code, so a wide string has one element per character. UTF-8 char text may use several bytes per character.',
     prerequisites: ['m6-misc-headers.1'],
     intro: [
-      'Ordinary `char` text on Linux is usually **UTF-8**, a **multibyte** encoding: one character may take several bytes. In "café", c, a and f take one byte each, but é takes two, C3 A9. So `strlen` counts **bytes**, 5, not characters.',
-      '`<wchar.h>` handles text as **wide characters**. A `wchar_t` holds one whole character code: 4 bytes on Linux (the Unicode code point, UTF-32), 2 bytes (UTF-16) on Windows. A **wide string literal** is written with an L prefix, `L"caf\\u00e9"`, and is an array of wchar_t with one element per character, ending with L\'\\0\'. `wcslen` counts its characters: 4.',
-      'The escape `\\u00e9` is a **universal character name**: it names the character U+00E9 (é) by its Unicode number, so the source file can stay plain ASCII. In a "…" literal gcc stores it as UTF-8 bytes; in an L"…" literal as one wchar_t with the value 0xE9.',
+      'Ordinary `char` text on Linux is usually **UTF-8**, so it is a **multibyte string**: one character may take several bytes. In "caf\\u00e9", c, a and f take one byte each, but é takes two, C3 A9. So `strlen` counts **bytes**, 5, not characters.',
+      '`<wchar.h>` handles text as **wide characters**. A wchar_t holds one whole character code: 4 bytes on Linux (UTF-32), 2 bytes (UTF-16) on Windows. **One wchar_t, one character.** A **wide string, L"…"**, is an array of wchar_t with one element per character, ending with L\'\\0\'. `wcslen(L"caf\\u00e9")` counts characters: 4.',
+      'Each character has a **code point**, its Unicode number: U+00E9 for é. The escape `\\u00e9` is a **universal character name**: it names that code point, so the source file can stay plain ASCII. In a "…" literal gcc stores it as UTF-8 bytes; in an L"…" literal, as one wchar_t with the value 0xE9.',
     ],
     terms: [
       { term: 'Multibyte string', meaning: 'char text where one character may occupy several bytes (UTF-8).' },
@@ -104,13 +104,13 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator does not model wide characters). The same word is stored twice: as UTF-8 bytes in a char string (5 bytes: 63 61 66 C3 A9) and as a wide string (4 wchar_t). sizeof the wide literal is 20 bytes: 5 elements, counting the terminating L\'\\0\', times 4 bytes each. wide[3] holds the code point of é, U+00E9.' },
     internals: [
-      'On x86-64 Linux, wchar_t is a 32-bit int, and glibc stores Unicode code points in it (it defines `__STDC_ISO_10646__` to say so). gcc encodes "…" literals in UTF-8 and L"…" literals in UTF-32 by default; the -fexec-charset and -fwide-exec-charset options change that.',
-      'Wide and byte output must not be mixed on one stream: a FILE gets an **orientation** with its first I/O operation, and after printf has made stdout byte-oriented, calling wprintf on it fails (with gcc 13.3 and glibc 2.39, wprintf printed nothing and returned -1). Most Linux programs therefore keep UTF-8 in char strings and convert to wide characters only where they must count or classify characters.',
+      '**Encode.** On x86-64 Linux, wchar_t is a 32-bit int, and glibc stores Unicode code points in it (it defines `__STDC_ISO_10646__` to say so). gcc encodes "…" literals in UTF-8 and L"…" literals in UTF-32 by default; the -fexec-charset and -fwide-exec-charset options change that.',
+      '**Output.** Wide and byte output must not be mixed on one stream. A FILE gets an **orientation** with its first I/O operation, and once printf has made stdout byte-oriented, wprintf on it fails (with gcc 13.3 and glibc 2.39, wprintf printed nothing and returned -1). Most Linux programs therefore keep UTF-8 in char strings and convert to wide characters only where they must count or classify characters.',
     ],
     experiments: [
-      'Example 1: `sizeof L"caf\\u00e9"` is 20: four characters plus the terminating L\'\\0\' make 5 wchar_t elements of 4 bytes each.',
-      'Example 2: `strlen("caf\\u00e9")` is 5: c, a, f are one byte each, and é is the two bytes C3 A9 in UTF-8. strlen counts bytes up to the terminating 0.',
-      'Example 3: `const wchar_t *w = L"caf\\u00e9";` then `(unsigned)w[3]` is 0xE9 = 233: the code point of é, held in a single element.',
+      'Example 1: `sizeof L"caf\\u00e9"` is 20. Four characters plus the terminating L\'\\0\' make 5 wchar_t elements of 4 bytes each.',
+      'Example 2: `strlen("caf\\u00e9")` is 5. c, a, f are one byte each, and é is the two bytes C3 A9 in UTF-8. strlen counts bytes up to the terminating 0.',
+      'Example 3: `const wchar_t *w = L"caf\\u00e9";` then `(unsigned)w[3]` is 0xE9 = 233: the code point of é, held in one element.',
       'Add `printf("%zu\\n", wcslen(L"\\u20ac5"));` (U+20AC is the euro sign, three bytes in UTF-8). It prints 2: two wide characters.',
     ],
     debug: {
@@ -139,18 +139,18 @@ int main(void) {
 
   L({
     id: 'm6-misc-headers.3', title: 'Locale: setlocale and multibyte conversion',
-    summary: 'A program starts in the "C" locale; setlocale selects another, which changes how bytes are decoded into characters and how numbers are written.',
+    summary: 'A program starts in the "C" locale. setlocale selects another, which changes how bytes decode into characters and how numbers are written.',
     prerequisites: ['m6-misc-headers.2'],
     intro: [
-      'A **locale** is a set of rules that depend on language and region: which bytes form a character (the multibyte encoding), which characters are letters, the decimal point, currency, date names and sort order. `<locale.h>` provides `setlocale(category, name)` to choose one.',
-      'Every program starts in the **"C" locale**. `setlocale(LC_ALL, NULL)` only asks for the current name. `setlocale(LC_ALL, "")` adopts the user\'s environment (the LANG and LC_* variables), and `setlocale(LC_ALL, "C.UTF-8")` asks for a specific locale; it returns NULL, and changes nothing, if that locale is not installed.',
-      '`mbstowcs(dst, src, n)` (in `<stdlib.h>`) decodes a multibyte string into wide characters using the current locale\'s encoding and returns how many it produced, or `(size_t)-1` on an invalid byte sequence. glibc\'s "C" locale treats bytes from 0x80 upwards as invalid, so decoding UTF-8 text only works after switching to a UTF-8 locale.',
+      'A **locale** is a rulebook for a language and region: which bytes form a character (the multibyte encoding), which characters are letters, the decimal point, currency, date names and sort order. Each **locale category** covers one part: LC_CTYPE for characters, LC_NUMERIC for the decimal point, and so on; LC_ALL means all. `<locale.h>` provides `setlocale(category, name)` to choose.',
+      '**Every program starts in the "C" locale.** `setlocale(LC_ALL, NULL)` only asks for the current name. `setlocale(LC_ALL, "")` adopts the user\'s environment (the LANG and LC_* variables). `setlocale(LC_ALL, "C.UTF-8")` asks for a specific locale; if it is not installed, it returns NULL and changes nothing.',
+      'mbstowcs(dst, src, n), from `<stdlib.h>`, decodes a multibyte string into wide characters with the current locale\'s encoding. It returns how many it produced, or `(size_t)-1` on an invalid byte sequence. glibc\'s "C" locale treats bytes from 0x80 upwards as invalid, so UTF-8 text decodes only after switching to a UTF-8 locale.',
     ],
     terms: [
       { term: 'Locale', meaning: 'The language- and region-dependent rules a program uses for characters, numbers, money, dates and sorting.' },
       { term: '"C" locale', meaning: 'The minimal locale every program starts in: ASCII characters, "." as decimal point.' },
       { term: 'Locale category', meaning: 'Part of the locale: LC_CTYPE (characters), LC_NUMERIC (decimal point), LC_TIME, LC_COLLATE, LC_MONETARY; LC_ALL means all.' },
-      { term: 'mbstowcs', meaning: 'Converts a multibyte string to a wide string using the current locale; returns the count, or (size_t)-1 on an invalid sequence.' },
+      { term: 'mbstowcs', meaning: 'Converts a multibyte string to a wide string using the current locale. Returns the count, or (size_t)-1 on an invalid sequence.' },
     ],
     program: { realOnly: true, code: `#include <stdio.h>
 #include <stdlib.h>
@@ -172,14 +172,14 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator has no locales). In the "C" locale mbstowcs rejects the bytes C3 A9. After setlocale(LC_ALL, "C.UTF-8") succeeds (glibc has C.UTF-8 built in since 2.35), the same call decodes 4 characters and wide[3] is U+00E9. C.UTF-8 keeps "." as the decimal point.' },
     internals: [
-      '`setlocale` changes global state for the whole process. A changed LC_NUMERIC affects printf, scanf and strtod: in a German locale such as de_DE.UTF-8, `printf("%.1f", 1.5)` prints "1,5", which breaks configuration files and network protocols that expect ".". Libraries therefore must not call setlocale themselves, and programs that need locale-independent numbers keep LC_NUMERIC at "C" (for example by calling `setlocale(LC_CTYPE, "")` instead of LC_ALL).',
-      'Which named locales exist depends on the system: `locale -a` lists them, and a minimal container may have only C, POSIX and C.UTF-8. On glibc 2.39, mbstowcs in the "C" locale fails on the byte C3 and sets errno to EILSEQ, one of the three error codes ISO C defines.',
+      '**Global state.** `setlocale` changes the whole process. A changed LC_NUMERIC affects printf, scanf and strtod: in a German locale such as de_DE.UTF-8, `printf("%.1f", 1.5)` prints "1,5", which breaks configuration files and network protocols that expect ".". So libraries must not call setlocale themselves, and programs that need locale-independent numbers keep LC_NUMERIC at "C" (for example with `setlocale(LC_CTYPE, "")` instead of LC_ALL).',
+      '**System.** Which named locales exist depends on the system: `locale -a` lists them, and a minimal container may have only C, POSIX and C.UTF-8. On glibc 2.39, mbstowcs in the "C" locale fails on the byte C3 and sets errno to EILSEQ, one of the three error codes ISO C defines.',
     ],
     experiments: [
       'Example 1: `printf("%s\\n", setlocale(LC_ALL, NULL));` as the first line of main prints C. NULL as the name means "just tell me"; every program starts in "C".',
       'Example 2: in the "C" locale, `mbstowcs(wide, "caf\\xC3\\xA9", 16)` returns (size_t)-1 and errno is EILSEQ. After `setlocale(LC_ALL, "C.UTF-8")` the same call returns 4.',
       'Example 3: `localeconv()->decimal_point` is "." in "C" and in C.UTF-8. In a locale such as de_DE.UTF-8, where installed, it is "," and `printf("%.1f", 1.5)` prints 1,5.',
-      'Change the setlocale argument to a locale that is not installed, such as "xx_XX.UTF-8". setlocale returns NULL, the program stays in "C", and the second mbstowcs fails as well, so its line is not printed.',
+      'Change the setlocale argument to a locale that is not installed, such as "xx_XX.UTF-8". setlocale returns NULL, the program stays in "C", and the second mbstowcs fails too, so its line is not printed.',
     ],
     debug: {
       brief: 'A tool calls `setlocale(LC_ALL, "")` at start-up so that it can handle UTF-8 file names. It also saves its settings with `fprintf(f, "ratio=%.2f\\n", ratio);` and reads them back with strtod. On a German user\'s machine the saved file says ratio=0,75, and other programs that read it reject the line.',
@@ -198,15 +198,15 @@ int main(void) {
 
   L({
     id: 'm6-misc-headers.4', title: 'Nonlocal jumps: setjmp and longjmp',
-    summary: 'setjmp saves a point in the program and returns 0; longjmp jumps back to it from deep inside nested calls, making setjmp return again with a nonzero value.',
+    summary: 'setjmp saves a point in the program and returns 0. longjmp jumps back there from deep inside nested calls, and setjmp returns again with a nonzero value.',
     prerequisites: ['m6-misc-headers.3'],
     intro: [
-      '`<setjmp.h>` provides a **non-local jump**: a transfer of control across function calls. `setjmp(env)` saves the current execution context in a `jmp_buf` and returns 0. Later, possibly deep inside nested calls, `longjmp(env, val)` restores that context, so setjmp appears to **return a second time**, now with val (never 0).',
-      'The functions between the setjmp and the longjmp never return normally: they are simply abandoned. That makes the pair C\'s closest thing to throwing an exception, used for error recovery in parsers, interpreters (Lua) and libraries such as libpng.',
-      'Typical shape: `if (setjmp(env) == 0) { /* normal work, which may call longjmp */ } else { /* we got here via longjmp */ }`. The first time through the if branch runs; after a longjmp, the else branch does.',
+      '`<setjmp.h>` provides a **non-local jump**: a transfer of control across function calls. Think of a bookmark. `setjmp(env)` saves the current execution context in a jmp_buf and returns 0. Later, possibly deep in nested calls, `longjmp(env, val)` restores that context.',
+      '**setjmp / longjmp: setjmp returns twice.** First with 0, then again after the longjmp, now with val (never 0). The functions in between never return normally; they are abandoned. That makes the pair C\'s closest thing to throwing an exception, used for error recovery in parsers, interpreters (Lua) and libraries such as libpng.',
+      'Typical shape: `if (setjmp(env) == 0) { /* normal work, which may call longjmp */ } else { /* we got here via longjmp */ }`. The first time through, the if branch runs; after a longjmp, the else branch does.',
     ],
     terms: [
-      { term: 'Non-local jump', meaning: 'A transfer of control across function calls, skipping the normal returns of all the functions in between.' },
+      { term: 'Non-local jump', meaning: 'A transfer of control across function calls, skipping the normal returns of every function in between.' },
       { term: 'jmp_buf', meaning: 'An array type holding a saved execution context (200 bytes on x86-64 glibc).' },
       { term: 'setjmp / longjmp', meaning: 'Save the context / jump back to it, making setjmp return again with a nonzero value.' },
     ],
@@ -237,13 +237,14 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator does not support setjmp). "2024" parses normally, so setjmp returns only once, with 0. For "12x4", parse_digit sees x and calls longjmp: parse_digit and parse_number never return, and control lands back on the setjmp line in main, which now returns 1. The failing character travels in the global bad_char.' },
     internals: [
-      'On x86-64, setjmp stores the callee-saved registers (rbx, rbp, r12–r15), the stack pointer and the return address into the jmp_buf; glibc also scrambles the saved stack and instruction pointers ("pointer mangling") to make a corrupted jmp_buf harder to exploit. longjmp reloads them and returns into setjmp\'s caller. Nothing between is unwound: functions skipped by the jump never return, their cleanup code never runs, and memory they allocated leaks unless you track it.',
-      'C17 7.13 allows setjmp only in a few contexts: the whole controlling expression of an if/switch/loop, one operand of a comparison with an integer constant in such an expression, the operand of `!`, or a whole expression statement. `int r = setjmp(env);` is therefore not allowed (gcc accepts it without a warning, but the standard gives it no meaning), which is why the program tests `if (setjmp(on_error) == 0)` and passes the bad character in a global.',
-      'Two more rules: longjmp to a function that has already returned is undefined, and a non-volatile local variable of the function containing setjmp that is changed between setjmp and longjmp has an indeterminate value afterwards (it may have been kept in a register); declare such variables volatile.',
+      '**Save.** On x86-64, setjmp stores the callee-saved registers (rbx, rbp, r12–r15), the stack pointer and the return address into the jmp_buf. glibc also scrambles the saved stack and instruction pointers ("pointer mangling") to make a corrupted jmp_buf harder to exploit.',
+      '**Jump.** longjmp reloads them and returns into setjmp\'s caller. Nothing between is unwound: skipped functions never return, their cleanup code never runs, and memory they allocated leaks unless you track it.',
+      '**Where setjmp may appear.** C17 7.13 allows setjmp only in a few contexts: the whole controlling expression of an if/switch/loop, one operand of a comparison with an integer constant in such an expression, the operand of `!`, or a whole expression statement. `int r = setjmp(env);` is therefore not allowed (gcc accepts it without a warning, but the standard gives it no meaning). That is why the program tests `if (setjmp(on_error) == 0)` and passes the bad character in a global.',
+      '**Afterwards.** Two more rules: longjmp to a function that has already returned is undefined, and a non-volatile local variable of the function containing setjmp that is changed between setjmp and longjmp has an indeterminate value afterwards (it may have been kept in a register). Declare such variables volatile.',
     ],
     experiments: [
       'Example 1: with the input "2024", setjmp returns 0, parse_number returns 2024, and the program prints parse("2024") = 2024. setjmp returned only once.',
-      'Example 2: with "12x4", parse_digit(\'x\') calls longjmp(on_error, 1). setjmp in main returns a second time, with 1, so the else branch prints parse("12x4") failed at \'x\'. parse_number\'s loop never finishes and nothing is returned from it.',
+      'Example 2: with "12x4", parse_digit(\'x\') calls longjmp(on_error, 1). setjmp in main returns a second time, with 1, so the else branch prints parse("12x4") failed at \'x\'. parse_number\'s loop never finishes and returns nothing.',
       'Example 3: `longjmp(env, 0)` cannot make setjmp return 0, because 0 means "first time". setjmp returns 1 instead.',
       'Make parse_digit print each digit before returning it. With "12x4" the output shows 1 and 2, then the jump: no line for 4.',
     ],

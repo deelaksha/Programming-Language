@@ -11,21 +11,21 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm14-pci.1', title: 'PCI: buses, devices and functions',
-    summary: 'A PCI device function is found at an address made of a domain, a bus, a device and a function number.',
+    summary: 'Every PCI function has an address made of four numbers: domain, bus, device and function. Linux writes it as 0000:01:00.0.',
     prerequisites: ['m14-probe', 'm1-endian'],
     intro: [
-      '**PCI** (Peripheral Component Interconnect) is the standard way network cards, storage controllers, USB controllers and graphics chips are connected to the CPU. Software sees PCI as a tree of **buses**. Each bus has up to 32 **device** slots, and each device has up to 8 **functions**. A function is what Linux treats as one device: it gets its own driver.',
-      'A function is named by its address, written **domain:bus:device.function** (the **BDF**, with a domain in front). `0000:01:00.0` is domain 0, bus 1, device 0, function 0. Bus, device and function are written in hex: bus 0x00–0xff, device 0x00–0x1f, function 0–7.',
-      'One chip can provide several functions at the same device number. On the course VM, `lspci -s 00:1f` lists three: `00:1f.0 ISA bridge`, `00:1f.2 SATA controller` and `00:1f.3 SMBus`, all parts of one Intel ICH9 chip. Each one is a separate PCI function with its own driver. The list differs on every machine.',
-      'At boot the kernel **enumerates** the buses: it tries each address, and an address where nothing answers reads back as all ones (0xFFFF), so it is skipped. Every function found becomes a `struct pci_dev` and is matched against the drivers\' ID tables, as m14-probe showed.',
+      '**PCI** (Peripheral Component Interconnect) is how network cards, storage controllers, USB controllers and graphics chips connect to the CPU. Software sees PCI as a tree of **buses**. Each bus has up to 32 **device** slots, and each device has up to 8 functions. **A function is what Linux treats as one device: it gets its own driver.**',
+      'A function is named by its address, **domain:bus:device.function**. The bus:device.function part is the **BDF**, and Linux adds a **domain** in front. `0000:01:00.0` is domain 0, bus 1, device 0, function 0. The numbers are hex: bus 0x00–0xff, device 0x00–0x1f, function 0–7. Inside the kernel, device and function share one byte, the **devfn**.',
+      'One chip can provide several functions at the same device number. On the course VM, `lspci -s 00:1f` lists three: `00:1f.0 ISA bridge`, `00:1f.2 SATA controller` and `00:1f.3 SMBus`, all parts of one Intel ICH9 chip. Each is a separate PCI function with its own driver. The list differs on every machine.',
+      'At boot the kernel walks the buses. This **enumeration** tries each address; where nothing answers, the read returns all ones (0xFFFF) and the address is skipped. Every function found becomes a `struct pci_dev` and is matched against the drivers\' ID tables, as m14-probe showed.',
     ],
     terms: [
       { term: 'PCI', meaning: 'Peripheral Component Interconnect: the standard interconnect for add-in and on-chip devices.' },
-      { term: 'Function', meaning: 'One PCI device as software sees it: it has its own address, configuration and driver.' },
-      { term: 'BDF', meaning: 'Bus:device.function, the address of a PCI function; Linux adds a domain in front: 0000:01:00.0.' },
-      { term: 'Domain', meaning: 'A group of up to 256 PCI buses (also called a segment). Most PCs have one, domain 0000.' },
+      { term: 'Function', meaning: 'One PCI device as software sees it, with its own address, configuration and driver.' },
+      { term: 'BDF', meaning: 'Bus:device.function, the address of a PCI function. Linux adds a domain in front: 0000:01:00.0.' },
+      { term: 'Domain', meaning: 'A group of up to 256 PCI buses, also called a segment. Most PCs have one: domain 0000.' },
       { term: 'devfn', meaning: 'Linux\'s one-byte encoding of device and function: device << 3 | function.' },
-      { term: 'Enumeration', meaning: 'Scanning the PCI buses at boot to find every function that is present.' },
+      { term: 'Enumeration', meaning: 'Scanning the PCI buses at boot to find every function present.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -44,15 +44,15 @@ int main(void) {
 }
 `, note: 'The table holds the addresses of the three ICH9 functions on the course VM and of its network card. Step the loop: the top 5 bits of devfn give the device, the low 3 bits the function. 0xf8, 0xfa and 0xfb all have device 0x1f: one chip, three functions.' },
     internals: [
-      'The kernel macros that do this split are in include/uapi/linux/pci.h (Linux 7.0): `PCI_DEVFN(slot, func)` is `(((slot) & 0x1f) << 3) | ((func) & 0x07)`, `PCI_SLOT(devfn)` is `((devfn) >> 3) & 0x1f` and `PCI_FUNC(devfn)` is `(devfn) & 0x07`. With the bus byte, 16 bits identify any function inside one domain: 256 × 32 × 8 = 65 536 possible functions.',
-      'Function numbers do not have to be consecutive: device 0x1f on the course VM has functions 0, 2 and 3 but no function 1. A device that has more than one function says so in its configuration (the next parts show where), so the kernel only probes functions 1 to 7 when function 0 says they may exist.',
-      'Details (optional): Linux shows every function as a directory named by its full address under /sys/bus/pci/devices (for example /sys/bus/pci/devices/0000:01:00.0), and `lspci` reads those directories. Domains other than 0000 appear on large servers with several PCI host bridges.',
+      '**Encode.** The kernel macros that split devfn are in include/uapi/linux/pci.h (Linux 7.0): `PCI_DEVFN(slot, func)` is `(((slot) & 0x1f) << 3) | ((func) & 0x07)`, `PCI_SLOT(devfn)` is `((devfn) >> 3) & 0x1f` and `PCI_FUNC(devfn)` is `(devfn) & 0x07`. Add the bus byte and 16 bits identify any function inside one domain: 256 × 32 × 8 = 65 536 possible functions.',
+      '**Probe functions.** Function numbers need not be consecutive: device 0x1f on the course VM has functions 0, 2 and 3 but no function 1. A device with more than one function says so in its configuration (the next parts show where), so the kernel probes functions 1 to 7 only when function 0 says they may exist.',
+      '**Show.** Linux shows every function as a directory named by its full address under /sys/bus/pci/devices (for example /sys/bus/pci/devices/0000:01:00.0), and `lspci` reads those directories. Domains other than 0000 appear on large servers with several PCI host bridges.',
     ],
     experiments: [
-      'Example 1: devfn 0xfb is binary 11111 011. The top five bits are 0x1f and the low three are 3, so with bus 0 the address is 00:1f.3: the SMBus controller on the course VM.',
+      'Example 1: devfn 0xfb is binary 11111 011. The top five bits are 0x1f and the low three are 3, so on bus 0 the address is 00:1f.3: the SMBus controller on the course VM.',
       'Example 2: devfn 0x08 is binary 00001 000: device 1, function 0, so bus 0 gives 00:01.0. On the course VM that is the VGA controller (Virtio GPU).',
-      'Example 3: `lspci -s 00:1f` lists every function of device 0x1f on bus 0. On the course VM it prints three lines, for 1f.0, 1f.2 and 1f.3. A slot filter without a function matches all of them.',
-      'Run `ls /sys/bus/pci/devices` on a Linux machine. Every entry is one function; count how many share the same bus and device numbers.',
+      'Example 3: `lspci -s 00:1f` lists every function of device 0x1f on bus 0. On the course VM it prints three lines, for 1f.0, 1f.2 and 1f.3: a slot filter without a function matches all of them.',
+      'Run `ls /sys/bus/pci/devices` on a Linux machine. Every entry is one function. How many share the same bus and device numbers?',
       'Add devfn 0x10 on bus 2 to the table. Predict the printed address before you run it.',
     ],
     debug: {
@@ -82,17 +82,17 @@ int main(void) {
 
   L({
     id: 'm14-pci.2', title: 'PCIe: links, lanes and packets',
-    summary: 'PCI Express keeps the PCI programming model but carries every access as packets over point-to-point serial links.',
+    summary: 'PCI Express keeps the PCI programming model but carries every access as a packet over point-to-point serial links.',
     prerequisites: ['m14-pci.1'],
     intro: [
-      'Classic PCI was a shared parallel bus: all devices on a bus used the same wires and took turns. **PCI Express (PCIe)** replaces it with **links**: point-to-point serial connections between exactly two components. A link is made of 1, 2, 4, 8 or 16 **lanes** (written x1, x4, x16…); each lane has one signal pair for each direction, so a link sends and receives at the same time.',
-      'The tree is built from a **root complex** (in the CPU or chipset) with **root ports**, optional **switches**, and **endpoints**, the devices themselves. On the course VM, `lspci` shows a row of `QEMU PCIe Root port` functions at 00:02.x and 00:03.x, and the network card sits behind one of them at 01:00.0.',
-      'Software sees almost no difference. PCIe keeps the same bus/device/function addresses and the same configuration header, so the same kernel PCI code, drivers and `lspci` work for both. What changes is underneath: every read or write travels as a packet, a **TLP** (transaction layer packet).',
+      'Classic PCI was a shared parallel bus: all devices used the same wires and took turns. **PCI Express (PCIe)** gives each device a private line instead, built from two pieces, **link / lane**. A link is a point-to-point serial connection between exactly two components. It bundles 1, 2, 4, 8 or 16 lanes (written x1, x4, x16…), and each lane has one signal pair per direction, so a link sends and receives at the same time. A lane\'s raw rate is given in **GT/s** (gigatransfers per second).',
+      'The tree starts at a **root complex / root port**: the root complex sits in the CPU or chipset, and each of its root ports starts one link. Optional **switches** fan links out, and the device at the far end of a link is an **endpoint**. On the course VM, `lspci` shows a row of `QEMU PCIe Root port` functions at 00:02.x and 00:03.x, and the network card sits behind one of them at 01:00.0.',
+      'Software sees almost no difference. **PCIe keeps the same bus/device/function addresses and the same configuration header**, so the same kernel PCI code, drivers and `lspci` work for both. What changes is underneath: every read or write travels as a packet, a **TLP** (transaction layer packet).',
     ],
     terms: [
       { term: 'PCIe', meaning: 'PCI Express: the serial, packet-based successor of PCI, with the same software model.' },
-      { term: 'Link / lane', meaning: 'A link connects two components; it has 1 to 16 lanes, each with one signal pair per direction.' },
-      { term: 'Root complex / root port', meaning: 'The part of the CPU or chipset where the PCIe tree starts; each root port starts one link.' },
+      { term: 'Link / lane', meaning: 'A link joins two components and has 1 to 16 lanes; each lane is one signal pair per direction.' },
+      { term: 'Root complex / root port', meaning: 'Where the PCIe tree starts, in the CPU or chipset; each root port starts one link.' },
       { term: 'Endpoint', meaning: 'A PCIe device at the end of a link, such as a network card or SSD.' },
       { term: 'TLP', meaning: 'Transaction layer packet: one read request, write, or completion carried over a PCIe link.' },
       { term: 'GT/s', meaning: 'Gigatransfers per second: the raw bit rate of one lane, before encoding overhead.' },
@@ -115,14 +115,14 @@ int main(void) {
 }
 `, note: 'Watch lane for each generation: multiply first, then divide (integer division would turn 8 / 10 into 0). PCIe 3.0 nearly doubles 2.0 although its rate grows only from 5000 to 8000, because its encoding wastes much less. The numbers are per direction and before packet overhead (1 MB = 1 000 000 bytes, rounded down).' },
     internals: [
-      'Rates per lane: 2.5, 5, 8 and 16 GT/s for PCIe 1.0, 2.0, 3.0 and 4.0 (5.0 doubles again to 32 GT/s). 1.0 and 2.0 send every 8 data bits as 10 bits on the wire (8b/10b, 20% overhead); 3.0 and later use 128b/130b. Each TLP also carries a header and a checksum, so real data throughput is lower than the program\'s numbers.',
-      'A memory read becomes a **non-posted** request TLP: the device must send back a completion TLP carrying the data, and the CPU waits for that round trip. A memory write is **posted**: it carries the data, no completion comes back, and the CPU does not wait. This difference is why reading a device register is much slower than writing one (m14-mmio returns to it).',
-      'At power-up the two ends of a link **train**: they agree on the widest width and fastest rate both support, so a x16 card in a slot wired as x4 runs as x4. Linux shows the result in sysfs: on the course VM, /sys/bus/pci/devices/0000:01:00.0/current_link_speed reads `2.5 GT/s PCIe` and current_link_width reads `1`, while root port 00:02.0 reports max_link_speed `16.0 GT/s PCIe`. These are virtual QEMU links; a real machine shows different values. (`lspci -vv` prints LnkCap/LnkSta lines only for root, because they come from the part of configuration space that normal users cannot read.)',
+      '**Train.** At power-up the two ends of a link agree on the widest width and fastest rate both support, so a x16 card in a slot wired as x4 runs as x4. Linux shows the result in sysfs. On the course VM, /sys/bus/pci/devices/0000:01:00.0/current_link_speed reads `2.5 GT/s PCIe` and current_link_width reads `1`, while root port 00:02.0 reports max_link_speed `16.0 GT/s PCIe`. These are virtual QEMU links; a real machine shows different values. (`lspci -vv` prints LnkCap/LnkSta lines only for root, because they come from the part of configuration space that normal users cannot read.)',
+      '**Encode.** Rates per lane are 2.5, 5, 8 and 16 GT/s for PCIe 1.0, 2.0, 3.0 and 4.0 (5.0 doubles again to 32 GT/s). 1.0 and 2.0 send every 8 data bits as 10 bits on the wire (8b/10b, 20% overhead); 3.0 and later use 128b/130b. Each TLP also carries a header and a checksum, so real data throughput is lower than the program\'s numbers.',
+      '**Transfer.** A memory read becomes a **non-posted** request TLP: the device must send back a completion TLP carrying the data, and the CPU waits for that round trip. A memory write is **posted**: it carries the data, no completion comes back, and the CPU does not wait. That is why reading a device register is much slower than writing one (m14-mmio returns to it).',
     ],
     experiments: [
-      'Example 1: an SSD on a PCIe 3.0 x4 link: 984 MB/s per lane × 4 = 3936 MB/s in each direction, the line the program prints for 3.0 x4.',
+      'Example 1: an SSD on a PCIe 3.0 x4 link gets 984 MB/s per lane × 4 = 3936 MB/s in each direction, the line the program prints for 3.0 x4.',
       'Example 2: PCIe 2.0 has 5000 MT/s and 8b/10b: 5000 × 8 / 10 / 8 = 500 MB/s per lane. PCIe 3.0: 8000 × 128 / 130 / 8 = 984 (rounded down). The rate grew 1.6×, the bandwidth almost 2×.',
-      'Example 3: a x16 graphics card in a slot that has only four lanes connected trains to x4, so it gets a quarter of its x16 bandwidth. It still works, only more slowly: link training picked the width both ends support.',
+      'Example 3: a x16 graphics card in a slot with only four lanes connected trains to x4 and gets a quarter of its x16 bandwidth. It still works, only more slowly: link training picked the width both ends support.',
       'Run `cat /sys/bus/pci/devices/*/current_link_width` on a Linux machine. Which devices use more than one lane?',
       'Add PCIe 5.0 (32000 MT/s, 128b/130b) to the arrays. Does int still hold rate × data? (32000 × 128 = 4 096 000.)',
     ],
@@ -152,13 +152,13 @@ int main(void) {
 
   L({
     id: 'm14-pci.3', title: 'Configuration space',
-    summary: 'Every PCI function has a configuration space whose first 64 bytes are a standard header saying who made it, what it is and how it is set up.',
+    summary: 'Every PCI function has a configuration space. Its first 64 bytes are a standard header that says who made the device, what it is and how it is set up.',
     prerequisites: ['m14-pci.2'],
     intro: [
-      'Every function has a small block of registers called **configuration space**: 256 bytes on PCI and 4096 bytes on PCIe. The first 64 bytes are the **standard header**, with the same layout on every device. That is how the kernel can identify any device before any driver is loaded.',
-      'The fields at fixed offsets: **vendor ID** at 0x00 and **device ID** at 0x02 (16 bits each), the **command** register at 0x04 and **status** register at 0x06 (16 bits each), the revision at 0x08, the three-byte **class code** at 0x09–0x0B, the **header type** at 0x0E, and the first Base Address Register at 0x10 (the next part). Multi-byte fields are **little-endian**: the low byte comes first, as m1-endian showed.',
-      'The class code says what kind of device it is: byte 0x0B is the base class, 0x0A the subclass and 0x09 the programming interface. 02 00 00 means "Ethernet controller", which is what `lspci -nn` prints as `[0200]`.',
-      'On the course VM a normal user can read the first 64 bytes of /sys/bus/pci/devices/0000:01:00.0/config (the kernel hides the rest). The program decodes the first 16 of those bytes, copied into an array.',
+      'Every function carries a small block of registers called **configuration space**: 256 bytes on PCI, 4096 bytes on PCIe. Think of it as the ID card the device shows at the door. The first 64 bytes are the **standard header**, laid out the same way on every device, so **the kernel can identify any device before any driver is loaded**.',
+      'The header fields sit at fixed offsets. The **vendor ID / device ID** are at 0x00 and 0x02 (16 bits each), the **command register** at 0x04 and the **status** register at 0x06 (16 bits each), the revision at 0x08, the three-byte **class code** at 0x09–0x0B, the **header type** at 0x0E, and the first Base Address Register at 0x10 (the next part). Multi-byte fields are **little-endian**: the low byte comes first, as m1-endian showed.',
+      'The class code says what kind of device it is: byte 0x0B is the base class, 0x0A the subclass and 0x09 the programming interface. 02 00 00 means "Ethernet controller", which `lspci -nn` prints as `[0200]`.',
+      'On the course VM a normal user can read the first 64 bytes of /sys/bus/pci/devices/0000:01:00.0/config; the kernel hides the rest. The program decodes the first 16 of those bytes, copied into an array.',
     ],
     terms: [
       { term: 'Configuration space', meaning: 'Per-function registers (256 bytes on PCI, 4096 on PCIe) used to identify and set up the device.' },
@@ -193,14 +193,15 @@ int main(void) {
 }
 `, note: 'rd16 joins two bytes little-endian: the byte at the lower offset is the low half. f4 1a becomes 0x1af4 (Red Hat\'s virtio vendor ID) and 41 10 becomes 0x1041 (virtio network device), matching `[1af4:1041]` in lspci -nn. The class code is printed high byte first: 02 00 00, an Ethernet controller.' },
     internals: [
-      'How the CPU reaches configuration space: PCIe defines **ECAM**, a memory window in which function (bus, device, function) has its 4 KiB at base + (bus << 20 | device << 15 | function << 12); 256 buses need a 256 MiB window. The course VM\'s /proc/iomem lists a `PCI ECAM 0000 [bus 00-ff]` region (normal users see its address as zeros). Older x86 systems use two I/O ports, 0xCF8 (address) and 0xCFC (data), which reach only the first 256 bytes. Drivers never do either themselves: they call `pci_read_config_word(pdev, offset, &val)` or `pci_read_config_dword()` (include/linux/pci.h, Linux 7.0).',
-      'The command value 0x0507 has bits 0 (I/O decoding), 1 (memory decoding), 2 (bus master), 8 (SERR# reporting) and 10 (INTx disable) set; `lspci -vv` on the course VM prints it as `Control: I/O+ Mem+ BusMaster+ … SERR+ … DisINTx+`. The status value 0x0010 has bit 4 set: the function has a **capability list**, a linked list of optional features whose first offset is the byte at 0x34. Capabilities live at 0x40–0xFF; PCIe adds extended capabilities from offset 0x100 up to 0xFFF.',
-      'Details (optional): /sys/bus/pci/devices/<address>/config is readable by everyone, but the kernel returns only the 64-byte header to non-root readers (`wc -c` on the course VM gives 64). Root sees 256 or 4096 bytes. That is why `lspci -v` as a normal user prints `Capabilities: <access denied>`. Offsets are defined in include/uapi/linux/pci_regs.h: PCI_VENDOR_ID 0x00, PCI_DEVICE_ID 0x02, PCI_COMMAND 0x04, PCI_STATUS 0x06, PCI_CLASS_PROG 0x09, PCI_CLASS_DEVICE 0x0a, PCI_HEADER_TYPE 0x0e, PCI_BASE_ADDRESS_0 0x10, PCI_CFG_SPACE_SIZE 256, PCI_CFG_SPACE_EXP_SIZE 4096.',
+      '**Reach.** PCIe defines **ECAM**, a memory window in which function (bus, device, function) has its 4 KiB at base + (bus << 20 | device << 15 | function << 12); 256 buses need a 256 MiB window. The course VM\'s /proc/iomem lists a `PCI ECAM 0000 [bus 00-ff]` region (normal users see its address as zeros). Older x86 systems use two I/O ports, 0xCF8 (address) and 0xCFC (data), which reach only the first 256 bytes.',
+      '**Read.** Drivers never do either themselves. They call `pci_read_config_word(pdev, offset, &val)` or `pci_read_config_dword()` (include/linux/pci.h, Linux 7.0). The offsets are named in include/uapi/linux/pci_regs.h: PCI_VENDOR_ID 0x00, PCI_DEVICE_ID 0x02, PCI_COMMAND 0x04, PCI_STATUS 0x06, PCI_CLASS_PROG 0x09, PCI_CLASS_DEVICE 0x0a, PCI_HEADER_TYPE 0x0e, PCI_BASE_ADDRESS_0 0x10, PCI_CFG_SPACE_SIZE 256, PCI_CFG_SPACE_EXP_SIZE 4096.',
+      '**Decode.** The command value 0x0507 has bits 0 (I/O decoding), 1 (memory decoding), 2 (bus master), 8 (SERR# reporting) and 10 (INTx disable) set; `lspci -vv` on the course VM prints it as `Control: I/O+ Mem+ BusMaster+ … SERR+ … DisINTx+`. The status value 0x0010 has bit 4 set: the function has a **capability list**, a linked list of optional features whose first offset is the byte at 0x34. Capabilities live at 0x40–0xFF; PCIe adds extended capabilities from offset 0x100 up to 0xFFF.',
+      '**Restrict.** /sys/bus/pci/devices/<address>/config is readable by everyone, but the kernel returns only the 64-byte header to non-root readers (`wc -c` on the course VM gives 64). Root sees 256 or 4096 bytes. That is why `lspci -v` as a normal user prints `Capabilities: <access denied>`.',
     ],
     experiments: [
-      'Example 1: the bytes at offset 0x00 are `f4 1a`. Little-endian, the low byte comes first, so the vendor ID is 0x1af4, not 0xf41a. 0x1af4 is the ID used by virtio devices.',
+      'Example 1: the bytes at offset 0x00 are `f4 1a`. Little-endian puts the low byte first, so the vendor ID is 0x1af4, not 0xf41a. 0x1af4 is the ID used by virtio devices.',
       'Example 2: the class bytes at 0x09, 0x0A, 0x0B are `00 00 02`. Base class 0x02 is "network controller" and subclass 0x00 is "Ethernet", so `lspci -nn` prints `Ethernet controller [0200]`.',
-      'Example 3: the header type byte of 00:1f.0 on the course VM is 0x80. Bits 6..0 are 0 (an ordinary endpoint header) and bit 7 is 1: this device has more than one function, so the kernel also probes 1f.1 to 1f.7 (and finds 1f.2 and 1f.3).',
+      'Example 3: the header type byte of 00:1f.0 on the course VM is 0x80. Bits 6..0 are 0 (an ordinary endpoint header) and bit 7 is 1: the device has more than one function. So the kernel also probes 1f.1 to 1f.7, and finds 1f.2 and 1f.3.',
       'Run `xxd -l 64 /sys/bus/pci/devices/0000:00:00.0/config` on a Linux machine and decode the vendor ID, device ID and class code by hand. Compare with `lspci -nn -s 00:00.0`.',
       'Change the program to also print the byte at offset 0x0e as two parts: layout (cfg[0x0e] & 0x7f) and multi-function (cfg[0x0e] >> 7).',
     ],
@@ -233,12 +234,12 @@ int main(void) {
 
   L({
     id: 'm14-pci.4', title: 'BARs: where the registers are, and how big',
-    summary: 'A Base Address Register holds the address and type of one of the device\'s register windows, and writing all ones to it reveals the window\'s size.',
+    summary: 'A Base Address Register holds the address and type of one of the device\'s register windows. Writing all ones to it reveals the window\'s size.',
     prerequisites: ['m14-pci.3'],
     intro: [
-      'A device\'s own registers are not in configuration space. They sit in **windows** in the CPU\'s memory address space (or in x86 I/O port space). Each **Base Address Register (BAR)** holds the start address of one window. An endpoint header has six BAR slots, at offsets 0x10, 0x14, 0x18, 0x1C, 0x20 and 0x24.',
-      'The low bits of a BAR are flags. Bit 0 = 1 means an **I/O BAR** (bits 1..0 are flags). Otherwise it is a **memory BAR**: bits 2..1 give the type (00 = 32-bit address, 10 = 64-bit) and bit 3 means **prefetchable** (reading has no side effects). A 64-bit BAR uses **two** slots: the next slot holds the upper 32 bits of the address.',
-      'The window\'s size is not stored anywhere. Software finds it by **BAR sizing**: save the BAR, write all ones (0xFFFFFFFF), read it back, restore the saved value. Then clear the flag bits, invert and add one: size = ~value + 1. The program models a device that answers this way.',
+      'A device\'s own registers are not in configuration space. They sit in **windows** in the CPU\'s memory address space (or in x86 I/O port space). Each **Base Address Register (BAR)** is a signpost holding the start address of one window. An endpoint header has six BAR slots, at offsets 0x10, 0x14, 0x18, 0x1C, 0x20 and 0x24.',
+      'The low bits of a BAR are flags, and bit 0 picks the kind: **memory BAR / I/O BAR**. Bit 0 = 1 means an I/O BAR (bits 1..0 are flags). Bit 0 = 0 means a memory BAR: bits 2..1 give the type (00 = 32-bit address, 10 = 64-bit) and bit 3 means **prefetchable** (reading has no side effects). A **64-bit BAR** uses two slots: the next slot holds the upper 32 bits of the address.',
+      'The window\'s size is not stored anywhere. Software finds it by **BAR sizing**: save the BAR, write all ones (0xFFFFFFFF), read it back, restore the saved value. Then clear the flag bits, invert and add one: **size = ~value + 1**. The program models a device that answers this way.',
     ],
     terms: [
       { term: 'BAR', meaning: 'Base Address Register: start address and type of one of the device\'s register or memory windows.' },
@@ -274,9 +275,10 @@ int main(void) {
 }
 `, note: 'cfg_write plays the hardware: only the implemented address bits store what you write. Step the loop and watch back: 0xfffff000 for the 4 KiB window, 0xffffc008 for the 16 KiB one (its prefetchable flag 0x8 is still there). Step 4 clears the four flag bits before inverting; the debug shows what goes wrong without that.' },
     internals: [
-      'Why sizing works: a window of 2^n bytes needs only the address bits from n upwards, because the low n bits select a byte inside the window. The device does not implement those low bits: they always read 0. So after writing all ones, the implemented bits read 1 and the rest 0. As a result every BAR size is a power of two and every BAR address is aligned to its size. A memory BAR is at least 16 bytes, because its low 4 bits are flags.',
-      'The kernel\'s PCI core sizes every BAR once during enumeration, with decoding turned off in the command register so the device does not answer at the temporary all-ones address. Drivers never read BARs: they call `pci_resource_start(pdev, bar)` and `pci_resource_len(pdev, bar)` (macros in include/linux/pci.h, Linux 7.0). sysfs shows the same result: the BAR1 line of /sys/bus/pci/devices/0000:01:00.0/resource on the course VM is `0x00000000fe880000 0x00000000fe880fff 0x0000000000040200`, start and end of a 4 KiB window.',
-      'For a 64-bit BAR the kernel writes all ones to both slots and joins the two read-backs into one 64-bit mask before inverting. Captured on the course VM: BAR4 holds 0x0000000c (binary 1100: memory, 64-bit, prefetchable) and BAR5 holds 0x00003868, giving the address 0x386800000000. `lspci -v` prints it as `Memory at 386800000000 (64-bit, prefetchable) [size=16K]`.',
+      '**Size.** The kernel\'s PCI core sizes every BAR once during enumeration, with decoding turned off in the command register so the device does not answer at the temporary all-ones address.',
+      '**Why it works.** A window of 2^n bytes needs only the address bits from n upwards, because the low n bits select a byte inside the window. The device does not implement those low bits: they always read 0. So after writing all ones, the implemented bits read 1 and the rest 0. As a result every BAR size is a power of two and every BAR address is aligned to its size. A memory BAR is at least 16 bytes, because its low 4 bits are flags.',
+      '**Join 64-bit halves.** For a 64-bit BAR the kernel writes all ones to both slots and joins the two read-backs into one 64-bit mask before inverting. Captured on the course VM: BAR4 holds 0x0000000c (binary 1100: memory, 64-bit, prefetchable) and BAR5 holds 0x00003868, giving the address 0x386800000000. `lspci -v` prints it as `Memory at 386800000000 (64-bit, prefetchable) [size=16K]`.',
+      '**Use.** Drivers never read BARs: they call `pci_resource_start(pdev, bar)` and `pci_resource_len(pdev, bar)` (macros in include/linux/pci.h, Linux 7.0). sysfs shows the same result: the BAR1 line of /sys/bus/pci/devices/0000:01:00.0/resource on the course VM is `0x00000000fe880000 0x00000000fe880fff 0x0000000000040200`, start and end of a 4 KiB window.',
     ],
     experiments: [
       'Example 1: BAR1 of the course VM\'s network card holds 0xfe880000. The low 4 bits are 0000: bit 0 = 0 memory, bits 2..1 = 00 32-bit, bit 3 = 0 non-prefetchable. lspci: `Memory at fe880000 (32-bit, non-prefetchable) [size=4K]`.',

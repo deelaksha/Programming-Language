@@ -7,12 +7,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-strstruct.1', title: 'String pointer',
-    summary: 'A char pointer walks a string up to its \\0, and a pointer to a string literal is not the same as a char array.',
+    summary: 'A char pointer walks a string up to its \\0. A pointer to a string literal is not the same as a char array.',
     prerequisites: ['m5-arrays', 'm3-strings', 'm3-struct'],
     intro: [
-      'A C string is a char array that ends with a `\'\\0\'` byte. Code usually handles a string through a `char *` that points at its first character, and walks it with `p++` until `*p == \'\\0\'`. That is all `strlen` does: the length is how far the pointer moved.',
-      'There are two very different ways to "have a string". `char buf[] = "Ethernet4";` creates an **array** of 10 bytes and copies the text into it: you may change it. `const char *lit = "Ethernet0";` creates a **pointer** to the **string literal** itself, which is stored in read-only memory.',
-      'Writing to a string literal is **undefined behaviour**. For historical reasons a literal has type `char[]` in C, so `char *s = "eth0";` compiles and the compiler does not stop a later write through s. Declare pointers to literals as `const char *` and it will.',
+      'A C string is a char array that ends with a `\'\\0\'` byte, the **terminating null**. Code usually handles a string through a `char *` that points at its first character, and walks it with `p++` until `*p == \'\\0\'`. That is all `strlen` does: the length is how far the pointer moved.',
+      '**char array vs char pointer**: there are two very different ways to "have a string". `char buf[] = "Ethernet4";` creates an **array** of 10 bytes and copies the text into it: you may change it. `const char *lit = "Ethernet0";` creates a **pointer** to the **string literal** itself, which is stored in read-only memory.',
+      '**Writing to a string literal is undefined behaviour.** For historical reasons a literal has type `char[]` in C, so `char *s = "eth0";` compiles, and the compiler does not stop a later write through s. Declare pointers to literals as `const char *` and it will.',
     ],
     terms: [
       { term: 'String literal', meaning: 'Text in double quotes in the source. It is stored once, in read-only data, for the whole run of the program.' },
@@ -42,13 +42,13 @@ int main(void) {
 }
 `, note: 'Step into my_strlen and watch p move one char at a time until it reaches the \\0; p - s is then 9. buf is a writable copy, so buf[8] = \'8\' is fine. sizeof buf is the whole array (9 chars + \\0 = 10); sizeof lit is just a pointer (8 on x86-64). lit + 5 is a pointer into the middle of the string, and %s prints from there to the \\0.' },
     internals: [
-      'gcc places string literals in the .rodata section, which Linux maps read-only. A write to it makes the CPU fault and the kernel sends SIGSEGV. Identical literals may be merged into one copy, so two pointers to "eth0" can compare equal; the standard allows this but does not require it.',
-      'char buf[] = "Ethernet4" is an ordinary local array: the compiler copies the 10 bytes into the stack frame when the declaration runs.',
-      'Walking a string assumes the \\0 is there. A char array filled without one makes strlen and printf("%s") run past the end of the array: a buffer over-read.',
+      '**Literal.** gcc places string literals in the .rodata section, which Linux maps read-only. A write to it makes the CPU fault, and the kernel sends SIGSEGV. Identical literals may be merged into one copy, so two pointers to "eth0" can compare equal; the standard allows this but does not require it.',
+      '**Array.** char buf[] = "Ethernet4" is an ordinary local array: the compiler copies the 10 bytes into the stack frame when the declaration runs.',
+      '**Walk.** Walking a string assumes the \\0 is there. A char array filled without one makes strlen and printf("%s") run past the end of the array: a buffer over-read.',
     ],
     experiments: [
       'Example 1: `const char *s = "vlan100"; const char *t = s; while (*t != \'\\0\') t++;` leaves t - s equal to 7, the number of characters before the \\0.',
-      'Example 2: `char a[] = "port";` gives sizeof a == 5: four characters plus the \\0. `const char *q = "port";` gives sizeof q == 8 on x86-64 Linux with gcc: the size of a pointer.',
+      'Example 2: `char a[] = "port";` gives sizeof a == 5: four characters plus the \\0. `const char *q = "port";` gives sizeof q == 8 on x86-64 Linux with gcc, the size of a pointer.',
       'Example 3: `char b[] = "eth0"; char *c = b; c[0] = \'E\';` then `printf("%s\\n", b);` prints `Eth0`. c points into the writable array b, so writing through it is fine.',
     ],
     debug: { brief: 'shout() should upper-case "eth0" in place, but on Linux the program dies with a segmentation fault before printing anything.', code: `#include <stdio.h>
@@ -80,9 +80,9 @@ int main(void) {
     summary: 'Reach a struct\'s members through a pointer with ->, so functions can change the caller\'s struct without copying it.',
     prerequisites: ['m5-strstruct.1'],
     intro: [
-      'Structs are usually handled through pointers. A pointer is 8 bytes on x86-64, while passing a struct by value copies all of it, and only through a pointer can a function change the caller\'s struct.',
-      'For `struct port *pt`, the member is `(*pt).speed`: follow the pointer, then pick the member. The parentheses are needed, because `.` binds tighter than `*`. This is so common that C has a shorthand: `pt->speed` means exactly `(*pt).speed`.',
-      'A struct may contain a pointer to its own type, such as `struct port *peer`. A struct like that is **self-referential**: each one can hold the address of another, which is how linked lists, trees and graphs are built. Chains such as `pa->peer->peer->name` follow one arrow per `->`.',
+      'Structs are usually handled through pointers. A pointer is 8 bytes on x86-64, while passing a struct by value copies all of it. And only through a pointer can a function change the caller\'s struct.',
+      'For `struct port *pt`, the member is `(*pt).speed`: follow the pointer, then pick the member. The parentheses are needed, because `.` binds tighter than `*`. This is so common that C has a shorthand, the arrow ->: p->m means exactly (*p).m. So `pt->speed` is `(*pt).speed`.',
+      'A struct may contain a pointer to its own type, such as `struct port *peer`. That makes it a **self-referential struct**: each one can hold the address of another, which is how linked lists, trees and graphs are built. Chains such as `pa->peer->peer->name` follow one pointer per arrow.',
     ],
     terms: [
       { term: '->', meaning: 'Member access through a pointer: p->m is (*p).m.' },
@@ -117,14 +117,14 @@ int main(void) {
 }
 `, note: 'Watch the pointer diagram: pa → a, a.peer → b, b.peer → a. set_speed receives an address, so pt->speed = ... changes main\'s struct. pa->peer->name and (*pa->peer).speed are two spellings of the same kind of access. pa->peer->peer goes to b and back to a. The struct is 32 bytes; the pointer to it is 8.' },
     internals: [
-      '-> compiles to "load the pointer, add the member\'s offset, access". Member offsets are fixed at compile time: in struct port, name is at 0, speed at 16 and peer at 24, so pt->speed is the int 16 bytes after the address in pt.',
-      'sizeof(struct port) is 32 on x86-64 Linux with gcc: 16 bytes of name, 4 of speed, 4 bytes of padding so that the 8-byte pointer peer starts at a multiple of 8, then 8 for peer.',
-      'Passing a struct by value is legal and copies every byte. Passing const struct port * gives the low cost of a pointer plus a compile-time promise not to modify the struct.',
+      '**Layout.** Member offsets are fixed at compile time. sizeof(struct port) is 32 on x86-64 Linux with gcc: 16 bytes of name, 4 of speed, 4 bytes of padding so that the 8-byte pointer peer starts at a multiple of 8, then 8 for peer. So name is at 0, speed at 16 and peer at 24.',
+      '**Access.** -> compiles to "load the pointer, add the member\'s offset, access". pt->speed is the int 16 bytes after the address in pt.',
+      '**Pass.** Passing a struct by value is legal and copies every byte. Passing const struct port * gives the low cost of a pointer plus a compile-time promise not to modify the struct.',
     ],
     experiments: [
       'Example 1: `struct p { int x; }; struct p v = {3}; struct p *q = &v; q->x = 8;` then `printf("%d\\n", v.x);` prints `8`. q->x is v.x reached through the pointer.',
-      'Example 2: `*q.x` does not compile: `.` binds tighter than `*`, so it means *(q.x), and q is a pointer, not a struct. Write (*q).x or q->x.',
-      'Example 3: with a.peer = &b and b.peer = &a, `a.peer->peer == &a` is true (1): two arrows lead back to the start.',
+      'Example 2: `*q.x` does not compile. `.` binds tighter than `*`, so it means *(q.x), and q is a pointer, not a struct. Write (*q).x or q->x.',
+      'Example 3: with a.peer = &b and b.peer = &a, `a.peer->peer == &a` is true (1). Two arrows lead back to the start.',
     ],
     debug: { brief: 'set_speed should set a\'s speed to 100000, but the program prints `Ethernet0: 0`.', code: `#include <stdio.h>
 

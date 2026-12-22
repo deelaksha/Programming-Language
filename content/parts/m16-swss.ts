@@ -12,19 +12,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm16-swss.1', title: 'SWSS: the producer/consumer channel into orchagent',
-    summary: 'Daemons hand APPL_DB entries to orchagent through ProducerStateTable and ConsumerStateTable: staged fields, a key set and one PUBLISH per pending key.',
+    summary: 'Daemons hand APPL_DB entries to orchagent through ProducerStateTable and ConsumerStateTable: staged fields, a key set, and one PUBLISH per pending key.',
     prerequisites: ['m16-redis'],
     intro: [
-      '**SWSS** (switch state service) is the set of daemons that turn configuration and kernel events into switch-chip programming. They run in the **swss** container: **orchagent**, which reads APPL_DB and programs the chip through SAI, and around it the helpers that write APPL_DB for it (vlanmgrd, portmgrd, intfmgrd, portsyncd, neighsyncd …). The next part covers the helpers; this one covers the channel between them and orchagent.',
-      'A helper could just HSET the entry and tell orchagent "go". Two problems: orchagent might read a half-written entry, and a burst of 100 updates to one route would wake it 100 times. swss-common\'s **ProducerStateTable** avoids both. A `set` does not touch the real entry `VLAN_TABLE:Vlan100`. It writes the fields into a **staging hash** `_VLAN_TABLE:Vlan100`, adds the key `Vlan100` to the set **`VLAN_TABLE_KEY_SET`**, and PUBLISHes on the channel `VLAN_TABLE_CHANNEL@0` only if the key was not already in the set.',
-      'On the other side, orchagent\'s **ConsumerStateTable** wakes up, pops keys from the key set, and for each one copies the staged fields into the real entry and deletes the staging hash, all inside one script that Redis runs without interruption. A `del` adds the key to the key set and to a second set, `VLAN_TABLE_DEL_SET`, and removes the staging hash; the consumer then deletes the real entry and reports a DEL.',
-      'The result: many updates to one key before a pop become **one** notification and **one** delivery carrying the latest fields. Intermediate values are never seen.',
+      '**SWSS** (switch state service) is the set of daemons that turn configuration and kernel events into switch-chip programming. They run in the **swss** container. At the center is **orchagent**: it reads APPL_DB and programs the chip through SAI. Around it are the helpers that write APPL_DB for it (vlanmgrd, portmgrd, intfmgrd, portsyncd, neighsyncd …). The next part covers the helpers. This one covers the channel between them and orchagent.',
+      'A helper could just HSET the entry and tell orchagent "go". That has two problems: orchagent might read a half-written entry, and 100 updates to one route would wake it 100 times. swss-common\'s **ProducerStateTable** solves both. A `set` never touches the real entry `VLAN_TABLE:Vlan100`. It writes the fields into a **staging hash**, `_VLAN_TABLE:Vlan100`. It adds the key `Vlan100` to the set `VLAN_TABLE_KEY_SET`. Then it PUBLISHes on `VLAN_TABLE_CHANNEL@0`, **but only if the key was not already in the set**.',
+      'On the other side, orchagent\'s **ConsumerStateTable** wakes up and pops keys from the key set. For each key it copies the staged fields into the real entry and deletes the staging hash. All of that runs in one Lua script (Redis): Redis runs it without interruption. A `del` adds the key to the key set and to a second set, `VLAN_TABLE_DEL_SET`, and removes the staging hash. The consumer then deletes the real entry and reports a DEL. These two sets are the **KEY_SET / DEL_SET** pair.',
+      'The result: **many updates to one key before a pop become one notification and one delivery**, carrying the latest fields. Intermediate values are never seen.',
     ],
     terms: [
       { term: 'SWSS', meaning: 'Switch state service: orchagent plus the manager and syncer daemons in the swss container.' },
       { term: 'ProducerStateTable', meaning: 'swss-common writer for APPL_DB: stages fields, adds the key to <TABLE>_KEY_SET, publishes once.' },
       { term: 'ConsumerStateTable', meaning: 'swss-common reader used by orchagent: pops keys and moves staged fields into the real entries.' },
-      { term: 'Staging hash', meaning: 'The hidden hash _<TABLE>:<key> where the producer writes fields before the consumer copies them.' },
+      { term: 'Staging hash', meaning: 'The hidden hash _<TABLE>:<key>; the producer writes fields there before the consumer copies them.' },
       { term: 'KEY_SET / DEL_SET', meaning: 'Redis sets <TABLE>_KEY_SET (keys with pending changes) and <TABLE>_DEL_SET (pending keys to delete first).' },
       { term: 'Lua script (Redis)', meaning: 'A script Redis runs atomically on the server; no other command can run in the middle of it.' },
     ],
@@ -71,14 +71,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The producer\'s set script, embedded in swss-common `common/producerstatetable.cpp` (abridged):\n```\nlocal added = redis.call(\'SADD\', KEYS[2], ARGV[2])\nfor i = 0, #KEYS - 3 do\n    redis.call(\'HSET\', KEYS[3 + i], ARGV[3 + i * 2], ARGV[4 + i * 2])\nend\nif added > 0 then\n    redis.call(\'PUBLISH\', KEYS[1], ARGV[1])\nend\n```\nThe del script does `SADD` to the key set, `SADD` to the DEL set and `DEL` of the staging hash, with the same conditional PUBLISH. The names come from `table.h`: `getKeySetName()` is the table name + `_KEY_SET`, the DEL set is + `_DEL_SET`, the staging prefix is `_`, and the channel is the table name + `_CHANNEL@` + the database id.',
-      'The consumer\'s script, `common/consumer_state_table_pops.lua`: `SPOP` up to a batch of keys (128 by default); for each key, if `SREM` from the DEL set returns 1, `DEL` the real entry; then `HGETALL` the staging hash, `HSET` every field into the real entry, and `DEL` the staging hash. In `consumerstatetable.cpp`, a key whose staged fields are empty is reported to orchagent as a DEL, otherwise as a SET.',
-      'A consequence worth knowing: if a key is deleted and then set again before the pop, Redis first deletes the real entry and then writes the new fields, and orchagent receives one SET. The old entry\'s stale fields are gone, and orchagent sees only the final state.',
+      '**Produce.** The producer\'s set script, embedded in swss-common `common/producerstatetable.cpp` (abridged):\n```\nlocal added = redis.call(\'SADD\', KEYS[2], ARGV[2])\nfor i = 0, #KEYS - 3 do\n    redis.call(\'HSET\', KEYS[3 + i], ARGV[3 + i * 2], ARGV[4 + i * 2])\nend\nif added > 0 then\n    redis.call(\'PUBLISH\', KEYS[1], ARGV[1])\nend\n```\nThe del script does `SADD` to the key set, `SADD` to the DEL set and `DEL` of the staging hash, with the same conditional PUBLISH.',
+      '**Name.** The names come from `table.h`: `getKeySetName()` is the table name + `_KEY_SET`, the DEL set is + `_DEL_SET`, the staging prefix is `_`, and the channel is the table name + `_CHANNEL@` + the database id.',
+      '**Consume.** The consumer\'s script is `common/consumer_state_table_pops.lua`. It does `SPOP` of up to a batch of keys (128 by default). For each key: if `SREM` from the DEL set returns 1, `DEL` the real entry. Then `HGETALL` the staging hash, `HSET` every field into the real entry, and `DEL` the staging hash.',
+      '**Deliver.** In `consumerstatetable.cpp`, a key whose staged fields are empty is reported to orchagent as a DEL, otherwise as a SET. So if a key is deleted and then set again before the pop, Redis first deletes the real entry, then writes the new fields, and orchagent receives one SET. The stale fields are gone; orchagent sees only the final state.',
     ],
     experiments: [
-      'Example 1: `set(0, 9100); set(0, 1500);` then `pop()`. The first set adds Vlan100 to the key set and publishes; the second only overwrites the staged mtu. orchagent receives one SET with mtu=1500.',
-      'Example 2: `set(1, 9100); del(1);` then `pop()`. The key set has Vlan200, the DEL set has it too, and the staging hash is gone. The consumer deletes VLAN_TABLE:Vlan200 and reports DEL. The value 9100 was never seen by orchagent.',
-      'Example 3: `del(2); set(2, 9216);` then `pop()`. The DEL set holds Vlan300 and the staging hash holds mtu=9216, so the consumer deletes the old entry, writes the new one and reports one SET with mtu=9216.',
+      'Example 1: `set(0, 9100); set(0, 1500);` then `pop()`. The first set adds Vlan100 to the key set and publishes. The second only overwrites the staged mtu. orchagent receives one SET with mtu=1500.',
+      'Example 2: `set(1, 9100); del(1);` then `pop()`. Vlan200 is in the key set and in the DEL set, and the staging hash is gone. The consumer deletes VLAN_TABLE:Vlan200 and reports DEL. orchagent never sees the value 9100.',
+      'Example 3: `del(2); set(2, 9216);` then `pop()`. The DEL set holds Vlan300 and the staging hash holds mtu=9216. The consumer deletes the old entry, writes the new one and reports one SET with mtu=9216.',
       'In the lab, compare the number of PUBLISH commands in "set → pop" and "set, set → pop".',
     ],
     debug: {
@@ -118,15 +119,15 @@ int main(void) {
     summary: 'A *mgrd daemon reacts to CONFIG_DB, configures the Linux kernel, waits for its dependencies in STATE_DB and publishes the entry to APPL_DB.',
     prerequisites: ['m16-swss.1'],
     intro: [
-      '**Manager daemons** (`vlanmgrd`, `portmgrd`, `intfmgrd`, `vrfmgrd`, `nbrmgrd`, `buffermgrd`, `coppmgrd` …, sources in sonic-swss `cfgmgr/`) each own a few CONFIG_DB tables. vlanmgrd, for example, watches `VLAN` and `VLAN_MEMBER`.',
-      'For each CONFIG_DB entry a manager does two things. First it configures **Linux**, because the kernel must see the same ports, VLANs and addresses as the switch chip: protocols such as BGP, LLDP and ARP run on the CPU and use ordinary Linux network interfaces. vlanmgrd runs commands like `bridge vlan add vid 100 dev Bridge self` and `ip link add link Bridge up name Vlan100 … type vlan id 100`. Then it publishes the entry to **APPL_DB** with a ProducerStateTable, for orchagent.',
-      'Managers must respect **dependencies**: a VLAN member can be configured only when the port and the VLAN exist, which STATE_DB records with `state` = `ok`. If a dependency is missing, the entry is not an error; it stays in the daemon\'s to-do map, `m_toSync`, and is tried again on the next pass.',
-      '**Syncers** go the other way: they copy state from the kernel or another program into Redis. portsyncd writes port readiness into STATE_DB, neighsyncd turns kernel neighbor entries into APPL_DB `NEIGH_TABLE` entries, and fpmsyncd (in the bgp container) writes routes from FRR into `ROUTE_TABLE`.',
+      'Each manager daemon (*mgrd) owns a few CONFIG_DB tables: `vlanmgrd`, `portmgrd`, `intfmgrd`, `vrfmgrd`, `nbrmgrd`, `buffermgrd`, `coppmgrd` … (sources in sonic-swss `cfgmgr/`). vlanmgrd, for example, watches `VLAN` and `VLAN_MEMBER` through a **SubscriberStateTable**.',
+      'For each CONFIG_DB entry a manager does two things. First it configures **Linux**. The kernel must see the same ports, VLANs and addresses as the switch chip, because protocols such as BGP, LLDP and ARP run on the CPU and use ordinary Linux network interfaces: each one is a **netdev**. vlanmgrd runs commands like `bridge vlan add vid 100 dev Bridge self` and `ip link add link Bridge up name Vlan100 … type vlan id 100`. Second, it publishes the entry to **APPL_DB** with a ProducerStateTable, for orchagent.',
+      'Managers respect **dependencies**. A VLAN member can be configured only when the port and the VLAN exist, which STATE_DB records with `state` = `ok`. **A missing dependency is not an error.** The entry stays in the daemon\'s to-do map, m_toSync, and is tried again on the next pass.',
+      'A syncer (*syncd) goes the other way: it copies state from the kernel or another program into Redis. portsyncd writes port readiness into STATE_DB. neighsyncd turns kernel neighbor entries into APPL_DB `NEIGH_TABLE` entries. fpmsyncd (in the bgp container) writes routes from FRR into `ROUTE_TABLE`.',
     ],
     terms: [
       { term: 'Manager daemon (*mgrd)', meaning: 'A swss daemon that turns CONFIG_DB entries into Linux configuration and APPL_DB entries.' },
-      { term: 'Syncer (*syncd)', meaning: 'A daemon that mirrors kernel or protocol state into Redis (portsyncd, neighsyncd, fpmsyncd). Not the same as the syncd container.' },
-      { term: 'netdev', meaning: 'A Linux network interface (Ethernet0, Vlan100, Bridge) as shown by ip link.' },
+      { term: 'Syncer (*syncd)', meaning: 'A daemon that mirrors kernel or protocol state into Redis (portsyncd, neighsyncd, fpmsyncd). Not the syncd container.' },
+      { term: 'netdev', meaning: 'A Linux network interface (Ethernet0, Vlan100, Bridge), as shown by ip link.' },
       { term: 'm_toSync', meaning: 'A daemon\'s map of pending changes; entries that cannot be applied yet stay there for retry.' },
       { term: 'SubscriberStateTable', meaning: 'swss-common reader that watches CONFIG_DB or STATE_DB keys through keyspace notifications.' },
     ],
@@ -162,14 +163,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The heart of the member task in upstream sonic-swss `cfgmgr/vlanmgr.cpp` (abridged C++):\n```\nif (!isMemberStateOk(port_alias) || !isVlanStateOk(vlan_alias)) {\n    it++;          // not ready, delaying\n    continue;\n}\naddHostVlanMember(vlan_id, port_alias, tagging_mode);\nm_appVlanMemberTableProducer.set(key, kfvFieldsValues(t));\nm_stateVlanMemberTable.set(kfvKey(t), fvVector);   // state = ok\n...\nit = consumer.m_toSync.erase(it);\n```\naddHostVlanMember runs `ip link set <port> master Bridge`, `bridge vlan del vid 1 dev <port>` and `bridge vlan add vid <id> dev <port>`, with `pvid untagged` added for untagged members.',
-      'How changes arrive: in sonic-swss `orchagent/orch.cpp`, `Orch::addConsumer` uses a `SubscriberStateTable` for CONFIG_DB and STATE_DB tables (keyspace notifications) and a `ConsumerStateTable` for APPL_DB tables. Each daemon (`vlanmgrd.cpp`) is an event loop: `select()` over its subscriptions, put changed keys into `m_toSync`, call `doTask()`, and on a select timeout call `doTask()` again so that waiting entries are retried.',
-      'Other managers follow the same shape. portmgrd sets `mtu` and admin state with `ip link set dev <port> …` and writes APPL_DB `PORT_TABLE`; intfmgrd adds IP addresses on Linux interfaces and writes APPL_DB `INTF_TABLE`. At start-up vlanmgrd creates a VLAN-aware Linux bridge named `Bridge` (`ip link add Bridge up type bridge`, then `vlan_filtering 1`); each VLAN gets a netdev `Vlan100` on it. On a hardware switch the chip forwards the traffic; the kernel bridge serves the CPU\'s own traffic.',
+      '**Subscribe.** In sonic-swss `orchagent/orch.cpp`, `Orch::addConsumer` uses a `SubscriberStateTable` for CONFIG_DB and STATE_DB tables (keyspace notifications) and a `ConsumerStateTable` for APPL_DB tables.',
+      '**Loop.** Each daemon (`vlanmgrd.cpp`) is an event loop. It runs `select()` over its subscriptions, puts changed keys into `m_toSync` and calls `doTask()`. On a select timeout it calls `doTask()` again, so waiting entries are retried.',
+      '**Apply.** The heart of the member task in upstream sonic-swss `cfgmgr/vlanmgr.cpp` (abridged C++):\n```\nif (!isMemberStateOk(port_alias) || !isVlanStateOk(vlan_alias)) {\n    it++;          // not ready, delaying\n    continue;\n}\naddHostVlanMember(vlan_id, port_alias, tagging_mode);\nm_appVlanMemberTableProducer.set(key, kfvFieldsValues(t));\nm_stateVlanMemberTable.set(kfvKey(t), fvVector);   // state = ok\n...\nit = consumer.m_toSync.erase(it);\n```\naddHostVlanMember runs `ip link set <port> master Bridge`, `bridge vlan del vid 1 dev <port>` and `bridge vlan add vid <id> dev <port>`, with `pvid untagged` added for untagged members.',
+      '**Other managers.** They follow the same shape. portmgrd sets `mtu` and admin state with `ip link set dev <port> …` and writes APPL_DB `PORT_TABLE`. intfmgrd adds IP addresses on Linux interfaces and writes APPL_DB `INTF_TABLE`. At start-up vlanmgrd creates a VLAN-aware Linux bridge named `Bridge` (`ip link add Bridge up type bridge`, then `vlan_filtering 1`); each VLAN gets a netdev `Vlan100` on it. On a hardware switch the chip forwards the traffic; the kernel bridge serves the CPU\'s own traffic.',
     ],
     experiments: [
-      'Example 1: pass 1 has neither Vlan100 nor any port ready, so both members print "not ready, keep it" and ntodo stays 2. Nothing is an error; the work waits.',
-      'Example 2: before pass 2, Vlan100 and Ethernet0 become ready. Ethernet0 is configured and removed from the to-do list; the loop does not advance k after a removal, because the next entry has moved into slot k. Ethernet4 still waits.',
-      'Example 3: before pass 3, Ethernet4 becomes ready; it is configured and `pending: 0` is printed. On a switch, a member that never becomes ready shows up as a CONFIG_DB VLAN_MEMBER entry with no APPL_DB VLAN_MEMBER_TABLE counterpart.',
+      'Example 1: in pass 1, neither Vlan100 nor any port is ready. Both members print "not ready, keep it" and ntodo stays 2. Nothing is an error; the work waits.',
+      'Example 2: before pass 2, Vlan100 and Ethernet0 become ready. Ethernet0 is configured and removed from the to-do list. The loop does not advance k after a removal, because the next entry has moved into slot k. Ethernet4 still waits.',
+      'Example 3: before pass 3, Ethernet4 becomes ready. It is configured and `pending: 0` is printed. On a switch, a member that never becomes ready shows up as a CONFIG_DB VLAN_MEMBER entry with no APPL_DB VLAN_MEMBER_TABLE counterpart.',
       'Set port_ok[1] = 1 before pass 1 too. Is anything configured in pass 1? Why not?',
     ],
     debug: {

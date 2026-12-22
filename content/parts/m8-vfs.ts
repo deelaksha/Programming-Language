@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-vfs.1', title: 'File descriptor',
-    summary: 'A file descriptor is an index into the process\'s fd table, whose slot points at an open file description holding the offset.',
+    summary: 'A file descriptor is an index into the process\'s fd table. Its slot points at an open file description, which holds the offset.',
     prerequisites: ['m8-task-struct'],
     intro: [
-      'When open() succeeds it returns a small integer, a **file descriptor** (fd). Every later read(), write(), lseek() or close() names the file by that number. 0, 1 and 2 are already open when a program starts: standard input, output and error. open() always returns the **lowest unused** number, so the first file a program opens is usually fd 3.',
-      'The number is an index into the process\'s **fd table**. Each slot points to an **open file description**, the kernel object that open() creates. It holds the current **offset** (where the next read or write starts), the open flags (read-only, append…) and a reference count.',
-      'Two calls make the difference visible. **dup()** creates a second fd pointing to the SAME description, so both share one offset. Calling **open()** again on the same file creates a NEW description with its own offset. fork() copies the fd table, so parent and child share descriptions and offsets too. The program below opens a file in the current directory, writes 11 bytes, then compares the three fds\' offsets.',
+      'When open() succeeds it returns a small integer, a **file descriptor** (fd), like a cloakroom ticket. Every later read(), write(), lseek() or close() names the file by that number. 0, 1 and 2 are already open when a program starts: standard input, output and error. **open() always returns the lowest unused number**, so the first file a program opens is usually fd 3. A process that runs out of numbers gets **EMFILE**.',
+      'The number is an index into the process\'s **fd table**. Each slot points to an **open file description**, the kernel object that open() creates. It holds the current **offset** (the file position where the next read or write starts), the open flags (read-only, append…) and a reference count.',
+      'Two calls make the difference visible. **dup()** creates a second fd pointing to the SAME description, so both share one offset; **dup2()** does the same but lets you choose the number. Calling **open()** again on the same file creates a NEW description with its own offset. fork() copies the fd table, so parent and child share descriptions and offsets too. The program below opens a file in the current directory, writes 11 bytes, then compares the three fds\' offsets.',
     ],
     terms: [
       { term: 'File descriptor (fd)', meaning: 'A small non-negative integer naming an open file within one process.' },
@@ -49,16 +49,16 @@ int main(void) {
 }
 `, note: 'Runs for real, in the current directory. a, b and c are 3, 4 and 5: the lowest free numbers. a and b share one description, so both show offset 11 after the write, and moving b to 6 moves a too. c has its own description and stays at 0. Same output on the course machine and in the sandbox.' },
     internals: [
-      'The kernel structures, simplified: task_struct → files (struct files_struct) → fdt (struct fdtable) → an array of struct file pointers. struct file holds f_pos (the offset), f_flags, f_mode and f_op, a table of function pointers for this kind of file. read() looks up the struct file for the fd, checks it was opened for reading, calls the read function and advances f_pos.',
-      'close() empties the slot and drops one reference to the description; the description itself is freed only when its last reference goes. That is why closing a right after the dup would leave b fully usable.',
-      'Details (optional): each process has a limit on open fds (RLIMIT_NOFILE). On the course machine the shell\'s limit is 1048576; the sandbox runs with 256. Leaked descriptors (opened, never closed) eventually make open, socket and accept fail with EMFILE. `ls -l /proc/<pid>/fd` lists what a running process has open.',
+      '**Look up.** The kernel structures, simplified: task_struct → files (struct files_struct) → fdt (struct fdtable) → an array of struct file pointers. struct file holds f_pos (the offset), f_flags, f_mode and f_op, a table of function pointers for this kind of file. read() looks up the struct file for the fd, checks it was opened for reading, calls the read function and advances f_pos.',
+      '**Close.** close() empties the slot and drops one reference to the description. The description itself is freed only when its last reference goes. That is why closing a right after the dup would leave b fully usable.',
+      '**Limit (optional).** Each process has a limit on open fds (RLIMIT_NOFILE). On the course machine the shell\'s limit is 1048576; the sandbox runs with 256. Leaked descriptors (opened, never closed) eventually make open, socket and accept fail with EMFILE. `ls -l /proc/<pid>/fd` lists what a running process has open.',
     ],
     experiments: [
       'Example 1: with fds 0–3 open, `close(1);` then `open("x", O_RDONLY)` returns 1, the lowest free slot. (This is how shells redirect standard output: close 1, open the file.)',
-      'Example 2: `int b = dup(a);` then reading 5 bytes through a. A read through b now starts at offset 5: the offset lives in the shared description, not in the fd.',
-      'Example 3: open a file, write 11 bytes, then fork(). If the child writes 5 more bytes through the same fd, the parent\'s offset is 16 afterwards: fork copied the fd table, not the description.',
-      'In the program, close(a) right after the dup and keep using b: the description survives because b still refers to it.',
-      'Print the contents of /proc/self/fdinfo/3 from the program: it shows pos (the offset) and flags (in octal) of the description.',
+      'Example 2: `int b = dup(a);` then reading 5 bytes through a. A read through b now starts at offset 5. The offset lives in the shared description, not in the fd.',
+      'Example 3: open a file, write 11 bytes, then fork(). If the child writes 5 more bytes through the same fd, the parent\'s offset is 16 afterwards. fork copied the fd table, not the description.',
+      'In the program, close(a) right after the dup and keep using b. The description survives because b still refers to it.',
+      'Print the contents of /proc/self/fdinfo/3 from the program. It shows pos (the offset) and flags (in octal) of the description.',
     ],
     debug: {
       brief: 'A server opens /proc/self/stat once per request with `int fd = open("/proc/self/stat", O_RDONLY);`, reads it with read(fd, buf, sizeof buf), and returns. With its fd limit set to 32 by setrlimit(RLIMIT_NOFILE), it prints "server gave up after 29 requests": the 30th open() fails with EMFILE (tested with gcc on the course machine). What is wrong?',
@@ -77,11 +77,11 @@ int main(void) {
 
   L({
     id: 'm8-vfs.2', title: 'Filesystem',
-    summary: 'A filesystem stores each file as an inode, and directories map names to inodes, so one file can have several names.',
+    summary: 'A filesystem stores each file as an inode. Directories map names to inodes, so one file can have several names.',
     prerequisites: ['m8-vfs.1'],
     intro: [
-      'An open file description points to the file itself, which the kernel represents as an **inode**: type, size, owner, permissions, **link count**, and where the data lives. A **filesystem** such as ext4 or xfs is the code and on-disk format that stores inodes and their data; each mounted filesystem is described by a **superblock** object in the kernel.',
-      'The inode does not contain the file\'s name. Names live in directories: a directory is a list of entries, each mapping a name to an inode number. A name is called a **hard link**, and one inode can have several, made with link(). The inode\'s link count says how many names it has. Opening the same file twice gives two descriptions but one inode.',
+      'An open file description points to the file itself, which the kernel represents as an **inode**: type, size, owner, permissions, **link count**, and where the data lives. **stat()** (by path) and **fstat()** (by fd) read those fields. A **filesystem** such as ext4 or xfs is the code and on-disk format that stores inodes and their data. Each mounted filesystem is described by a **superblock** object in the kernel.',
+      '**The inode has no name.** Names live in directories: a directory is a list of entries, each mapping a name to an inode number. The kernel caches each such entry as a **dentry**. A name is called a **hard link**, and one inode can have several, made with link(), like one house with two street addresses. The link count says how many names it has. Opening the same file twice gives two descriptions but one inode.',
       '**unlink()** removes a name, not the file. The inode and its data are freed only when it has no names left AND no open descriptions. The program below gives a file a second name, checks that both names lead to one inode, removes both names, and still reads the data through its fd.',
     ],
     terms: [
@@ -119,15 +119,15 @@ int main(void) {
 }
 `, note: 'Runs for real, in the current directory. Inode numbers depend on the filesystem and the machine, so the program only compares them: both names give the same st_ino. The link count is 2 with two names and 0 after both unlinks, yet pread() still returns the 5 bytes, because fd keeps the inode alive until close(). Same output on the course machine and in the sandbox.' },
     internals: [
-      'Path lookup walks one name at a time from the root or the current directory, looking each name up in the dentry cache (and asking the filesystem on a miss), crossing mount points, and checking search (x) permission on every directory. The result is a dentry pointing to an inode.',
-      'Hard links work only within one filesystem, because an inode number means something only inside its own filesystem: link() across mount points fails with EXDEV. A symbolic link is different: it is a small file of its own whose content is a path.',
-      'Details (optional): programs create invisible temporary files by opening a file and unlinking it at once: it keeps working through the fd and disappears automatically at the last close. Linux also offers O_TMPFILE to create a file that never has a name. The course machine\'s working directory is on ext4; the sandbox\'s is on overlayfs; the program prints the same on both.',
+      '**Look up the path.** Path lookup walks one name at a time from the root or the current directory, looking each name up in the dentry cache (and asking the filesystem on a miss), crossing mount points, and checking search (x) permission on every directory. The result is a dentry pointing to an inode.',
+      '**Link.** Hard links work only within one filesystem, because an inode number means something only inside its own filesystem: link() across mount points fails with EXDEV. A symbolic link is different. It is a small file of its own whose content is a path.',
+      '**Unlink while open (optional).** Programs create invisible temporary files by opening a file and unlinking it at once. It keeps working through the fd and disappears automatically at the last close. Linux also offers O_TMPFILE to create a file that never has a name. The course machine\'s working directory is on ext4; the sandbox\'s is on overlayfs; the program prints the same on both.',
     ],
     experiments: [
-      'Example 1: `link("a.txt", "b.txt");` gives the inode a second name. stat() on either name returns the same st_ino and st_nlink 2; writing through one name changes what the other shows, because there is only one file.',
-      'Example 2: `unlink("a.txt");` with no fd open and no other names: the link count drops to 0 and the inode and its data are freed.',
-      'Example 3: open a file, then unlink it. read() and write() through the fd still work and fstat() reports st_nlink 0; the space is given back at close().',
-      'In the program, move close(fd) above the pread() and check the return value: pread now fails, because the fd number is no longer valid.',
+      'Example 1: `link("a.txt", "b.txt");` gives the inode a second name. stat() on either name returns the same st_ino and st_nlink 2. Writing through one name changes what the other shows, because there is only one file.',
+      'Example 2: `unlink("a.txt");` with no fd open and no other names. The link count drops to 0 and the inode and its data are freed.',
+      'Example 3: open a file, then unlink it. read() and write() through the fd still work and fstat() reports st_nlink 0. The space is given back at close().',
+      'In the program, move close(fd) above the pread() and check the return value. pread now fails, because the fd number is no longer valid.',
     ],
     debug: {
       brief: 'A disk is full because a daemon\'s log file grew to 40 GB. An admin runs `rm /var/log/app.log`; the file is gone from `ls`, but `df` shows the disk is still full. Restarting the daemon frees the space at once. Why?',
@@ -146,12 +146,12 @@ int main(void) {
 
   L({
     id: 'm8-vfs.3', title: 'VFS',
-    summary: 'The Virtual File System is the common layer that gives disk files, pipes and devices the same read(), write() and lseek() calls, and lets each kind answer them its own way.',
+    summary: 'The Virtual File System gives disk files, pipes and devices the same read(), write() and lseek() calls. Each kind of file answers them its own way.',
     prerequisites: ['m8-vfs.2'],
     intro: [
-      'Linux supports dozens of filesystems: ext4 and xfs on disks, tmpfs in RAM, nfs over the network, and pseudo-filesystems like proc. Pipes and devices are also reached through fds. The **VFS** (Virtual File System) is the layer that makes all of them look the same to a program.',
-      'It works like a C struct of function pointers. Each filesystem or driver fills in a table, **file_operations**, with its own read, write, llseek and other functions. The VFS does the common work (path lookup, permission checks, the fd tables, the page cache) and then calls the function from the table that belongs to this file.',
-      'The program below makes the same read() and lseek() calls on a disk file, a pipe and the device /dev/zero. read() works on all three, but each answers its own way: the disk file has an offset, the pipe has none (lseek fails and returns -1), and /dev/zero always reports offset 0.',
+      'Linux supports dozens of filesystems: ext4 and xfs on disks, tmpfs in RAM, nfs over the network. A **pseudo-filesystem** such as proc has no disk at all. Pipes and devices are also reached through fds. The **VFS** (Virtual File System) is the layer that makes all of them look the same to a program, like a universal power socket.',
+      'It works like a C struct of function pointers. Each filesystem or driver fills in a table, **file_operations**, with its own read, write, llseek and other functions. **The VFS does the common work, then calls the function from this file\'s table.** The common work is path lookup, permission checks, the fd tables and the page cache.',
+      'The program below makes the same read() and lseek() calls on a disk file, a **pipe** and the device /dev/zero. read() works on all three, but each answers its own way. The disk file has an offset. The pipe has none: lseek fails, returns -1 and sets **ESPIPE**. /dev/zero always reports offset 0.',
     ],
     terms: [
       { term: 'VFS', meaning: 'Virtual File System: the common kernel layer that dispatches file operations to the right filesystem or driver.' },
@@ -187,12 +187,13 @@ int main(void) {
 }
 `, note: 'Runs for real. The same show() function is called three times. The disk file returns "abc" (first byte 97, \'a\') and its offset moves to 3. The pipe returns "xyz" (120, \'x\'), but lseek fails with -1, because a pipe has no position. /dev/zero returns three zero bytes, and its llseek function always reports 0. Same output on the course machine and in the sandbox.' },
     internals: [
-      'read(fd, buf, n) becomes, roughly: find the struct file for fd, check it was opened for reading, call file->f_op->read_iter(), add the bytes read to the offset. The pipe\'s read_iter copies from the pipe buffer; ext4\'s copies from the page cache (reading the disk first on a miss); /dev/zero\'s fills the buffer with zeros. For llseek, the pipe provides no seek function, so lseek always fails with ESPIPE, while /dev/zero has one that sets the offset to 0.',
-      'Besides file_operations, a filesystem provides inode_operations (lookup, create, link, unlink, mkdir…) and super_operations (for the superblock). The VFS calls them during path lookup and directory changes. Permissions are checked once, at open; the access mode is stored in the description, so an fd opened read-only cannot be written even if the file\'s mode changes later.',
-      'Details (optional): `cat /proc/filesystems` lists the filesystem types the running kernel knows. The same read() reaches proc files too, whose content is generated by kernel code at the moment of reading.',
+      '**Dispatch.** read(fd, buf, n) becomes, roughly: find the struct file for fd, check it was opened for reading, call file->f_op->read_iter(), add the bytes read to the offset. The pipe\'s read_iter copies from the pipe buffer; ext4\'s copies from the page cache (reading the disk first on a miss); /dev/zero\'s fills the buffer with zeros.',
+      '**Seek.** For llseek, the pipe provides no seek function, so lseek always fails with ESPIPE, while /dev/zero has one that sets the offset to 0.',
+      '**Names and permissions.** Besides file_operations, a filesystem provides inode_operations (lookup, create, link, unlink, mkdir…) and super_operations (for the superblock). The VFS calls them during path lookup and directory changes. Permissions are checked once, at open; the access mode is stored in the description, so an fd opened read-only cannot be written even if the file\'s mode changes later.',
+      '**Pseudo-files (optional).** `cat /proc/filesystems` lists the filesystem types the running kernel knows. The same read() reaches proc files too, whose content is generated by kernel code at the moment of reading.',
     ],
     experiments: [
-      'Example 1: `read(fd, buf, 3)` on a regular file containing "abc" returns 3, and `lseek(fd, 0, SEEK_CUR)` then returns 3: ext4\'s functions keep and move an offset.',
+      'Example 1: `read(fd, buf, 3)` on a regular file containing "abc" returns 3, and `lseek(fd, 0, SEEK_CUR)` then returns 3. ext4\'s functions keep and move an offset.',
       'Example 2: `lseek(p[0], 0, SEEK_CUR)` on the read end of a pipe returns -1 with errno ESPIPE. The pipe\'s table has no seek function, and the VFS reports that.',
       'Example 3: `write(fd, "hello", 5)` on an fd for /dev/null returns 5, and the bytes vanish. The driver\'s write function accepts and discards everything, yet the program used the same write() as for a file.',
       'In the program, add a fourth call: open /dev/null for reading and show it. read() returns 0, which means end of file.',

@@ -9,18 +9,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-api.1', title: 'Module boundary',
-    summary: 'A module shows other code only its header; an opaque type and static helpers keep everything else private.',
+    summary: 'A module shows other code only its header. An opaque type and static helpers keep everything else private.',
     prerequisites: ['m3-linkage', 'm3-goto', 'm7-refcounting'],
     intro: [
-      'Large C programs are split into **modules**: a `.h` header that declares what other code may use, the module\'s **API** (application programming interface), and a `.c` file with the implementation. Other modules include only the header. Anything not in the header is `static` in the .c file, so its name is invisible elsewhere. Each module can then be read, tested and changed on its own.',
-      'An **opaque type** hides the inside of a struct. The header says only `typedef struct counter counter;`: callers can hold a `counter *` and pass it to the API, but cannot read or change its fields, because they never see the definition. The implementation can change its fields without breaking any caller. `FILE` in <stdio.h> is used the same way.',
-      'The program below must be one file so it can run here. Comment blocks mark what would be counter.h, counter.c and main.c in a real project. In one file main could technically reach into the struct; in a real build it could not, and you should write it as if it could not.',
+      'Large C programs are split into **modules**. Each **module** has a `.h` header that declares what other code may use, its **API** (application programming interface), and a `.c` file with the implementation. Other modules include only the header. Everything else is `static` in the .c file, so its name is invisible elsewhere. **The header is the only door into a module.** Each module can then be read, tested and changed on its own.',
+      'An **opaque type** hides the inside of a struct. The header says only `typedef struct counter counter;`. Callers can hold a `counter *` and pass it to the API, but they cannot read or change its fields: they never see the definition. To them it is an **incomplete type**. The implementation can change its fields without breaking any caller. That is **encapsulation**. `FILE` in <stdio.h> works the same way.',
+      'The program below must be one file so it can run here. Comment blocks mark what would be counter.h, counter.c and main.c in a real project. In one file, main could technically reach into the struct. In a real build it could not, so write it as if it could not.',
     ],
     terms: [
       { term: 'Module', meaning: 'A unit of code with a header (interface) and a .c file (implementation).' },
       { term: 'API', meaning: 'The set of types and functions a module promises to other code.' },
       { term: 'Opaque type', meaning: 'A struct declared but not defined in the header, so users can only handle pointers to it.' },
-      { term: 'Incomplete type', meaning: 'A struct type whose name is known but whose members and size are not, as struct counter is in main.c.' },
+      { term: 'Incomplete type', meaning: 'A struct type whose name is known but not its members or size, as struct counter is in main.c.' },
       { term: 'Encapsulation', meaning: 'Hiding implementation details so they can change without affecting users.' },
     ],
     program: { note: 'Read the three comment blocks as three files. main uses only the four functions declared in the "header"; it never touches value. no_negative is static: in a real build it would exist only inside counter.c. The -3 is ignored by the module\'s rule, so rx ends at 12.', code: `#include <stdio.h>
@@ -54,15 +54,15 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Opaque types and the compiler.** In main.c, struct counter is an incomplete type: the compiler knows the name but not the size or fields. You may declare pointers to it and pass them around, but `sizeof(counter)`, `counter c;` or `rx->value` is a compile error there. Only counter.c, which has the full definition, can allocate one, which is why the API needs a create function. Adding a field later changes nothing for callers, because their code never depended on the layout.',
-      '**static hides names from the linker.** A static function has internal linkage: other .c files cannot call it, and another module may use the same name without a clash. Non-static functions share one global namespace across the whole program, so public names get a module prefix (counter_, cs_) to avoid collisions.',
+      '**Compile main.c.** There, struct counter is an incomplete type: the compiler knows the name, not the size or fields. You may declare pointers to it and pass them around, but `sizeof(counter)`, `counter c;` or `rx->value` is a compile error. Only counter.c, which has the full definition, can allocate one. That is why the API needs a create function. Adding a field later changes nothing for callers, because their code never depended on the layout.',
+      '**Link.** A static function has internal linkage: other .c files cannot call it, and another module may use the same name without a clash. Non-static functions share one global namespace across the whole program, so public names get a module prefix (counter_, cs_) to avoid collisions.',
       'Details (optional): a switch software stack is a chain of such modules. In SONiC, daemons program the hardware through the SAI (Switch Abstraction Interface), a C API that each ASIC vendor implements; the daemons see only the SAI headers, never the vendor\'s structs.',
     ],
     experiments: [
       'Example 1: main.c contains `counter *rx = counter_create();`. This compiles with only the header, because a pointer to an incomplete type is allowed. The pointer value comes from counter.c, which knows the size.',
-      'Example 2: main.c tries `printf("%ld\\n", rx->value);`. With only counter.h visible, gcc says "invalid use of incomplete typedef \'counter\'". The field exists, but main.c is not allowed to know about it.',
-      'Example 3: counter.c renames value to total. counter.c changes in two places; main.c does not change at all, because it only ever called counter_add and counter_get.',
-      'Add a second module in the same file, say a gauge with gauge_set and gauge_get, and give it its own static helper. Why does each public function need a prefix?',
+      'Example 2: main.c tries `printf("%ld\\n", rx->value);`. With only counter.h visible, gcc says "invalid use of incomplete typedef \'counter\'". The field exists, but main.c may not know about it.',
+      'Example 3: counter.c renames value to total. counter.c changes in two places. main.c does not change at all, because it only ever called counter_add and counter_get.',
+      'Add a second module in the same file, say a gauge with gauge_set and gauge_get, with its own static helper. Why does each public function need a prefix?',
     ],
     debug: {
       brief: 'The project is split into real files: counter.h (as in the program), counter.c and main.c. A new line in main.c, `rx->value = 0;   // reset`, does not compile: gcc reports "invalid use of incomplete typedef \'counter\'".',
@@ -80,18 +80,18 @@ int main(void) {
 
   L({
     id: 'm7-api.2', title: 'API contract',
-    summary: 'A good API states in its declarations who creates and destroys each object, who owns each pointer, what each function may change, and how it reports failure.',
+    summary: 'A good API says in its declarations who creates and destroys each object, who owns each pointer, what each function may change, and how it reports failure.',
     prerequisites: ['m7-api.1'],
     intro: [
-      'A header is a **contract** between a module and its callers. Its declarations and comments should answer a few questions for every function: **who creates and who destroys** each object, **who owns** each pointer passed in or out, **what it may change**, and **what can fail and how failure is reported**.',
-      'Objects come in **constructor / destructor pairs**: every successful counter_create needs exactly one counter_destroy. A destroy function that accepts NULL, like free, makes cleanup code simpler. Parameters the function only reads are marked `const`, so `long counter_get(const counter *c)` promises in its signature not to change the counter.',
-      'For failures, pick one convention and use it everywhere. Here every int-returning function returns 0 for success or a negative code, and the contract adds one more promise: on failure the object is left unchanged. Consistency matters more than any single choice: callers can then check every call the same way.',
+      'A header is a **contract** between a module and its callers. For every function, its declarations and comments should answer four questions: **who creates and who destroys** each object, **who owns** each pointer passed in or out (its **ownership**), **what it may change**, and **what can fail and how it is reported**.',
+      'Objects come in a **constructor / destructor pair**: every successful counter_create needs exactly one counter_destroy. A destroy function that accepts NULL, like free, makes cleanup code simpler. **Const correctness** marks parameters the function only reads: `long counter_get(const counter *c)` promises in its signature not to change the counter.',
+      'For failures, pick one convention and use it everywhere. Here every int-returning function gives a **return code**: 0 for success or a negative code. The contract adds one more promise: **on failure the object is left unchanged.** Consistency matters more than any single choice, because callers can then check every call the same way.',
     ],
     terms: [
       { term: 'Contract', meaning: 'What a function promises (results, side effects, ownership) and what it requires from the caller.' },
-      { term: 'Constructor / destructor pair', meaning: 'Functions that create and destroy an object (counter_create / counter_destroy); every successful create needs one destroy.' },
+      { term: 'Constructor / destructor pair', meaning: 'Functions that create and destroy an object (counter_create / counter_destroy); each successful create needs one destroy.' },
       { term: 'Ownership', meaning: 'Responsibility for eventually destroying or freeing an object.' },
-      { term: 'Const correctness', meaning: 'Marking pointer parameters const when the function only reads through them, so the signature documents it.' },
+      { term: 'Const correctness', meaning: 'Mark pointer parameters const when the function only reads through them, so the signature documents it.' },
       { term: 'Return code', meaning: 'An int a function returns to say whether it succeeded and, if not, why.' },
     ],
     program: { note: 'The header comments are the contract. The second add would take the value to 12, past the limit of 10, so counter_add returns CTR_ERANGE (-1) and changes nothing; the third add then fits exactly. The value is 10, not 16 or 12.', code: `#include <stdio.h>
@@ -133,15 +133,16 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Check before you change.** counter_add tests `n > limit - value` before touching anything, so a failed call leaves the object exactly as it was. Writing it as `value += n; if (value > limit) ...` would need an undo step, and the check `value + n > limit` could overflow for huge n. Leaving state unchanged on failure is what lets a caller simply report the error and carry on.',
-      '**Ownership must be stated.** counter_create returns an object the caller now owns; the caller must pass it to counter_destroy exactly once. For pointers passed in, the comment should say whether the module keeps the pointer (the caller must keep the object alive) or copies the data (the caller may free it right away). The compiler checks none of this: only the documentation and the caller\'s discipline do.',
+      '**Check.** counter_add tests `n > limit - value` before touching anything, so a failed call leaves the object exactly as it was. Writing `value += n; if (value > limit) ...` would need an undo step, and the check `value + n > limit` could overflow for huge n.',
+      '**Change.** Only after the check passes does counter_add update the value. Leaving state unchanged on failure is what lets a caller simply report the error and carry on.',
+      '**Own.** counter_create returns an object the caller now owns; the caller must pass it to counter_destroy exactly once. For pointers passed in, the comment should say whether the module keeps the pointer (the caller must keep the object alive) or copies the data (the caller may free it at once). The compiler checks none of this: only the documentation and the caller\'s discipline do.',
       'Details (optional): validate inputs at the boundary, where untrusted data enters (a public function that takes a name from a config file should check its length), and use assert for internal invariants whose failure means a bug in the module itself. Keep headers small: every declaration is a promise you must keep.',
     ],
     experiments: [
-      'Example 1: counter_create(10), then counter_add(c, 6): 6 > 10 - 0 is false, so value becomes 6 and the call returns 0.',
-      'Example 2: the next counter_add(c, 6): 6 > 10 - 6 is true, so it returns CTR_ERANGE (-1) before changing anything. value stays 6, as the contract promises.',
+      'Example 1: counter_create(10), then counter_add(c, 6). 6 > 10 - 0 is false, so value becomes 6 and the call returns 0.',
+      'Example 2: the next counter_add(c, 6). 6 > 10 - 6 is true, so it returns CTR_ERANGE (-1) before changing anything. value stays 6, as the contract promises.',
       'Example 3: `counter_get` takes `const counter *`. If its body tried `c->value = 0;`, gcc would reject it: "assignment of member \'value\' in read-only object". The const in the signature is a promise the compiler enforces.',
-      'Call counter_destroy(NULL) in main. Nothing happens, because free(NULL) does nothing. Why is that convenient for cleanup code?',
+      'Call counter_destroy(NULL) in main. Nothing happens, because free(NULL) does nothing. Why is that handy for cleanup code?',
     ],
     debug: {
       brief: 'The program sends three 400-byte messages and should count all of them, but it prints `sent 1200, counted 800`.',
@@ -200,17 +201,17 @@ int main(void) {
 
   L({
     id: 'm7-api.3', title: 'Error propagation',
-    summary: 'C reports errors through return values or errno; each caller checks, undoes what it already did, and passes the error up.',
+    summary: 'C reports errors through return values or errno. Each caller checks, undoes what it already did, and passes the error up.',
     prerequisites: ['m7-api.2'],
     intro: [
-      'C has no exceptions: an error travels only as far as code carries it. Each function checks the result of every call that can fail and, on failure, **propagates** it: it returns the error to its own caller, usually unchanged, so the code that can actually handle it (or report it) finds out what went wrong.',
-      'Two conventions dominate. The Linux kernel style returns **0 or a negative errno code**: `-EINVAL` for a bad argument, `-ENOMEM` for out of memory. The libc style returns NULL or -1 and puts the reason in **errno**, a thread-local int declared in <errno.h>. **strerror(code)** turns a code into text such as "Invalid argument".',
-      'A function that fails halfway must also **undo** what it already did, such as freeing what it allocated. The `goto cleanup` pattern from the goto lesson gives every failure one exit path that releases resources in one place.',
+      'C has no exceptions: an error travels only as far as code carries it. Each function checks every call that can fail and, on failure, returns the error to its own caller, usually unchanged. That is **error propagation**: it carries the error up to the code that can actually handle or report it.',
+      'Two conventions dominate. The Linux kernel uses the **negative errno convention**: return 0, or a negative code such as `-EINVAL` (bad argument) or `-ENOMEM` (out of memory). The libc style returns NULL or -1 and puts the reason in **errno**, a thread-local int declared in <errno.h>. **strerror** turns a code into text such as "Invalid argument".',
+      'A function that fails halfway must also **undo** what it already did, such as freeing what it allocated. The `goto cleanup` pattern from the goto lesson gives every failure one **cleanup path** that releases resources in one place. **Check, undo, pass it up.**',
     ],
     terms: [
       { term: 'Error propagation', meaning: 'Passing an error code from a failed call up to the caller instead of handling or hiding it locally.' },
       { term: 'errno', meaning: 'A thread-local int set by many library functions to say why they failed; <errno.h> names the codes (EINVAL, ENOMEM, ...).' },
-      { term: 'Negative errno convention', meaning: 'Returning 0 on success or -ECODE on failure, as the Linux kernel does.' },
+      { term: 'Negative errno convention', meaning: 'Return 0 on success or -ECODE on failure, as the Linux kernel does.' },
       { term: 'strerror', meaning: 'Returns a text description of an errno code, such as "Invalid argument" for EINVAL.' },
       { term: 'Cleanup path', meaning: 'A single block at the end of a function, reached with goto, that releases what was acquired before a failure.' },
     ],
@@ -251,15 +252,15 @@ int main(void) {
 }
 ` },
     internals: [
-      '**Return code or errno.** Returning `-EINVAL` keeps the error in the return value: it is easy to propagate (`int rc = f(); if (rc) return rc;`) and nothing else can overwrite it. errno is thread-local, so it is safe with threads, but it must be read right after the failing call, because a later library call may change it, and functions set it only on failure, never to 0 on success. The numeric codes are platform-specific: on Linux, EINVAL is 22, ENOMEM 12, ENOENT 2.',
-      '**One cleanup path.** If the second calloc fails, the first allocation must be released. Every failure jumps to `fail:`; free(p->rx) works whether or not rx was allocated, because a failed calloc stored NULL there and `free(NULL)` does nothing. With more resources, release them in reverse order of acquisition, often with several labels (err_free_tx:, err_free_rx:).',
-      '**Never swallow an error.** A function that detects a failure and then returns success hides the problem from every caller above it, who will carry on as if the work were done. Either handle the error completely (and document that) or pass it up. Printing a message is not handling it.',
+      '**Report.** Returning `-EINVAL` keeps the error in the return value: it is easy to propagate (`int rc = f(); if (rc) return rc;`) and nothing else can overwrite it. errno is thread-local, so it is safe with threads, but read it right after the failing call: a later library call may change it, and functions set it only on failure, never to 0 on success. The numeric codes are platform-specific: on Linux, EINVAL is 22, ENOMEM 12, ENOENT 2.',
+      '**Clean up.** If the second calloc fails, the first allocation must be released. Every failure jumps to `fail:`. free(p->rx) works whether or not rx was allocated, because a failed calloc stored NULL there and `free(NULL)` does nothing. With more resources, release them in reverse order of acquisition, often with several labels (err_free_tx:, err_free_rx:).',
+      '**Pass it up.** Never swallow an error. A function that detects a failure and then returns success hides it from every caller above, who carry on as if the work were done. Either handle the error completely (and document that) or pass it up. Printing a message is not handling it.',
     ],
     experiments: [
-      'Example 1: bring_up(&p, 0). port_open returns -EINVAL, which is -22 on Linux. bring_up sees a nonzero rc and returns it unchanged. main prints `bring_up(0) = -22: Invalid argument`: strerror takes the positive code, so main passes -rc.',
+      'Example 1: bring_up(&p, 0). port_open returns -EINVAL, which is -22 on Linux. bring_up sees a nonzero rc and returns it unchanged. main prints `bring_up(0) = -22: Invalid argument`. strerror takes the positive code, so main passes -rc.',
       'Example 2: suppose the second calloc fails. p->rx holds a valid allocation, p->tx is NULL. goto fail frees p->rx, sets it to NULL so no one frees it twice, and returns -ENOMEM (-12, "Cannot allocate memory").',
-      'Example 3: the libc style. `FILE *f = fopen("/nonexistent", "r");` returns NULL and sets errno to ENOENT; `perror("fopen")` then prints `fopen: No such file or directory`. The return value says that it failed, errno says why.',
-      'Add a third step to bring_up that can fail (for example, a check that slots is at most 1024) and make sure the memory from port_open is freed on that failure too.',
+      'Example 3: the libc style. `FILE *f = fopen("/nonexistent", "r");` returns NULL and sets errno to ENOENT; `perror("fopen")` then prints `fopen: No such file or directory`. The return value says that it failed; errno says why.',
+      'Add a third step to bring_up that can fail (for example, a check that slots is at most 1024). Make sure the memory from port_open is freed on that failure too.',
     ],
     debug: {
       brief: 'The MTU 20000 is invalid, and set_mtu says so, but the program still reports `port configured, mtu 1500`.',

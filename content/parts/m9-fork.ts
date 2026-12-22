@@ -9,16 +9,16 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-fork.1', title: 'Fork',
-    summary: 'fork() copies the calling process, and its return value tells the parent and the child apart.',
+    summary: 'fork() copies the calling process. Its return value tells the parent and the child apart.',
     prerequisites: ['m9-fileio'],
     intro: [
-      'Linux has no single "run this program" system call. Starting a program takes steps, and the first one is **`fork()`**: it makes a new process, the **child**, that is an almost exact copy of the caller, the **parent**. Same code, same memory contents, same open file descriptors, same position in the code.',
-      'After the call there are two processes, and fork returns in **both**. The return value tells them apart: the child receives **0**, the parent receives the child\'s **PID** (a number greater than 0), and -1 means no child could be made. So the code always looks like `pid_t pid = fork(); if (pid == 0) { /* child */ } else { /* parent */ }`.',
-      'The child\'s memory is a **copy**. When the child changes a variable, it changes its own copy; the parent\'s variable keeps its value. The program shows this with `x`. To keep the output in a fixed order, the parent calls `waitpid(pid, NULL, 0)` (met in m8-process.1), which sleeps until the child has finished, and only then prints.',
+      'Linux has no single "run this program" system call. Starting a program takes steps, and the first is **fork()**. It makes a new **process**, the **child**, an almost exact copy of the caller, the **parent**: same code, same memory contents, same open file descriptors, same position in the code. Think of a cell dividing. **Parent, child**: the names say who made whom.',
+      'After the call there are two processes, and fork returns in **both**. The return value tells them apart: **the child gets 0, the parent gets the child\'s PID** (a number greater than 0), and -1 means no child could be made. The PID has type **pid_t**. So the code always looks like `pid_t pid = fork(); if (pid == 0) { /* child */ } else { /* parent */ }`.',
+      'The child\'s memory is a **copy**. When the child changes a variable, it changes its own copy, and the parent\'s keeps its value; the program shows this with `x`. That copy includes the **stdio buffer**, where printf collects text before writing it, which is why the program calls `fflush(stdout)` before fork. To keep the output in a fixed order, the parent calls `waitpid(pid, NULL, 0)` (met in m8-process.1), which sleeps until the child has finished.',
     ],
     terms: [
       { term: 'Process', meaning: 'A running program: its memory, registers, open files and a PID.' },
-      { term: 'fork()', meaning: 'Creates a child process that is a copy of the caller. Returns 0 in the child, the child\'s PID in the parent, -1 on failure.' },
+      { term: 'fork()', meaning: 'Creates a child that is a copy of the caller. Returns 0 in the child, the child\'s PID in the parent, -1 on failure.' },
       { term: 'Parent, child', meaning: 'The process that called fork(), and the new process it made.' },
       { term: 'pid_t', meaning: 'The integer type for process IDs (int on Linux).' },
       { term: 'stdio buffer', meaning: 'Memory inside the process where printf collects text before writing it to the file descriptor.' },
@@ -48,14 +48,15 @@ int main(void) {
 }
 `, note: 'Runs for real. The "child:" line comes from the copy where fork returned 0; the "parent:" lines from the original, which printed only after waitpid, so the order never changes. The child set x to 2 in its own memory; the parent\'s x is still 1. The fflush before fork empties the stdio buffer so no text is copied into the child (see the debug challenge).' },
     internals: [
-      'On Linux, glibc\'s `fork()` uses the `clone` system call. The child gets its own copy of the parent\'s address space, but the kernel does not copy the memory up front: both processes share the physical pages marked read-only, and a page is copied only when one of them writes to it (**copy-on-write**, lesson m8-cow). That is why fork is fast even for a large process.',
-      'What the child inherits: memory contents, open file descriptors (pointing at the same open file descriptions, so file offsets are shared), current directory, environment, user and group IDs. What differs: its PID and parent PID, the return value of fork, and pending signals (cleared). Only the thread that called fork exists in the child.',
-      'stdio buffers live in the process\'s memory, so fork copies them too. Text that printf has collected but not yet written goes into the child as well, and both processes write it out later. When stdout is a terminal it is line-buffered (written at every newline), so the buffer is usually empty at fork; when stdout is a pipe or a file it is **fully buffered**, so the duplicate appears only when output is redirected. Calling `fflush(stdout)` before fork avoids it.',
+      '**Clone.** On Linux, glibc\'s `fork()` uses the `clone` system call. The child gets its own copy of the parent\'s address space.',
+      '**Copy on write.** The kernel does not copy the memory up front. Both processes share the physical pages, marked read-only, and a page is copied only when one of them writes to it (**copy-on-write**, lesson m8-cow). That is why fork is fast even for a large process.',
+      '**Inherit.** The child inherits memory contents, open file descriptors (pointing at the same open file descriptions, so file offsets are shared), current directory, environment, and user and group IDs. What differs: its PID and parent PID, the return value of fork, and pending signals (cleared). Only the thread that called fork exists in the child.',
+      '**Buffers.** stdio buffers live in the process\'s memory, so fork copies them too. Text printf has collected but not yet written goes into the child as well, and both processes write it out later. A terminal stdout is line-buffered (written at every newline), so the buffer is usually empty at fork. A pipe or file stdout is **fully buffered**, so the duplicate appears only when output is redirected. `fflush(stdout)` before fork avoids it.',
     ],
     experiments: [
-      'Example 1: `pid_t r = fork(); if (r == 0) puts("child"); else puts("parent");` runs the same if statement in two processes. In the child r is 0, in the parent it is the child\'s PID, so each process takes a different branch and both lines are printed.',
-      'Example 2: `fork(); fork();` gives 4 processes. The first fork makes 2; each of them then runs the second fork and makes one more.',
-      'Example 3: `int n = 5;` then fork, then the child does `n++` and prints 6, while the parent, after waitpid, prints 5. Each process has its own copy of n.',
+      'Example 1: `pid_t r = fork(); if (r == 0) puts("child"); else puts("parent");` runs the same if statement in two processes. In the child r is 0; in the parent it is the child\'s PID. Each process takes a different branch, so both lines are printed.',
+      'Example 2: `fork(); fork();` gives 4 processes. The first fork makes 2, and each of them runs the second fork and makes one more.',
+      'Example 3: `int n = 5;`, then fork. The child does `n++` and prints 6; the parent, after waitpid, prints 5. Each process has its own copy of n.',
       'Remove the first `fflush(stdout)` and run the program with its output piped (`./a.out | cat`). Which line now appears twice?',
     ],
     debug: {
@@ -76,18 +77,18 @@ int main(void) {
 
   L({
     id: 'm9-fork.2', title: 'Exec',
-    summary: 'exec replaces the program running in a process with a new one, keeping the same PID.',
+    summary: 'exec replaces the program running in a process with a new one. The PID stays the same.',
     prerequisites: ['m9-fork.1'],
     intro: [
-      'fork gives you a second copy of the **same** program. To run a **different** program, the child calls one of the **exec** functions. exec **replaces** the program inside the process: the old code and memory are thrown away, and the new program starts from its own `main`. Every command you type in a shell is a fork followed by an exec in the child.',
-      'exec does not create a process. The PID stays the same and open file descriptors stay open; only the program changes. The program proves it: the child passes its own PID, as text, to `/bin/sh`, and the shell compares it with its own PID (`$$`).',
-      'If exec succeeds it **never returns**: the code after it is gone. If it returns, it failed (for example the file does not exist), so the next lines handle the error and end the child, usually with `_exit(127)` as shells do. The names differ by how arguments are passed: `execv(path, argv)` takes a full path and an array of strings ending in NULL; `execvp(file, argv)` searches the directories in `PATH`, so `"ls"` is enough; `execve` is the system call underneath, which also takes the environment.',
+      'fork gives you a second copy of the **same** program. To run a **different** one, the child calls an **exec** function. exec **replaces** the program inside the process, like swapping the cartridge in a console: the old code and memory are thrown away, and the new program starts from its own `main`. Every command you type in a shell is a fork followed by an exec in the child.',
+      'exec does not create a process. **The PID stays the same and open file descriptors stay open**; only the program changes. The program proves it: the child passes its own PID, as text, to `/bin/sh`, and the shell compares it with its own PID (`$$`).',
+      'If exec succeeds it **never returns**: the code after it is gone. If it returns, it failed (for example the file does not exist), so the next lines report the error and end the child, usually with `_exit(127)`: **exit status 127** is what shells use for "command not found". The variants differ in how arguments are passed. `execv(path, argv)` takes a full path and an **argv** array of strings ending in NULL. `execvp(file, argv)` searches the directories in **PATH**, so `"ls"` is enough. `execve` is the system call underneath, which also takes the environment.',
     ],
     terms: [
       { term: 'exec', meaning: 'A family of functions (execv, execvp, execl, execve...) that replace the calling process\'s program with a new one.' },
-      { term: 'argv', meaning: 'The argument array given to the new program: argv[0] is its name by convention, and the array ends with NULL.' },
-      { term: 'PATH', meaning: 'An environment variable listing the directories in which execvp and the shell look for a program.' },
-      { term: 'Exit status 127', meaning: 'The status shells use for "command not found"; a child whose exec failed exits with it by convention.' },
+      { term: 'argv', meaning: 'The argument array for the new program: argv[0] is its name by convention, and the array ends with NULL.' },
+      { term: 'PATH', meaning: 'An environment variable listing the directories where execvp and the shell look for a program.' },
+      { term: 'Exit status 127', meaning: 'The shell\'s status for "command not found"; a child whose exec failed exits with it by convention.' },
     ],
     lab: { id: 'm9-proctree', props: { scenario: 'exec' }, caption: 'Step through "fork + exec": the child keeps its PID while its program changes. Compare the boxes before and after the exec step.' },
     program: { realOnly: true, code: String.raw`#define _GNU_SOURCE
@@ -115,14 +116,15 @@ int main(void) {
 }
 `, note: 'Runs for real. The middle line is printed by /bin/sh, not by our program: after execv the child runs the shell. The shell prints it only if its PID ($$) equals the PID the child had before exec, so the line proves the PID did not change. perror and _exit(127) never run, because execv succeeded. In the System calls tab, look for execve("/bin/sh", ...) in the child.' },
     internals: [
-      'exec loads the new program\'s ELF file, builds a fresh stack holding argv and the environment, and starts it at its entry point. Everything in the old program\'s memory is discarded, including the stdio buffers: text that printf had collected but not written is lost (see the debug challenge).',
-      'Across exec, file descriptors stay open unless they were marked close-on-exec, the current directory and the user IDs stay, signals with handlers are reset to their default action (the handler code no longer exists), and ignored signals stay ignored. This is what lets a shell set up a child\'s open files, for example send its output to a file, between fork and exec.',
-      'When exec fails it returns -1 and sets errno: `ENOENT` when the file does not exist, `EACCES` when it is not executable. Details (optional): `sh -c "text" name arg` runs the text as a command; the word after the text becomes `$0` and the next one `$1`.',
+      '**Load.** exec loads the new program\'s ELF file, builds a fresh stack holding argv and the environment, and starts it at its entry point.',
+      '**Discard.** Everything in the old program\'s memory is thrown away, including the stdio buffers. Text that printf had collected but not written is lost (see the debug challenge).',
+      '**Keep.** File descriptors stay open unless marked close-on-exec. The current directory and user IDs stay. Signals with handlers are reset to their default action, since the handler code no longer exists; ignored signals stay ignored. This is what lets a shell set up a child\'s open files, for example send its output to a file, between fork and exec.',
+      '**Fail.** When exec fails it returns -1 and sets errno: `ENOENT` when the file does not exist, `EACCES` when it is not executable. Details (optional): `sh -c "text" name arg` runs the text as a command; the word after the text becomes `$0` and the next one `$1`.',
     ],
     experiments: [
       'Example 1: `char *argv[] = {"echo", "hi", NULL}; execv("/bin/echo", argv);` makes the process print `hi` and end. A printf after execv never runs.',
-      'Example 2: `execv("/bin/nosuchprog", argv);` returns -1 with errno ENOENT; `perror("execv")` prints `execv: No such file or directory` and the code after it runs.',
-      'Example 3: `execvp("echo", argv)` finds `/usr/bin/echo` or `/bin/echo` by searching the directories in PATH; `execv("echo", argv)` would look only for a file named echo in the current directory.',
+      'Example 2: `execv("/bin/nosuchprog", argv);` returns -1 with errno ENOENT. `perror("execv")` prints `execv: No such file or directory`, and the code after it runs.',
+      'Example 3: `execvp("echo", argv)` finds `/usr/bin/echo` or `/bin/echo` by searching the directories in PATH. `execv("echo", argv)` would look only for a file named echo in the current directory.',
       'In the program, change "/bin/sh" to "/bin/nosuchsh". Which lines are printed now, and which exit status would the parent see?',
     ],
     debug: {
@@ -145,13 +147,13 @@ int main(void) {
     summary: 'A process ends with exit(status), which flushes stdio first, or with _exit(status), which goes straight to the kernel.',
     prerequisites: ['m9-fork.2'],
     intro: [
-      'A process ends by returning from `main` or by calling **`exit(status)`**. Returning a value from main is the same as calling exit with it. The **exit status** is a small number for whoever started the process: 0 means success, anything else means some kind of failure. Only the low 8 bits are kept, so the status is 0–255. In a shell, `echo $?` shows the status of the last command.',
-      '`exit()` is a library function that tidies up first: it runs the functions registered with `atexit`, **flushes the stdio buffers** (writes out text printf has collected) and closes the streams, then asks the kernel to end the process. **`_exit()`** is the system call alone: no flushing, no atexit handlers.',
-      'A forked child usually ends with `_exit`. It has a copy of the parent\'s stdio buffers, and flushing them could print the parent\'s text a second time. The program shows the difference: each child prints text with no newline, so it is still in the buffer when the child ends.',
+      'A process ends by returning from `main` or by calling **exit(status)**. Returning a value from main is the same as calling exit with it. The **exit status** is a small number for whoever started the process: **0 means success, anything else means failure**. Only the low 8 bits are kept, so it is 0–255. In a shell, `echo $?` shows the status of the last command.',
+      '`exit()` is a library function that tidies up first. It runs the functions registered with **atexit**, **flushes the stdio buffers** (writes out text printf has collected) and closes the streams, then asks the kernel to end the process. **_exit(status)** is the system call alone: no flushing, no atexit handlers.',
+      'A forked child usually ends with `_exit`. It holds a copy of the parent\'s stdio buffers, and flushing them could print the parent\'s text a second time. The program shows the difference: each child prints text with no newline, so it is still in the buffer when the child ends.',
     ],
     terms: [
       { term: 'exit(status)', meaning: 'Ends the process after running atexit handlers and flushing stdio buffers.' },
-      { term: '_exit(status)', meaning: 'Ends the process immediately with the system call; stdio buffers are not flushed.' },
+      { term: '_exit(status)', meaning: 'Ends the process at once with the system call; stdio buffers are not flushed.' },
       { term: 'Exit status', meaning: 'A number from 0 to 255 that a process leaves for whoever started it; 0 means success.' },
       { term: 'atexit', meaning: 'Registers a function that exit() calls before the process ends.' },
     ],
@@ -182,14 +184,15 @@ int main(void) {
 }
 `, note: 'Runs for real. Both children call printf with text that has no newline, so the text waits in the child\'s stdio buffer. Child 1 calls exit, which flushes the buffer: its text appears. Child 2 calls _exit, which ends the process without flushing: its text is never written. The parent waits for each child before going on, so the order is fixed.' },
     internals: [
-      'glibc\'s `exit()` ends with the `exit_group` system call, which ends every thread of the process; `_exit()` calls `exit_group` directly. The kernel then closes all file descriptors, frees the memory, and keeps only a small record with the exit status for the parent (m9-fork.4).',
-      'Only the low 8 bits of the status survive: `exit(300)` leaves 300 & 255 = 44, and `exit(-1)` leaves 255. Use small numbers, or `EXIT_SUCCESS` (0) and `EXIT_FAILURE` (1) from stdlib.h.',
-      'A child that does not end at all is a common bug: it falls out of its `if (pid == 0)` branch and runs the parent\'s code too, including any loop that forks. Ending the child\'s branch with `_exit(0)` keeps it out of the parent\'s code.',
+      '**End.** glibc\'s `exit()` finishes with the `exit_group` system call, which ends every thread of the process. `_exit()` calls `exit_group` directly.',
+      '**Clean up.** The kernel closes all file descriptors and frees the memory. It keeps only a small record with the exit status for the parent (m9-fork.4).',
+      '**Truncate.** Only the low 8 bits of the status survive: `exit(300)` leaves 300 & 255 = 44, and `exit(-1)` leaves 255. Use small numbers, or `EXIT_SUCCESS` (0) and `EXIT_FAILURE` (1) from stdlib.h.',
+      '**Runaway child.** A child that never ends is a common bug. It falls out of its `if (pid == 0)` branch and runs the parent\'s code too, including any loop that forks. Ending the child\'s branch with `_exit(0)` keeps it out.',
     ],
     experiments: [
       'Example 1: `int main(void) { return 3; }` then, in the shell, `echo $?` prints `3`. Returning from main is the same as exit(3).',
-      'Example 2: `int main(void) { return 300; }` then `echo $?` prints `44`: only the low 8 bits of 300 are kept.',
-      'Example 3: `printf("bye"); _exit(0);` prints nothing: "bye" has no newline, so it is still in the stdio buffer, and _exit does not flush it. With `exit(0)` instead, "bye" is printed.',
+      'Example 2: `int main(void) { return 300; }` then `echo $?` prints `44`. Only the low 8 bits of 300 are kept.',
+      'Example 3: `printf("bye"); _exit(0);` prints nothing. "bye" has no newline, so it is still in the stdio buffer, and _exit does not flush it. With `exit(0)` instead, "bye" is printed.',
       'Register a function with `atexit` in the program before the forks. How many times does it run, and from which processes?',
     ],
     debug: {
@@ -212,20 +215,20 @@ int main(void) {
 
   L({
     id: 'm9-fork.4', title: 'Wait',
-    summary: 'waitpid sleeps until a child ends and fills in a status that says whether it exited or was killed by a signal.',
+    summary: 'waitpid sleeps until a child ends, then fills in a status that says whether it exited or was killed by a signal.',
     prerequisites: ['m9-fork.3'],
     intro: [
-      'When a child ends, the kernel frees its memory but keeps its PID and exit status until the parent collects them with **`wait`** or **`waitpid`**. A finished child whose status has not been collected is a **zombie**; collecting it is called **reaping**, and after it the child is gone completely.',
-      '`waitpid(pid, &status, 0)` sleeps until that child ends, then returns its PID and fills in `status`. The int `status` packs several facts, so macros decode it: **`WIFEXITED(status)`** is true when the child ended normally, and then **`WEXITSTATUS(status)`** is its exit code; **`WIFSIGNALED(status)`** is true when a **signal** killed it, and then **`WTERMSIG(status)`** is the signal number. `wait(&status)` waits for any one child.',
-      'When there are no children left, wait returns -1 and sets errno to `ECHILD`. That gives the usual loop for reaping every child: `while (wait(NULL) > 0) { }`. The program ends one child normally with status 7 and the other with the signal SIGTERM (number 15), which it sends with `kill`.',
+      'When a child ends, the kernel frees its memory but keeps its PID and exit status until the parent collects them with **wait / waitpid**. A finished child whose status nobody has collected is a **zombie**. To **reap** it is to collect that status; after that the child is gone completely. A child whose parent ends first is an **orphan**, and PID 1 adopts and reaps it.',
+      '`waitpid(pid, &status, 0)` sleeps until that child ends, then returns its PID and fills in `status`. The int packs several facts, so macros decode it. **WIFEXITED(status)** is true when the child ended normally; then **WEXITSTATUS(status)** is its exit code. **WIFSIGNALED(status)** is true when a **signal** killed it; then **WTERMSIG(status)** is the signal number. `wait(&status)` waits for any one child.',
+      'With no children left, wait returns -1 and sets errno to `ECHILD`. That gives the usual loop for reaping every child: `while (wait(NULL) > 0) { }`. The program ends one child normally with status 7. It ends the other with SIGTERM (number 15), sent with **kill(pid, sig)**.',
     ],
     terms: [
       { term: 'wait / waitpid', meaning: 'Sleep until a child ends (any child / a given one) and collect its status.' },
       { term: 'Zombie', meaning: 'A process that has ended but whose parent has not collected its status yet. ps shows it as <defunct>, state Z.' },
       { term: 'Reap', meaning: 'Collect a dead child\'s status with wait or waitpid; this removes the zombie.' },
-      { term: 'Signal', meaning: 'A small numbered notification the kernel delivers to a process; many signals end the process by default.' },
+      { term: 'Signal', meaning: 'A small numbered notification the kernel delivers to a process; many end the process by default.' },
       { term: 'kill(pid, sig)', meaning: 'Sends signal sig to process pid. SIGTERM (15) asks a process to end; its default action ends it.' },
-      { term: 'Orphan', meaning: 'A process whose parent ended first. It is adopted by PID 1 (or a "subreaper"), which reaps it.' },
+      { term: 'Orphan', meaning: 'A process whose parent ended first. PID 1 (or a "subreaper") adopts and reaps it.' },
     ],
     lab: { id: 'm9-proctree', props: { scenario: 'nowait' }, caption: 'Step through "Parent forgets to wait": each child that exits stays as a zombie. Then pick "Parent exits first" to see an orphan adopted by PID 1.' },
     program: { realOnly: true, code: String.raw`#define _GNU_SOURCE
@@ -255,14 +258,15 @@ int main(void) {
 }
 `, note: 'Runs for real. Only the parent prints, and only after each waitpid has returned, so the order is fixed. waitpid(a, ...) reports a normal exit with code 7; waitpid(b, ...) reports death by signal 15 (SIGTERM), so WIFEXITED is false for it. The last wait finds no children and fails with ECHILD. In the System calls tab the waits appear as wait4.' },
     internals: [
-      'A zombie holds no memory and no open files, only its PID and a small record with the exit status and resource usage. A few are harmless; thousands mean a parent that never waits, and they can use up the PID space. When a parent ends first, its children are re-parented to PID 1 (or to the nearest ancestor marked as a "child subreaper"), which reaps them.',
-      'When a child ends, the kernel also sends the parent the signal **SIGCHLD**. A server that forks many children reaps them without sleeping using `waitpid(-1, &status, WNOHANG)` in a loop: -1 means any child, and WNOHANG makes waitpid return 0 at once when no child has finished yet.',
-      'Shells report a death by signal S as status 128 + S. So 143 means SIGTERM (15), 137 SIGKILL (9) and 139 SIGSEGV (11).',
+      '**Zombie.** A zombie holds no memory and no open files, only its PID and a small record with the exit status and resource usage. A few are harmless. Thousands mean a parent that never waits, and they can use up the PID space.',
+      '**Re-parent.** When a parent ends first, its children are re-parented to PID 1, or to the nearest ancestor marked as a "child subreaper", which reaps them.',
+      '**Notify.** When a child ends, the kernel sends the parent the signal **SIGCHLD**. A server that forks many children reaps them without sleeping: `waitpid(-1, &status, WNOHANG)` in a loop. -1 means any child, and WNOHANG makes waitpid return 0 at once when no child has finished yet.',
+      '**Report.** Shells report a death by signal S as status 128 + S. So 143 means SIGTERM (15), 137 SIGKILL (9) and 139 SIGSEGV (11).',
     ],
     experiments: [
-      'Example 1: a child calls `exit(3)`; after `waitpid(pid, &st, 0)`, `WIFEXITED(st)` is true and `WEXITSTATUS(st)` is 3.',
-      'Example 2: a child is killed with `kill(pid, SIGKILL)`; `WIFSIGNALED(st)` is true, `WTERMSIG(st)` is 9 and `WIFEXITED(st)` is false.',
-      'Example 3: a parent with no children calls `wait(NULL)`; it returns -1 at once with errno ECHILD instead of sleeping.',
+      'Example 1: a child calls `exit(3)`. After `waitpid(pid, &st, 0)`, `WIFEXITED(st)` is true and `WEXITSTATUS(st)` is 3.',
+      'Example 2: a child is killed with `kill(pid, SIGKILL)`. `WIFSIGNALED(st)` is true, `WTERMSIG(st)` is 9, and `WIFEXITED(st)` is false.',
+      'Example 3: a parent with no children calls `wait(NULL)`. It returns -1 at once with errno ECHILD instead of sleeping.',
       'In the program, change SIGTERM to SIGKILL. What does the second line print now?',
     ],
     debug: {

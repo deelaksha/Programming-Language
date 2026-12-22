@@ -8,13 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-ptrarith.1', title: 'Move by elements',
-    summary: 'p + k moves k ELEMENTS, not k bytes: the compiler multiplies k by the size of the pointed-to type.',
+    summary: 'p + k moves k ELEMENTS, not k bytes. The compiler multiplies k by the size of the pointed-to type.',
     prerequisites: ['m5-ptrdecl', 'm3-arrays'],
     intro: [
-      'You can add an integer to a pointer that points into an array. If p points to `a[i]`, then `p + k` points to `a[i + k]`. The compiler multiplies k by the element size for you; this is called **scaling**. For an `int *` the size is 4, so `p + 3` is 12 bytes further on.',
-      '`p++` moves p to the next element and `p--` to the previous one; `p += 3` moves it three elements on. `*(p + 2)` reads the element two places after the one p points to, and `p[2]` means exactly the same thing.',
+      'A pointer into an array is a finger on one element. **Pointer arithmetic** moves the finger: if p points to `a[i]`, then `p + k` points to `a[i + k]`. **p + k moves k elements, not k bytes.** The compiler multiplies k by the element size for you; this is called **scaling**. For an `int *` the size is 4, so `p + 3` is 12 bytes further on.',
+      '`p++` moves p to the next element and `p--` to the previous one. `p += 3` moves it three elements on. `*(p + 2)` reads the element two places after the one p points to, and `p[2]` means exactly the same thing: p[k] is shorthand for *(p + k).',
       'Because the step is one element, the same `+ 1` moves a different number of bytes for different types: 1 byte for a `char *`, 2 for a `short *`, 4 for an `int *`, 8 for a `long *`. To move in single bytes, use a `char *`.',
-      'All of this is only allowed while the pointer stays inside the array. The next part shows exactly where the edge is.',
+      'All of this is allowed only while the pointer stays inside the array. The next part shows exactly where the edge is.',
     ],
     terms: [
       { term: 'Pointer arithmetic', meaning: 'Adding an integer to a pointer, or subtracting one from it, to move it along an array.' },
@@ -42,15 +42,15 @@ int main(void) {
 }
 `, note: 'Open the Memory tab and watch p\'s arrow jump one whole int (4 bytes) at p++ and three ints (12 bytes) at p += 3. sp += 2 moves only 4 bytes, because a short is 2 bytes. The source never mentions a byte count: the compiler scales by the element type.' },
     internals: [
-      'C defines `a[i]` as `*(a + i)`, so indexing IS pointer arithmetic. At the machine level, p + k for an `int *p` becomes one instruction such as `lea rax, [rdx + rcx*4]`: x86-64 addressing can scale by 1, 2, 4 or 8 for free.',
-      'For element sizes the addressing cannot scale directly (12 bytes for a struct of three ints), the compiler multiplies (with imul, or a shift and an add) and then adds. The source still only says `p + k`.',
-      'Details (optional): `void *` has no element size, so ISO C forbids arithmetic on it. gcc allows it as an extension (treating the size as 1) and warns only with -Wpointer-arith or -pedantic. Portable code converts to `char *` first.',
+      '**Source.** C defines `a[i]` as `*(a + i)`, so indexing IS pointer arithmetic.',
+      '**Compile.** For an `int *p`, p + k becomes one instruction such as `lea rax, [rdx + rcx*4]`: x86-64 addressing can scale by 1, 2, 4 or 8 for free. For element sizes it cannot scale directly (12 bytes for a struct of three ints), the compiler multiplies (with imul, or a shift and an add) and then adds. The source still only says `p + k`.',
+      '**No size, no step.** Details (optional): `void *` has no element size, so ISO C forbids arithmetic on it. gcc allows it as an extension (treating the size as 1) and warns only with -Wpointer-arith or -pedantic. Portable code converts to `char *` first.',
     ],
     experiments: [
-      'Example 1: a `double *d` that points at address 0x1000: `d + 2` is 0x1010, because 2 × sizeof(double) = 2 × 8 = 16 = 0x10 bytes.',
-      'Example 2: a `short *s` at 0x2000: after `s++`, s is 0x2002. A short is 2 bytes, so one element is 2 bytes further.',
+      'Example 1: a `double *d` points at address 0x1000. `d + 2` is 0x1010, because 2 × sizeof(double) = 2 × 8 = 16 = 0x10 bytes.',
+      'Example 2: a `short *s` points at 0x2000. After `s++`, s is 0x2002: a short is 2 bytes, so the next element is 2 bytes further.',
       'Example 3: `int a[4] = {5, 6, 7, 8}; int *p = a;` then `printf("%d %d\\n", *(p + 3), p[3]);` prints `8 8`. Both spellings are the same access to a[3].',
-      'In the lab, pick `long` with k = 2, then `char` with the same k. How many bytes does each move?',
+      'In the lab, pick `long` with k = 2, then `char` with the same k. How many bytes does each one move?',
     ],
     debug: {
       brief: 'The programmer wants the third element, 49, and "skips 2 ints" by counting bytes. A real run prints a garbage number, and the simulator warns that the read is outside every live object. Find the mistake.',
@@ -79,11 +79,11 @@ int main(void) {
 
   L({
     id: 'm5-ptrarith.2', title: 'One-past boundary',
-    summary: 'A pointer may point to any element or to one past the last element; the one-past pointer may be compared but never dereferenced.',
+    summary: 'A pointer may point to any element, or to one past the last element. The one-past pointer may be compared but never dereferenced.',
     prerequisites: ['m5-ptrarith.1'],
     intro: [
-      'Pointer arithmetic is only defined inside one array object, plus one extra position: **one past the end**. For `int a[5]`, the pointers a + 0 to a + 4 point to the elements, and `a + 5` points just after the last one.',
-      'The one-past pointer may be computed, stored and compared, but never dereferenced: there is no element there. It is the usual **stop marker** for a loop: `for (q = a; q != a + 5; q++)` visits each element once and stops as soon as q reaches the end, before reading it. Writing `q < a + 5` works the same way.',
+      'Pointer arithmetic is defined only inside one array object, plus one extra position: **one past the end**. For `int a[5]`, the pointers a + 0 to a + 4 point to the elements, and `a + 5` points just after the last one. Think of it as the fence post after the last plank.',
+      '**The one-past pointer may be computed, stored and compared, but never dereferenced**: there is no element there. It is the usual **stop marker** for a loop. `for (q = a; q != a + 5; q++)` visits each element once and stops as soon as q reaches the end, before reading it. `q < a + 5` works the same way.',
       'Anything further is **out of bounds**. Computing `a + 6` or `a - 1` is already undefined behaviour, even if the result is never used to read memory.',
     ],
     terms: [
@@ -110,15 +110,16 @@ int main(void) {
 }
 `, note: 'Watch q in the pointer diagram walk across the array, one int per q++. When q reaches end, the condition q != end is false and the loop stops without reading *end. end is never dereferenced anywhere; it is only compared.' },
     internals: [
-      'The one-past rule exists so that loops like this one are valid: after the last pass, q++ must produce a pointer that can still be compared. C17 6.5.6 allows that one position and nothing further, and forbids dereferencing it.',
-      'Undefined behaviour here is not hypothetical. Optimizers assume pointer arithmetic stays in bounds; for example a check such as `p + n < p` can be folded to false, because it could only be true after UB. gcc at -O0 just computes the address, so an out-of-bounds pointer usually reads or writes whatever object happens to lie next.',
-      'Because a[i] is *(a + i), `a[5]` on an `int a[5]` dereferences the one-past position: it is out of bounds, even though `&a[5]`, which is just a + 5, may be computed.',
+      '**The rule.** The one-past position exists so that loops like this one are valid: after the last pass, q++ must produce a pointer that can still be compared. C17 6.5.6 allows that one position and nothing further, and forbids dereferencing it.',
+      '**Indexing.** Because a[i] is *(a + i), `a[5]` on an `int a[5]` dereferences the one-past position. It is out of bounds, even though `&a[5]`, which is just a + 5, may be computed.',
+      '**Optimizer.** Undefined behaviour here is not hypothetical. Optimizers assume pointer arithmetic stays in bounds. A check such as `p + n < p` can be folded to false, because it could only be true after UB.',
+      '**Run time.** gcc at -O0 just computes the address, so an out-of-bounds pointer usually reads or writes whatever object happens to lie next.',
     ],
     experiments: [
       'Example 1: for `int a[5];`, `int *end = a + 5;` is allowed, and so is `end == a + 5`. Only `*end` is forbidden: there is no element there.',
-      'Example 2: the loop `for (int *q = a; q != a + 5; q++)` runs 5 times: q points to a[0], a[1], a[2], a[3] and a[4], then equals a + 5 and the loop stops.',
+      'Example 2: the loop `for (int *q = a; q != a + 5; q++)` runs 5 times. q points to a[0], a[1], a[2], a[3] and a[4], then equals a + 5, and the loop stops.',
       'Example 3: `int *before = a - 1;` is undefined behaviour already at the subtraction, even if `*before` is never read. There is no "one before the start" position.',
-      'Change the condition to `q != ports + 4` and predict sum and count before running.',
+      'Change the condition to `q != ports + 4`, and predict sum and count before running.',
     ],
     debug: {
       brief: 'The sum of {1, 2, 3, 4} should be 10, but a real run prints a different large number each time. Step to the last pass and look at where q points when *q is read. Find the off-by-one.',
@@ -153,10 +154,10 @@ int main(void) {
     summary: 'Subtracting two pointers into the same array gives the number of elements between them, as a ptrdiff_t.',
     prerequisites: ['m5-ptrarith.2'],
     intro: [
-      'If p and q point into the same array, `q - p` is the number of ELEMENTS from p to q, not the number of bytes. If p points to a[1] and q to a[4], `q - p` is 3, and `p - q` is -3.',
-      'The result has type **ptrdiff_t**, a signed integer type from <stddef.h>; printf prints it with `%td`. On x86-64 Linux it is 8 bytes, the same size as a long.',
-      'Pointers into the same array can also be compared with `<`, `>`, `<=` and `>=`: the one with the higher index is greater. To count bytes instead of elements, convert both pointers to `char *` first, because a char is 1 byte.',
-      'Subtracting or ordering pointers into two DIFFERENT objects is undefined behaviour; only `==` and `!=` work for any two pointers.',
+      'If p and q point into the same array, their **pointer difference** `q - p` is the number of ELEMENTS from p to q, not the number of bytes. If p points to a[1] and q to a[4], `q - p` is 3, and `p - q` is -3.',
+      'The result has type **ptrdiff_t**, a signed integer type from <stddef.h>. printf prints it with `%td`. On x86-64 Linux it is 8 bytes, the same size as a long.',
+      'Pointers into the same array can also be compared with `<`, `>`, `<=` and `>=`: the one with the higher index is greater. To count bytes instead of elements, cast both pointers first, as in (char *)p. A char is 1 byte, so the difference is in bytes.',
+      '**Subtracting or ordering pointers into two DIFFERENT objects is undefined behaviour.** Only `==` and `!=` work for any two pointers.',
     ],
     terms: [
       { term: 'Pointer difference', meaning: 'q - p for two pointers into the same array: the number of elements between them.' },
@@ -182,15 +183,15 @@ int main(void) {
 }
 `, note: 'In the Memory view, the two addresses differ by 12 bytes, yet hit - p prints 3: the difference counts ints. Seen as char * the same two addresses are 12 apart. hit - ports gives hit\'s index, because ports converts to a pointer to its first element.' },
     internals: [
-      'The compiler subtracts the two addresses and divides by the element size: for `int *` the byte difference is shifted right by 2. That division is exact only when both pointers point at elements of the same array, which is why the standard requires it.',
-      'ptrdiff_t is signed because the result can be negative. On x86-64 Linux with gcc it is `long` (8 bytes), and %td is its printf format. Printing it with %d is a mismatch that gcc -Wall reports.',
-      'Details (optional): C17 6.5.6 defines subtraction only for pointers into the same array object (or one past it), and 6.5.8 does the same for `<` and `>`. For unrelated objects the result is undefined, even if the machine would just subtract two numbers.',
+      '**Subtract, then divide.** The compiler subtracts the two addresses and divides by the element size: for `int *` the byte difference is shifted right by 2. That division is exact only when both pointers point at elements of the same array, which is why the standard requires it.',
+      '**Signed result.** ptrdiff_t is signed because the result can be negative. On x86-64 Linux with gcc it is `long` (8 bytes), and %td is its printf format. Printing it with %d is a mismatch that gcc -Wall reports.',
+      '**The standard.** Details (optional): C17 6.5.6 defines subtraction only for pointers into the same array object (or one past it), and 6.5.8 does the same for `<` and `>`. For unrelated objects the result is undefined, even if the machine would just subtract two numbers.',
     ],
     experiments: [
-      'Example 1: `int a[10]; int *p = &a[7], *q = &a[2];` then `printf("%td\\n", p - q);` prints `5`: five elements, although the addresses are 20 bytes apart.',
+      'Example 1: `int a[10]; int *p = &a[7], *q = &a[2];` then `printf("%td\\n", p - q);` prints `5`. Five elements, although the addresses are 20 bytes apart.',
       'Example 2: with the same p and q, `printf("%td\\n", q - p);` prints `-5`. ptrdiff_t is signed, so the order of the subtraction matters.',
       'Example 3: `short s[6]; short *x = &s[1], *y = &s[5];` then `printf("%td %td\\n", y - x, (char *)y - (char *)x);` prints `4 8`: four shorts, eight bytes.',
-      'Make p point to ports[0] instead and predict every line before running.',
+      'Make p point to ports[0] instead, and predict every line before running.',
     ],
     debug: {
       brief: 'The programmer wants the number of elements from ports[0] to hit, which is 4, but the program prints 1.',

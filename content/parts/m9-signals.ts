@@ -7,18 +7,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-signals.1', title: 'Signal delivery',
-    summary: 'A signal is delivered to a process by running its default action or a handler installed with sigaction, and a blocked signal waits as pending until it is unblocked.',
+    summary: 'A signal is delivered by running its default action or a handler installed with sigaction. A blocked signal waits as pending until it is unblocked.',
     prerequisites: ['m9-fork'],
     intro: [
-      'A **signal** is a small notification sent to a process: only a number, no data. The kernel sends one when something happens to the process (**SIGSEGV** for a bad memory access, **SIGCHLD** when a child ends), and processes send them to each other with `kill(pid, sig)`. Ctrl+C in a terminal sends **SIGINT**; the `kill` command sends **SIGTERM** by default. `raise(sig)` sends a signal to the calling program itself.',
-      'Each signal has a **default action**: terminate the process (SIGTERM, SIGINT, SIGUSR1), terminate and dump core (SIGSEGV), ignore (SIGCHLD), or stop and continue (SIGSTOP, SIGCONT). **`sigaction`** changes what happens, the signal\'s **disposition**: run a **handler** function, ignore the signal (`SIG_IGN`) or go back to the default (`SIG_DFL`). SIGKILL and SIGSTOP can never be caught, blocked or ignored.',
-      'A program can also **block** a signal with `sigprocmask`. A blocked signal is not lost: it stays **pending**, and it is delivered as soon as it is unblocked. A standard signal is pending or not, nothing more, so if it is sent again while already pending, the two sends **merge** into one delivery.',
+      'A **signal** is a small notification sent to a process, like a tap on the shoulder: only a number, no data. The kernel sends one when something happens to the process (**SIGSEGV** for a bad memory access, **SIGCHLD** when a child ends), and processes send them to each other with `kill(pid, sig)`. Ctrl+C in a terminal sends **SIGINT**; the `kill` command sends **SIGTERM** by default. `raise(sig)` sends a signal to the calling program itself.',
+      'Each signal has a **default action**: terminate the process (SIGTERM, SIGINT, SIGUSR1), terminate and dump core (SIGSEGV), ignore (SIGCHLD), or stop and continue (SIGSTOP, SIGCONT). **sigaction** changes what happens, the signal\'s **disposition**: run a **handler** function, ignore the signal (`SIG_IGN`) or go back to the default (`SIG_DFL`). **SIGKILL and SIGSTOP can never be caught, blocked or ignored.**',
+      'A program can also **block** a signal with `sigprocmask`; the set of blocked signals is the **signal mask / blocking** set. A blocked signal is not lost: it stays **pending** and is delivered as soon as it is unblocked. A standard signal is pending or not, nothing more. If it is sent again while already pending, the two sends **merge** into one delivery.',
     ],
     terms: [
       { term: 'Signal', meaning: 'An asynchronous notification identified by a number (SIGINT = 2, SIGKILL = 9, SIGTERM = 15 on Linux).' },
       { term: 'Disposition', meaning: 'What happens when a signal is delivered: the default action, ignore, or run a handler.' },
       { term: 'Handler', meaning: 'A function void f(int sig) that the process runs when the signal is delivered.' },
-      { term: 'sigaction', meaning: 'The call that sets a signal\'s disposition, plus the signals blocked while the handler runs and flags such as SA_RESTART.' },
+      { term: 'sigaction', meaning: 'Sets a signal\'s disposition, plus the signals blocked while the handler runs and flags such as SA_RESTART.' },
       { term: 'Signal mask / blocking', meaning: 'The set of signals the thread currently refuses to receive; they stay pending.' },
       { term: 'Pending', meaning: 'Sent but not yet delivered, usually because it is blocked.' },
     ],
@@ -50,14 +50,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The kernel delivers a signal when the target thread is about to return to user mode (after a system call or an interrupt). To run a handler, it saves the thread\'s registers on the user stack, sets the instruction pointer to the handler, and makes the handler return into a small piece of code that calls `rt_sigreturn`, which restores the saved registers. The program continues where it was interrupted. strace shows this as `--- SIGUSR1 {...} ---` followed by `rt_sigreturn`.',
-      'The pending set of standard signals is one bit per signal, which is why repeated sends merge. Real-time signals (SIGRTMIN to SIGRTMAX, 34 to 64 on Linux) are queued instead: each send is delivered.',
-      'Across `fork`, the child inherits the dispositions and the mask but starts with no pending signals. Across `exec`, handlers are reset to the default (the handler code is gone), while ignored signals stay ignored and the mask is kept.',
+      '**Deliver.** The kernel delivers a signal when the target thread is about to return to user mode, after a system call or an interrupt.',
+      '**Run the handler.** The kernel saves the thread\'s registers on the user stack and sets the instruction pointer to the handler. It makes the handler return into a small piece of code that calls `rt_sigreturn`, which restores the saved registers, and the program continues where it was interrupted. strace shows this as `--- SIGUSR1 {...} ---` followed by `rt_sigreturn`.',
+      '**Pending bits.** The pending set of standard signals is one bit per signal, which is why repeated sends merge. Real-time signals (SIGRTMIN to SIGRTMAX, 34 to 64 on Linux) are queued instead: each send is delivered.',
+      '**fork and exec.** Across `fork`, the child inherits the dispositions and the mask but starts with no pending signals. Across `exec`, handlers are reset to the default (the handler code is gone), while ignored signals stay ignored and the mask is kept.',
     ],
     experiments: [
-      'Example 1: with no handler installed, `raise(SIGTERM);` ends the program at once: the lines after it never run, and the shell reports status 143 (128 + 15). Checked with gcc on x86-64 Linux.',
-      'Example 2: in the program, the second `raise(SIGUSR1);` happens while SIGUSR1 is blocked. sigpending shows it as pending and the handler has not run; it runs during `sigprocmask(SIG_UNBLOCK, ...)`.',
-      'Example 3: `sigaction(SIGKILL, &sa, NULL)` with `sa.sa_handler = SIG_IGN` returns -1 (errno EINVAL): the kernel refuses to let a program ignore SIGKILL, so an administrator can always end a process.',
+      'Example 1: with no handler installed, `raise(SIGTERM);` ends the program at once. The lines after it never run, and the shell reports status 143 (128 + 15). Checked with gcc on x86-64 Linux.',
+      'Example 2: in the program, the second `raise(SIGUSR1);` happens while SIGUSR1 is blocked. sigpending shows it as pending and the handler has not run. It runs during `sigprocmask(SIG_UNBLOCK, ...)`.',
+      'Example 3: `sigaction(SIGKILL, &sa, NULL)` with `sa.sa_handler = SIG_IGN` returns -1 (errno EINVAL). The kernel refuses to let a program ignore SIGKILL, so an administrator can always end a process.',
       'Call raise(SIGUSR1) three times while SIGUSR1 is blocked. What is the count after unblocking?',
     ],
     debug: {
@@ -77,16 +78,16 @@ int main(void) {
 
   L({
     id: 'm9-signals.2', title: 'Handler safety',
-    summary: 'A handler can interrupt the program anywhere, so it may only call async-signal-safe functions and should just set a volatile sig_atomic_t flag for the main loop.',
+    summary: 'A handler can interrupt the program anywhere. It may only call async-signal-safe functions and should just set a volatile sig_atomic_t flag for the main loop.',
     prerequisites: ['m9-signals.1'],
     intro: [
-      'A handler runs between two machine instructions of the program, wherever the program happened to be: possibly in the middle of `printf` or `malloc`, which were halfway through changing their own internal data (a buffer, a lock, a free list). If the handler calls the same function, it finds that data half-changed. The result can be garbled output, a corrupted heap, or a deadlock.',
-      'So a handler may only call **async-signal-safe** functions: POSIX lists them, and they include `write`, `_exit`, `kill`, `sigaction` and `sigprocmask`. `printf`, `malloc`, `free` and `exit` are **not** on the list. Because `printf` is unsafe, the handler in the program prints with `write`.',
-      'The usual design keeps the handler tiny: it sets a global flag, and the main loop checks the flag and does the real work in normal code, where every function is allowed. The flag has the type **`volatile sig_atomic_t`**: `sig_atomic_t` is an integer that a signal cannot interrupt halfway through a read or write, and `volatile` makes the compiler read it from memory every time instead of keeping a copy in a register.',
+      'A handler runs between two machine instructions of the program, wherever the program happened to be. That may be in the middle of `printf` or `malloc`, halfway through changing their own internal data (a buffer, a lock, a free list). If the handler calls the same function, it finds that data half-changed. This is the **reentrancy** problem, and the result can be garbled output, a corrupted heap or a deadlock.',
+      'So **a handler may only call async-signal-safe functions**. POSIX lists them, and they include `write`, `_exit`, `kill`, `sigaction` and `sigprocmask`. `printf`, `malloc`, `free` and `exit` are **not** on the list. Because `printf` is unsafe, the handler in the program prints with `write`.',
+      'The usual design is the **flag pattern**: the handler only sets a global flag, and the main loop checks it and does the real work in normal code, where every function is allowed. The flag has the type **volatile sig_atomic_t**. `sig_atomic_t` is an integer that a signal cannot interrupt halfway through a read or write. `volatile` makes the compiler read it from memory every time instead of keeping a copy in a register.',
     ],
     terms: [
       { term: 'Async-signal-safe', meaning: 'A function that may be called from a signal handler. write and _exit are; printf and malloc are not.' },
-      { term: 'volatile sig_atomic_t', meaning: 'The type for a flag shared between a handler and the main program: read and written whole, and never cached in a register.' },
+      { term: 'volatile sig_atomic_t', meaning: 'The type for a flag shared between a handler and the main program: read and written whole, never cached in a register.' },
       { term: 'Reentrancy', meaning: 'Whether a function still works when it is entered again before the first call has finished, as a handler can do.' },
       { term: 'Flag pattern', meaning: 'The handler only sets a flag; the main loop checks it and does the work.' },
     ],
@@ -117,13 +118,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'printf is unsafe because stdio keeps a buffer and a lock per FILE. If the handler interrupts a printf that holds stdout\'s lock and then calls printf itself, it waits for a lock that will never be released (the owner is the code it interrupted): a deadlock. malloc has the same problem with its heap lists.',
-      'Without `volatile`, the compiler may assume that nothing in the loop changes the flag. With `static int stop` and an empty loop `while (!stop) {}`, gcc -O2 on x86-64 reads stop once and loops forever even after the handler sets it (tested with a handler for SIGALRM and alarm(1)); with -O0, or with volatile, the loop ends.',
-      'Details (optional): a handler can change `errno` (write can fail), so a handler that calls such functions should save errno at the start and restore it before returning. If a signal interrupts a slow system call such as read on a pipe, the call fails with EINTR unless the handler was installed with `SA_RESTART`, which makes the kernel restart most such calls.',
+      '**Lock.** printf is unsafe because stdio keeps a buffer and a lock per FILE. If the handler interrupts a printf that holds stdout\'s lock and then calls printf itself, it waits for a lock that will never be released, because the owner is the code it interrupted: a deadlock. malloc has the same problem with its heap lists.',
+      '**Compile.** Without `volatile`, the compiler may assume nothing in the loop changes the flag. With `static int stop` and an empty loop `while (!stop) {}`, gcc -O2 on x86-64 reads stop once and loops forever even after the handler sets it (tested with a handler for SIGALRM and alarm(1)). With -O0, or with volatile, the loop ends.',
+      '**errno (optional).** A handler can change `errno` (write can fail), so a handler that calls such functions should save errno at the start and restore it before returning.',
+      '**Interrupted calls (optional).** If a signal interrupts a slow system call such as read on a pipe, the call fails with EINTR, unless the handler was installed with `SA_RESTART`, which makes the kernel restart most such calls.',
     ],
     experiments: [
-      'Example 1: a handler that does `write(STDOUT_FILENO, "got it\\n", 7);` is safe: write is a single system call with no user-space buffer or lock. The same handler with `printf("got it\\n");` usually works too, which is why the bug hides; it fails only when the signal lands inside another stdio call.',
-      'Example 2: `static volatile sig_atomic_t stop = 0;` with a handler doing `stop = 1;` and a main loop `while (!stop) { ... }`. The loop runs normal code until the flag is seen, then shuts down cleanly with ordinary functions.',
+      'Example 1: a handler that does `write(STDOUT_FILENO, "got it\\n", 7);` is safe: write is a single system call with no user-space buffer or lock. The same handler with `printf("got it\\n");` usually works too, which is why the bug hides. It fails only when the signal lands inside another stdio call.',
+      'Example 2: `static volatile sig_atomic_t stop = 0;` with a handler doing `stop = 1;` and a main loop `while (!stop) { ... }`. The loop runs normal code until it sees the flag, then shuts down cleanly with ordinary functions.',
       'Example 3: a handler that calls `exit(0)` is unsafe: exit runs atexit functions and flushes stdio buffers, which the handler may have interrupted. `_exit(0)` is safe: it ends the process at once without touching user-space state.',
       'In the program, change `steps == 3` to `steps == 10`. What does the last line print?',
     ],

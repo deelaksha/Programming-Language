@@ -11,9 +11,9 @@ export const m1OctalHexParts: Lesson[] = [
     summary: 'Hexadecimal (base 16) writes each group of 4 bits as one digit, 0–9 or A–F.',
     prerequisites: ['m1-binary'],
     intro: [
-      'Binary numbers get long: 255 is 1111 1111. **Hexadecimal** ("hex") is base 16. It needs 16 digit symbols, so after 0–9 it uses the letters **A to F**: A = 10, B = 11, C = 12, D = 13, E = 14, F = 15.',
-      'One hex digit has 16 possible values, exactly the 16 patterns of a **nibble** (4 bits). So hex and binary convert **digit by digit**: replace each hex digit with its 4 bits, or cut the binary into groups of 4 from the right and write one hex digit per group. 1111 1010 is FA; 3C is 0011 1100.',
-      'To mark a number as hex, programmers write **0x** in front of it: `0xFF` is 255, `0x10` is 16. To get the decimal value, use place values as in any base: 0x3C = 3 × 16 + 12 = 60.',
+      'Binary numbers get long: 255 is 1111 1111. **Hexadecimal** ("hex") is base 16. It needs 16 digit symbols, so after 0–9 come the letters **A to F**: A = 10, B = 11, C = 12, D = 13, E = 14, F = 15.',
+      'One hex digit has 16 possible values, exactly the 16 patterns of a **nibble** (4 bits). So **hex and binary convert digit by digit**. Replace each hex digit with its 4 bits, or cut the binary into groups of 4 from the right and write one hex digit per group. 1111 1010 is FA; 3C is 0011 1100.',
+      'To mark a number as hex, programmers put the **0x prefix** in front: `0xFF` is 255, `0x10` is 16. For the decimal value, use place values as in any base: 0x3C = 3 × 16 + 12 = 60.',
     ],
     terms: [
       { term: 'Hexadecimal (hex)', meaning: 'Base 16: digits 0–9 and A–F (A = 10 … F = 15).' },
@@ -25,13 +25,13 @@ export const m1OctalHexParts: Lesson[] = [
       note: 'You do not need to read the C yet: watch the output. The program stores one number, 255, and prints it in decimal (255) and in hex, in lower case (ff) and upper case (FF). The last line shows that the number written 0x3C in the program is 60.',
     },
     internals: [
-      'Memory never stores hex. Hex is only a way of **writing** bits for people: 0xFF, 255 and 1111 1111 are the same 8 bits. The letters\' case does not matter: 0xff and 0xFF are equal.',
-      'One byte is always exactly two hex digits (00 to FF), which is why hex is used everywhere in systems work: memory addresses, network MAC addresses (such as 02:00:00:00:00:01), register values and byte dumps.',
+      '**Notation only.** Memory never stores hex. Hex is only a way of **writing** bits for people: 0xFF, 255 and 1111 1111 are the same 8 bits. Letter case does not matter: 0xff and 0xFF are equal.',
+      '**Two digits per byte.** One byte is always exactly two hex digits (00 to FF). That is why hex is everywhere in systems work: memory addresses, network MAC addresses (such as 02:00:00:00:00:01), register values and byte dumps.',
     ],
     experiments: [
       'Example 1: 0xA7 → A = 1010, 7 = 0111 → 1010 0111. Each hex digit becomes its own 4 bits, in the same order.',
       'Example 2: 1111 1010 → 1111 = F, 1010 = A → 0xFA. In decimal: 15 × 16 + 10 = 250.',
-      'Example 3: 101101 has 6 bits. Group from the right and pad the left with 0s: 0010 1101 → 0x2D. Grouping from the left (1011 01) would give a wrong answer.',
+      'Example 3: 101101 has 6 bits. Group from the right and pad the left with 0s: 0010 1101 → 0x2D. Grouping from the left (1011 01) gives a wrong answer.',
     ],
     debug: {
       brief: 'A student converts 0x7A to binary and writes 1010 0111. Converting it back, they get 0xA7. What went wrong?',
@@ -53,9 +53,9 @@ export const m1OctalHexParts: Lesson[] = [
     summary: 'Octal (base 8) writes each group of 3 bits as one digit, 0–7.',
     prerequisites: ['m1-octal-hex.1'],
     intro: [
-      '**Octal** is base 8. It uses only the digits **0 to 7**, and one octal digit is exactly **3 bits** (2³ = 8 patterns). Converting works like hex, with groups of 3: 111 101 101 is octal 755.',
-      'Octal is rarer than hex today, but you will meet it in **Unix file permissions**. `chmod 755` sets the 9 permission bits rwx r-x r-x: each digit is 3 bits saying read, write and execute for the owner, the group and everyone else.',
-      'Watch out in C: a number written with a **leading 0** is octal. `010` is eight, not ten, and `0755` is 7 × 64 + 5 × 8 + 5 = 493.',
+      '**Octal** is base 8. It uses only the digits **0 to 7**, and **one octal digit is exactly 3 bits** (2³ = 8 patterns). Converting works like hex, with groups of 3: 111 101 101 is octal 755.',
+      'Octal is rarer than hex today, but you will meet it in Unix file permissions. `chmod 755` sets the 9 **permission bits** to rwx r-x r-x. Each digit is 3 bits saying read, write and execute: for the owner, the group and everyone else.',
+      'Watch out in C: **a number written with a leading 0 is octal**. `010` is eight, not ten, and `0755` is 7 × 64 + 5 × 8 + 5 = 493.',
     ],
     terms: [
       { term: 'Octal', meaning: 'Base 8: digits 0–7, one digit per 3 bits.' },
@@ -68,14 +68,14 @@ export const m1OctalHexParts: Lesson[] = [
       note: 'You do not need to read the C yet: watch the output. 255 printed in octal is 377 (11 111 111 in groups of 3). The number written 0755 in the program, with a leading 0, is octal, so its decimal value is 493, not 755.',
     },
     internals: [
-      'Octal groups bits in 3s and hex in 4s, because 8 = 2³ and 16 = 2⁴. A byte (8 bits) is not a multiple of 3, so a byte takes up to three octal digits (000 to 377). That is one reason hex replaced octal for most work.',
-      'Group from the right, as with hex: 1 011 → 001 011 → octal 13 (decimal 11).',
-      'Details (optional): the leading-0 rule comes from early Unix, where octal was common. A plain 0 is octal too, but zero is the same in every base.',
+      '**3 vs 4.** Octal groups bits in 3s and hex in 4s, because 8 = 2³ and 16 = 2⁴. A byte (8 bits) is not a multiple of 3, so a byte takes up to three octal digits (000 to 377). That is one reason hex replaced octal for most work.',
+      '**Group from the right.** As with hex: 1 011 → 001 011 → octal 13 (decimal 11).',
+      '**History.** Details (optional): the leading-0 rule comes from early Unix, where octal was common. A plain 0 is octal too, but zero is the same in every base.',
     ],
     experiments: [
       'Example 1: Octal 755 → 7 = 111, 5 = 101, 5 = 101 → 111 101 101. As permissions: rwx r-x r-x.',
       'Example 2: Octal 17 → 1 × 8 + 7 = 15 decimal. In binary: 001 111.',
-      'Example 3: In C, 010 is octal: 1 × 8 + 0 = 8. Writing 10 gives ten; the extra leading 0 changes the value.',
+      'Example 3: In C, 010 is octal: 1 × 8 + 0 = 8. Writing 10 gives ten. One extra leading 0 changes the value.',
     ],
     debug: {
       brief: 'You do not need to read the whole program. A program stores phone extensions as numbers, and the line `int ext = 0123;` stores extension "0123". Run it: it prints extension 83. Why?',

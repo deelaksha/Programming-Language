@@ -10,13 +10,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-devfiles.1', title: 'Device node',
-    summary: 'A device file in /dev stores no data: its inode holds a type and a major/minor number pair that route open(), read() and write() to a driver.',
+    summary: 'A device file in /dev stores no data. Its inode holds a type and a major/minor number pair, and those route open(), read() and write() to a driver.',
     prerequisites: ['m8-vfs'],
     intro: [
-      'Unix gives programs one interface for almost everything: open, read, write, close. Devices fit into it through **device files** (also called **device nodes**) in `/dev`. A device file stores no data. Its inode records a type and a pair of numbers, the **major** and **minor** number, and nothing else.',
-      'There are two types. A **character device** is a stream of bytes: terminals, serial ports, /dev/null. A **block device** is storage accessed in fixed-size blocks through the page cache: a disk or a partition. When you open a device file, the kernel uses the major number to find the **driver**, the kernel code for that kind of device, and passes the minor number to it to say which device. From then on, read() and write() on that file descriptor call the driver\'s functions.',
-      '`ls -l` shows the two numbers where a regular file shows its size. On the course machine `ls -l /dev/null` prints `crw-rw-rw- 1 root root 1, 3`: c for character device, major 1 (the "mem" driver), minor 3. Its disk is `brw-rw---- 1 root disk 253, 0 /dev/vda`: b for block device, handled by the virtio_blk driver.',
-      'The program asks the kernel about three tiny character devices of the mem driver and uses them: /dev/zero (reads give zero bytes), /dev/null (writes are thrown away) and /dev/full (writes always fail as if the disk were full).',
+      'Unix gives programs one interface for almost everything: open, read, write, close. Devices join in through a **device file (device node)** in `/dev`. A device file is a signpost, not a container: it stores no data. Its inode records a type and a pair of numbers, the **major / minor number**, and nothing else. **The major picks the driver; the minor picks the device.**',
+      'There are two types. A **character device** is a stream of bytes: terminals, serial ports, /dev/null. A **block device** is storage read in fixed-size blocks through the page cache: a disk or a partition. When you open a device file, the kernel uses the major number to find the **driver**, the kernel code for that kind of device, and hands it the minor number. From then on, read() and write() on that file descriptor call the driver\'s functions.',
+      '`ls -l` shows the two numbers where a regular file shows its size. On the course machine `ls -l /dev/null` prints `crw-rw-rw- 1 root root 1, 3`: c for character device, major 1 (the "mem" driver), minor 3. Its disk is `brw-rw---- 1 root disk 253, 0 /dev/vda`: b for block device, handled by the virtio_blk driver. Nobody makes these nodes by hand; two helpers keep /dev filled (devtmpfs, udev).',
+      'The program asks the kernel about three tiny character devices of the mem driver and uses them: /dev/zero (reads give zero bytes), /dev/null (writes are thrown away) and /dev/full (writes always fail as if the disk were full). It checks the type with S_ISCHR / st_rdev from stat().',
     ],
     terms: [
       { term: 'Device file (device node)', meaning: 'A special file whose inode holds a device type and major/minor numbers instead of data.' },
@@ -55,14 +55,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real output: `/dev/null char device: yes, major 1, minor 3`, `/dev/zero … major 1, minor 5`, `/dev/full … major 1, minor 7`, `read /dev/zero: 4 bytes: 0 0 0 0`, `write /dev/null: 3`, `write /dev/full: -1, errno is ENOSPC: yes`.',
-      'How open() reaches a driver: the inode of a character device has i_rdev = (major, minor). The VFS calls chrdev_open(), which looks up the driver registered for that number range and replaces the open file\'s operations with the driver\'s. The skeleton of a tiny character driver (kernel code, not runnable here):\n```\nstatic ssize_t hello_read(struct file *f, char __user *buf, size_t len, loff_t *off)\n{\n    return simple_read_from_buffer(buf, len, off, \"hello\\n\", 6);\n}\nstatic const struct file_operations hello_fops = { .owner = THIS_MODULE, .read = hello_read };\nstatic struct miscdevice hello_dev = {\n    .minor = MISC_DYNAMIC_MINOR, .name = \"hello\", .fops = &hello_fops,\n};\nmodule_misc_device(hello_dev);\n```\nLoading it creates /dev/hello, and cat /dev/hello prints hello.',
-      'Details (optional): the files in /dev are created automatically. The kernel\'s **devtmpfs** makes a node for each device it registers, and **udev** then adjusts names, permissions and symlinks. Block devices go through the block layer: requests are queued, merged and scheduled before the driver sees them. Commands that do not fit read/write go through **ioctl()**: a terminal\'s size (TIOCGWINSZ), a disk\'s size (BLKGETSIZE64).',
+      '**Run.** Real output: `/dev/null char device: yes, major 1, minor 3`, `/dev/zero … major 1, minor 5`, `/dev/full … major 1, minor 7`, `read /dev/zero: 4 bytes: 0 0 0 0`, `write /dev/null: 3`, `write /dev/full: -1, errno is ENOSPC: yes`.',
+      '**Open.** How open() reaches a driver: the inode of a character device has i_rdev = (major, minor). The VFS calls chrdev_open(), which looks up the driver registered for that number range and replaces the open file\'s operations with the driver\'s. The skeleton of a tiny character driver (kernel code, not runnable here):\n```\nstatic ssize_t hello_read(struct file *f, char __user *buf, size_t len, loff_t *off)\n{\n    return simple_read_from_buffer(buf, len, off, \"hello\\n\", 6);\n}\nstatic const struct file_operations hello_fops = { .owner = THIS_MODULE, .read = hello_read };\nstatic struct miscdevice hello_dev = {\n    .minor = MISC_DYNAMIC_MINOR, .name = \"hello\", .fops = &hello_fops,\n};\nmodule_misc_device(hello_dev);\n```\nLoading it creates /dev/hello, and cat /dev/hello prints hello.',
+      '**Create and control (optional).** The files in /dev are created automatically. The kernel\'s **devtmpfs** makes a node for each device it registers, and **udev** then adjusts names, permissions and symlinks. Block devices go through the block layer: requests are queued, merged and scheduled before the driver sees them. Commands that do not fit read/write go through **ioctl()**: a terminal\'s size (TIOCGWINSZ), a disk\'s size (BLKGETSIZE64).',
     ],
     experiments: [
-      'Example 1: `read(fd, buf, 4)` on /dev/zero returns 4 and leaves 0 0 0 0 in buf, whatever was there before. Ask for 1000 bytes and you get 1000 zeros: the driver produces as many as you ask for and never reaches end of file.',
-      'Example 2: `write(fd, "bye", 3)` on /dev/null returns 3: the driver reports every byte as written and throws them away. `read()` on /dev/null returns 0 at once, which means end of file, so `cat /dev/null` prints nothing.',
-      'Example 3: `echo hi > /dev/full` in bash prints `echo: write error: No space left on device`. The (1, 7) driver fails every write with ENOSPC, which makes it a handy way to test how a program handles a full disk.',
+      'Example 1: `read(fd, buf, 4)` on /dev/zero returns 4 and leaves 0 0 0 0 in buf, whatever was there before. Ask for 1000 bytes and you get 1000 zeros. The driver makes as many as you ask for and never reaches end of file.',
+      'Example 2: `write(fd, "bye", 3)` on /dev/null returns 3. The driver reports every byte as written and throws them away. `read()` on /dev/null returns 0 at once, which means end of file, so `cat /dev/null` prints nothing.',
+      'Example 3: `echo hi > /dev/full` in bash prints `echo: write error: No space left on device`. The (1, 7) driver fails every write with ENOSPC. That makes it a handy way to test how a program handles a full disk.',
       'Run `ls -l /dev/null /dev/zero /dev/full` and find the "1, 3", "1, 5" and "1, 7" where a regular file would show its size.',
       'In the lab, read 50 bytes from /dev/zero, then read from /dev/null: compare what each driver returns.',
     ],
@@ -83,13 +83,13 @@ int main(void) {
 
   L({
     id: 'm8-devfiles.2', title: 'procfs',
-    summary: '/proc is a pseudo-filesystem: its files are not stored anywhere, the kernel writes their text at the moment you read them.',
+    summary: '/proc is a pseudo-filesystem. Its files are stored nowhere: the kernel writes their text at the moment you read them.',
     prerequisites: ['m8-devfiles.1'],
     intro: [
-      '**/proc** (procfs) is a **pseudo-filesystem**: nothing in it is stored on a disk. Reading a file there runs a kernel function that prints current values into your buffer, so two reads a moment apart can give different text.',
-      'It has a directory per process, named by its PID: `/proc/<pid>/status` (name, state, IDs, memory), `/proc/<pid>/maps` (the memory areas), `/proc/<pid>/fd/` (the open file descriptors). `/proc/self` is a symbolic link that the kernel resolves to the directory of whichever process reads it, so a program can always find its own information.',
-      'Other files describe the whole system: `/proc/meminfo`, `/proc/cpuinfo`, `/proc/interrupts`. Under `/proc/sys/` are the tunable kernel settings, **sysctls**, such as `/proc/sys/kernel/pid_max` (4194304 on the course machine). Most of them can be read by everyone; writing needs root.',
-      'The program gives itself a name with prctl(PR_SET_NAME, "demo"), then reads /proc/self/status and finds that name in it. It also shows something odd: stat() says the file is 0 bytes long, yet reading it returns text.',
+      '**procfs (/proc)** is a **pseudo-filesystem**: nothing in it is stored on a disk. Think of a vending machine, not a shelf. **Reading a /proc file runs a kernel function that prints current values into your buffer.** Two reads a moment apart can give different text.',
+      'It has a directory per process, named by its PID: `/proc/<pid>/status` (name, state, IDs, memory), `/proc/<pid>/maps` (the memory areas), `/proc/<pid>/fd/` (the open file descriptors). **/proc/self** is a symbolic link that the kernel resolves to the directory of whichever process reads it. A program can always find its own information there.',
+      'Other files describe the whole system: `/proc/meminfo`, `/proc/cpuinfo`, `/proc/interrupts`. Under `/proc/sys/` are the tunable kernel settings. Each one is a **sysctl**, such as `/proc/sys/kernel/pid_max` (4194304 on the course machine). Most can be read by everyone; writing needs root.',
+      'The program names itself with prctl(PR_SET_NAME), passing "demo", then reads /proc/self/status and finds that name in it. It also shows something odd: stat() says the file is 0 bytes long, yet reading it returns text.',
     ],
     terms: [
       { term: 'Pseudo-filesystem', meaning: 'A filesystem whose files are generated by the kernel on access instead of being stored (proc, sysfs).' },
@@ -125,14 +125,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real output: `stat size of /proc/self/status: 0`, `Name:\tdemo`, `State:\tR (running)`, `read it to the end: more than 0 bytes: yes`, `Linux`.',
-      'procfs files are generated on every read, usually with the kernel\'s seq_file helpers, which print into a buffer page by page. The length is not known until the text exists, so stat() reports 0 for most of them. Always read such files in a loop until read() returns 0 (or with fgets/getline until NULL), never by asking for st_size bytes.',
-      'Details (optional): /proc/self is resolved at lookup time by the kernel, so in the shell `head -1 /proc/self/status` prints `Name:\thead`: the process reading it is head, not the shell. Not everything in /proc is isolated in containers: inside the sandbox (a container limited to 256 MiB) /proc/meminfo still reports the host machine\'s total RAM.',
+      '**Run.** Real output: `stat size of /proc/self/status: 0`, `Name:\tdemo`, `State:\tR (running)`, `read it to the end: more than 0 bytes: yes`, `Linux`.',
+      '**Generate on read.** procfs files are generated on every read, usually with the kernel\'s seq_file helpers, which print into a buffer page by page. The length is not known until the text exists, so stat() reports 0 for most of them. Always read such files in a loop until read() returns 0 (or with fgets/getline until NULL), never by asking for st_size bytes.',
+      '**Resolve /proc/self (optional).** /proc/self is resolved at lookup time by the kernel, so in the shell `head -1 /proc/self/status` prints `Name:\thead`: the process reading it is head, not the shell. Not everything in /proc is isolated in containers: inside the sandbox (a container limited to 256 MiB) /proc/meminfo still reports the host machine\'s total RAM.',
     ],
     experiments: [
       'Example 1: `head -1 /proc/self/status` prints `Name:\thead`, and `cat /proc/self/comm` prints `cat`. /proc/self points at whoever is reading, so each command sees its own name.',
-      'Example 2: `stat -c %s /proc/meminfo` prints 0, but `wc -c /proc/meminfo` printed 1673 on the course machine: wc reads to the end and counts, stat only asks for the (unknown) size.',
-      'Example 3: `cat /proc/sys/kernel/pid_max` prints 4194304 on the course machine: the highest PID the kernel will hand out, a sysctl. Writing a new number there as root changes the setting immediately; nothing is saved to disk.',
+      'Example 2: `stat -c %s /proc/meminfo` prints 0, but `wc -c /proc/meminfo` printed 1673 on the course machine. wc reads to the end and counts; stat only asks for the (unknown) size.',
+      'Example 3: `cat /proc/sys/kernel/pid_max` prints 4194304 on the course machine. That sysctl is the highest PID the kernel will hand out. Writing a new number there as root changes the setting at once; nothing is saved to disk.',
       'In the program, change "demo" to another name and run it again. Then try a name longer than 15 characters: the Name line shows only the first 15.',
     ],
     debug: {
@@ -152,12 +152,12 @@ int main(void) {
 
   L({
     id: 'm8-devfiles.3', title: 'sysfs',
-    summary: '/sys mirrors the kernel\'s device model as directories, with one value of one attribute in each file.',
+    summary: '/sys mirrors the kernel\'s device model as directories. Each file holds one value of one attribute.',
     prerequisites: ['m8-devfiles.2'],
     intro: [
-      '**/sys** (sysfs) is another pseudo-filesystem, newer and more structured than /proc. It mirrors the kernel\'s **device model**: every device, driver, bus and class of device is a directory, and each file in it holds **one value** of one **attribute**.',
-      'The devices of the previous lessons are there too. `/sys/class/mem/` lists the mem driver\'s devices, and `/sys/class/mem/null/dev` contains the text `1:3`: the same major and minor number as the /dev/null device file. This is how the system learns which device nodes to create: when the kernel registers a device, the numbers are published in sysfs and udev makes or adjusts the node in /dev.',
-      'Because each file holds one value, sysfs is easy to use from scripts: `cat /sys/class/net/lo/mtu` prints 65536. Some attributes are settings: writing to them (as root) changes the kernel\'s behaviour, for example `/sys/kernel/mm/transparent_hugepage/enabled`. Others, like `dev`, are read-only (mode 0444).',
+      '**sysfs (/sys)** is another pseudo-filesystem, newer and more structured than /proc. It mirrors the kernel\'s **device model**: every device, driver, bus and **class** of device is a directory. **One file = one value of one attribute.** Each such property is an **attribute**.',
+      'The devices of the previous lessons are there too. `/sys/class/mem/` lists the mem driver\'s devices, and `/sys/class/mem/null/dev` contains the text `1:3`: the same major and minor number as the /dev/null device file. This is how the system learns which nodes to create. When the kernel registers a device, the numbers are published in sysfs, and udev makes or adjusts the node in /dev.',
+      'One value per file makes sysfs easy to script: `cat /sys/class/net/lo/mtu` prints 65536. Some attributes are settings: writing to them (as root) changes the kernel\'s behaviour, for example `/sys/kernel/mm/transparent_hugepage/enabled`. Others, like `dev`, are read-only (mode 0444).',
     ],
     terms: [
       { term: 'sysfs (/sys)', meaning: 'The kernel\'s device model as directories, one attribute value per file.' },
@@ -192,14 +192,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real output: `/sys/class/mem/null/dev -> 1:3`, `/sys/class/mem/zero/dev -> 1:5`, `/sys/class/mem/full/dev -> 1:7`, `stat size of a sysfs file: 4096`, `open for writing allowed: no`, `/dev/null says 1:3`.',
-      'sysfs is built from kobjects, the kernel\'s reference-counted objects for devices, drivers and buses. Each attribute file has a show() function, which formats the value when the file is read, and optionally a store() function, which parses what is written. The value must fit in one page, which is why stat() reports 4096 (the page size) for every text attribute, whatever its real length.',
-      'Details (optional): /sys/class/mem/null is a symlink to ../../devices/virtual/mem/null, its real place in the device tree; the class directories are just convenient views. The `uevent` file next to `dev` holds MAJOR=1, MINOR=3, DEVNAME=null and DEVMODE=0666, the data udev uses for the node. Containers usually get /sys mounted read-only, as in the sandbox.',
+      '**Run.** Real output: `/sys/class/mem/null/dev -> 1:3`, `/sys/class/mem/zero/dev -> 1:5`, `/sys/class/mem/full/dev -> 1:7`, `stat size of a sysfs file: 4096`, `open for writing allowed: no`, `/dev/null says 1:3`.',
+      '**Show and store.** sysfs is built from kobjects, the kernel\'s reference-counted objects for devices, drivers and buses. Each attribute file has a show() function, which formats the value when the file is read, and optionally a store() function, which parses what is written. The value must fit in one page, which is why stat() reports 4096 (the page size) for every text attribute, whatever its real length.',
+      '**Views (optional).** /sys/class/mem/null is a symlink to ../../devices/virtual/mem/null, its real place in the device tree; the class directories are just convenient views. The `uevent` file next to `dev` holds MAJOR=1, MINOR=3, DEVNAME=null and DEVMODE=0666, the data udev uses for the node. Containers usually get /sys mounted read-only, as in the sandbox.',
     ],
     experiments: [
-      'Example 1: `cat /sys/class/net/lo/mtu` prints 65536: one attribute (the maximum packet size) of one device (the loopback interface), one value in the file.',
+      'Example 1: `cat /sys/class/net/lo/mtu` prints 65536. One attribute (the maximum packet size) of one device (the loopback interface), one value in the file.',
       'Example 2: `ls -l /sys/class/mem/null` shows a symlink to `../../devices/virtual/mem/null`. The same device appears in the class view and in the device tree; both lead to the same directory.',
-      'Example 3: `cat /sys/kernel/mm/transparent_hugepage/enabled` prints `always [madvise] never` on the course machine. This attribute lists the choices and puts brackets around the current one; as root, `echo never > …/enabled` selects another.',
+      'Example 3: `cat /sys/kernel/mm/transparent_hugepage/enabled` prints `always [madvise] never` on the course machine. This attribute lists the choices and brackets the current one. As root, `echo never > …/enabled` selects another.',
       'Add "random" and "urandom" to the names in the program (and raise the loop bound to 5), and predict their minor numbers before running it (ls -l /dev/random /dev/urandom tells you).',
     ],
     debug: {

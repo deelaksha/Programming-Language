@@ -9,13 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm14-probe.1', title: 'Discover: how the kernel finds devices',
-    summary: "Some buses can be asked what is attached (enumeration); other hardware must be described in advance by firmware.",
+    summary: "Some buses can be asked what is attached: that is enumeration. Other hardware must be described in advance by firmware.",
     prerequisites: ['m14-model'],
     intro: [
-      "Before any driver can run, the kernel has to know that a device exists. Finding devices is called **discovery**, and there are two ways to do it.",
-      "Some buses can be asked. On PCI the kernel reads a small **configuration space** at every bus/device/function address. A slot with a card in it answers with its **vendor ID** and **device ID**; an empty slot answers with all ones, so the vendor ID reads 0xffff. USB devices describe themselves when they are plugged in. Asking a bus like this is called **enumeration**.",
-      "Other hardware cannot be asked. A UART or a GPIO block inside a system-on-chip sits at a fixed address, and reading that address tells you nothing about what is there. Such devices are described in advance by the firmware: **ACPI** tables on PCs, a **device tree** on most ARM and RISC-V boards.",
-      "Either way, the result is the same: for each device found, the kernel creates a device object (for PCI, a `struct pci_dev`) and adds it to its bus. The next part shows how a driver is chosen for it.",
+      "Before any driver can run, the kernel has to know that a device exists. Finding devices is **discovery**, and there are two ways to do it: ask, or read a description.",
+      "Some buses can be asked. On PCI the kernel reads a small **configuration space** at every bus/device/function address, the **BDF**, such as 00:05.0. A slot with a card in it answers with its **vendor ID / device ID** pair; an empty slot answers with all ones, so the vendor ID reads 0xffff. USB devices describe themselves when they are plugged in. Asking a bus like this is **enumeration**.",
+      "Other hardware cannot be asked. A UART or a GPIO block inside a system-on-chip sits at a fixed address, and reading that address tells you nothing about what is there. Firmware describes such devices in advance, in a **device tree / ACPI** description: ACPI tables on PCs, a device tree on most ARM and RISC-V boards.",
+      "Either way the result is the same. For each device found, the kernel creates a device object (for PCI, a `struct pci_dev`) and adds it to its bus. The next part shows how a driver is chosen for it.",
     ],
     terms: [
       { term: 'Discovery', meaning: 'Finding out which devices exist, by asking a bus or by reading a firmware description.' },
@@ -45,9 +45,10 @@ int main(void) {
 }
 `, note: 'A MODEL of PCI enumeration: two arrays stand in for the vendor and device IDs that configuration reads would return on one bus. Watch the loop skip every slot whose vendor ID is 0xffff, and print a bus:device.function address only for slots where something answered.' },
     internals: [
-      "At boot the kernel scans each PCI bus by reading the vendor ID of every device and function number; 0xffff means nothing is there. For each function that answers it reads the rest of the header, sizes the memory windows (BARs), creates a `struct pci_dev` and calls `device_add()`. A **bridge** (header type 1) leads to another bus, which is scanned the same way, so the scan is recursive.",
-      "The IDs in the program are real PCI-SIG assignments: 0x8086 is Intel, 0x1af4 is Red Hat (used by virtio devices) and 0x10ec is Realtek. 8086:29c0 is the host bridge QEMU emulates for its q35 machine. On a Linux machine `lspci -nn` prints each device with its `[vendor:device]` pair, and `/sys/bus/pci/devices/` has one directory per function, named with the full domain:bus:device.function address such as `0000:00:00.0`.",
-      "Details (optional): firmware-described devices are created from the description instead of a scan. With a device tree, `of_platform_populate()` creates a platform device for each node that has a `compatible` property; with ACPI, the kernel creates devices from the namespace in the ACPI tables. Lesson m14-platform covers these.",
+      "**Scan.** At boot the kernel scans each PCI bus by reading the vendor ID of every device and function number; 0xffff means nothing is there. For each function that answers it reads the rest of the header, sizes the memory windows (BARs), creates a `struct pci_dev` and calls `device_add()`.",
+      "**Recurse.** A **bridge** (header type 1) leads to another bus, which is scanned the same way, so the scan is recursive.",
+      "**Describe.** Firmware-described devices are created from the description instead of a scan. With a device tree, `of_platform_populate()` creates a platform device for each node that has a `compatible` property; with ACPI, the kernel creates devices from the namespace in the ACPI tables. Lesson m14-platform covers these.",
+      "**Inspect.** The IDs in the program are real PCI-SIG assignments: 0x8086 is Intel, 0x1af4 is Red Hat (used by virtio devices) and 0x10ec is Realtek. 8086:29c0 is the host bridge QEMU emulates for its q35 machine. On a Linux machine `lspci -nn` prints each device with its `[vendor:device]` pair, and `/sys/bus/pci/devices/` has one directory per function, named with the full domain:bus:device.function address such as `0000:00:00.0`.",
     ],
     experiments: [
       "Example 1: the slot with `vendor[1] == 0xffff` is skipped by `continue`, so no line is printed for 00:01.0. 0xffff is what a configuration read returns when no device answers.",
@@ -90,12 +91,13 @@ int main(void) {
 
   L({
     id: 'm14-probe.2', title: 'Bind: matching a device to a driver',
-    summary: "A driver lists the device IDs it supports; when a device's IDs match an entry, the core calls the driver's probe() and, if it succeeds, binds them.",
+    summary: "A driver lists the device IDs it supports. When a device's IDs match an entry, the core calls the driver's probe(), and if probe succeeds the two are bound.",
     prerequisites: ['m14-probe.1'],
     intro: [
-      "A discovered device has no driver yet. Each driver carries an **ID table**: a list of the devices it can handle. For PCI each entry holds a vendor ID and a device ID (written with the `PCI_DEVICE(vendor, device)` macro), and the table ends with an empty entry.",
-      "When a device is added, or a new driver registers, the bus's **match** function compares the device's IDs with the driver's table. On a match, the driver core calls that driver's **probe()**. If probe returns 0, the device is **bound** to the driver: from now on that driver owns it. A device is bound to at most one driver at a time.",
+      "A discovered device has no driver yet. Each driver carries an **ID table**, a guest list of the devices it can handle. For PCI each entry holds a vendor ID and a device ID (written with the `PCI_DEVICE(vendor, device)` macro), and a field set to **PCI_ANY_ID** matches any value. The table ends with an empty entry.",
+      "When a device is added, or a new driver registers, the bus's **match** function compares the device's IDs with the driver's table. On a match, the driver core calls that driver's **probe()**. If probe returns 0, the device is **bound** to the driver: from now on that driver owns it. **A device is bound to at most one driver at a time.**",
       "The core tries the drivers on a bus in the order they registered. The first one whose table matches and whose probe returns 0 wins. If a matching driver's probe fails, the core moves on and lets the next matching driver try.",
+      "The table also drives module loading. **MODULE_DEVICE_TABLE** publishes it, so the right module can be loaded automatically when a matching device appears.",
     ],
     terms: [
       { term: 'ID table', meaning: 'A driver\'s list of the devices it supports, ending with an empty entry.' },
@@ -133,12 +135,12 @@ int main(void) {
 }
 `, note: 'A MODEL of a PCI ID table and the match step. The table ends with {0, 0}, and the loop stops there. Watch which of the three devices match: only the two whose vendor AND device IDs both appear in one entry.' },
     internals: [
-      "A real table (listing, Linux 6.x API):\n`static const struct pci_device_id mynic_ids[] = { { PCI_DEVICE(0x10ec, 0x8168) }, { PCI_DEVICE(0x10ec, 0x8136) }, { } };`\n`MODULE_DEVICE_TABLE(pci, mynic_ids);`\nThe `{ }` entry is the terminator. `struct pci_device_id` also has subvendor, subdevice, class and class_mask fields; PCI_DEVICE sets the subsystem fields to PCI_ANY_ID, so they match anything.",
-      "MODULE_DEVICE_TABLE copies the table into the module file as **aliases**. The kernel publishes each device's IDs as a string, readable in `/sys/bus/pci/devices/<address>/modalias` (for example `pci:v00008086d000029C0sv…`), and udev runs modprobe with it, which loads every module whose alias matches. That is how a driver gets loaded for a card you have just plugged in.",
-      "In the driver core (drivers/base/dd.c, Linux 6.12), attaching a device walks the bus's drivers in order and calls the bus's match function for each; on a match it calls `driver_probe_device()`. A probe error is ignored for the purpose of the walk, so the next driver gets its turn. After binding, `/sys/bus/pci/devices/<address>/driver` is a symlink to the driver, and root can detach it by writing the address to the driver's `unbind` file.",
+      "**Declare.** A real table (listing, Linux 6.x API):\n`static const struct pci_device_id mynic_ids[] = { { PCI_DEVICE(0x10ec, 0x8168) }, { PCI_DEVICE(0x10ec, 0x8136) }, { } };`\n`MODULE_DEVICE_TABLE(pci, mynic_ids);`\nThe `{ }` entry is the terminator. `struct pci_device_id` also has subvendor, subdevice, class and class_mask fields; PCI_DEVICE sets the subsystem fields to PCI_ANY_ID, so they match anything.",
+      "**Publish.** MODULE_DEVICE_TABLE copies the table into the module file as **aliases**. The kernel publishes each device's IDs as a string, readable in `/sys/bus/pci/devices/<address>/modalias` (for example `pci:v00008086d000029C0sv…`), and udev runs modprobe with it, which loads every module whose alias matches. That is how a driver gets loaded for a card you have just plugged in.",
+      "**Bind.** In the driver core (drivers/base/dd.c, Linux 6.12), attaching a device walks the bus's drivers in order and calls the bus's match function for each; on a match it calls `driver_probe_device()`. A probe error is ignored for the purpose of the walk, so the next driver gets its turn. After binding, `/sys/bus/pci/devices/<address>/driver` is a symlink to the driver, and root can detach it by writing the address to the driver's `unbind` file.",
     ],
     experiments: [
-      "Example 1: no entry in the table has vendor 0x1af4, so for device 1af4:1041, so `matches()` returns 0 and it prints `not mine`. Some other driver (virtio-pci) will claim it.",
+      "Example 1: no entry in the table has vendor 0x1af4, so for device 1af4:1041 `matches()` returns 0 and the program prints `not mine`. Some other driver (virtio-pci) will claim it.",
       "Example 2: the loop `for (id = mynic_ids; id->vendor != 0; id++)` stops at the `{0, 0}` entry. Without that terminator it would read past the end of the array, which is undefined behaviour; the kernel's tables end with `{ }` for the same reason.",
       "Example 3: matching needs both fields. A device 10ec:8139 shares the vendor with both entries but matches neither, because no entry has device 0x8139.",
       "Add an entry {0x1af4, 0x1041} before the terminator and predict the first output line.",
@@ -179,12 +181,13 @@ int main(void) {
 
   L({
     id: 'm14-probe.3', title: 'Probe: acquiring resources and unwinding on failure',
-    summary: "probe() acquires the device's resources step by step; when a step fails it must undo the earlier steps in reverse order, by hand with goto labels or automatically with devm_ functions.",
+    summary: "probe() acquires the device's resources step by step. When a step fails, it must undo the earlier steps in reverse order: by hand with goto labels, or automatically with devm_ functions.",
     prerequisites: ['m14-probe.2'],
     intro: [
-      "**probe()** is where a driver takes ownership of a bound device. It does a fixed sequence of steps: enable the device, claim its memory regions, map its registers, request its interrupt, and finally register it with a subsystem. Each step returns 0 on success or a negative **error code** such as -EBUSY (-16).",
-      "Any step can fail. When a later step fails, the steps that already succeeded must be undone, or their resources **leak**: a region stays claimed, and the next probe attempt fails with -EBUSY until reboot. Undoing is done in **reverse order** of acquiring, so nothing is released while a later resource still depends on it.",
-      "Kernel code writes this as a **goto ladder**: one label per undo step, in reverse order. A failure jumps to the label that undoes everything acquired so far, and the code falls through the labels below it. The alternative is **managed resources**: `devm_` functions record each resource on the device, and the core releases them automatically, newest first, if probe fails.",
+      "**probe()** is where a driver takes ownership of a bound device. It runs a fixed sequence of steps: enable the device, claim its memory regions, map its registers, request its interrupt, and finally register it with a subsystem. Each step returns 0 on success or a negative **error code** such as -EBUSY (-16).",
+      "Any step can fail. When one does, the steps that already succeeded must be undone, or their resources **leak**: a region stays claimed, and the next probe attempt fails with -EBUSY until reboot. This **error unwinding** runs in **reverse order** of acquiring, like taking plates off a stack, so nothing is released while a later resource still depends on it.",
+      "Kernel code writes it as a **goto ladder**: one label per undo step, in reverse order. A failure jumps to the label that undoes everything acquired so far, and the code falls through the labels below it. The alternative is **managed resources** (devres / devm_* functions): `devm_` functions record each resource on the device, and the core releases them automatically, newest first, if probe fails.",
+      "Sometimes a step fails only because another driver is not ready yet, such as a clock provider that has not probed. Then probe returns **-EPROBE_DEFER** and the core tries it again later.",
     ],
     terms: [
       { term: 'probe()', meaning: 'The driver callback that takes ownership of a device and acquires its resources.' },
@@ -229,12 +232,12 @@ int main(void) {
 }
 `, note: 'A MODEL compiled with gcc (the simulator does not run goto). Each acquire() stands for a kernel call. request_irq fails, so probe jumps to undo_regions and falls through undo_enable: the two earlier steps are undone in reverse order, and "still held" is 0.' },
     internals: [
-      "A typical PCI probe in order (listing, Linux 6.x API, not runnable here):\n`err = pci_enable_device(pdev);                  /* power up, enable BAR decoding */`\n`err = pci_request_regions(pdev, \"mynic\");       /* claim the BARs */`\n`hw = pci_iomap(pdev, 0, 0);                     /* map BAR 0 */`\n`err = request_irq(irq, mynic_irq, 0, \"mynic\", nic);`\n`err = register_netdev(netdev);                  /* last: now user space can use it */`\nEach line that can fail is followed by `if (err) goto <label>;`, and the labels at the end of the function call pci_iounmap, pci_release_regions and pci_disable_device in that reverse order.",
-      "Managed versions push a release action onto the device's **devres** list instead: `pcim_enable_device()`, `devm_kzalloc()`, `devm_request_irq()`, and `devm_add_action_or_reset()` for any custom cleanup. If probe returns an error, the driver core calls `devres_release_all()`, which walks the list in reverse, so the newest resource is released first, exactly like the goto ladder. With every step managed, probe can simply `return err;` at each failure.",
-      "`-EPROBE_DEFER` handles ordering between drivers. A driver that needs a clock, regulator or PHY provided by another driver gets -EPROBE_DEFER from the lookup if the provider has not probed yet, and returns it. The core puts the device on a deferred list and retries it each time another driver binds successfully.",
+      "**Acquire in order.** A typical PCI probe in order (listing, Linux 6.x API, not runnable here):\n`err = pci_enable_device(pdev);                  /* power up, enable BAR decoding */`\n`err = pci_request_regions(pdev, \"mynic\");       /* claim the BARs */`\n`hw = pci_iomap(pdev, 0, 0);                     /* map BAR 0 */`\n`err = request_irq(irq, mynic_irq, 0, \"mynic\", nic);`\n`err = register_netdev(netdev);                  /* last: now user space can use it */`\nEach line that can fail is followed by `if (err) goto <label>;`, and the labels at the end of the function call pci_iounmap, pci_release_regions and pci_disable_device in that reverse order.",
+      "**Manage.** Managed versions push a release action onto the device's **devres** list instead: `pcim_enable_device()`, `devm_kzalloc()`, `devm_request_irq()`, and `devm_add_action_or_reset()` for any custom cleanup. If probe returns an error, the driver core calls `devres_release_all()`, which walks the list in reverse, so the newest resource is released first, exactly like the goto ladder. With every step managed, probe can simply `return err;` at each failure.",
+      "**Defer.** `-EPROBE_DEFER` handles ordering between drivers. A driver that needs a clock, regulator or PHY provided by another driver gets -EPROBE_DEFER from the lookup if the provider has not probed yet, and returns it. The core puts the device on a deferred list and retries it each time another driver binds successfully.",
     ],
     experiments: [
-      "Example 1: `err = acquire(1); if (err) goto undo_enable;` — when the second step fails, only the first succeeded, so the jump goes to the label that undoes the first step and nothing else.",
+      "Example 1: `err = acquire(1); if (err) goto undo_enable;`. When the second step fails, only the first has succeeded, so the jump goes to the label that undoes the first step and nothing else.",
       "Example 2: when step 2 (request_irq) fails, the jump lands on `undo_regions:`. There is no `return` between the labels, so after `release(1)` execution falls through to `undo_enable:` and runs `release(0)`. Output: `undo request_regions`, then `undo enable_device`.",
       "Example 3: with `devm_request_irq()` and `pcim_enable_device()`, the probe body becomes `err = step(); if (err) return err;` for every step. On failure the core releases the recorded resources newest first, which is the same order as the ladder.",
       "Change acquire() so step 1 fails instead of step 2. Predict the output, including the \"still held\" line, then run it.",
@@ -291,12 +294,12 @@ int main(void) {
 
   L({
     id: 'm14-probe.4', title: 'Remove: undoing probe in reverse',
-    summary: "remove() is called when a driver is unbound; it stops the device and releases everything probe acquired, in reverse order.",
+    summary: "remove() is called when a driver is unbound. It stops the device and releases everything probe acquired, in reverse order.",
     prerequisites: ['m14-probe.3'],
     intro: [
-      "**remove()** is the opposite of probe. The core calls it when a device is **unbound** from its driver: the module is unloaded (rmmod), the device is unplugged, or root writes the device's address to the driver's `unbind` file in sysfs.",
-      "remove() releases everything probe acquired, in **reverse order**. The reason is the same as in error unwinding: something acquired later may still be using something acquired earlier. Probe registers the device with its subsystem last, so remove unregisters it first: after that, user space can no longer reach the driver.",
-      "The interrupt is a good example. While an interrupt handler is registered, the device can call it at any moment. So remove must free the interrupt (and stop the device) before it frees the memory the handler writes to. If it frees the memory first, the handler may write into freed memory.",
+      "**remove()** is probe played backwards. The core calls it when a device is unbound from its driver: the module is unloaded (rmmod), the device is pulled out in a **hot-unplug**, or root writes the device's address to the driver's `unbind` file in sysfs. Each of these is an **unbind**.",
+      "remove() releases everything probe acquired, in **reverse order**, for the same reason as in error unwinding: something acquired later may still be using something acquired earlier. Probe registers the device with its subsystem last, so remove unregisters it first. After that, user space can no longer reach the driver.",
+      "The interrupt shows why the order matters. While an interrupt handler is registered, the device can call it at any moment. So remove must free the interrupt (and stop the device) before it frees the memory the handler writes to. Otherwise the handler may write into freed memory: a **use after free**.",
     ],
     terms: [
       { term: 'remove()', meaning: 'The driver callback that releases a device. It mirrors probe in reverse.' },
@@ -327,9 +330,9 @@ int main(void) {
 }
 `, note: 'A MODEL: my_probe() acquires four things in order, my_remove() releases them with a loop that counts down. Compare the probe lines with the remove lines: the same four steps, in exactly the opposite order. register_netdev is last in probe and its undo is first in remove.' },
     internals: [
-      "A NIC's remove (listing, Linux 6.x API):\n`unregister_netdev(netdev);      /* user space can no longer use it */`\n`free_irq(irq, nic);             /* waits for a running handler to finish */`\n`pci_iounmap(pdev, hw);`\n`pci_release_regions(pdev);`\n`pci_disable_device(pdev);`\nfree_irq() does not return while the handler is running on another CPU, so after it returns the handler cannot touch the driver's data any more.",
-      "Managed (devm_) resources are released by the core after remove() returns, newest first (drivers/base/dd.c calls `devres_release_all()` in its unbind cleanup, Linux 6.12). That means a devm-requested interrupt is still registered while remove() runs. remove() must therefore stop the device from raising interrupts before it tears down anything the handler uses.",
-      "Since Linux 6.11, the platform bus's `.remove` callback returns void; for PCI, `struct pci_driver`'s remove has long returned void. A remove cannot fail: by the time it is called, the device is going away whether the driver likes it or not.",
+      "**Tear down.** A NIC's remove (listing, Linux 6.x API):\n`unregister_netdev(netdev);      /* user space can no longer use it */`\n`free_irq(irq, nic);             /* waits for a running handler to finish */`\n`pci_iounmap(pdev, hw);`\n`pci_release_regions(pdev);`\n`pci_disable_device(pdev);`\nfree_irq() does not return while the handler is running on another CPU, so after it returns the handler cannot touch the driver's data any more.",
+      "**Release managed resources.** Managed (devm_) resources are released by the core after remove() returns, newest first (drivers/base/dd.c calls `devres_release_all()` in its unbind cleanup, Linux 6.12). That means a devm-requested interrupt is still registered while remove() runs. remove() must therefore stop the device from raising interrupts before it tears down anything the handler uses.",
+      "**No failure.** Since Linux 6.11, the platform bus's `.remove` callback returns void; for PCI, `struct pci_driver`'s remove has long returned void. A remove cannot fail: by the time it is called, the device is going away whether the driver likes it or not.",
     ],
     experiments: [
       "Example 1: probe prints enable_device, request_regions, request_irq, register_netdev. remove prints unregister_netdev, free_irq, release_regions, disable_device: index 3 down to 0, so each undo matches the step at the same index.",

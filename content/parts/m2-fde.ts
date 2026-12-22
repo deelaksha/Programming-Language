@@ -11,12 +11,12 @@ const PIPE = { program: 'independent', pipelined: false };
 export const parts: Lesson[] = [
   L({
     id: 'm2-fde.1', title: 'Fetch',
-    summary: 'Fetch reads the instruction at the address in PC into the instruction register and moves PC on to the next instruction.',
+    summary: 'Fetch reads the instruction at the address in PC into the instruction register, then moves PC on to the next instruction.',
     prerequisites: ['m2-cpu', 'm2-registers'],
     intro: [
-      'A program is a list of **instructions** stored in memory as bytes. Everything a CPU does comes down to one loop, repeated billions of times per second: **fetch** an instruction, **decode** it, **execute** it. This part is about the first step.',
-      'The **program counter** (PC) holds the address of the next instruction. **Fetch** sends that address to memory, reads the instruction’s bytes and copies them into the **instruction register** (IR), where the rest of the CPU can work on them.',
-      'Fetch also moves PC on to the instruction that follows, by adding the length of the instruction just fetched. If every instruction is 1 byte, PC goes up by 1; on a CPU with longer instructions it goes up by their length. Unless something changes PC, instructions therefore run one after another, in the order they are stored.',
+      'A program is a list of instructions stored in memory as bytes. Each **instruction** is one basic command. Everything a CPU does comes down to one loop, repeated billions of times per second: **fetch, decode, execute**. This part is the first step.',
+      'The **program counter** (PC) holds the address of the next instruction. **Fetch** sends that address to memory, reads the instruction’s bytes and copies them into the **instruction register** (IR), where the rest of the CPU can work on them. In the classic five-stage model this stage is called **IF**.',
+      'Fetch also moves PC past the instruction, by adding its length. If every instruction is 1 byte, PC goes up by 1; with longer instructions, by their length. **Unless something changes PC, instructions run one after another, in the order they are stored.**',
     ],
     terms: [
       { term: 'Instruction', meaning: 'One basic command for the CPU, stored in memory as one or more bytes.' },
@@ -46,14 +46,14 @@ int main(void) {
       note: 'You do not need to read the C yet: this is a model of fetch only. Watch pc and ir in the variables panel. Each step copies the byte at address pc into ir, then adds 1 to pc, because every instruction of this toy computer is 1 byte long. The output lists the five instruction bytes in memory order.',
     },
     internals: [
-      'In hardware, fetch is a memory read: PC is put on the address lines, the memory returns the instruction bytes, and they are latched into IR. At the same time an adder computes PC + length, and that value is written into PC on the next clock edge.',
-      'x86-64 instructions are 1 to 15 bytes long, so the CPU must work out each instruction’s length before it knows where the next one starts. In real gcc output for a small `main`, the instruction at offset 0x13 is 4 bytes long (`83 45 fc 05`), so the next one starts at 0x17.',
-      'Details (optional): real CPUs fetch a whole block of bytes at a time (16 or more) from a fast instruction cache and find the instruction boundaries inside it, rather than reading one instruction per memory access.',
+      '**Read.** Fetch is a memory read: PC goes on the address lines, the memory returns the instruction bytes, and they are latched into IR.',
+      '**Advance.** At the same time an adder computes PC + length, and that value is written into PC on the next clock edge. x86-64 instructions are 1 to 15 bytes long, so the CPU must work out each one’s length before it knows where the next starts. In real gcc output for a small `main`, the instruction at offset 0x13 is 4 bytes long (`83 45 fc 05`), so the next one starts at 0x17.',
+      '**Real CPUs (optional).** They fetch a whole block of bytes at a time (16 or more) from a fast instruction cache and find the instruction boundaries inside it, rather than reading one instruction per memory access.',
     ],
     experiments: [
       'Example 1: PC = 0. Fetch reads mem[0] = 0x13 into IR and sets PC to 1. The next fetch reads mem[1] = 0x40.',
       'Example 2: on a CPU with variable-length instructions, PC = 0x13 and the instruction there is 4 bytes long. After the fetch PC = 0x17, not 0x14.',
-      'Example 3: the lab with pipelining off: instruction 1 is fetched in cycle 1, instruction 2 in cycle 6, instruction 3 in cycle 11. Each fetch waits until the previous instruction has finished all five steps.',
+      'Example 3: in the lab with pipelining off, instruction 1 is fetched in cycle 1, instruction 2 in cycle 6, instruction 3 in cycle 11. Each fetch waits until the previous instruction has finished all five steps.',
     ],
     debug: {
       brief: 'A toy CPU has a 2-byte instruction LDI (opcode byte 0x10, then the value to load) and a 1-byte OUT (0x40). Memory holds 0x10 0x42 0x40 0x00. The program should print the value once, but OUT runs twice. Fetch always adds 1 to PC.',
@@ -71,12 +71,13 @@ int main(void) {
 
   L({
     id: 'm2-fde.2', title: 'Decode',
-    summary: 'Decode splits the fetched instruction into its fields — the opcode (what to do) and the operands (what to do it with) — and turns them into control signals.',
+    summary: 'Decode splits the fetched instruction into fields, the opcode (what to do) and the operands (what to do it with), and turns them into control signals.',
     prerequisites: ['m2-fde.1'],
     intro: [
-      'After fetch, IR holds a pattern of bits. **Decode** works out what it means. Every instruction set defines an **instruction encoding**: which bits of an instruction hold which **field**.',
-      'The most important field is the **opcode**: the number that says which operation to perform (load, add, subtract, jump …). The other fields are the **operands**: which registers to use, a constant, or an address.',
-      'This lesson’s toy computer uses 1-byte instructions: the high 4 bits are the opcode and the low 4 bits are the operand. So 0x13 means opcode 1 (LDI, “load immediate”: put a constant in register A) with operand 3. The **control unit** turns the opcode into **control signals**: which register to read, what the ALU should do, whether memory is involved.',
+      'After fetch, IR holds a pattern of bits. **Decode** works out what it means. Every instruction set defines an **instruction encoding**: which bits hold which **field**, like the boxes on a form.',
+      'The key field is the **opcode**: the number that says which operation to perform (load, add, subtract, jump …). Each other field is an **operand**: a register to use, a constant, or an address. **Opcode = what to do; operands = what to do it with.**',
+      'This lesson’s toy computer uses 1-byte instructions: the high 4 bits are the opcode, the low 4 bits the operand. So 0x13 is opcode 1 (LDI, “load immediate”: put a constant in register A) with operand 3. The **control unit** turns the opcode into **control signals**: which register to read, what the ALU should do, whether memory is involved.',
+      'Instruction sets come in **fixed / variable length**. ARM64 instructions are all 4 bytes; x86-64 instructions are 1 to 15 bytes.',
     ],
     terms: [
       { term: 'Decode', meaning: 'Split an instruction into opcode and operands and derive the control signals.' },
@@ -107,13 +108,13 @@ int main(void) {
       note: 'You do not need to read the C yet: this is a model of decode only. Watch the output: each instruction byte is split into its high hex digit (the opcode) and its low hex digit (the operand). 0x13 becomes LDI 3 and 0x51 becomes JNZ 1 (“jump to address 1 if A is not zero”).',
     },
     internals: [
-      'Splitting fields is what hardware does with wires: the 4 high bits of IR are wired to the opcode decoder in the control unit, and the 4 low bits are wired to the ALU input as a constant. Nothing is computed; the bits are simply routed.',
-      'Fixed-length formats make this easy. In ARM64 every instruction is exactly 32 bits, so the CPU always knows where each instruction starts. x86-64 is much harder: an instruction is 1 to 15 bytes, so the decoder must partly decode one instruction just to learn where the next one begins.',
-      'A real x86-64 example from gcc: `83 45 fc 05` is add DWORD PTR [rbp-0x4], 0x5. Opcode byte 0x83 means “arithmetic with an 8-bit constant”. The next byte, 0x45 = 01 000 101 in binary, holds three fields: 01 = a memory operand with an 8-bit displacement, 000 = the ADD operation, 101 = register rbp. Then fc is the displacement −4 and 05 is the constant 5.',
+      '**Route.** Splitting fields is done with wires. The 4 high bits of IR are wired to the opcode decoder in the control unit; the 4 low bits go to the ALU input as a constant. Nothing is computed; the bits are simply routed.',
+      '**Find boundaries.** Fixed-length formats make this easy. In ARM64 every instruction is exactly 32 bits, so the CPU always knows where each one starts. x86-64 is much harder: an instruction is 1 to 15 bytes, so the decoder must partly decode one instruction just to learn where the next begins.',
+      '**Read fields.** A real x86-64 example from gcc: `83 45 fc 05` is add DWORD PTR [rbp-0x4], 0x5. Opcode byte 0x83 means “arithmetic with an 8-bit constant”. The next byte, 0x45 = 01 000 101 in binary, holds three fields: 01 = a memory operand with an 8-bit displacement, 000 = the ADD operation, 101 = register rbp. Then fc is the displacement −4 and 05 is the constant 5.',
     ],
     experiments: [
       'Example 1: 0x37 in binary is 0011 0111. Opcode 3 (SUBI), operand 7: “A = A − 7”.',
-      'Example 2: 0x40 decodes as opcode 4 (OUT) with operand 0. OUT does not use its operand, so the low 4 bits are simply ignored.',
+      'Example 2: 0x40 decodes as opcode 4 (OUT) with operand 0. OUT does not use its operand, so the low 4 bits are ignored.',
       'Example 3: real x86-64 bytes `83 45 f8 05` differ from `83 45 fc 05` in one byte, the displacement: −8 instead of −4. Same operation, same register, different memory location.',
     ],
     debug: {
@@ -132,12 +133,13 @@ int main(void) {
 
   L({
     id: 'm2-fde.3', title: 'Execute',
-    summary: 'Execute carries out the decoded instruction — compute in the ALU, access memory, write the result to a register, or write a new address into PC for a jump — and then the cycle repeats.',
+    summary: 'Execute carries out the decoded instruction: compute in the ALU, access memory, write a register, or write a new address into PC for a jump. Then the cycle repeats.',
     prerequisites: ['m2-fde.2'],
     intro: [
-      '**Execute** carries out what decode worked out. Depending on the instruction, the ALU computes a result, a memory address is read or written, or a new value is written into PC. Then the CPU goes back to fetch, and the cycle repeats.',
-      'Textbooks often divide the whole cycle into five steps, one per piece of hardware: **IF** (fetch), **ID** (decode and read registers), **EX** (execute in the ALU), **MEM** (read or write data memory, for loads and stores) and **WB** (write the result back into a register). Fetch and decode are the first two; execute covers the last three.',
-      'Jumps are not special. A **jump** is an instruction whose execute step writes PC, so the next fetch comes from somewhere else. A **conditional jump** writes PC only when a condition holds, for example “if A is not zero”. That is all a loop needs: a conditional jump backwards.',
+      '**Execute** carries out what decode worked out. Depending on the instruction, the ALU computes a result, a memory address is read or written, or a new value goes into PC. Then the CPU goes back to fetch, and the cycle repeats.',
+      'Textbooks often divide the cycle into five steps, one per piece of hardware: **IF** (fetch), **ID** (decode and read registers), **EX** (execute in the ALU), **MEM** (read or write data memory, for loads and stores) and **WB** (write the result back into a register). Fetch and decode are the first two; execute covers the last three.',
+      'Jumps are not special. **A jump is an instruction whose execute step writes PC**, so the next fetch comes from somewhere else. A **conditional jump** writes PC only when a condition holds, for example “if A is not zero”. That is all a loop needs: a conditional jump backwards.',
+      'Running one instruction at a time leaves most hardware idle. **Pipelining** overlaps the steps of several instructions so a new one can start every cycle.',
     ],
     terms: [
       { term: 'Execute', meaning: 'Perform the operation: compute, access memory, or change PC.' },
@@ -173,13 +175,14 @@ int main(void) {
       note: 'You do not need to read the C yet: this is a whole toy CPU, fetch, decode and execute in a loop. The program in mem is LDI 3, OUT, SUBI 1, JNZ 1, HALT. Watch pc in the variables panel: when JNZ runs and A is not zero, pc jumps back to 1, so OUT runs again. The output counts down 3, 2, 1.',
     },
     internals: [
-      'Executing LDI or SUBI is an ALU operation followed by a write-back into register A. OUT sends a value to an output device. JNZ checks a condition and, if it holds, writes its operand into PC. In the toy CPU the jump overwrites the PC value that fetch already advanced; if the condition is false, PC keeps that value and execution simply continues.',
-      'Only loads and stores need the MEM step; for other instructions it does nothing. A one-at-a-time CPU therefore wastes time, and every step’s hardware is idle 4 cycles out of 5 — the reason real CPUs overlap the steps of several instructions (pipelining).',
-      'Real CPUs overlap these steps, execute several instructions per cycle and even run them out of order. The visible result must still be as if each instruction ran completely, in program order: that is the contract the instruction set defines.',
+      '**Compute.** LDI or SUBI is an ALU operation followed by a write-back into register A. OUT sends a value to an output device.',
+      '**Jump.** JNZ checks a condition and, if it holds, writes its operand into PC. In the toy CPU the jump overwrites the PC value that fetch already advanced. If the condition is false, PC keeps that value and execution simply continues.',
+      '**Idle hardware.** Only loads and stores need the MEM step; for other instructions it does nothing. A one-at-a-time CPU wastes time: every step’s hardware is idle 4 cycles out of 5. That is why real CPUs overlap the steps of several instructions (pipelining).',
+      '**The contract.** Real CPUs overlap these steps, execute several instructions per cycle and even run them out of order. The visible result must still be as if each instruction ran completely, in program order: that is the contract the instruction set defines.',
     ],
     experiments: [
       'Example 1: change mem[0] to 0x15 (LDI 5). OUT now runs 5 times, printing 5, 4, 3, 2, 1, because the loop runs until A reaches 0.',
-      'Example 2: the instruction JNZ 1 with A = 2 writes 1 into PC: the next fetch reads address 1 (OUT). With A = 0 it writes nothing, PC stays at 4, and the next fetch reads HALT.',
+      'Example 2: JNZ 1 with A = 2 writes 1 into PC, so the next fetch reads address 1 (OUT). With A = 0 it writes nothing, PC stays at 4, and the next fetch reads HALT.',
       'Example 3: change mem[0] to 0x14 (LDI 4) and mem[2] to 0x32 (SUBI 2). A goes 4 → 2 → 0, so OUT prints 4 and 2. With LDI 3 and SUBI 2, A would go 3 → 1 → −1 → −3 … and never be exactly 0: the loop would not stop.',
     ],
     debug: {

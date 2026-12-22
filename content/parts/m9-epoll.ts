@@ -13,9 +13,9 @@ export const parts: Lesson[] = [
     summary: 'select takes bit sets of fd numbers, sleeps until at least one fd is ready (or a timeout), and overwrites the sets with the ready ones.',
     prerequisites: ['m9-nonblock'],
     intro: [
-      'An event-driven program needs to ask the kernel: "of these file descriptors, which can I read or write without blocking? Sleep until at least one can." This is **I/O multiplexing**: one thread waits on many fds and handles whichever becomes ready. **`select`** is the oldest call for it.',
-      'You describe the fds with an **`fd_set`**, a bit set with one bit per fd number. `FD_ZERO(&set)` clears it, `FD_SET(fd, &set)` sets the bit for fd, and after the call `FD_ISSET(fd, &set)` tests it. `select(nfds, &readset, &writeset, &exceptset, &timeout)` takes up to three sets (pass NULL for the ones you do not need); `nfds` is the highest fd number in any set **plus one**.',
-      'select returns the number of ready fds and **overwrites** each set: only the bits of ready fds stay set. The timeout is a `struct timeval`: `{0, 0}` means check and return at once, NULL means wait as long as it takes. An fd_set only covers fd numbers below **FD_SETSIZE**, which is 1024 in glibc.',
+      'An event-driven program asks the kernel one question: "of these file descriptors, which can I use without blocking? Sleep until at least one can." This is **I/O multiplexing**: one thread waits on many fds and handles whichever becomes ready. An fd is **ready** for reading (readable) when a read would not block. **select** is the oldest call for it.',
+      'You describe the fds with an **fd_set**: a bit set with one bit per fd number. `FD_ZERO(&set)` clears it, `FD_SET(fd, &set)` sets fd\'s bit, and after the call `FD_ISSET(fd, &set)` tests it. `select(nfds, &readset, &writeset, &exceptset, &timeout)` takes up to three sets; pass NULL for the ones you do not need. The first argument, **nfds**, is the highest fd number in any set **plus one**.',
+      'select returns the number of ready fds and **overwrites each set: only the bits of ready fds stay set.** The timeout is a `struct timeval`. `{0, 0}` means check and return at once; NULL means wait as long as it takes. An fd_set only covers fd numbers below **FD_SETSIZE**, which is 1024 in glibc.',
     ],
     terms: [
       { term: 'I/O multiplexing', meaning: 'One thread waiting on many fds at once and handling whichever becomes ready.' },
@@ -50,14 +50,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'On every call the whole bit set is copied into the kernel, the kernel asks each listed file whether it is ready (each file type has a `poll` method for this), and if none is ready it sleeps on all of their wait queues. When one wakes it, the kernel checks the files again and copies the result sets back. The work grows with the number of fds you watch, even if only one is ready.',
-      'Because the sets are overwritten, a loop must rebuild them before every call. On Linux, select also writes the time left into a timeval timeout, so reset that too. Calling FD_SET with an fd of 1024 or more writes outside the fd_set: memory corruption, not an error message.',
-      'Details (optional): on x86-64, glibc implements select with the pselect6 system call (seen in the System calls tab). `pselect` also takes a signal mask that is applied only while waiting, which closes a race between checking a flag set by a signal handler and going to sleep.',
+      '**Copy in.** On every call the whole bit set is copied into the kernel.',
+      '**Check each fd.** The kernel asks each listed file whether it is ready; each file type has a `poll` method for this. If none is ready, the thread sleeps on all of their wait queues. When one wakes it, the kernel checks the files again and copies the result sets back. The work grows with the number of fds watched, even if only one is ready.',
+      '**Rebuild.** The sets come back overwritten, so a loop must rebuild them before every call. On Linux, select also writes the time left into a timeval timeout, so reset that too. FD_SET with an fd of 1024 or more writes outside the fd_set: memory corruption, not an error message.',
+      '**System call (optional).** On x86-64, glibc implements select with the pselect6 system call (seen in the System calls tab). `pselect` also takes a signal mask that applies only while waiting. That closes a race between checking a flag set by a signal handler and going to sleep.',
     ],
     experiments: [
-      'Example 1: pipes 0, 1 and 2 have read ends 3, 5 and 7, and only pipes 0 and 2 hold data. select(8, {3, 5, 7}, NULL, NULL, {0, 0}) returns 2 and leaves {3, 7} in the set, so FD_ISSET is true for pipes 0 and 2 and false for pipe 1.',
-      'Example 2: add `write(p[1][1], "b", 1);` before the select call. All three read ends are now readable: select returns 3 and the program prints readable for every pipe.',
-      'Example 3: with `NULL` instead of `&tv` and no data in any pipe, select sleeps until some fd becomes ready; if nothing will ever write, it sleeps forever. A timeout of `{1, 0}` makes it return 0 after one second instead.',
+      'Example 1: pipes 0, 1 and 2 have read ends 3, 5 and 7, and only pipes 0 and 2 hold data. select(8, {3, 5, 7}, NULL, NULL, {0, 0}) returns 2 and leaves {3, 7} in the set. FD_ISSET is true for pipes 0 and 2 and false for pipe 1.',
+      'Example 2: add `write(p[1][1], "b", 1);` before the select call. All three read ends are now readable, so select returns 3 and the program prints readable for every pipe.',
+      'Example 3: with `NULL` instead of `&tv` and no data in any pipe, select sleeps until some fd becomes ready. If nothing will ever write, it sleeps forever. A timeout of `{1, 0}` makes it return 0 after one second instead.',
     ],
     debug: {
       brief: 'A loop builds an fd_set with the read ends of pipe 0 and pipe 1 once, before the loop. The first select reports pipe 0, which is read. Then data is written into pipe 1, but the second select (same set, timeout 0) returns 0, and FD_ISSET for pipe 1 is false. Why is pipe 1 not reported?',
@@ -75,12 +76,12 @@ int main(void) {
 
   L({
     id: 'm9-epoll.2', title: 'poll',
-    summary: 'poll takes an array of {fd, events, revents}: you say what you want per fd, the kernel fills in what happened, with no fd-number limit.',
+    summary: 'poll takes an array of {fd, events, revents}. You say what you want per fd, the kernel fills in what happened, and there is no fd-number limit.',
     prerequisites: ['m9-epoll.1'],
     intro: [
-      '**`poll`** fixes select\'s awkward parts. Instead of bit sets it takes an array of `struct pollfd { int fd; short events; short revents; }`. For each entry you set `fd` and `events`, the conditions you want (`POLLIN`: readable, `POLLOUT`: writable). The kernel writes the result into `revents` and leaves `events` alone, so the array can be reused for the next call without rebuilding it.',
-      'The call is `poll(array, count, timeout_ms)`: the timeout is in milliseconds, 0 means check and return at once, -1 means wait as long as it takes. It returns the number of entries whose revents is non-zero. There is no FD_SETSIZE limit: any fd number works.',
-      'revents can also contain bits you never asked for. **`POLLHUP`** means hang-up: for a pipe, all write ends are closed. `POLLERR` reports an error, and `POLLNVAL` means the fd is not open. Test revents with `&`, because several bits can be set at once.',
+      '**poll** fixes select\'s awkward parts. Instead of bit sets it takes an array of **struct pollfd**: `{ int fd; short events; short revents; }`. For each entry you set `fd` and `events`, the conditions you want: **POLLIN / POLLOUT**, readable / writable. **The kernel writes only revents and leaves events alone**, so the same array works for the next call without rebuilding.',
+      'The call is `poll(array, count, timeout_ms)`. The timeout is in milliseconds: 0 means check and return at once, -1 means wait as long as it takes. It returns the number of entries whose revents is non-zero. There is no FD_SETSIZE limit: any fd number works.',
+      'revents can also hold bits you never asked for. **POLLHUP** means hang-up: for a pipe, all write ends are closed. `POLLERR` reports an error, and **POLLNVAL** means the fd is not open. Several bits can be set at once, so test revents with `&`, not `==`.',
     ],
     terms: [
       { term: 'struct pollfd', meaning: 'One poll entry: fd, events (what you want) and revents (what the kernel reports).' },
@@ -112,15 +113,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Inside the kernel poll works like select: the array is copied in, every file\'s poll method is called, and if nothing is ready the thread sleeps on all their wait queues, then everything is checked again. With 10 000 watched fds, each call examines 10 000 entries even if only one is ready. That linear cost is what epoll removes.',
-      'POLLHUP, POLLERR and POLLNVAL are output-only: the kernel reports them whether or not you put them in events. For a pipe with data and no writers, revents is POLLIN | POLLHUP (0x11 on Linux): read the remaining data, and the read after that returns 0.',
-      'An entry whose fd is negative is ignored: its revents is set to 0 and it is not counted. That is a cheap way to switch an entry off temporarily without rebuilding the array.',
+      '**Scan.** Inside the kernel poll works like select. The array is copied in and every file\'s poll method is called. If nothing is ready the thread sleeps on all their wait queues, then everything is checked again. With 10 000 watched fds, each call examines 10 000 entries even if only one is ready. epoll removes that linear cost.',
+      '**Report.** POLLHUP, POLLERR and POLLNVAL are output-only: the kernel reports them whether or not you put them in events. For a pipe with data and no writers, revents is POLLIN | POLLHUP (0x11 on Linux). Read the remaining data; the read after that returns 0.',
+      '**Skip.** An entry whose fd is negative is ignored: its revents is set to 0 and it is not counted. That is a cheap way to switch an entry off for a while without rebuilding the array.',
     ],
     experiments: [
       'Example 1: pipe 0 holds a byte, pipe 1 is empty. With events = POLLIN for both, poll(pfd, 2, 0) returns 1: pfd[0].revents is POLLIN and pfd[1].revents is 0. events is unchanged, so the same array can be passed again.',
-      'Example 2: close a pipe\'s only write end without writing anything. poll reports POLLHUP for its read end, without POLLIN, because there is no data; read returns 0 (end of file) at once.',
+      'Example 2: close a pipe\'s only write end without writing anything. poll reports POLLHUP for its read end, without POLLIN, because there is no data. read returns 0 (end of file) at once.',
       'Example 3: set an entry\'s fd to -1. poll ignores it: revents is 0 and it is not counted in the return value. An fd number that is not open instead gives revents = POLLNVAL and is counted.',
-      'Write one byte into pipe 2 before closing its write end: pipe 2 now reports POLLIN POLLHUP, and poll still returns 2.',
+      'Write one byte into pipe 2 before closing its write end. Pipe 2 now reports POLLIN POLLHUP, and poll still returns 2.',
     ],
     debug: {
       brief: 'A loop polls a pipe with events = POLLIN and handles data with `if (pfd.revents == POLLIN) read_data();`. It works until the writer sends its last message and closes the pipe: from then on the last message is never read and the loop spins, because poll keeps returning 1 at once.',
@@ -139,19 +140,20 @@ int main(void) {
 
   L({
     id: 'm9-epoll.3', title: 'epoll',
-    summary: 'epoll registers fds once in a kernel interest list and returns only the ready ones, so its cost depends on how many are ready, not how many are watched.',
+    summary: 'epoll registers fds once in a kernel interest list and returns only the ready ones. Its cost depends on how many fds are ready, not how many are watched.',
     prerequisites: ['m9-epoll.2'],
     intro: [
-      'select and poll pass the whole list of fds into the kernel on every call, and the kernel checks every one. **`epoll`** (Linux only) splits the job in two. `epoll_create1(0)` creates an **epoll instance**, itself an fd. `epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev)` registers an fd **once** in the instance\'s **interest list**, with the events wanted (`EPOLLIN`, `EPOLLOUT`) and a `data` field that is yours to fill.',
-      'From then on the fd itself tells the instance when it becomes ready, and the kernel keeps a **ready list**. `epoll_wait(ep, events, max, timeout_ms)` hands out up to max ready entries, each with the `data` you registered: its cost depends on the number of ready fds, not the number watched. With 10 000 mostly idle connections, that difference is everything.',
-      'By default epoll is **level-triggered** (like poll): an fd is reported on every call as long as it is readable. With **`EPOLLET`** it is **edge-triggered**: reported only when its state changes, such as when new data arrives. Edge-triggered wakes the program less often, but you must then read until `EAGAIN` after every event, or the rest of the data waits unnoticed.',
+      'select and poll pass the whole fd list into the kernel on every call, and the kernel checks every entry. **epoll** (Linux only) splits the job in two. `epoll_create1(0)` creates an **epoll instance**, which is itself an fd. `epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev)` registers an fd **once** in the instance\'s **interest list**, with the events wanted (`EPOLLIN`, `EPOLLOUT`) and a `data` field that is yours to fill.',
+      'From then on the fd itself tells the instance when it becomes ready, and the kernel keeps a **ready list**. `epoll_wait(ep, events, max, timeout_ms)` hands out up to max ready entries, each with the `data` you registered. **Its cost depends on the number of ready fds, not the number watched.** With 10 000 mostly idle connections, that difference is everything.',
+      'By default epoll is **level-triggered** (LT), like poll: an fd is reported on every call as long as it is readable. With the EPOLLET flag it is **edge-triggered** (ET): reported only when its state changes, such as when new data arrives. Edge-triggered wakes the program less often, but you must then read until `EAGAIN` after every event, or the rest of the data waits unnoticed.',
+      'A hang-up shows up as **EPOLLHUP**: for a pipe, all write ends are closed.',
     ],
     terms: [
       { term: 'epoll instance', meaning: 'A kernel object, itself an fd, holding an interest list and a ready list.' },
       { term: 'Interest list', meaning: 'The fds registered with epoll_ctl, with the events wanted for each.' },
-      { term: 'Ready list', meaning: 'The registered fds that are currently ready; epoll_wait returns them.' },
+      { term: 'Ready list', meaning: 'The registered fds that are currently ready. epoll_wait returns them.' },
       { term: 'Level-triggered (LT)', meaning: 'Report the fd as long as the condition holds (data waiting). The default.' },
-      { term: 'Edge-triggered (ET, EPOLLET)', meaning: 'Report the fd only when its state changes; you must drain it until EAGAIN.' },
+      { term: 'Edge-triggered (ET, EPOLLET)', meaning: 'Report the fd only when its state changes. You must drain it until EAGAIN.' },
       { term: 'EPOLLHUP', meaning: 'Hang-up: for a pipe, all write ends are closed.' },
     ],
     lab: { id: 'm9-epoll', props: { preset: 'level' }, caption: 'Register fds, let connections and data arrive, and call wait. The panels show the interest list, the kernel\'s ready list and what epoll_wait returned, plus how many fds poll() would have to check (raise "extra idle connections"). Try the "Edge-triggered trap" and "Forgot to close on EOF" examples.' },
@@ -182,15 +184,17 @@ int main(void) {
 }
 ` },
     internals: [
-      'How epoll avoids scanning: when you add an fd, the kernel calls the file\'s poll method once and hooks a callback (`ep_poll_callback`) into the file\'s wait queue. When data arrives, the file wakes its wait queue, the callback puts the item on the epoll ready list and wakes epoll_wait. epoll_wait then walks only the ready list, re-checking each entry; for level-triggered entries that are still ready it puts them back for the next call.',
-      'Readiness is a hint, not a promise: between epoll_wait and your read another thread or process may consume the data, so real loops use non-blocking fds and handle EAGAIN. Closing an fd removes it from every interest list, but only when the last fd referring to that open file description is closed; a dup\'d copy keeps it registered.',
-      'Details (optional): `EPOLLONESHOT` disables an fd after one event until it is re-armed with EPOLL_CTL_MOD, useful when several threads share one instance. Timers, signals and wake-ups can join an epoll loop as fds through timerfd, signalfd and eventfd. BSD and macOS have kqueue instead; nginx, Redis and libuv (Node.js) use epoll on Linux.',
+      '**Register.** When you add an fd, the kernel calls the file\'s poll method once and hooks a callback (`ep_poll_callback`) into the file\'s wait queue. This is how epoll avoids scanning.',
+      '**Wake.** When data arrives, the file wakes its wait queue. The callback puts the item on the epoll ready list and wakes epoll_wait.',
+      '**Collect.** epoll_wait walks only the ready list, re-checking each entry. Level-triggered entries that are still ready go back on the list for the next call.',
+      '**Read.** Readiness is a hint, not a promise. Between epoll_wait and your read another thread or process may consume the data, so real loops use non-blocking fds and handle EAGAIN. Closing an fd removes it from every interest list, but only when the last fd referring to that open file description is closed. A dup\'d copy keeps it registered.',
+      '**Extras (optional).** `EPOLLONESHOT` disables an fd after one event until it is re-armed with EPOLL_CTL_MOD, useful when several threads share one instance. Timers, signals and wake-ups can join an epoll loop as fds through timerfd, signalfd and eventfd. BSD and macOS have kqueue instead; nginx, Redis and libuv (Node.js) use epoll on Linux.',
     ],
     experiments: [
-      'Example 1: pipes 0, 1 and 2 are registered and data arrives in pipes 0 and 2. epoll_wait(ep, ready, 3, 0) returns 2, and ready[0].data.u32 and ready[1].data.u32 are 0 and 2: the data field brings back whatever you stored at registration, here the pipe number.',
+      'Example 1: pipes 0, 1 and 2 are registered and data arrives in pipes 0 and 2. epoll_wait(ep, ready, 3, 0) returns 2, and ready[0].data.u32 and ready[1].data.u32 are 0 and 2. The data field brings back whatever you stored at registration, here the pipe number.',
       'Example 2: level-triggered, 10 bytes waiting, the program reads 4 and calls epoll_wait again. The fd is reported again, because 6 bytes are still readable.',
-      'Example 3: the same with `EPOLLIN | EPOLLET`. The first epoll_wait reports the fd (the 10 bytes arriving is the edge); after reading 4 bytes, the next epoll_wait with a 100 ms timeout returns 0, because no new data arrived. The 6 bytes stay in the pipe until more data comes.',
-      'Close the write end of pipe 1 before the second epoll_wait: pipe 1 now appears too, with EPOLLHUP set in its events.',
+      'Example 3: the same with `EPOLLIN | EPOLLET`. The first epoll_wait reports the fd: the 10 bytes arriving is the edge. After reading 4 bytes, the next epoll_wait with a 100 ms timeout returns 0, because no new data arrived. The 6 bytes stay in the pipe until more data comes.',
+      'Close the write end of pipe 1 before the second epoll_wait. Pipe 1 now appears too, with EPOLLHUP set in its events.',
     ],
     debug: {
       brief: 'An edge-triggered loop registers a pipe with `EPOLLIN | EPOLLET`. 10 bytes arrive. Round 1: epoll_wait reports the fd and the handler does one `read(fd, buf, 4)`. Rounds 2 and 3: epoll_wait (100 ms timeout) times out both times. Afterwards a read finds 6 bytes still in the pipe. Why did epoll not report them?',

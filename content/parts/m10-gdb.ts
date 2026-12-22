@@ -14,19 +14,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm10-gdb.1', title: 'Breakpoint',
-    summary: 'A breakpoint freezes the program when execution reaches a chosen function or line, before that line runs.',
+    summary: 'A breakpoint freezes the program when execution reaches a chosen function or line, just before that line runs.',
     prerequisites: ['m10-warnings', 'm3-callstack', 'm3-arrays'],
     intro: [
-      'printf debugging (add prints, rebuild, rerun) works, but you must guess in advance what to print. A **debugger** lets you pause a running program and look at everything: variables, memory, the call stack. **gdb**, the GNU debugger, is the standard one on Linux. Build with `-g -O0` and start it with `gdb ./g1`; nothing runs until you type `run`.',
-      'Before `run` you set a **breakpoint**: `break scale` (a function), `break g1.c:14` (a file and line) or `break 14` (a line in the current file). When execution reaches it, the program is frozen and gdb shows the **next line to run**: that line has not executed yet. `continue` lets it run on to the next stop.',
-      '`info breakpoints` lists them with their numbers, `delete 1` removes number 1 (`delete` alone removes all). Two variants save time: `break scale if x == 4` is a **conditional breakpoint**, which stops only when the condition is true, and `tbreak` sets a **temporary** breakpoint that deletes itself after the first stop.',
+      'printf debugging (add prints, rebuild, rerun) works, but you must guess in advance what to print. A **debugger** is a pause button with a microscope: it freezes a running program so you can look at variables, memory and the call stack. **gdb**, the GNU debugger, is the standard one on Linux. Build with `-g -O0` and start it with `gdb ./g1`. Nothing runs until you type **run**.',
+      'Before `run`, set a **breakpoint**: `break scale` (a function), `break g1.c:14` (file and line) or `break 14` (a line in the current file). When execution reaches it, the program freezes and gdb shows **the next line to run: it has not executed yet**. **continue** lets the program run on to the next stop.',
+      '`info breakpoints` lists them with their numbers; `delete 1` removes number 1, and `delete` alone removes all. Two variants save time. `break scale if x == 4` is a **conditional breakpoint**: it stops only when the condition is true. **tbreak** sets a temporary breakpoint that deletes itself after the first stop.',
     ],
     terms: [
-      { term: 'Debugger', meaning: 'A program that controls another program: it can stop it, run it step by step, and inspect its memory.' },
+      { term: 'Debugger', meaning: 'A program that controls another one: stops it, runs it step by step, and reads its memory.' },
       { term: 'Breakpoint', meaning: 'A location where the program stops when execution reaches it.' },
       { term: 'run / continue', meaning: 'run starts the program; continue resumes it until the next stop or the end.' },
-      { term: 'Conditional breakpoint', meaning: 'A breakpoint with a condition, e.g. break scale if x == 4; it stops only when the condition is true.' },
-      { term: 'tbreak', meaning: 'A temporary breakpoint: it is deleted after it stops the program once.' },
+      { term: 'Conditional breakpoint', meaning: 'A breakpoint with a condition, e.g. break scale if x == 4. It stops only when the condition is true.' },
+      { term: 'tbreak', meaning: 'A temporary breakpoint: deleted after it stops the program once.' },
     ],
     program: {
       note: 'This is g1.c, the program in every transcript below. It prints total = 140 (3+1+4+1+5 = 14, times 10). Set a breakpoint on line 4 in the stepper and run: it stops each time scale is called, before r is computed.',
@@ -49,7 +49,7 @@ int main(void) {
 `,
     },
     internals: [
-      'A session on g1 (paths shortened; the two thread-debugging lines gdb prints after `run` are left out):\n' + T(C`(gdb) break scale
+      '**Session.** A session on g1 (paths shortened; the two thread-debugging lines gdb prints after `run` are left out):\n' + T(C`(gdb) break scale
 Breakpoint 1 at 0x1177: file g1.c, line 4.
 (gdb) break g1.c:14
 Breakpoint 2 at 0x11f6: file g1.c, line 14.
@@ -76,8 +76,8 @@ Breakpoint 2, main () at g1.c:14
 14          printf("total = %d\n", total);
 (gdb) print total
 $1 = 140`),
-      'How a breakpoint works on x86-64: gdb uses the `ptrace` system call to write the one-byte instruction `int3` (0xCC) over the first byte of the instruction at the breakpoint address. When the CPU executes it, the kernel stops the program with SIGTRAP and wakes gdb. To continue, gdb puts the original byte back, runs that one instruction, and writes 0xCC again. Before `run` gdb printed the address in the file (0x1177); once the program was loaded it showed 0x0000555555555177. g1 is position-independent, and gdb loads it at the same base every time because it turns address randomization off.',
-      'Details (optional): `break scale` is placed at line 4, not at the `{` of line 3: gdb skips the function\'s **prologue** (the instructions that set up its stack frame), using the line table, so the arguments are already in place. `break main` in g1 stopped on line 8, `int main(void) {`, rather than line 9: Ubuntu\'s gcc adds stack-protector code to functions with arrays, and that code is counted as line 8. Built with -fno-stack-protector, `break main` stopped at line 9.',
+      '**Patch.** On x86-64, gdb uses the `ptrace` system call to write the one-byte instruction `int3` (0xCC) over the first byte of the instruction at the breakpoint address. When the CPU executes it, the kernel stops the program with SIGTRAP and wakes gdb. To continue, gdb puts the original byte back, runs that one instruction, and writes 0xCC again. Before `run` gdb printed the address in the file (0x1177); once the program was loaded it showed 0x0000555555555177. g1 is position-independent, and gdb loads it at the same base every time because it turns address randomization off.',
+      '**Place.** `break scale` is placed at line 4, not at the `{` of line 3: gdb skips the function\'s **prologue** (the instructions that set up its stack frame), using the line table, so the arguments are already in place. `break main` in g1 stopped on line 8, `int main(void) {`, rather than line 9: Ubuntu\'s gcc adds stack-protector code to functions with arrays, and that code is counted as line 8. Built with -fno-stack-protector, `break main` stopped at line 9.',
     ],
     experiments: [
       'Example 1: `break scale` then `run` prints `Breakpoint 1, scale (x=3, factor=10) at g1.c:4` and the line `int r = x * factor;`. gdb shows the arguments of the call (x is data[0]) and the line about to run.',
@@ -105,14 +105,14 @@ $1 = 140`),
     summary: 'next runs one line, step goes into a called function, finish runs to the end of the current function, and until leaves a loop.',
     prerequisites: ['m10-gdb.1'],
     intro: [
-      'From a stop, you move forward in small steps. `next` runs one source line and treats a function call on that line as one step. `step` also runs one line, but if the line calls a function that has debug information, it stops at the first line inside that function.',
-      '`finish` runs until the current function returns, stops in the caller, and prints the **return value**. `until`, typed at the end of a loop body, runs until a line after the loop is reached, instead of going round again line by line. `continue` runs freely to the next breakpoint.',
-      'While stopped, `print expr` evaluates any C expression with the current values, `info args` lists the arguments of the current function and `info locals` its local variables.',
+      'From a stop, you move forward in small steps. **next** runs one source line and treats a function call on it as one step. **step** also runs one line, but if that line calls a function with debug information, it stops at the first line inside it. **next walks over a call; step walks into it.**',
+      '**finish** runs until the current function returns, stops in the caller, and prints the **return value**. **until**, typed at the end of a loop body, runs on to the first line after the loop instead of going round again line by line. `continue` runs freely to the next breakpoint.',
+      'While stopped, `print expr` evaluates any C expression with the current values. Each printed value is numbered $1, $2, …: that is the **value history**, and you can reuse those names in later expressions. `info args` lists the arguments of the current function, `info locals` its local variables.',
     ],
     terms: [
       { term: 'next', meaning: 'Run one source line; a function call on it runs completely as part of that line.' },
       { term: 'step', meaning: 'Run one source line, entering a called function that has debug information.' },
-      { term: 'finish', meaning: 'Run until the current function returns; print the value it returned.' },
+      { term: 'finish', meaning: 'Run until the current function returns, then print the value it returned.' },
       { term: 'until', meaning: 'Like next, but at the end of a loop it does not go back: it runs until a later line is reached.' },
       { term: 'Value history', meaning: 'Every printed value gets a number, $1, $2, …, that can be used later in expressions.' },
     ],
@@ -138,7 +138,7 @@ int main(void) {
 `,
     },
     internals: [
-      'step, next and finish on g1, starting from `break 12` and `run`:\n' + T(C`Breakpoint 1, main () at g1.c:12
+      '**Session.** step, next and finish on g1, starting from `break 12` and `run`:\n' + T(C`Breakpoint 1, main () at g1.c:12
 12              total += scale(data[i], 10);
 (gdb) step
 scale (x=3, factor=10) at g1.c:4
@@ -154,8 +154,8 @@ Run till exit from #0  scale (x=3, factor=10) at g1.c:5
 Value returned is $2 = 30
 (gdb) next
 11          for (int i = 0; i < 5; i++) {`),
-      'finish stops "in the middle" of line 12, which is why it prints an address: 0x00005555555551e9 is the **return address**, the instruction right after the call. The rest of line 12 (adding 30 to total) has not run yet; the next `next` completes it and goes to line 11, where i++ and the test i < 5 happen. The returned value is in a register; gdb shows it as `Value returned is $2 = 30`.',
-      'How next steps over a call: gdb runs the machine instructions of the line one by one; when one of them enters another function, gdb lets that function run at full speed until it returns, then carries on until a new line begins. step does the same, except it stops at the first line of a called function that has line information. Functions without line information (for example libc, unless its debug package is installed) are stepped over even by step.',
+      '**Return.** finish stops "in the middle" of line 12, which is why it prints an address: 0x00005555555551e9 is the **return address**, the instruction right after the call. The rest of line 12 (adding 30 to total) has not run yet; the next `next` completes it and goes to line 11, where i++ and the test i < 5 happen. The returned value is in a register; gdb shows it as `Value returned is $2 = 30`.',
+      '**Step over.** To step over a call, gdb runs the machine instructions of the line one by one; when one of them enters another function, gdb lets that function run at full speed until it returns, then carries on until a new line begins. step does the same, except it stops at the first line of a called function that has line information. Functions without line information (for example libc, unless its debug package is installed) are stepped over even by step.',
     ],
     experiments: [
       'Example 1: at line 12, `step` prints `scale (x=3, factor=10) at g1.c:4`: it entered the call. At the same place, `next` would have run all of scale and stopped at line 11, with total already 30.',
@@ -200,14 +200,14 @@ int main(void) {
     summary: 'A watchpoint stops the program whenever a variable changes, wherever the change happens, and shows the old and new value.',
     prerequisites: ['m10-gdb.2'],
     intro: [
-      'A breakpoint needs a place. A **watchpoint** needs only a variable: `watch balance` stops the program whenever the value of balance **changes**, whichever line or function makes the change, and prints `Old value` and `New value`. It answers "who is changing my variable?" when you do not know where to look.',
-      'gdb stops just **after** the write has happened, so the line it shows is often the one after the write. `rwatch` stops when the variable is read, and `awatch` on any access.',
-      'A watchpoint on a local variable only makes sense while its function is running. When the function returns, gdb deletes the watchpoint and says so. To watch a local, first stop inside its function (with a breakpoint), then type `watch`.',
+      'A breakpoint needs a place. A **watchpoint** needs only a variable, like a tripwire on it. `watch balance` stops the program whenever balance **changes**, whichever line or function makes the change, and prints `Old value` and `New value`. It answers "who is changing my variable?" when you do not know where to look.',
+      'gdb stops just **after** the write, so the line it shows is often the one after the write. `rwatch` stops when the variable is read, `awatch` on any access. Usually the CPU does the checking: a **hardware watchpoint** costs nothing until the write. When gdb cannot use one, it falls back to a **software watchpoint** and checks after every instruction, which is very slow.',
+      'A watchpoint on a local variable lives only while its function runs. When the function returns, gdb deletes the watchpoint and says so. To watch a local, first stop inside its function with a breakpoint, then type `watch`.',
     ],
     terms: [
-      { term: 'Watchpoint', meaning: 'A stop that triggers when the value of an expression changes (watch), is read (rwatch), or either (awatch).' },
-      { term: 'Hardware watchpoint', meaning: 'A watchpoint implemented with the CPU\'s debug registers: the program runs at full speed until the watched memory is accessed.' },
-      { term: 'Software watchpoint', meaning: 'gdb runs the program one instruction at a time and compares the value after each one. Correct, but very slow.' },
+      { term: 'Watchpoint', meaning: 'A stop when an expression\'s value changes (watch), is read (rwatch), or either (awatch).' },
+      { term: 'Hardware watchpoint', meaning: 'A watchpoint in the CPU\'s debug registers: full speed until the watched memory is accessed.' },
+      { term: 'Software watchpoint', meaning: 'gdb runs the program one instruction at a time and compares the value after each. Correct, but very slow.' },
     ],
     program: {
       note: 'w.c: deposit changes balance through a pointer, so there is no line in main that writes balance after line 8. It prints balance = 165 (100 + 20 + 5 + 40). In the stepper, watch the value of balance change while you are inside deposit, not in main.',
@@ -228,7 +228,7 @@ int main(void) {
 `,
     },
     internals: [
-      'A session on w.c: stop in main after balance is set, watch it, and continue (the address of balance is the one gdb showed on this machine; it will differ elsewhere):\n' + T(C`Breakpoint 1, main () at w.c:10
+      '**Session.** A session on w.c: stop in main after balance is set, watch it, and continue (the address of balance is the one gdb showed on this machine; it will differ elsewhere):\n' + T(C`Breakpoint 1, main () at w.c:10
 10          for (int i = 0; i < 3; i++)
 (gdb) watch balance
 Hardware watchpoint 2: balance
@@ -249,8 +249,8 @@ balance = 165
 
 Watchpoint 2 deleted because the program has left the block in
 which its expression is valid.`),
-      'The stop is reported at line 5, the closing brace, although the write is on line 4. The CPU reports a data watchpoint after the writing instruction has completed, so the program counter already points at the next instruction, which belongs to line 5. Keep that in mind when a watchpoint seems to stop "one line late".',
-      'Hardware watchpoints use the x86-64 debug registers DR0 to DR3: up to four addresses, each covering up to 8 bytes, checked by the CPU on every access at no cost. If you watch something larger or too many things, gdb falls back to a software watchpoint. After `set can-use-hw-watchpoints 0`, the same `watch balance` printed `Watchpoint 2: balance` (no "Hardware") and stopped at the same place (Old value = 100, New value = 120, w.c:5), by single-stepping every instruction, which can be thousands of times slower.',
+      '**Report.** The stop is reported at line 5, the closing brace, although the write is on line 4. The CPU reports a data watchpoint after the writing instruction has completed, so the program counter already points at the next instruction, which belongs to line 5. Keep that in mind when a watchpoint seems to stop "one line late".',
+      '**Hardware.** Hardware watchpoints use the x86-64 debug registers DR0 to DR3: up to four addresses, each covering up to 8 bytes, checked by the CPU on every access at no cost. If you watch something larger or too many things, gdb falls back to a software watchpoint. After `set can-use-hw-watchpoints 0`, the same `watch balance` printed `Watchpoint 2: balance` (no "Hardware") and stopped at the same place (Old value = 100, New value = 120, w.c:5), by single-stepping every instruction, which can be thousands of times slower.',
     ],
     experiments: [
       'Example 1: `watch balance` set at line 10, then `continue`, stops with `Old value = 100`, `New value = 120`, `deposit (account=0x7fffffffd914, amount=20) at w.c:5`. The write happened in deposit, through the pointer account, and gdb caught it there.',
@@ -296,12 +296,12 @@ int main(void) {
 
   L({
     id: 'm10-gdb.4', title: 'Backtrace',
-    summary: 'backtrace lists the chain of active calls, newest first; up, down and frame N choose which call you inspect.',
+    summary: 'backtrace lists the chain of active calls, newest first. up, down and frame N choose which call you inspect.',
     prerequisites: ['m10-gdb.3'],
     intro: [
-      'When the program stops inside a function, you often need to know how it got there. `backtrace` (short: `bt`, or `where`) lists the active calls, one **frame** per call, newest first. Frame #0 is the function that is running; #1 is the function that called it; and so on, down to main.',
-      'Each line shows the function, its arguments and the line in it that is executing. For every frame except #0, that line is the call that is still in progress.',
-      'gdb looks at one **selected frame** at a time, at first #0. `up` selects the caller, `down` goes back towards #0, and `frame 2` jumps to frame 2. `print`, `info locals` and `info args` then show that frame\'s variables. Selecting a frame runs nothing: the program stays exactly where it stopped.',
+      'When the program stops inside a function, you often need to know how it got there. `backtrace` (short: `bt`, or `where`) lists the active calls, one **frame** per call, newest first: a trail of breadcrumbs back to main. **Frame #0 is the function running now; #1 called it; and so on down to main.**',
+      'Each line shows the function, its arguments and the line it is executing. For every frame except #0, that line is a call still in progress. **bt full** also lists each frame\'s local variables.',
+      'gdb looks at one **selected frame** at a time, #0 at first. `up` selects the caller, `down` moves back towards #0, `frame 2` jumps to frame 2. `print`, `info locals` and `info args` then show that frame\'s variables. **Selecting a frame runs nothing**: the program stays exactly where it stopped.',
     ],
     terms: [
       { term: 'Backtrace', meaning: 'The list of active calls (stack frames), from the current function down to main.' },
@@ -334,7 +334,7 @@ int main(void) {
 `,
     },
     internals: [
-      'A session on bt.c (path shortened, thread-debugging lines left out; the address of data, 0x7fffffffd910, is the one gdb showed here):\n' + T(C`(gdb) break scale if x == 4
+      '**Session.** A session on bt.c (path shortened, thread-debugging lines left out; the address of data, 0x7fffffffd910, is the one gdb showed here):\n' + T(C`(gdb) break scale if x == 4
 Breakpoint 1 at 0x1177: file bt.c, line 4.
 (gdb) run
 Starting program: …/bt
@@ -355,8 +355,8 @@ i = 2
 sum = 40
 (gdb) print a[i]
 $1 = 4`),
-      'The addresses in frames #1 and #2 are **return addresses**: where each caller will continue when the call returns. `info frame` in scale said `saved rip = 0x5555555551ce`, the same number as frame #1. gdb builds the backtrace by **unwinding**: from the current registers it uses the call-frame information that gcc stores in the executable (the .eh_frame section) to find where each frame saved its return address and the caller\'s registers, then repeats for the caller.',
-      '`info locals` in frame #0 printed `r = 10`, although line 4 had not run in this call: it is the value left in that stack slot by the previous call, scale(1, 10). In main, `total = 0` before sum_scaled returns is also just leftover memory. With `up` selected, `finish` finishes the selected frame: it printed `Run till exit from #1 … sum_scaled (…) at bt.c:11` and then `Value returned is $1 = 90`.',
+      '**Unwind.** The addresses in frames #1 and #2 are **return addresses**: where each caller will continue when the call returns. `info frame` in scale said `saved rip = 0x5555555551ce`, the same number as frame #1. gdb builds the backtrace by **unwinding**: from the current registers it uses the call-frame information that gcc stores in the executable (the .eh_frame section) to find where each frame saved its return address and the caller\'s registers, then repeats for the caller.',
+      '**Leftovers.** `info locals` in frame #0 printed `r = 10`, although line 4 had not run in this call: it is the value left in that stack slot by the previous call, scale(1, 10). In main, `total = 0` before sum_scaled returns is also just leftover memory. With `up` selected, `finish` finishes the selected frame: it printed `Run till exit from #1 … sum_scaled (…) at bt.c:11` and then `Value returned is $1 = 90`.',
     ],
     experiments: [
       'Example 1: `break scale if x == 4`, `run`, `backtrace` prints three frames: #0 scale (x=4, factor=10) at line 4, #1 sum_scaled at line 11, #2 main at line 17. Read it from the bottom up: main called sum_scaled, which called scale.',

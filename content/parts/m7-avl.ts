@@ -7,13 +7,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m7AvlParts: Lesson[] = [
   L({
     id: 'm7-avl.1', title: 'AVL rotation',
-    summary: 'An AVL tree keeps every balance factor in −1…+1, and a rotation fixes a node that reaches ±2 in O(1).',
+    summary: 'An AVL tree keeps every balance factor in −1…+1. A rotation fixes a node that reaches ±2, in O(1).',
     prerequisites: ['m7-bst'],
     intro: [
-      'BST operations cost O(h), and inserting keys in sorted order makes h = n. A **self-balancing** tree restructures itself during inserts and deletes so that h stays O(log n) for any input order.',
-      'An **AVL tree** (Adelson-Velsky and Landis, 1962) stores a height in every node and keeps the **balance factor** bf = height(left) − height(right) at −1, 0 or +1 at every node. An insert changes heights only on the path from the new leaf back up to the root, so insert recomputes those heights on the way back up and checks each bf.',
-      'When a node reaches +2 or −2, a **rotation** fixes it. A right rotation at y lifts y\'s left child x into y\'s place, makes y the right child of x, and gives y the subtree that was x\'s right child. Three links change, the inorder order is unchanged (so the BST invariant still holds), and the cost is O(1).',
-      'The four cases are named by the two steps from the unbalanced node toward the new key. **LL**: one right rotation. **RR**: one left rotation. **LR**: left-rotate the child, then right-rotate the node. **RL**: the mirror image. After an insert, one single or double rotation restores the subtree\'s old height, so nothing above it needs fixing.',
+      'BST operations cost O(h), and keys inserted in sorted order make h = n. A **self-balancing tree** restructures itself during inserts and deletes, so h stays O(log n) for any input order.',
+      'An **AVL tree** (Adelson-Velsky and Landis, 1962) stores a height in every node. **At every node, the balance factor bf = height(left) − height(right) must be −1, 0 or +1.** An insert changes heights only on the path from the new leaf back up to the root, so insert recomputes those heights on the way up and checks each bf.',
+      'When a node reaches +2 or −2, a **rotation** fixes it. Picture a hinge: a right rotation at y lifts y\'s left child x into y\'s place, makes y the right child of x, and hands y the subtree that was x\'s right child. Three links change. The inorder order is unchanged, so the BST invariant still holds, and the cost is O(1).',
+      'The four cases, **LL / RR / LR / RL**, are named by the two steps from the unbalanced node toward the new key. LL: one right rotation. RR: one left rotation. LR: left-rotate the child, then right-rotate the node. RL: the mirror image. After an insert, one single or double rotation restores the subtree\'s old height, so nothing above it needs fixing.',
     ],
     terms: [
       { term: 'Self-balancing tree', meaning: 'A search tree that restructures itself to keep its height O(log n).' },
@@ -59,15 +59,15 @@ int main(void) {
 }
 `, note: 'The chain 30 → 20 → 10 is built by hand: it is what a plain BST makes from the inserts 30, 20, 10, and 30\'s bf is +2 (the LL case). Step into rotate_right and watch the three link changes, then the two height updates: y (30) first, because after the rotation it is below x (20). The second show line is the balanced tree.' },
     internals: [
-      'rotate_right(y): inorder before is A x B y C, and after it is still A x B y C, where A, B and C are the subtrees below x and y. Only x and y change height, because A, B and C keep their contents.',
-      'Heights must be recomputed bottom-up. After a right rotation y is x\'s child, so update(y) must run before update(x); otherwise x is computed from y\'s stale height.',
-      'Why AVL height is O(log n): the fewest nodes an AVL tree of height h can have is N(h) = N(h − 1) + N(h − 2) + 1, with N(1) = 1 and N(2) = 2 (so 4, 7, 12 … for heights 3, 4, 5). This grows like the Fibonacci numbers, which gives a height below about 1.44·log₂(n + 2).',
+      '**Rotate.** rotate_right(y): inorder before is A x B y C, and after it is still A x B y C, where A, B and C are the subtrees below x and y. Only x and y change height, because A, B and C keep their contents.',
+      '**Update heights.** Heights must be recomputed bottom-up. After a right rotation y is x\'s child, so update(y) must run before update(x); otherwise x is computed from y\'s stale height.',
+      '**Why O(log n).** The fewest nodes an AVL tree of height h can have is N(h) = N(h − 1) + N(h − 2) + 1, with N(1) = 1 and N(2) = 2 (so 4, 7, 12 … for heights 3, 4, 5). This grows like the Fibonacci numbers, which gives a height below about 1.44·log₂(n + 2).',
       'Details (optional): deletion also uses rotations, but may need them at several levels on the way up. It picks the case from the child\'s balance factor, since there is no new key to compare with.',
     ],
     experiments: [
-      'Example 1: Inserting 1, 2, 3 into an empty AVL tree: after 3, node 1 has bf = 0 − 2 = −2 and the new key went right, then right (RR). One left rotation at 1 makes 2 the root, with children 1 and 3.',
-      'Example 2: Inserting 3, 1, 2: after 2, node 3 has bf = +2, and the new key went left, then right (LR). Left-rotate 1 (2 moves up), then right-rotate 3. The middle key 2 ends up at the root.',
-      'Example 3: A node whose left subtree has height 3 and right subtree height 1 has bf = 3 − 1 = +2: not allowed, a rotation is needed there. With heights 2 and 1, bf = +1 is allowed.',
+      'Example 1: inserting 1, 2, 3 into an empty AVL tree. After 3, node 1 has bf = 0 − 2 = −2, and the new key went right, then right (RR). One left rotation at 1 makes 2 the root, with children 1 and 3.',
+      'Example 2: inserting 3, 1, 2. After 2, node 3 has bf = +2, and the new key went left, then right (LR). Left-rotate 1 (2 moves up), then right-rotate 3. The middle key 2 ends up at the root.',
+      'Example 3: a node whose left subtree has height 3 and right subtree height 1 has bf = 3 − 1 = +2: not allowed, a rotation is needed there. With heights 2 and 1, bf = +1 is allowed.',
       'In the program, write rotate_left (the mirror image) and build the chain 10 → 20 → 30 with right links. Rotating left at 10 should print 20(h2) 10(h1) 30(h1).',
       'Write check(t), which returns 0 if any node\'s balance factor is outside −1…+1, and call it before and after the rotation.',
     ],
@@ -118,12 +118,12 @@ int main(void) {
 
   L({
     id: 'm7-avl.2', title: 'Red-black invariant',
-    summary: 'Red-black trees color every node and require equal black counts on every path, which bounds the height by 2·log₂(n + 1).',
+    summary: 'A red-black tree colors every node and requires the same number of black nodes on every path, which bounds the height by 2·log₂(n + 1).',
     prerequisites: ['m7-avl.1'],
     intro: [
-      'A **red-black tree** is another self-balancing BST. Instead of heights, each node stores one bit: its **color**, red or black. The rules (as stated in CLRS, Introduction to Algorithms): 1. every node is red or black; 2. the root is black; 3. every leaf (NIL) is black; 4. if a node is red, both its children are black; 5. for each node, all simple paths from it down to the leaves below it contain the same number of black nodes.',
-      'The "leaves" in these rules are the NULL links, treated as black **NIL** nodes; in C they are simply NULL. The number of black nodes on a path from a node x down to a NIL, not counting x itself, is x\'s **black-height** bh(x).',
-      'Rules 4 and 5 together bound the height: no path can be more than twice as long as another (the longest alternates red and black, the shortest is all black). A red-black tree with n internal nodes has height at most 2·log₂(n + 1). That is a little taller than AVL allows, but updates need fewer rotations: at most 2 for an insert and at most 3 for a delete, with recoloring doing the rest.',
+      'A **red-black tree** is another self-balancing BST. Instead of a height, each node stores one bit: its color, red or black. The rules (as stated in CLRS, Introduction to Algorithms): 1. every node is red or black; 2. the root is black; 3. every leaf (NIL) is black; 4. if a node is red, both its children are black; 5. for each node, all simple paths from it down to the leaves below it contain the same number of black nodes.',
+      'The "leaves" in these rules are the NULL links. Each one counts as a black **NIL leaf**; in C it is simply NULL. The number of black nodes on a path from a node x down to a NIL, not counting x itself, is its **black-height bh(x)**.',
+      'Rules 4 and 5 together bound the height. **No path can be more than twice as long as another**: the longest alternates red and black, the shortest is all black. A red-black tree with n internal nodes has height at most 2·log₂(n + 1). That is a little taller than AVL allows, but updates need fewer rotations: at most 2 for an insert and at most 3 for a delete, with recoloring doing the rest.',
       'A full insert with its recoloring cases is too long for this lesson. Instead, the program checks the rules on a small tree built by hand.',
     ],
     terms: [
@@ -161,14 +161,15 @@ int main(void) {
 }
 `, note: 'The tree is 20 (black) with children 10 (black) and 30 (red), and 25 and 40 (black) below 30. black_count returns the black nodes on each path from a node down to NULL, counting the node itself, or −1 if rule 4 or 5 is broken. Watch the two changes in main: making 25 red gives red 30 a red child (rule 4); making 10 red leaves the path through 10 with one black node fewer than the others (rule 5).' },
     internals: [
-      'The checker visits every node once: O(n). It checks the children first, compares their counts, and adds 1 if the node itself is black. NULL returns 0, so a NIL leaf is not counted here; CLRS\'s bh(x) does not count x but does count the NIL, so for a black node the two numbers are the same.',
-      'The checker does not test rule 2 (black root). Making the root red never breaks rule 5 (every path loses the same black node), and the insert algorithm simply recolors the root black at the end.',
-      'Real use: the Linux kernel\'s red-black tree is in lib/rbtree.c (interface in include/linux/rbtree.h). The kernel uses it in many places, such as the scheduler\'s queue of runnable tasks and the timer queue of high-resolution timers. libstdc++\'s std::map and std::set are red-black trees too.',
+      '**Check children.** The checker visits every node once: O(n). It checks the children first and compares their counts.',
+      '**Count.** It then adds 1 if the node itself is black. NULL returns 0, so a NIL leaf is not counted here. CLRS\'s bh(x) does not count x but does count the NIL, so for a black node the two numbers are the same.',
+      '**Root.** The checker does not test rule 2 (black root). Making the root red never breaks rule 5 (every path loses the same black node), and the insert algorithm simply recolors the root black at the end.',
+      '**In real code.** The Linux kernel\'s red-black tree is in lib/rbtree.c (interface in include/linux/rbtree.h). The kernel uses it in many places, such as the scheduler\'s queue of runnable tasks and the timer queue of high-resolution timers. libstdc++\'s std::map and std::set are red-black trees too.',
     ],
     experiments: [
-      'Example 1: Root 20 black with two red children 10 and 30 is valid: each path 20 → 10 → NIL and 20 → 30 → NIL passes one black node (20). The checker returns 1.',
-      'Example 2: Root 20 black, left child 10 red, and 10 has a red child 5: rule 4 is broken (a red node with a red child), even though the black counts still match.',
-      'Example 3: Root 20 black with a black left child 10 and no right child: the path 20 → 10 → NIL has 2 black nodes, but 20 → NIL has only 1. Rule 5 is broken, so this shape (a lone black child) cannot occur in a red-black tree.',
+      'Example 1: root 20 black with two red children 10 and 30 is valid. Each path, 20 → 10 → NIL and 20 → 30 → NIL, passes one black node (20). The checker returns 1.',
+      'Example 2: root 20 black, left child 10 red, and 10 has a red child 5. Rule 4 is broken (a red node with a red child), even though the black counts still match.',
+      'Example 3: root 20 black with a black left child 10 and no right child. The path 20 → 10 → NIL has 2 black nodes, but 20 → NIL has only 1. Rule 5 is broken, so this shape (a lone black child) cannot occur in a red-black tree.',
       'In the program, add a check of rule 2 in main: print a message if root.red is 1, then set root.red = 1 and run it.',
       'Make 30 black (change its 1 to 0) and predict what "valid tree" prints before you run it.',
     ],
@@ -187,13 +188,13 @@ int main(void) {
     summary: 'A B-tree node holds many sorted keys and one more child than keys, so the tree is shallow and a lookup touches few nodes.',
     prerequisites: ['m7-avl.2'],
     intro: [
-      'A **B-tree** solves the same problem as AVL and red-black trees in a different way: each node holds many keys. A node with k sorted keys has k + 1 children (unless it is a leaf), and child i holds the keys that fall between keys[i − 1] and keys[i].',
-      'CLRS defines B-trees by a **minimum degree** t ≥ 2: every node except the root holds at least t − 1 and at most 2t − 1 keys, the root holds at least 1 (if the tree is not empty), and all leaves are at the same depth. With t = 2 a node holds 1 to 3 keys and has up to 4 children (a "2-3-4 tree").',
-      'Search inside one node scans (or binary-searches) its sorted keys for the first key ≥ the one wanted. If it is equal, the key is found; otherwise the search continues in the child just before that position. Real B-trees use a large t, often hundreds of keys, so that one node fills a disk block or page: a tree of a billion keys is then only about 4 levels deep, and a lookup reads about 4 blocks.',
+      'A **B-tree** solves the same problem as AVL and red-black trees another way: **each node holds many keys**. A node with k sorted keys has k + 1 children (unless it is a leaf), and child i holds the keys that fall between keys[i − 1] and keys[i].',
+      'CLRS defines B-trees by a **minimum degree t** ≥ 2. Every node except the root holds at least t − 1 and at most 2t − 1 keys; the root holds at least 1 (if the tree is not empty); all leaves are at the same depth. With t = 2 a node holds 1 to 3 keys and has up to 4 children (a "2-3-4 tree").',
+      'Search inside one node scans (or binary-searches) its sorted keys for the first key ≥ the one wanted. Equal: found. Otherwise the search continues in the child just before that position. Real B-trees use a large t, often hundreds of keys, so that one node fills a disk **block (page)**. A tree of a billion keys is then only about 4 levels deep, and a lookup reads about 4 blocks.',
     ],
     terms: [
       { term: 'B-tree', meaning: 'A balanced search tree with many sorted keys per node and all leaves at the same depth.' },
-      { term: 'Minimum degree t', meaning: 'CLRS\'s size parameter: non-root nodes hold t − 1 to 2t − 1 keys, and have one more child than keys unless they are leaves.' },
+      { term: 'Minimum degree t', meaning: 'CLRS\'s size parameter: non-root nodes hold t − 1 to 2t − 1 keys, and one more child than keys unless they are leaves.' },
       { term: 'Block (page)', meaning: 'The unit a disk or the operating system reads at once, often 4096 bytes or more.' },
     ],
     program: { code: `#include <stdio.h>
@@ -226,14 +227,15 @@ int main(void) {
 }
 `, note: 'The two-level tree is built by hand with t = 2: root keys 20 and 40, and three leaves. In each node the inner loop finds i, the first key that is not smaller than the one wanted. Searching 30: at the root i = 1 (30 is between 20 and 40), so it goes to child[1] and finds 30 there. Searching 45: i = 2 at the root, child[2] is the leaf 50 with i = 0, and child[0] of a leaf is NULL: not found.' },
     internals: [
-      'The node layout is fixed by t: an int count, an array of 2t − 1 keys and an array of 2t child pointers. A leaf\'s child pointers are all NULL here; real implementations often keep a separate leaf flag instead.',
-      'Height: CLRS shows that a B-tree with n ≥ 1 keys and minimum degree t has height h ≤ log_t((n + 1)/2), counting edges from the root. A large t makes the base of the logarithm large, which is the whole point. Insertion keeps the bound by splitting a full node (2t − 1 keys) around its median key and moving that key up; the tree grows taller only when the root splits.',
-      'Real use: database indexes (SQLite, PostgreSQL, MySQL/InnoDB, mostly the B+-tree variant, which keeps all records in the leaves) and filesystems such as Btrfs and XFS. Because one node\'s keys sit next to each other in memory, B-trees are also cache-friendly in RAM.',
+      '**Layout.** t fixes the node layout: an int count, an array of 2t − 1 keys and an array of 2t child pointers. A leaf\'s child pointers are all NULL here; real implementations often keep a separate leaf flag instead.',
+      '**Height.** CLRS shows that a B-tree with n ≥ 1 keys and minimum degree t has height h ≤ log_t((n + 1)/2), counting edges from the root. A large t makes the base of the logarithm large, which is the whole point.',
+      '**Split.** Insertion keeps the bound by splitting a full node (2t − 1 keys) around its median key and moving that key up. The tree grows taller only when the root splits.',
+      '**In real code.** Database indexes (SQLite, PostgreSQL, MySQL/InnoDB, mostly the B+-tree variant, which keeps all records in the leaves) and filesystems such as Btrfs and XFS. Because one node\'s keys sit next to each other in memory, B-trees are also cache-friendly in RAM.',
     ],
     experiments: [
-      'Example 1: Searching 35 in the program\'s tree: at the root, 35 > 20 and 35 < 40, so i = 1 and the search goes to child[1] = 25 30 35. There i = 2 and keys[2] is 35: found after 2 nodes.',
-      'Example 2: With t = 2, the node 25 30 35 is full (2t − 1 = 3 keys). Inserting 33 there needs a split: the median 30 moves up into the root (giving root keys 20 30 40), and 25 and 35 become two nodes, with 33 going to the right one.',
-      'Example 3: With t = 100, a node holds up to 199 keys and has up to 200 children. Two levels below the root there can already be 40 000 nodes, so a billion keys fit in about 4 to 5 levels.',
+      'Example 1: searching 35 in the program\'s tree. At the root, 35 > 20 and 35 < 40, so i = 1 and the search goes to child[1] = 25 30 35. There i = 2 and keys[2] is 35: found after 2 nodes.',
+      'Example 2: with t = 2, the node 25 30 35 is full (2t − 1 = 3 keys). Inserting 33 there needs a split: the median 30 moves up into the root (giving root keys 20 30 40), and 25 and 35 become two nodes, with 33 going to the right one.',
+      'Example 3: with t = 100, a node holds up to 199 keys and has up to 200 children. Two levels below the root there can already be 40 000 nodes, so a billion keys fit in about 4 to 5 levels.',
       'In the program, search for 5 and for 60, and predict the i values printed for each node first.',
       'Replace the linear scan inside a node with a binary search over keys[0 … n − 1] and check that the output is unchanged.',
     ],

@@ -9,13 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-byteorder.1', title: 'Network order',
-    summary: 'Every multi-byte header field travels big-endian, highest byte first, while x86-64 stores values little-endian.',
+    summary: 'Every multi-byte header field travels big-endian, highest byte first. x86-64 stores values little-endian.',
     prerequisites: ['m1-endian', 'm11-sockets'],
     intro: [
       'A 16-bit port or a 32-bit IPv4 address takes several bytes, and CPUs disagree about their order in memory (lesson m1-endian). x86-64 and most ARM systems are **little-endian**: the lowest byte is stored first.',
-      'Network protocols fix one order for every field on the wire: **big-endian**, highest byte first. This is called **network byte order**. Port 8080 = 0x1f90 is sent as the bytes 1f 90; the address 192.0.2.1 = 0xc0000201 as c0 00 02 01.',
-      'The CPU\'s own order is called **host byte order**. On x86-64 it is the opposite of network order, so a value copied straight from memory to the wire arrives with its bytes reversed. You can see the bytes of any variable by reading it through an `unsigned char *` pointer, one byte at a time.',
-      'Single bytes have no order: a TTL, a protocol number, a flags byte or a MAC address (an array of 6 bytes) looks the same everywhere. Byte order only matters for values of two or more bytes.',
+      'Network protocols fix one order for every field on the wire: **big-endian**, highest byte first. This is **network byte order**. Port 8080 = 0x1f90 is sent as the bytes 1f 90. The address 192.0.2.1 = 0xc0000201 is sent as c0 00 02 01.',
+      'The CPU\'s own order is **host byte order**. On x86-64 it is the opposite of network order, so a value copied straight from memory to the wire arrives with its bytes reversed. To see the bytes of any variable, read it through an `unsigned char *` pointer, one byte at a time.',
+      '**Single bytes have no order.** A TTL, a protocol number, a flags byte or a MAC address (an array of 6 bytes) looks the same everywhere. Byte order only matters for values of two or more bytes.',
     ],
     terms: [
       { term: 'Network byte order', meaning: 'Big-endian: the most significant byte is sent first. Used by IP, TCP, UDP and most protocols.' },
@@ -43,14 +43,14 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'Reading any object through an `unsigned char *` (or `uint8_t *`) is allowed in C: character types may look at the bytes of anything. That is how the program shows the in-memory order without undefined behaviour.',
-      'Building bytes with shifts (`(unsigned char)(v >> 24)` and so on) is independent of the CPU, because a shift works on the number, not on how it is stored. Code written this way never needs to know the host order.',
-      'Details (optional): not every format is big-endian. USB descriptors, for example, store their multi-byte fields little-endian, so always check the specification of the format you parse.',
+      '**Look at the bytes.** Reading any object through an `unsigned char *` (or `uint8_t *`) is allowed in C: character types may look at the bytes of anything. That is how the program shows the in-memory order without undefined behaviour.',
+      '**Build with shifts.** Building bytes with shifts (`(unsigned char)(v >> 24)` and so on) does not depend on the CPU, because a shift works on the number, not on how it is stored. Code written this way never needs to know the host order.',
+      '**Check the spec (optional).** Not every format is big-endian. USB descriptors, for example, store their multi-byte fields little-endian, so always check the specification of the format you parse.',
     ],
     experiments: [
-      'Example 1: `uint16_t port = 8080;` is 0x1f90. In memory on x86-64 its bytes are `90 1f`; on the wire they must be `1f 90`.',
+      'Example 1: `uint16_t port = 8080;` is 0x1f90. In memory on x86-64 its bytes are `90 1f`. On the wire they must be `1f 90`.',
       'Example 2: `uint32_t ip = 0xc0000201;` (192.0.2.1) is `01 02 00 c0` in memory on x86-64 and `c0 00 02 01` on the wire: the same four bytes in reverse.',
-      'Example 3: the IPv4 EtherType 0x0800 is sent as `08 00`. Read by a little-endian CPU straight from those bytes it looks like 0x0008, which is why a parser that forgets the order does not recognise IPv4 at all.',
+      'Example 3: the IPv4 EtherType 0x0800 is sent as `08 00`. A little-endian CPU reading those bytes straight sees 0x0008. That is why a parser that forgets the order does not recognise IPv4 at all.',
     ],
     debug: {
       brief: 'The program should print 192.0.2.1 in network order, c0 00 02 01, but it prints 01 02 00 c0.',
@@ -81,18 +81,18 @@ int main(void) {
 
   L({
     id: 'm11-byteorder.2', title: '16-bit conversion',
-    summary: 'htons and ntohs convert 16-bit values such as ports between host and network order; on x86-64 both swap the two bytes.',
+    summary: 'htons and ntohs convert 16-bit values such as ports between host and network order. On x86-64 both swap the two bytes.',
     prerequisites: ['m11-byteorder.1'],
     intro: [
-      'The C library has conversion functions in `<arpa/inet.h>`. For 16-bit values: `htons` (**h**ost **to** **n**etwork, **s**hort) and `ntohs` (network to host). Use htons on a value you are about to put into a header, and ntohs on a value you just took out of one.',
-      'On a little-endian CPU both swap the two bytes; on a big-endian CPU both return the value unchanged. Code that always calls them is correct on both kinds of CPU.',
-      'The socket API stores ports in network order: `addr.sin_port = htons(8080);` before `bind()` or `connect()`, and `ntohs(addr.sin_port)` to get a number you can print or compare.',
+      'The C library has conversion functions in `<arpa/inet.h>`. For 16-bit values there are two. **htons** (**h**ost **to** **n**etwork, **s**hort) goes onto the wire; **ntohs** (network to host) comes off it. Use htons on a value you are about to put into a header, and ntohs on a value you just took out of one.',
+      'On a little-endian CPU both swap the two bytes. On a big-endian CPU both return the value unchanged. **Code that always calls them is correct on both kinds of CPU.**',
+      'The socket API stores ports in network order, in the **sin_port** field: `addr.sin_port = htons(8080);` before `bind()` or `connect()`, and `ntohs(addr.sin_port)` to get a number you can print or compare.',
       'The in-browser simulator has no htons, so the program writes the swap by hand as my_htons and my_ntohs. They do exactly what glibc\'s functions do on x86-64.',
     ],
     terms: [
       { term: 'htons', meaning: 'Host to network, 16 bits: swaps the bytes on a little-endian CPU, does nothing on a big-endian one.' },
       { term: 'ntohs', meaning: 'Network to host, 16 bits: the same swap, named for the other direction.' },
-      { term: 'sin_port', meaning: 'The port field of struct sockaddr_in; it holds the port in network order.' },
+      { term: 'sin_port', meaning: 'The port field of struct sockaddr_in. It holds the port in network order.' },
     ],
     program: { note: 'my_htons(8080) is 0x901f as a number, and in memory its bytes are 1f 90: exactly the wire order. The second half copies the destination port bytes 00 35 out of a received header with memcpy: the raw value is 0x3500 = 13568 on x86-64, and after my_ntohs it is 53.', code: String.raw`#include <stdio.h>
 #include <stdint.h>
@@ -115,14 +115,15 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'A 16-bit swap is `(x << 8) | (x >> 8)`, cast back to uint16_t: the low byte moves up, the high byte moves down. glibc builds htons on `__bswap_16`. Without optimization gcc calls the library function; with -O2 it inlines it as a single rotate instruction (`rolw $8, %ax`, gcc 13.3 on x86-64), so converting costs almost nothing.',
-      'htons and ntohs do the same swap, so applying either twice gives the original value back. That is why converting **twice** is a bug that is easy to miss: the value goes on the wire in host order, and a little-endian peer that forgets ntohs too sees the right number.',
-      'Two safe ways to read a 16-bit field from bytes: `p[0] << 8 | p[1]` (works on every CPU, no conversion needed), or `memcpy(&v, p, 2); v = ntohs(v);`. Casting `*(uint16_t *)p` is wrong: the pointer may be misaligned and it breaks C\'s aliasing rules, so it is undefined behaviour.',
+      '**Swap.** A 16-bit swap is `(x << 8) | (x >> 8)`, cast back to uint16_t: the low byte moves up, the high byte moves down. glibc builds htons on `__bswap_16`.',
+      '**Compile.** Without optimization gcc calls the library function. With -O2 it inlines it as a single rotate instruction (`rolw $8, %ax`, gcc 13.3 on x86-64), so converting costs almost nothing.',
+      '**Twice is a bug.** htons and ntohs do the same swap, so applying either twice gives the original value back. That makes converting **twice** easy to miss: the value goes on the wire in host order, and a little-endian peer that also forgets ntohs sees the right number.',
+      '**Read safely.** Two safe ways to read a 16-bit field from bytes: `p[0] << 8 | p[1]` (works on every CPU, no conversion needed), or `memcpy(&v, p, 2); v = ntohs(v);`. Casting `*(uint16_t *)p` is wrong: the pointer may be misaligned and it breaks C\'s aliasing rules, so it is undefined behaviour.',
     ],
     experiments: [
       'Example 1: `htons(0x1234)` on x86-64 is 0x3412, and `htons(80)` is 20480 (0x5000). The numbers look odd, but the bytes in memory are 12 34 and 00 50: network order.',
-      'Example 2: `ntohs(htons(8080))` is 8080: the two swaps cancel. `htons(htons(8080))` is also 8080 as a number, which means its bytes in memory are back in host order, 90 1f: wrong for the wire.',
-      'Example 3: `htons(0x0101)` is 0x0101: both bytes are equal, so swapping changes nothing. Test values like 1, 0 or 257 hide a missing conversion; test with a port like 8080 instead.',
+      'Example 2: `ntohs(htons(8080))` is 8080: the two swaps cancel. `htons(htons(8080))` is also 8080 as a number, so its bytes in memory are back in host order, 90 1f: wrong for the wire.',
+      'Example 3: `htons(0x0101)` is 0x0101. Both bytes are equal, so swapping changes nothing. Test values like 1, 0 or 257 hide a missing conversion; test with a port like 8080 instead.',
     ],
     debug: {
       brief: 'A program puts port 8080 into a header, but the peer reads port 36895.',
@@ -160,19 +161,19 @@ int main(void) {
 
   L({
     id: 'm11-byteorder.3', title: '32-bit conversion',
-    summary: 'htonl and ntohl convert 32-bit values such as IPv4 addresses; on x86-64 they reverse all four bytes.',
+    summary: 'htonl and ntohl convert 32-bit values such as IPv4 addresses. On x86-64 they reverse all four bytes.',
     prerequisites: ['m11-byteorder.2'],
     intro: [
-      'For 32-bit values the functions are `htonl` and `ntohl`. The **l** stands for "long", from the days when long was 32 bits; on x86-64 Linux long is 64 bits, but these functions still take and return `uint32_t`.',
+      'For 32-bit values the functions are **htonl** and **ntohl**. The **l** stands for "long", from the days when long was 32 bits. On x86-64 Linux long is 64 bits, but these functions still take and return `uint32_t`.',
       'On a little-endian CPU they reverse all four bytes: byte 0 swaps with byte 3, byte 1 with byte 2. Use them for IPv4 addresses held as numbers and for 32-bit header fields such as TCP sequence and acknowledgment numbers.',
-      'The socket API keeps IPv4 addresses in network order in `struct in_addr`: `addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);` stores 127.0.0.1 correctly. The symptom of a missing conversion is an address that reads backwards: 192.168.1.10 becomes 10.1.168.192.',
-      'Match the function to the width of the field: htons for 16 bits, htonl for 32 bits. Using the wrong one does not just swap wrongly, it can throw away half the value.',
+      'The socket API keeps IPv4 addresses in network order, in the **s_addr** field of `struct in_addr`. `addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);` stores 127.0.0.1 correctly: **INADDR_LOOPBACK** is in host order. A missing conversion shows as an address that reads backwards: 192.168.1.10 becomes 10.1.168.192.',
+      '**Match the function to the width of the field: htons for 16 bits, htonl for 32 bits.** The wrong one does not just swap wrongly. It can throw away half the value.',
     ],
     terms: [
       { term: 'htonl', meaning: 'Host to network, 32 bits: reverses the four bytes on a little-endian CPU.' },
       { term: 'ntohl', meaning: 'Network to host, 32 bits: the same reversal.' },
       { term: 's_addr', meaning: 'The 32-bit IPv4 address inside struct in_addr, kept in network order.' },
-      { term: 'INADDR_LOOPBACK', meaning: 'The constant 0x7f000001 (127.0.0.1) in host order; it needs htonl.' },
+      { term: 'INADDR_LOOPBACK', meaning: 'The constant 0x7f000001 (127.0.0.1) in host order. It needs htonl.' },
     ],
     program: { note: 'my_htonl moves each of the four bytes to the mirror position with shifts and masks. The bytes of the result in memory are c0 a8 01 0a: 192.168.1.10 in network order. Swapping again gives the address back; printing the converted value as if it were in host order shows the reversed address.', code: String.raw`#include <stdio.h>
 #include <stdint.h>
@@ -196,13 +197,14 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'glibc builds htonl on `__bswap_32`; with -O2 gcc compiles it to one `bswap` instruction on x86-64. For 64-bit fields there is no standard htonll; glibc\'s `<endian.h>` has `htobe64` and `be64toh` (and 16- and 32-bit versions), which POSIX.1-2024 also standardizes.',
-      'Passing a 32-bit value to htons converts it to uint16_t first: the upper 16 bits are lost before any swap. With a constant argument gcc warns (-Woverflow); with a variable it says nothing unless you add -Wconversion.',
-      'Some values are often kept in network order on purpose: an IPv4 address in s_addr can be copied from packet to socket without conversion. Convert only when you need the number: to print it, compare it with a host-order constant, or do arithmetic such as applying a subnet mask.',
+      '**Compile.** glibc builds htonl on `__bswap_32`. With -O2 gcc compiles it to one `bswap` instruction on x86-64.',
+      '**64 bits.** There is no standard htonll. glibc\'s `<endian.h>` has `htobe64` and `be64toh` (and 16- and 32-bit versions), which POSIX.1-2024 also standardizes.',
+      '**Wrong width.** Passing a 32-bit value to htons converts it to uint16_t first: the upper 16 bits are lost before any swap. With a constant argument gcc warns (-Woverflow). With a variable it says nothing unless you add -Wconversion.',
+      '**When to convert.** Some values are often kept in network order on purpose: an IPv4 address in s_addr can be copied from packet to socket without conversion. Convert only when you need the number: to print it, compare it with a host-order constant, or do arithmetic such as applying a subnet mask.',
     ],
     experiments: [
       'Example 1: `htonl(0xc0a8010a)` (192.168.1.10) on x86-64 is 0x0a01a8c0, and its bytes in memory are c0 a8 01 0a: network order.',
-      'Example 2: `htonl(INADDR_LOOPBACK)`: 0x7f000001 becomes 0x0100007f, bytes 7f 00 00 01 in memory. Without htonl, the bytes would be 01 00 00 7f and the socket would use 1.0.0.127.',
+      'Example 2: `htonl(INADDR_LOOPBACK)` turns 0x7f000001 into 0x0100007f, bytes 7f 00 00 01 in memory. Without htonl the bytes would be 01 00 00 7f, and the socket would use 1.0.0.127.',
       'Example 3: `ntohl(htonl(x))` is x for every x, because the four-byte reversal undoes itself.',
     ],
     debug: {

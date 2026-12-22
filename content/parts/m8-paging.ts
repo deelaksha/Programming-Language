@@ -7,13 +7,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-paging.1', title: 'Page table',
-    summary: 'The MMU translates every virtual address into a physical one by walking four levels of page tables, each picked by 9 bits of the address.',
+    summary: 'The MMU translates every virtual address into a physical one. It walks four levels of page tables, and 9 bits of the address pick the entry at each level.',
     prerequisites: ['m8-syscall', 'm1-bitmask'],
     intro: [
-      'Every process sees its own **virtual address space**: the pointer values a program prints are virtual addresses. The RAM chips are reached with **physical addresses**. The **MMU** (memory management unit) in the CPU translates one into the other on every memory access, using tables the kernel keeps for each process: the **page tables**. Two processes can use the same virtual address and reach different RAM.',
-      'Translation works in **pages** of 4096 bytes (4 KiB) on x86-64 Linux. The low 12 bits of an address are the **offset** inside the page and are copied unchanged. The bits above them name the page, which the tables map to a physical **frame** (a page-sized piece of RAM).',
-      'On x86-64 the tables form a tree with **4 levels**. A 48-bit address is cut into four 9-bit indexes and the 12-bit offset. The register **CR3** holds the physical address of the top table; each index selects one of 512 entries in a table, which points to the next table, until the last entry gives the frame. Each **page-table entry** (PTE) holds the frame number plus flag bits: **Present**, **R/W** (writable), **U/S** (user mode may access it) and **NX** (no execute).',
-      'The program below is a model, not a real walk: it takes one fixed address, cuts it into the four indexes with shifts and masks, then decodes a made-up last-level entry and builds the physical address from its frame and the offset.',
+      'Every process sees its own **virtual address space**: the pointer values a program prints are virtual addresses. The RAM chips are reached with **physical addresses**. The **MMU** (memory management unit) in the CPU translates one into the other on every memory access. It reads tables the kernel keeps for each process: the **page tables**. So two processes can use the same virtual address and reach different RAM.',
+      'Translation works in **pages** of 4096 bytes (4 KiB) on x86-64 Linux. **The low 12 bits of an address are the offset inside the page, and they are copied unchanged.** The bits above them name the page. The tables map that page to a physical **frame**: a page-sized piece of RAM.',
+      'On x86-64 the tables form a tree with **4 levels**, read like a postal address: country, city, street, house. A 48-bit address is cut into four 9-bit indexes plus the 12-bit offset. The register **CR3** holds the physical address of the top page table. Each index picks one of 512 entries in a table, which points to the next table, until the last entry gives the frame. The program below models this split for one fixed address and one made-up entry.',
+      'Each **page-table entry** (PTE) holds the frame number plus flags. The **Present**, **R/W** (writable), **U/S** (user mode may access it) and **NX** (no execute) bits decide what is allowed. Walking four tables on every access would be slow, so the CPU caches recent translations in the **TLB**.',
     ],
     terms: [
       { term: 'Virtual / physical address', meaning: 'The address a program uses / the address on the memory bus. The MMU translates the first into the second.' },
@@ -43,14 +43,14 @@ int main(void) {
 }
 `, note: 'Each printf shifts the address right so the wanted field reaches bit 0, then masks it: & 511 keeps 9 bits (511 = 0x1FF), & 4095 keeps 12. Expect PML4 254, PDPT 48, PD 382, PT 219, offset 291 (0x123). The entry 0x…067 has bits 0, 1 and 2 set (present, writable, user) and bit 63 set (no-exec); its frame 0x123456 followed by the unchanged offset gives physical address 0x123456123.' },
     internals: [
-      'Each table has 512 entries of 8 bytes: exactly one 4 KiB page, so a table is itself a page and 9 bits select an entry. Four levels of 9 bits plus the 12-bit offset make 48 bits, a 256 TiB address space, half of it for user space. The levels are called PML4, PDPT, PD and PT.',
-      'A 64-bit x86 entry: bit 0 Present, bit 1 R/W, bit 2 U/S, bit 5 Accessed and bit 6 Dirty (set by the CPU on use and on write), bit 7 PS (in a higher-level entry: this entry maps a huge page directly, 2 MiB at the PD level or 1 GiB at the PDPT level), bits 12 and up the frame address, bit 63 NX. The model keeps bits 47–12 for the frame; real entries may use up to bit 51.',
-      'Walking four tables for every access would be slow, so the CPU caches recent translations in the **TLB**. When the kernel changes or removes a mapping it must remove stale TLB entries too (invlpg on the local CPU, and an interrupt to other CPUs that may hold the entry). Details (optional): some CPUs support 5-level paging (57-bit addresses, CPU flag la57); the course machine reports `48 bits virtual` and has no la57.',
+      '**Walk.** Each table has 512 entries of 8 bytes: exactly one 4 KiB page. So a table is itself a page, and 9 bits select an entry. Four levels of 9 bits plus the 12-bit offset make 48 bits: a 256 TiB address space, half of it for user space. The levels are called PML4, PDPT, PD and PT.',
+      '**Check the entry.** A 64-bit x86 entry: bit 0 Present, bit 1 R/W, bit 2 U/S, bit 5 Accessed and bit 6 Dirty (set by the CPU on use and on write), bit 7 PS (in a higher-level entry: this entry maps a huge page directly, 2 MiB at the PD level or 1 GiB at the PDPT level), bits 12 and up the frame address, bit 63 NX. The model keeps bits 47–12 for the frame; real entries may use up to bit 51.',
+      '**Cache in the TLB.** The CPU keeps recent translations in the **TLB**, so most accesses skip the walk. When the kernel changes or removes a mapping, it must remove stale TLB entries too: invlpg on the local CPU, and an interrupt to other CPUs that may hold the entry. Details (optional): some CPUs support 5-level paging (57-bit addresses, CPU flag la57); the course machine reports `48 bits virtual` and has no la57.',
     ],
     experiments: [
-      'Example 1: one page later, 0x7f0c2fcdc123, the address is 4096 larger. Only the PT index changes, from 219 to 220; the offset stays 291 because the low 12 bits did not change.',
-      'Example 2: the offset is never translated. 0x7f0c2fcdb000 and 0x7f0c2fcdbfff lie in the same page (same four indexes), offsets 0 and 4095; both use the same frame.',
-      'Example 3: an entry ending in 0x065 instead of 0x067 has bit 1 (R/W) clear. Reads through it are allowed, but a write is refused by the MMU; the next part shows what happens then.',
+      'Example 1: one page later, 0x7f0c2fcdc123, the address is 4096 larger. Only the PT index changes, from 219 to 220. The offset stays 291 because the low 12 bits did not change.',
+      'Example 2: the offset is never translated. 0x7f0c2fcdb000 and 0x7f0c2fcdbfff lie in the same page (same four indexes), at offsets 0 and 4095. Both use the same frame.',
+      'Example 3: an entry ending in 0x065 instead of 0x067 has bit 1 (R/W) clear. Reads through it are allowed, but the MMU refuses a write. The next part shows what happens then.',
       'Change va in the program to 0x7f0c2fcdc123 and check Example 1.',
       'Change the entry to 0x0000000123456065 and predict the flag line before running.',
     ],
@@ -80,12 +80,12 @@ int main(void) {
 
   L({
     id: 'm8-paging.2', title: 'Page fault',
-    summary: 'When a translation is missing or forbids the access, the CPU raises a page fault, and the kernel either provides the page or sends SIGSEGV.',
+    summary: 'When a translation is missing or forbids the access, the CPU raises a page fault. The kernel then either provides the page or sends SIGSEGV.',
     prerequisites: ['m8-paging.1'],
     intro: [
-      'If the MMU\'s walk finds no present entry, or the entry forbids the access (a write to a read-only page, for example), the CPU stops the instruction and raises a **page fault** (exception 14). It hands the kernel the faulting address and what was tried: read, write or instruction fetch.',
-      'Often this is not an error at all. The kernel deliberately leaves memory unmapped until it is used. It looks up which memory area, or **VMA**, contains the address. If that area allows the access, the kernel provides a page, fills in the entry and lets the instruction run again. That is a **minor fault** if no disk I/O was needed, a **major fault** if data had to be read from disk.',
-      'If no VMA contains the address, or the VMA forbids the access, the process gets the signal **SIGSEGV**: a segmentation fault. The program below reserves 64 pages with mmap() and counts minor faults with getrusage(): the first touch of each page faults, the second does not.',
+      'The MMU\'s walk can find no present entry, or an entry that forbids the access (a write to a read-only page, for example). Then the CPU stops the instruction and raises a **page fault** (exception 14). It hands the kernel the faulting address and what was tried: read, write or instruction fetch.',
+      'Often this is not an error at all. The kernel leaves memory unmapped on purpose until it is used, like a hotel that hands out a room key only when the guest arrives. It looks up which memory area, or **VMA**, contains the address. If that area allows the access, the kernel provides a page, fills in the entry and lets the instruction run again. No disk I/O makes it a **minor fault**; data read from disk makes it a **major fault**.',
+      '**If no VMA contains the address, or the VMA forbids the access, the process gets SIGSEGV**: a segmentation fault. The program below reserves 64 pages with mmap() and counts minor faults with getrusage(). The first touch of each page faults; the second does not.',
     ],
     terms: [
       { term: 'Page fault', meaning: 'CPU exception 14: no valid translation for an access. The faulting address goes into register CR2.' },
@@ -124,15 +124,16 @@ int main(void) {
 }
 `, note: 'Runs for real. mmap() only creates a VMA: no RAM yet. The first loop writes one byte per page, so every page faults once; the second loop finds every entry present. Fault counts can differ between machines (huge pages could map all 64 with one fault), so the program prints comparisons. On the course machine and in the sandbox it prints yes and yes; on the course machine the first pass was exactly 64 faults.' },
     internals: [
-      'The kernel\'s handler (exc_page_fault → do_user_addr_fault → handle_mm_fault) reads the faulting address from CR2 and the error code the CPU pushed (present?, write?, user?, instruction fetch?). It finds the VMA with find_vma(). No VMA or wrong permissions means SIGSEGV, with si_code SEGV_MAPERR (nothing mapped there) or SEGV_ACCERR (mapped, but not for this access).',
-      'Otherwise it allocates any missing table levels and the page itself: a zero-filled frame for anonymous memory, or a page-cache page for a file mapping, reading the file first if it is not cached (a major fault). Then it returns, and the CPU runs the same instruction again, which now succeeds.',
-      'Details (optional): the course machine has `/sys/kernel/mm/transparent_hugepage/enabled` set to `always [madvise] never`, so only regions that ask with madvise(MADV_HUGEPAGE) get 2 MiB pages and the program saw one fault per page. With MAP_POPULATE in the mmap flags the kernel fills the pages during mmap() itself, and a test run reported 0 faults in the first pass.',
+      '**Look up.** The kernel\'s handler (exc_page_fault → do_user_addr_fault → handle_mm_fault) reads the faulting address from CR2 and the error code the CPU pushed (present?, write?, user?, instruction fetch?). It finds the VMA with find_vma(). No VMA or wrong permissions means SIGSEGV, with si_code SEGV_MAPERR (nothing mapped there) or SEGV_ACCERR (mapped, but not for this access).',
+      '**Fill in.** Otherwise it allocates any missing table levels and the page itself. Anonymous memory gets a zero-filled frame. A file mapping gets a page-cache page, read from the file first if it is not cached (a major fault).',
+      '**Retry.** The handler returns, and the CPU runs the same instruction again. This time the translation exists, so it succeeds.',
+      '**Huge pages and prefaulting (optional).** The course machine has `/sys/kernel/mm/transparent_hugepage/enabled` set to `always [madvise] never`, so only regions that ask with madvise(MADV_HUGEPAGE) get 2 MiB pages, and the program saw one fault per page. With MAP_POPULATE in the mmap flags the kernel fills the pages during mmap() itself, and a test run reported 0 faults in the first pass.',
     ],
     experiments: [
-      'Example 1: `char *buf = mmap(...)` for 64 pages, then `buf[0] = 1;`. The VMA allows writes but no entry is present, so the CPU faults; the kernel maps a zeroed frame and the write runs again. One minor fault, no error.',
+      'Example 1: `char *buf = mmap(...)` for 64 pages, then `buf[0] = 1;`. The VMA allows writes but no entry is present, so the CPU faults. The kernel maps a zeroed frame and the write runs again. One minor fault, no error.',
       'Example 2: `int *p = NULL; *p = 1;`. No VMA contains address 0 (Linux keeps the lowest addresses unmapped), so the kernel sends SIGSEGV with si_code SEGV_MAPERR. Tested with gcc 13.3 on x86-64 Ubuntu.',
-      'Example 3: `char *s = (char *)"hi"; s[0] = \'H\';`. The string literal lives in a read-only VMA. The page is present, but the write is forbidden, so the result is SIGSEGV with si_code SEGV_ACCERR (same test).',
-      'In the program, set pages to 256: the first pass adds at least 256 faults.',
+      'Example 3: `char *s = (char *)"hi"; s[0] = \'H\';`. The string literal lives in a read-only VMA. The page is present but the write is forbidden: SIGSEGV with si_code SEGV_ACCERR (same test).',
+      'In the program, set pages to 256. The first pass adds at least 256 faults.',
       'Write only every second page in the first loop (i += 2). The second loop over all pages then faults on the 32 pages that were skipped.',
     ],
     debug: {

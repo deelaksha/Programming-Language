@@ -8,16 +8,16 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-l4.1', title: 'ICMP',
-    summary: 'ICMP carries IP\'s error reports and diagnostics: echo request and reply for ping, destination unreachable, time exceeded.',
+    summary: 'ICMP carries messages about IP itself: echo request and reply for ping, destination unreachable, time exceeded.',
     prerequisites: ['m11-ip'],
     intro: [
-      'IP delivers packets **best effort**: they can be lost, duplicated or reordered, and IP itself tells nobody. The IP header\'s **protocol** field says what the packet carries. Three values matter most: **ICMP** (1), **TCP** (6) and **UDP** (17). This lesson is about ICMP.',
-      '**ICMP**, the Internet Control Message Protocol (RFC 792), carries messages **about** IP. A router that drops a packet because its TTL reached 0 sends back type 11 "time exceeded". A host with no program on a UDP port answers type 3 code 3 "port unreachable".',
-      '`ping` uses ICMP\'s diagnostic pair: it sends type 8 **echo request** and expects type 0 **echo reply**. The reply copies the request\'s identifier, sequence number and data, so ping can match each reply to its request and measure the round-trip time.',
-      'Every ICMP message starts with the same 4 bytes: **type** (what kind of message), **code** (a detail within that type) and a 16-bit **checksum**. The next 4 bytes depend on the type; for echo they hold the identifier and the sequence number.',
+      'IP delivers packets **best effort**: they can be lost, duplicated or reordered, and IP tells nobody. The IP header\'s **protocol** field says what the packet carries. Three values matter most: **ICMP** (1), **TCP** (6) and **UDP** (17). This lesson is about ICMP.',
+      '**ICMP**, the Internet Control Message Protocol (RFC 792), is IP\'s report channel: it carries messages **about** IP. A router that drops a packet because its TTL reached 0 sends back type 11 "**time exceeded**". A host with no program on a UDP port answers type 3 code 3 "port unreachable".',
+      '`ping` uses ICMP\'s diagnostic pair. It sends type 8 **echo request** and expects type 0 **echo reply**. The reply copies the request\'s identifier, sequence number and data, so ping can match each reply to its request and time the round trip.',
+      '**Every ICMP message starts with type, code and checksum.** The **type** (1 byte) says what kind of message it is, the **code** (1 byte) gives a detail within that type, and a 16-bit checksum follows. The next 4 bytes depend on the type. For echo they hold the identifier and the sequence number.',
     ],
     terms: [
-      { term: 'Best effort', meaning: 'IP\'s service: it tries to deliver but promises nothing about loss, order or duplication.' },
+      { term: 'Best effort', meaning: 'IP\'s service: it tries to deliver, but promises nothing about loss, order or duplication.' },
       { term: 'ICMP', meaning: 'Internet Control Message Protocol (IP protocol 1, RFC 792): errors and diagnostics about IP.' },
       { term: 'Type / code', meaning: 'The first two bytes of an ICMP message: the kind of message, and a detail within it (type 3 code 3 = port unreachable).' },
       { term: 'Echo request / reply', meaning: 'ICMP types 8 and 0: what ping sends and what comes back.' },
@@ -50,14 +50,15 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'ICMP error messages carry the IP header and at least the first 8 bytes of the packet that caused them. Those 8 bytes include the UDP or TCP ports, so the sender\'s kernel can tell which socket the error belongs to. Path MTU Discovery learns the MTU from type 3 code 4 "fragmentation needed" messages; firewalls that drop all ICMP break it.',
-      '`traceroute` sends probes with TTL 1, 2, 3, … Each router where the TTL runs out sends back "time exceeded" from its own address, so the list of senders is the path. No ICMP error is ever sent about an ICMP error, which stops errors from causing more errors.',
-      'Details (optional): IPv6 has its own version, ICMPv6 (next-header value 58), with different numbers: echo request is 128 and echo reply 129. Sending raw ICMP needs privileges (lesson m11-raw).',
+      '**Report.** An ICMP error carries the IP header and at least the first 8 bytes of the packet that caused it. Those 8 bytes include the UDP or TCP ports, so the sender\'s kernel can tell which socket the error belongs to.',
+      '**Path MTU.** Path MTU Discovery learns the MTU from type 3 code 4 "fragmentation needed" messages. Firewalls that drop all ICMP break it.',
+      '**Trace.** `traceroute` sends probes with TTL 1, 2, 3, … Each router where the TTL runs out sends back "time exceeded" from its own address, so the list of senders is the path. No ICMP error is ever sent about an ICMP error, which stops errors from causing more errors.',
+      '**IPv6.** IPv6 has its own version, ICMPv6 (next-header value 58), with different numbers: echo request is 128 and echo reply 129. Sending raw ICMP needs privileges (lesson m11-raw).',
     ],
     experiments: [
       'Example 1: bytes `08 00 xx xx 12 34 00 01` are an echo request: type 8, code 0, identifier 0x1234 = 4660, sequence 1. The reply starts `00 00` and repeats 12 34 00 01.',
-      'Example 2: bytes `0b 00 …` are type 11 code 0: a router\'s "TTL exceeded in transit". traceroute collects these.',
-      'Example 3: `03 03 …` is type 3 "destination unreachable", code 3 "port unreachable": you sent UDP to a host where no program uses that port. Code 1 would be "host unreachable", code 4 "fragmentation needed".',
+      'Example 2: bytes `0b 00 …` are type 11 code 0, a router\'s "TTL exceeded in transit". traceroute collects these.',
+      'Example 3: `03 03 …` is type 3 "destination unreachable", code 3 "port unreachable". You sent UDP to a host where no program uses that port. Code 1 would mean "host unreachable", code 4 "fragmentation needed".',
     ],
     debug: {
       brief: 'A small ping tool receives three replies to its three echo requests, but reports "0 received".',
@@ -90,13 +91,13 @@ int main(void) {
 
   L({
     id: 'm11-l4.2', title: 'TCP',
-    summary: 'TCP turns IP\'s packets into a reliable, ordered byte stream using sequence and acknowledgment numbers, flags and a three-way handshake.',
+    summary: 'TCP turns IP\'s packets into a reliable, ordered byte stream. It numbers every byte, acknowledges what arrived, and opens each connection with a three-way handshake.',
     prerequisites: ['m11-l4.1'],
     intro: [
-      '**TCP**, the Transmission Control Protocol (IP protocol 6, RFC 9293), gives programs a reliable, ordered **byte stream** over unreliable IP. Lost data is sent again, duplicates are thrown away, and bytes are handed to the program in order.',
-      'To do that TCP numbers **bytes**. The **sequence number** in each segment is the number of its first data byte; the **acknowledgment number** says "I have everything before this byte". If a segment with seq 1001 carries 5 bytes, the receiver acknowledges 1006.',
-      'Byte 13 of the header holds the **flags**: SYN (0x02) opens a connection, ACK (0x10) means the ack field is valid, FIN (0x01) means "no more data from me", RST (0x04) aborts, PSH (0x08) asks for prompt delivery. The header is 20 bytes without options; the upper 4 bits of byte 12, the **data offset**, give its length in 4-byte words.',
-      'A connection starts with the **three-way handshake**: the client sends SYN with its starting sequence number, the server answers SYN+ACK with its own, the client sends ACK. A SYN counts as one byte of sequence space, so the acknowledgments are one more than each side\'s starting number.',
+      '**TCP**, the Transmission Control Protocol (IP protocol 6, RFC 9293), gives programs a reliable, ordered **byte stream** over unreliable IP. Lost data is sent again, duplicates are thrown away, and bytes reach the program in order. Each piece TCP sends, header plus data, is a **segment**.',
+      'To do that, **TCP numbers bytes, not segments**. The **sequence number** of a segment is the number of its first data byte. The **acknowledgment number** says "I have everything before this byte". A segment with seq 1001 carrying 5 bytes is acknowledged with 1006.',
+      'Byte 13 of the header holds the **TCP flags**: SYN (0x02) opens a connection, ACK (0x10) means the ack field is valid, FIN (0x01) means "no more data from me", RST (0x04) aborts, PSH (0x08) asks for prompt delivery. The header is 20 bytes without options. The upper 4 bits of byte 12, the **data offset**, give its length in 4-byte words.',
+      'A connection starts with the **three-way handshake**. The client sends SYN with its starting sequence number, the server answers SYN+ACK with its own, and the client sends ACK. A SYN uses one sequence number, so each acknowledgment is one more than the other side\'s starting number.',
     ],
     terms: [
       { term: 'TCP', meaning: 'Transmission Control Protocol (6): connection-oriented, reliable, ordered byte stream.' },
@@ -133,14 +134,15 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'Each side keeps a state, named in RFC 9293: a server waits in LISTEN; a client that sent SYN is in SYN-SENT; a server that answered is in SYN-RECEIVED; after the handshake both are ESTABLISHED. Closing uses a FIN from each side; the side that closes first passes through FIN-WAIT-1, FIN-WAIT-2 and TIME-WAIT, the other through CLOSE-WAIT and LAST-ACK. Like SYN, a FIN uses one sequence number.',
-      'The 16-bit **window** field (bytes 14–15) says how many more bytes the receiver can take: **flow control**. TCP also slows down when packets are lost, guessing the network is overloaded: **congestion control**. Lost segments are detected by timeouts or repeated acknowledgments and sent again.',
-      'Options live between byte 20 and the end of the header the data offset gives. They are negotiated in the SYN: MSS (largest segment the side wants, typically 1460 on Ethernet), window scale (lets the window exceed 64 KB), SACK permitted, and timestamps. A Linux SYN usually carries 20 bytes of options, so its header is 40 bytes.',
+      '**Open.** Each side keeps a state, named in RFC 9293. A server waits in LISTEN. A client that sent SYN is in SYN-SENT; a server that answered is in SYN-RECEIVED. After the handshake both are ESTABLISHED.',
+      '**Close.** Closing uses a FIN from each side. The side that closes first passes through FIN-WAIT-1, FIN-WAIT-2 and TIME-WAIT; the other through CLOSE-WAIT and LAST-ACK. Like SYN, a FIN uses one sequence number.',
+      '**Pace.** The 16-bit **window** field (bytes 14–15) says how many more bytes the receiver can take: **flow control**. TCP also slows down when packets are lost, guessing the network is overloaded: **congestion control**. Lost segments are detected by timeouts or repeated acknowledgments and sent again.',
+      '**Options.** Options sit between byte 20 and the header end the data offset gives. They are negotiated in the SYN: MSS (largest segment the side wants, typically 1460 on Ethernet), window scale (lets the window exceed 64 KB), SACK permitted, and timestamps. A Linux SYN usually carries 20 bytes of options, so its header is 40 bytes.',
     ],
     experiments: [
-      'Example 1: seq = 5000 and the segment carries 100 bytes, numbered 5000 to 5099. If everything arrived, the receiver acknowledges 5100: the next byte it expects.',
-      'Example 2: byte 13 = 0x12 = 0x10 + 0x02, so ACK and SYN are set: the server\'s second handshake segment. 0x11 would be FIN+ACK, a side closing its direction.',
-      'Example 3: byte 12 = 0x80. The upper 4 bits are 8, so the header is 8 × 4 = 32 bytes: 20 fixed bytes plus 12 bytes of options. Data starts at byte 32 of the segment.',
+      'Example 1: seq = 5000 and the segment carries 100 bytes, numbered 5000 to 5099. If all arrived, the receiver acknowledges 5100: the next byte it expects.',
+      'Example 2: byte 13 = 0x12 = 0x10 + 0x02, so ACK and SYN are set: the server\'s handshake segment. 0x11 would be FIN+ACK, one side closing its direction.',
+      'Example 3: byte 12 = 0x80. The upper 4 bits are 8, so the header is 8 × 4 = 32 bytes: 20 fixed plus 12 bytes of options. Data starts at byte 32 of the segment.',
     ],
     debug: {
       brief: 'A packet parser computes the payload of a TCP SYN as 32 bytes, although the SYN carries no data at all. The header has 12 bytes of options. Fix the header-length calculation.',
@@ -171,18 +173,18 @@ int main(void) {
 
   L({
     id: 'm11-l4.3', title: 'UDP',
-    summary: 'UDP adds only ports, a length and a checksum to IP: one datagram per send, no connection and no retransmission.',
+    summary: 'UDP adds only ports, a length and a checksum to IP. One send is one datagram: no connection, no retransmission.',
     prerequisites: ['m11-l4.2'],
     intro: [
       '**UDP**, the User Datagram Protocol (IP protocol 17, RFC 768), is the simple alternative to TCP. Its header is 8 bytes: **source port**, **destination port**, **length** and **checksum**, each 16 bits, big-endian.',
-      'Each send becomes one **datagram**, delivered whole or not at all. There is no handshake, no acknowledgment, no retransmission and no ordering: if a datagram is lost, UDP does not notice, and two datagrams can arrive in the opposite order.',
-      'That makes UDP right when speed or simplicity matters more than guaranteed delivery, or when the program handles loss itself: DNS queries (port 53), DHCP, voice and video calls, games, VXLAN tunnels, and QUIC, the protocol under HTTP/3.',
-      'The **length** field counts the header **and** the data, so it is at least 8. A datagram with 12 bytes of data has length 20.',
+      'UDP is a postcard, not a phone call. Each send becomes one **datagram**, delivered whole or not at all. There is no handshake, no acknowledgment, no retransmission and no ordering. A lost datagram goes unnoticed, and two datagrams can arrive in the opposite order.',
+      'That suits cases where speed or simplicity matters more than guaranteed delivery, or where the program handles loss itself: DNS queries (port 53), DHCP, voice and video calls, games, VXLAN tunnels, and QUIC, the protocol under HTTP/3.',
+      '**The length field counts header plus data**, so it is at least 8. A datagram with 12 bytes of data has length 20.',
     ],
     terms: [
       { term: 'UDP', meaning: 'User Datagram Protocol (17, RFC 768): ports + length + checksum, one datagram per send, no reliability.' },
       { term: 'Datagram', meaning: 'A self-contained message delivered whole or not at all.' },
-      { term: 'Length (UDP)', meaning: 'Header plus data, in bytes; at least 8.' },
+      { term: 'Length (UDP)', meaning: 'Header plus data, in bytes. At least 8.' },
       { term: 'Checksum (UDP)', meaning: 'Detects corrupted datagrams. Over IPv4 the value 0 means "not computed"; over IPv6 it is required.' },
     ],
     lab: { id: 'm11-packet', props: { proto: 'udp' }, caption: 'Step through the UDP header: four 16-bit fields. Change the payload length and watch the UDP length and the IPv4 total length change together.' },
@@ -205,13 +207,13 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'The checksum covers a **pseudo-header** (source and destination IP, protocol, UDP length), the UDP header and the data. Over IPv4 the value 0 means "no checksum"; over IPv6 it is required (RFC 8200). TCP uses the same pseudo-header scheme, always. Lesson m11-checksum computes it.',
-      'Because the length field is 16 bits, a datagram is at most 65535 bytes including its header. Over IPv4 the IP header takes 20 more of the 65535 bytes an IP packet can have, so the data is at most 65507 bytes. Large datagrams are split into IP fragments, and losing any fragment loses the whole datagram.',
-      'Choosing: TCP if every byte must arrive in order (web pages, files, SSH, BGP); UDP if late data is useless (voice, games), if a request fits in one datagram (DNS), or if the program builds its own reliability (QUIC).',
+      '**Checksum.** The checksum covers a **pseudo-header** (source and destination IP, protocol, UDP length), the UDP header and the data. Over IPv4 the value 0 means "no checksum"; over IPv6 it is required (RFC 8200). TCP always uses the same pseudo-header scheme. Lesson m11-checksum computes it.',
+      '**Size.** The length field is 16 bits, so a datagram is at most 65535 bytes including its header. Over IPv4 an IP packet is also at most 65535 bytes, and the IP header takes 20 of them, so the data is at most 65507 bytes. Large datagrams are split into IP fragments, and losing any fragment loses the whole datagram.',
+      '**Choose.** TCP if every byte must arrive in order (web pages, files, SSH, BGP). UDP if late data is useless (voice, games), if a request fits in one datagram (DNS), or if the program builds its own reliability (QUIC).',
     ],
     experiments: [
-      'Example 1: header bytes `c3 50 00 35 00 14 00 00`: source port 0xc350 = 50000, destination 0x0035 = 53 (DNS), length 0x0014 = 20, so 12 bytes of data, checksum 0 (none, allowed over IPv4).',
-      'Example 2: the DNS server\'s answer swaps the ports: `00 35 c3 50 …`, from 53 back to 50000. The length is that of the answer, which is usually longer than the question.',
+      'Example 1: header bytes `c3 50 00 35 00 14 00 00`. Source port 0xc350 = 50000, destination 0x0035 = 53 (DNS), length 0x0014 = 20, so 12 bytes of data. Checksum 0: none, allowed over IPv4.',
+      'Example 2: the DNS server\'s answer swaps the ports: `00 35 c3 50 …`, from 53 back to 50000. Its length is that of the answer, usually longer than the question.',
       'Example 3: a datagram with no data at all is legal: its length field is 8, just the header.',
     ],
     debug: {

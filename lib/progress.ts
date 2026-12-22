@@ -49,6 +49,8 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) { const p = JSON.parse(raw); state = { ...empty(), ...p, settings: { ...empty().settings, ...p.settings } }; }
+    // no saved choice yet: follow the system's light / dark preference
+    if (!raw || !JSON.parse(raw).settings?.theme) state.settings.theme = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   } catch { /* corrupted storage: start fresh */ }
 }
 

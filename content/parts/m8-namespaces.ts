@@ -11,12 +11,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-namespaces.1', title: 'Namespace',
-    summary: 'A namespace gives a group of processes their own instance of one global resource, such as process numbers or the hostname.',
+    summary: 'A namespace gives a group of processes their own copy of one global resource, such as process numbers or the hostname.',
     prerequisites: ['m8-perms', 'm8-linux-boot'],
     intro: [
-      'Some things in Linux look global: the list of process IDs, the mounted filesystems, the network interfaces, the hostname. A **namespace** makes one of them per-group instead: the processes in a namespace see their own instance of that resource, and changes made inside it are invisible outside.',
-      'Each namespace type isolates one resource. **PID**: process numbers start again at 1 inside. **mount**: a separate list of mounted filesystems. **network**: its own interfaces, addresses, routes and firewall. **UTS**: its own hostname (the name comes from the uname structure). **IPC**: its own System V IPC objects and POSIX message queues. **user**: its own UID mapping and capabilities, so "root" inside can be an ordinary user outside. **cgroup** and **time** complete the list.',
-      'Every process is in exactly one namespace of each type, shown as symbolic links in `/proc/<pid>/ns/`. Each link reads like `uts:[4026531838]`: the type, then a number that identifies the namespace. Two processes whose links show the same number are in the same namespace. A child made by fork() starts in all of its parent\'s namespaces; new ones are created only on request, with flags to clone() or with unshare().',
+      'Some things in Linux look global: the list of process IDs, the mounted filesystems, the network interfaces, the hostname. A **namespace** makes one of them per-group instead, like giving a room its own whiteboard. **Processes inside see their own copy of the resource; changes inside are invisible outside.**',
+      'Each namespace type isolates one resource. In a **PID namespace**, process numbers start again at 1. A **mount namespace** has a separate list of mounted filesystems. A **network namespace** has its own interfaces, addresses, routes and firewall. A **UTS namespace** has its own hostname (the name comes from the uname structure). **IPC**: its own System V IPC objects and POSIX message queues. A **user namespace** has its own UID mapping and capabilities, so "root" inside can be an ordinary user outside. **cgroup** and **time** complete the list.',
+      'Every process is in exactly one namespace of each type, shown as symbolic links in **/proc/<pid>/ns/**. Each link reads like `uts:[4026531838]`: the type, then a number that identifies the namespace. Same number, same namespace. A child made by fork() starts in all of its parent\'s namespaces. New ones are created only on request, with the system calls clone / unshare / setns: flags to clone() or unshare() create them, and setns() joins an existing one.',
       'The program reads its own links and checks, with a child process, that fork() keeps the child in the parent\'s UTS namespace.',
     ],
     terms: [
@@ -58,14 +58,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real output, the same in both places: `link starts with "uts:[": yes`, `children get my PID namespace: yes`, `child is in my UTS namespace: yes`. The numbers behind it differ. On the course machine (the host) `ls -l /proc/self/ns/` shows `mnt:[4026531832]`, `net:[4026531833]`, `pid:[4026531836]`, `user:[4026531837]`, `uts:[4026531838]`. A program run in the sandbox saw, for example, `mnt:[4026532747]`, `pid:[4026533123]`, `uts:[4026532754]`, all different, but `user:[4026531837]`, the same user namespace as the host: Docker does not use user namespaces unless configured to.',
-      'Namespaces are created with flags to clone() (CLONE_NEWPID, CLONE_NEWNS, CLONE_NEWNET, CLONE_NEWUTS, CLONE_NEWIPC, CLONE_NEWUSER, CLONE_NEWCGROUP) or unshare(), and joined with setns() on a /proc/<pid>/ns file. For example (not runnable here):\n```\nunshare(CLONE_NEWUTS);     /* a new UTS namespace for the caller */\nsethostname("box", 3);     /* changes the hostname only inside it */\n```\nThis needs CAP_SYS_ADMIN, so it is shown as a listing: the sandbox holds no capabilities and refuses it.',
-      'Details (optional): the number in the link is the inode number of the namespace in the kernel\'s internal nsfs filesystem. pid_for_children names the PID namespace this process\'s future children will be created in; it differs from pid only after unshare(CLONE_NEWPID), because a process never changes its own PID namespace.',
+      '**Inspect.** Real output, the same in both places: `link starts with "uts:[": yes`, `children get my PID namespace: yes`, `child is in my UTS namespace: yes`. The numbers behind it differ. On the course machine (the host) `ls -l /proc/self/ns/` shows `mnt:[4026531832]`, `net:[4026531833]`, `pid:[4026531836]`, `user:[4026531837]`, `uts:[4026531838]`. A program run in the sandbox saw, for example, `mnt:[4026532747]`, `pid:[4026533123]`, `uts:[4026532754]`, all different, but `user:[4026531837]`, the same user namespace as the host: Docker does not use user namespaces unless configured to.',
+      '**Create and join.** Namespaces are created with flags to clone() (CLONE_NEWPID, CLONE_NEWNS, CLONE_NEWNET, CLONE_NEWUTS, CLONE_NEWIPC, CLONE_NEWUSER, CLONE_NEWCGROUP) or unshare(), and joined with setns() on a /proc/<pid>/ns file. For example (not runnable here):\n```\nunshare(CLONE_NEWUTS);     /* a new UTS namespace for the caller */\nsethostname("box", 3);     /* changes the hostname only inside it */\n```\nThis needs CAP_SYS_ADMIN, so it is shown as a listing: the sandbox holds no capabilities and refuses it.',
+      '**Identify (optional).** The number in the link is the inode number of the namespace in the kernel\'s internal nsfs filesystem. pid_for_children names the PID namespace this process\'s future children will be created in; it differs from pid only after unshare(CLONE_NEWPID), because a process never changes its own PID namespace.',
     ],
     experiments: [
       'Example 1: `ls -l /proc/self/ns/` on the course machine lists cgroup, ipc, mnt, net, pid, pid_for_children, time, time_for_children, user and uts, for example `uts -> uts:[4026531838]`. That is the namespace of the ls process itself.',
-      'Example 2: in bash, `readlink /proc/$$/ns/uts` (the shell) and `readlink /proc/self/ns/uts` (the readlink command, a child of the shell) both print `uts:[4026531838]`: the child inherited the shell\'s namespace.',
-      'Example 3: as root, `unshare --uts sh -c \'hostname box; hostname\'` prints box, while `hostname` in another terminal still prints the machine\'s name: the change happened in a new UTS namespace that only that sh is in.',
+      'Example 2: in bash, `readlink /proc/$$/ns/uts` (the shell) and `readlink /proc/self/ns/uts` (the readlink command, a child of the shell) both print `uts:[4026531838]`. The child inherited the shell\'s namespace.',
+      'Example 3: as root, `unshare --uts sh -c \'hostname box; hostname\'` prints box, while `hostname` in another terminal still prints the machine\'s name. The change happened in a new UTS namespace that only that sh is in.',
       'In the program, compare "/proc/self/ns/net" as well: predict the answer before running.',
     ],
     debug: {
@@ -85,12 +85,12 @@ int main(void) {
 
   L({
     id: 'm8-namespaces.2', title: 'Control group',
-    summary: 'A control group (cgroup) puts processes in a group whose files in /sys/fs/cgroup set limits on memory, process count and CPU time.',
+    summary: 'A control group (cgroup) puts processes in a group. The group\'s files in /sys/fs/cgroup set limits on memory, process count and CPU time.',
     prerequisites: ['m8-namespaces.1'],
     intro: [
-      'Namespaces change what a process can see; they do not limit how much it can use. That is the job of **control groups** (**cgroups**). Version 2, used by current systems, arranges all processes in one tree of groups, mounted at `/sys/fs/cgroup`. Every process is in exactly one group; `/proc/self/cgroup` names it, for example `0::/user.slice/user-1002.slice/session-2910.scope` for a shell on the course machine.',
-      'Each kind of resource is handled by a **controller**: memory, pids, cpu, io. A group\'s directory holds the controllers\' files. `memory.max` is the most memory (in bytes) the group may use, `pids.max` the most processes, and `cpu.max` holds two numbers, a **quota** and a **period** in microseconds: "50000 100000" allows 50 ms of CPU time in every 100 ms, half of one CPU. The word **max** in any of them means "no limit".',
-      'The kernel enforces the limits. A group over memory.max has its memory reclaimed and, if that fails, a process in it is killed by the OOM killer. A fork() that would exceed pids.max fails with EAGAIN. A group that used up its CPU quota waits until the next period.',
+      '**Namespaces change what a process can see; cgroups limit how much it can use.** A **cgroup (control group)** is that limit-setter. Version 2, used by current systems, arranges all processes in one tree of groups, mounted at `/sys/fs/cgroup`. Every process is in exactly one group. `/proc/self/cgroup` names it, for example `0::/user.slice/user-1002.slice/session-2910.scope` for a shell on the course machine.',
+      'Each kind of resource is handled by a **controller**: memory, pids, cpu, io. A group\'s directory holds the controllers\' files. **memory.max** is the most memory (in bytes) the group may use, and **pids.max** the most processes. **cpu.max** holds two numbers, a **quota** and a **period** in microseconds: "50000 100000" allows 50 ms of CPU time in every 100 ms, half of one CPU. The word **max** in any of them means "no limit".',
+      'The kernel enforces the limits. A group over memory.max has its memory reclaimed; if that fails, the **OOM killer** kills a process in it. A fork() that would exceed pids.max fails with EAGAIN. A group that used up its CPU quota waits until the next period.',
       'The program parses the text of these files as a careful program must: a number, or the word max.',
     ],
     terms: [
@@ -127,14 +127,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real files, read by a C program in the sandbox: `/proc/self/cgroup` is `0::/`, `memory.max` is `268435456` (256 MiB), `pids.max` is `64`, `cpu.max` is `100000 100000` (one whole CPU). They match the Docker options the sandbox was started with: --memory 256m, --pids-limit 64, --cpus 1. On the course machine the shell\'s session group has `memory.max` = `max` and `cpu.max` = `max 100000`: no limits.',
-      'The "0::" at the start of a /proc/self/cgroup line means cgroup v2 (hierarchy 0, no controller list). Groups are made with mkdir in /sys/fs/cgroup, a process is moved by writing its PID to the group\'s cgroup.procs file, and limits are set by writing to the files above. The kernel charges the memory a process uses, and every new process, to its group and to each group above it in the tree.',
-      'Details (optional): limits apply to the whole group, not to each process: pids.max counts every process and thread in the group. The sandbox showed `0::/` although it is not the root of the host\'s tree: a cgroup namespace makes the container\'s own group look like the root, so the limits sit directly in /sys/fs/cgroup.',
+      '**Read the limits.** Real files, read by a C program in the sandbox: `/proc/self/cgroup` is `0::/`, `memory.max` is `268435456` (256 MiB), `pids.max` is `64`, `cpu.max` is `100000 100000` (one whole CPU). They match the Docker options the sandbox was started with: --memory 256m, --pids-limit 64, --cpus 1. On the course machine the shell\'s session group has `memory.max` = `max` and `cpu.max` = `max 100000`: no limits.',
+      '**Create, move, charge.** The "0::" at the start of a /proc/self/cgroup line means cgroup v2 (hierarchy 0, no controller list). Groups are made with mkdir in /sys/fs/cgroup, a process is moved by writing its PID to the group\'s cgroup.procs file, and limits are set by writing to the files above. The kernel charges the memory a process uses, and every new process, to its group and to each group above it in the tree.',
+      '**Group-wide (optional).** Limits apply to the whole group, not to each process: pids.max counts every process and thread in the group. The sandbox showed `0::/` although it is not the root of the host\'s tree: a cgroup namespace makes the container\'s own group look like the root, so the limits sit directly in /sys/fs/cgroup.',
     ],
     experiments: [
       'Example 1: `cat /proc/self/cgroup` on the course machine prints one line, `0::/user.slice/user-1002.slice/session-2910.scope` (the session number changes with each login). The path is the cat process\'s group in the tree under /sys/fs/cgroup.',
       'Example 2: in that session group, `cat cpu.max` prints `max 100000`: quota max, period 100000 µs. "max" means the group may use as much CPU time as it can get.',
-      'Example 3: the sandbox\'s memory.max is 268435456. 268435456 / 1048576 = 256, so programs in the sandbox may use at most 256 MiB together; a program that allocates and touches more is killed.',
+      'Example 3: the sandbox\'s memory.max is 268435456. 268435456 / 1048576 = 256, so programs in the sandbox may use at most 256 MiB together. A program that allocates and touches more is killed.',
       'In the program, set cpu_max to "200000 100000" and predict the percentage: a quota larger than the period allows more than one CPU.',
     ],
     debug: {
@@ -170,12 +170,12 @@ int main(void) {
 
   L({
     id: 'm8-namespaces.3', title: 'Container',
-    summary: 'A container is a group of ordinary processes on the host kernel, given their own view by namespaces, limits by a cgroup, and their own root filesystem.',
+    summary: 'A container is a group of ordinary processes on the host kernel. Namespaces give them their own view, a cgroup gives them limits, and an image gives them their own root filesystem.',
     prerequisites: ['m8-namespaces.2'],
     intro: [
-      'A **container** is not a small virtual machine. There is no second kernel: the processes in a container are ordinary processes of the host kernel. A container **runtime** (Docker, Podman, the runc program they use) builds one from the pieces of the last two lessons: new namespaces of every type, a cgroup with the configured limits, plus a root filesystem of its own (the container **image**), dropped capabilities and a system-call filter.',
-      'Inside, the view is the container\'s own. Its first process is PID 1 in its PID namespace, `ps` shows only the container\'s processes, the hostname is the container\'s (Docker uses the container ID), and `/` is the image. From the host, the same processes are visible with ordinary, larger PIDs: one process, two numbers.',
-      'The sandbox that runs this course\'s real programs is such a container. A C program run there sees a hostname like `e2b33c8a9dc3` and `run.sh` as PID 1, where the course machine has `systemd`. But `uname()` reports the same kernel release in both, 7.0.0-43-generic: there is only one kernel.',
+      'A **container** is not a small virtual machine. **There is no second kernel: a container\'s processes are ordinary processes of the host kernel.** A **container runtime** (Docker, Podman, the runc program they use) builds one from the pieces of the last two lessons. It adds new namespaces of every type and a cgroup with the configured limits. It adds a root filesystem of its own, the **container image**, drops capabilities and installs a system-call filter, **seccomp**.',
+      'Inside, the view is the container\'s own. Its first process is PID 1 in its PID namespace, `ps` shows only the container\'s processes, the hostname is the container\'s (Docker uses the container ID), and `/` is the image. From the host, the same processes show up with ordinary, larger PIDs: one process, two numbers.',
+      'The sandbox that runs this course\'s real programs is such a container. A C program run there sees a hostname like `e2b33c8a9dc3` and `run.sh` as PID 1, where the course machine has `systemd`. But `uname()` reports the same kernel release in both, 7.0.0-43-generic. There is only one kernel.',
       'The program models the kernel\'s process table for a host with one container: the view from inside, the view from the host, and what happens when the container\'s PID 1 exits.',
     ],
     terms: [
@@ -208,13 +208,13 @@ int main(void) {
 }
 ` },
     internals: [
-      'What a runtime such as runc does, in order: create the namespaces, put the new process in a cgroup with the configured limits, mount the image layers with overlayfs and switch its root to them (pivot_root), mount /proc, /sys (often read-only) and /dev, drop capabilities, set no_new_privs and a seccomp filter, switch to the configured user, and finally execve the container\'s first program, which becomes PID 1 in its PID namespace.',
-      'If PID 1 of a PID namespace exits, the kernel sends SIGKILL to every other process in that namespace: the container stops. PID 1 also inherits orphaned processes inside the container and must reap them with wait(), the job systemd does on the host.',
-      'Details (optional): what namespaces do not isolate. The kernel itself (same version, same bugs), most sysctls, and parts of /proc: in the sandbox, /proc/meminfo reports the host\'s 102995892 kB of RAM although the container may use 256 MiB. The sandbox also shows `/proc/self/uid_map` as `0 0 4294967295`, the identity mapping: no user namespace remapping, so its UID 10001 is UID 10001 on the host.',
+      '**Build.** What a runtime such as runc does, in order: create the namespaces, put the new process in a cgroup with the configured limits, mount the image layers with overlayfs and switch its root to them (pivot_root), mount /proc, /sys (often read-only) and /dev, drop capabilities, set no_new_privs and a seccomp filter, switch to the configured user, and finally execve the container\'s first program, which becomes PID 1 in its PID namespace.',
+      '**Stop.** If PID 1 of a PID namespace exits, the kernel sends SIGKILL to every other process in that namespace: the container stops. PID 1 also inherits orphaned processes inside the container and must reap them with wait(), the job systemd does on the host.',
+      '**Leaks (optional).** What namespaces do not isolate: the kernel itself (same version, same bugs), most sysctls, and parts of /proc: in the sandbox, /proc/meminfo reports the host\'s 102995892 kB of RAM although the container may use 256 MiB. The sandbox also shows `/proc/self/uid_map` as `0 0 4294967295`, the identity mapping: no user namespace remapping, so its UID 10001 is UID 10001 on the host.',
     ],
     experiments: [
       'Example 1: `uname -r` prints 7.0.0-43-generic on the course machine, and a C program calling uname() in the sandbox printed the same release. Containers share the host kernel, so a kernel bug affects every container on the machine.',
-      'Example 2: `cat /proc/1/comm` on the course machine prints `systemd`; a C program reading /proc/1/comm in the sandbox printed `run.sh`. Same file name, different PID namespaces, different PID 1.',
+      'Example 2: `cat /proc/1/comm` on the course machine prints `systemd`. A C program reading /proc/1/comm in the sandbox printed `run.sh`. Same file name, different PID namespaces, different PID 1.',
       'Example 3: `systemd-detect-virt -c` on the course machine prints `none`: the shell is not running in a container.',
       'In the program, add a third container process {"worker", 4300, 1, 3, 1} (and change the loop bounds to 5): where does it appear in each listing?',
     ],

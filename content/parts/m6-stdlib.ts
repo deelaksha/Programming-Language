@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-stdlib.1', title: 'Parse a number',
-    summary: 'strtol converts text to a long and reports where it stopped and whether the value fit; atoi cannot report errors at all.',
+    summary: 'strtol converts text to a long and reports where it stopped and whether the value fit. atoi cannot report errors at all.',
     prerequisites: ['m6-stdio'],
     intro: [
-      '`<stdlib.h>` is the **general utilities** header. Its first job here: turning text such as `"4094"` into a number. `atoi(s)` does it in one call, but it has **no way to report an error**: `atoi("12abc")` returns 12, `atoi("abc")` returns 0 (the same as `atoi("0")`), and on a number too large for int its behaviour is **undefined**.',
-      '`strtol(s, &end, base)` returns a `long` and tells you three things. **Where it stopped**: it stores in `end` a pointer to the first character that was not part of the number. If `end == s`, there were **no digits** at all. If `*end` is not `\'\\0\'`, there was **trailing junk**. **Whether it fit**: a value too large or too small for a long gives `LONG_MAX` or `LONG_MIN` and sets **errno** to `ERANGE`.',
-      'The **base** is 2 to 36, or 0 to detect it from the prefix: `0x` means hex and a leading `0` means octal. strtol only sets errno on an error, never clears it, so set `errno = 0;` just before the call if you want to test it afterwards. `strtoul`, `strtoll` and `strtod` follow the same pattern for unsigned long, long long and double.',
+      '`<stdlib.h>` is the **general utilities** header. First job: turning text such as `"4094"` into a number. Of the pair **atoi / strtol**, atoi is one call but has **no way to report an error**. `atoi("12abc")` returns 12, `atoi("abc")` returns 0 (the same as `atoi("0")`), and on a number too large for int its behaviour is **undefined**.',
+      '`strtol(s, &end, base)` returns a `long` and tells you more. **Where it stopped**: the second argument, the **endptr**, receives a pointer to the first character not part of the number. If `end == s`, there were **no digits**. If `*end` is not `\'\\0\'`, there was **trailing junk**. **Whether it fit**: a value too large or too small gives `LONG_MAX` or `LONG_MIN` and sets **errno** to ERANGE.',
+      'The **base** is 2 to 36, or 0 to detect it from the prefix: `0x` means hex and a leading `0` means octal. **strtol only sets errno on an error, never clears it**, so write `errno = 0;` just before the call if you test it afterwards. `strtoul`, `strtoll` and `strtod` follow the same pattern for unsigned long, long long and double.',
     ],
     terms: [
       { term: 'atoi / strtol', meaning: 'Text to integer. atoi cannot report errors; strtol reports where parsing stopped and range errors.' },
@@ -40,14 +40,14 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator has no strtol). For each input, compare the value with where strtol stopped. "4094" stops at the end: a clean number. "12abc" gives 12 but stops at "abc": trailing junk. "abc" stops at the very start: no digits. The 20-digit number gives LONG_MAX, 9223372036854775807, with errno ERANGE. atoi gives 0 for both "abc" and "0": it cannot tell them apart.' },
     internals: [
-      'strtol skips leading white space, accepts an optional + or − sign, an optional base prefix, then as many digits as are valid in the base. If no digits were found it returns 0 and sets `*end = s` (the start), which is how you detect "no number". On overflow it still consumes all the digits, returns LONG_MAX or LONG_MIN, and sets errno to ERANGE.',
-      'A complete check therefore has three tests: `end == s` (no digits), `errno == ERANGE` (out of range), `*end != \'\\0\'` (junk after the number; allow trailing white space or a newline if your input has them). A result that must fit in an int needs one more check against INT_MIN and INT_MAX, because on x86-64 Linux a long is 64 bits and an int 32.',
-      'Details (optional): in glibc, atoi(s) is implemented as (int)strtol(s, NULL, 10). The C standard does not promise that, which is why atoi on an out-of-range value is undefined rather than "the same as strtol".',
+      '**Scan.** strtol skips leading white space, accepts an optional + or − sign, an optional base prefix, then as many digits as are valid in the base. If no digits were found it returns 0 and sets `*end = s` (the start): that is how you detect "no number". On overflow it still consumes all the digits, returns LONG_MAX or LONG_MIN, and sets errno to ERANGE.',
+      '**Check.** A complete check has three tests: `end == s` (no digits), `errno == ERANGE` (out of range), `*end != \'\\0\'` (junk after the number; allow trailing white space or a newline if your input has them). A result that must fit in an int needs one more check against INT_MIN and INT_MAX, because on x86-64 Linux a long is 64 bits and an int 32.',
+      '**atoi.** Details (optional): in glibc, atoi(s) is implemented as (int)strtol(s, NULL, 10). The C standard does not promise that, which is why atoi on an out-of-range value is undefined rather than "the same as strtol".',
     ],
     experiments: [
       'Example 1: `strtol("0x1F", &end, 0)` returns 31: base 0 sees the 0x prefix and reads hex. With base 10 it returns 0 and stops at "x1F".',
-      'Example 2: `strtol("  -42 rest", &end, 10)` returns −42: leading spaces are skipped and the sign is accepted. end points to " rest".',
-      'Example 3: `strtol("0755", &end, 0)` returns 493: a leading 0 with base 0 means octal (7 × 64 + 5 × 8 + 5).',
+      'Example 2: `strtol("  -42 rest", &end, 10)` returns −42. Leading spaces are skipped and the sign is accepted; end points to " rest".',
+      'Example 3: `strtol("0755", &end, 0)` returns 493. A leading 0 with base 0 means octal (7 × 64 + 5 × 8 + 5).',
       'Add "-99999999999999999999" to the inputs (make the array 5 long). Predict the value and the errno before running.',
     ],
     debug: {
@@ -80,9 +80,10 @@ int main(void) {
     summary: 'malloc gives uninitialized memory, calloc gives zeroed memory, realloc resizes and may fail without freeing, and free releases a block once.',
     prerequisites: ['m6-stdlib.1'],
     intro: [
-      'stdlib.h\'s memory functions have precise contracts. `malloc(n)` returns a pointer to n bytes of **uninitialized** memory, or NULL. `calloc(count, size)` returns **zeroed** memory for count × size bytes, and returns NULL if that multiplication would overflow.',
-      '`realloc(p, n)` resizes the block p points to. It keeps the old contents (up to the smaller of the two sizes), and it may **move** the block: the result can be a different address, and then the old one is freed. On failure it returns NULL and **leaves the old block untouched**. So `p = realloc(p, n);` is a bug: on failure it overwrites your only pointer to a block that still exists. Keep the result in a temporary first.',
-      '`free(p)` releases a block. `free(NULL)` does nothing. Freeing the same block twice, or a pointer that these functions did not return, is undefined behaviour. Setting the pointer to NULL right after free makes an accidental second free harmless.',
+      'The **malloc / calloc / realloc / free** functions have precise contracts. `malloc(n)` returns a pointer to n bytes of **uninitialized memory**, whose contents are indeterminate until you store into them, or NULL. `calloc(count, size)` returns **zeroed** memory for count × size bytes, and returns NULL if that multiplication would overflow.',
+      '`realloc(p, n)` resizes the block p points to. It keeps the old contents (up to the smaller of the two sizes), and it may **move** the block: the result can be a new address, and then the old block is freed. On failure it returns NULL and **leaves the old block untouched**. So `p = realloc(p, n);` is a bug: on failure it overwrites your only pointer to a block that still exists.',
+      'The **safe realloc idiom** keeps the result in a temporary first: `tmp = realloc(p, n);`, and only if tmp is not NULL, `p = tmp;`.',
+      '`free(p)` releases a block, and `free(NULL)` does nothing. **Free each block exactly once.** A second free, or freeing a pointer these functions did not return, is undefined behaviour. Setting the pointer to NULL right after free makes an accidental second free harmless.',
     ],
     terms: [
       { term: 'malloc / calloc / realloc / free', meaning: 'Allocate uninitialized memory / allocate zeroed memory / resize (maybe move) a block / release a block.' },
@@ -111,14 +112,14 @@ int main(void) {
 }
 `, note: 'calloc\'s four cells all read 0. realloc grows the block to 8 ints and keeps the first 4 (a[3] is still 0); the 4 new cells are uninitialized, so the loop stores into them before they are read. The result goes into tmp first, so a failure would leave a usable. The last free gets NULL and does nothing. Watch the heap block in the Memory tab change size at the realloc step.' },
     internals: [
-      'calloc exists for two reasons: zeroed memory, and an overflow check. `malloc(count * size)` silently wraps around if the product does not fit in size_t, allocating a tiny block; calloc must return NULL instead. In glibc, large calloc requests are served from fresh mmap\'d pages that the kernel already zeroed, so calloc can skip the memset.',
-      'realloc tries to grow the block in place, using free space right after it; if there is none, it allocates a new block, copies the old contents, and frees the old block. That is why every other pointer into the old block becomes dangling after a realloc that moved it.',
-      'Details (optional): `realloc(NULL, n)` is exactly `malloc(n)`. `realloc(p, 0)` is a portability trap: in C17 its behaviour is implementation-defined (it may free p and return NULL, or return a unique pointer), and C23 makes it undefined. Write free(p) when you mean free.',
+      '**Allocate.** calloc exists for two reasons: zeroed memory, and an overflow check. `malloc(count * size)` silently wraps around if the product does not fit in size_t, allocating a tiny block; calloc must return NULL instead. In glibc, large calloc requests are served from fresh mmap\'d pages that the kernel already zeroed, so calloc can skip the memset.',
+      '**Resize.** realloc tries to grow the block in place, using free space right after it. If there is none, it allocates a new block, copies the old contents, and frees the old block. That is why every other pointer into the old block dangles after a realloc that moved it.',
+      '**Edge cases.** Details (optional): `realloc(NULL, n)` is exactly `malloc(n)`. `realloc(p, 0)` is a portability trap: in C17 its behaviour is implementation-defined (it may free p and return NULL, or return a unique pointer), and C23 makes it undefined. Write free(p) when you mean free.',
     ],
     experiments: [
       'Example 1: `int *a = malloc(4 * sizeof *a); printf("%d", a[0]);` reads an indeterminate value: malloc does not clear memory. calloc(4, sizeof *a) would give 0.',
       'Example 2: on x86-64 Linux, `calloc(SIZE_MAX / 2, 4)` returns NULL, because the product overflows size_t. `malloc(SIZE_MAX / 2 * 4)` would ask for a wrapped-around size instead.',
-      'Example 3: `int *q = a; a = realloc(a, 1000 * sizeof *a);` If realloc moved the block, q still points to the old, freed block: using q is now a use after free.',
+      'Example 3: `int *q = a; a = realloc(a, 1000 * sizeof *a);` If realloc moved the block, q still points to the old, freed block. Using q is now a use after free.',
       'In the program, change the loop to start at i = 0. Which number on the "after realloc" line changes?',
     ],
     debug: {
@@ -157,14 +158,14 @@ int main(void) {
     summary: 'exit and a return from main end the program properly: atexit handlers run in reverse order, streams are flushed, and the status goes to the parent.',
     prerequisites: ['m6-stdlib.2'],
     intro: [
-      '`exit(status)` ends the program from any function, not only main. It ends it **properly**: first it calls the functions registered with `atexit`, in reverse order of registration; then it flushes and closes all stdio streams; then it hands the **exit status** to the parent process (the shell, for example). Returning a value from main does exactly the same as calling exit with that value.',
-      '`EXIT_SUCCESS` (0) and `EXIT_FAILURE` (1 in glibc) are the portable status values. A shell treats 0 as success and anything else as failure: `./tool && echo ok` prints ok only after a 0. Report errors with a non-zero status, and write the message to stderr.',
-      'Two other endings skip the cleanup. `abort()` ends the program abnormally with the SIGABRT signal: no atexit handlers, and no guarantee that stdio buffers are flushed. `_Exit(status)` ends it at once with the given status, also without handlers or flushing. Data still in a stdio buffer is lost by both.',
+      '**exit**`(status)` ends the program from any function, not only main, and it ends it **properly**. First it calls the functions registered with **atexit**, in reverse order of registration. Then it flushes and closes all stdio streams. Then it hands the **exit status** to the parent process (the shell, for example). **Returning a value from main is the same as calling exit with it.**',
+      '**EXIT_SUCCESS / EXIT_FAILURE** (0, and 1 in glibc) are the portable status values. A shell treats 0 as success and anything else as failure: `./tool && echo ok` prints ok only after a 0. Report errors with a non-zero status, and write the message to stderr.',
+      'Two other endings skip the cleanup. **abort**`()` ends the program abnormally with the SIGABRT signal: no atexit handlers, and no guarantee that stdio buffers are flushed. `_Exit(status)` ends it at once with the given status, also without handlers or flushing. Data still in a stdio buffer is lost by both.',
     ],
     terms: [
       { term: 'exit', meaning: 'Ends the program: runs atexit handlers, flushes and closes streams, returns the status to the parent.' },
       { term: 'Exit status', meaning: 'The number a program gives back to its parent when it ends: 0 for success, non-zero for failure.' },
-      { term: 'atexit', meaning: 'Registers a function to be called by exit(), in reverse order of registration. At least 32 registrations are guaranteed.' },
+      { term: 'atexit', meaning: 'Registers a function for exit() to call, in reverse order of registration. At least 32 registrations are guaranteed.' },
       { term: 'abort', meaning: 'Ends the process abnormally by raising SIGABRT; atexit handlers do not run.' },
       { term: 'EXIT_SUCCESS / EXIT_FAILURE', meaning: 'Portable status values from stdlib.h.' },
     ],
@@ -190,15 +191,16 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator has no atexit). main registers two handlers, passes its check, prints its line and returns 0. Only then do the handlers run, the one registered last first, and their output is flushed before the process ends with status 0. Change need(1, ...) to need(0, ...): the error goes to stderr, exit(EXIT_FAILURE) still runs both handlers, and the status is 1.' },
     internals: [
-      'The C runtime calls main roughly as `exit(main(argc, argv))`, which is why returning from main and calling exit behave the same. exit runs the atexit handlers like a stack (last registered, first run), then flushes every open stream, then calls the `exit_group` system call with the status.',
-      'The status a parent sees is only the low 8 bits: on Linux, `exit(256)` looks like 0 to the shell, and `exit(-1)` like 255. Keep statuses between 0 and 125 (the shell reserves higher values for its own reports).',
-      'Details (optional): POSIX `_exit()` (unistd.h) behaves like `_Exit()`. A child process created with fork should end with _exit, not exit, so that it does not flush a copy of the parent\'s stdio buffers a second time. A process killed by a signal, including SIGABRT from abort, reports the signal instead of a status: the shell shows 128 + the signal number, 134 for SIGABRT.',
+      '**Return.** The C runtime calls main roughly as `exit(main(argc, argv))`, which is why returning from main and calling exit behave the same.',
+      '**Clean up.** exit runs the atexit handlers like a stack (last registered, first run), then flushes every open stream, then calls the `exit_group` system call with the status.',
+      '**Report.** The status a parent sees is only the low 8 bits: on Linux, `exit(256)` looks like 0 to the shell, and `exit(-1)` like 255. Keep statuses between 0 and 125 (the shell reserves higher values for its own reports).',
+      '**Signals and fork.** Details (optional): POSIX `_exit()` (unistd.h) behaves like `_Exit()`. A child process created with fork should end with _exit, not exit, so that it does not flush a copy of the parent\'s stdio buffers a second time. A process killed by a signal, including SIGABRT from abort, reports the signal instead of a status: the shell shows 128 + the signal number, 134 for SIGABRT.',
     ],
     experiments: [
-      'Example 1: `atexit(a); atexit(b); exit(0);` runs b, then a: handlers run in reverse order of registration.',
-      'Example 2: `printf("saved"); _Exit(0);` with stdout redirected to a file leaves the file empty: "saved" was still in the stdio buffer, and _Exit does not flush it.',
-      'Example 3: a program whose main ends with `return 3;` and is run as `./a.out; echo $?` prints 3 after its own output: the shell\'s $? holds the last exit status.',
-      'In the program, change need(1, ...) to need(0, ...). Predict which lines appear, in what order, and the exit status, then run it and check with the status the sandbox reports.',
+      'Example 1: `atexit(a); atexit(b); exit(0);` runs b, then a. Handlers run in reverse order of registration.',
+      'Example 2: `printf("saved"); _Exit(0);` with stdout redirected to a file leaves the file empty. "saved" was still in the stdio buffer, and _Exit does not flush it.',
+      'Example 3: a program whose main ends with `return 3;`, run as `./a.out; echo $?`, prints 3 after its own output. The shell\'s $? holds the last exit status.',
+      'In the program, change need(1, ...) to need(0, ...). Predict which lines appear, in what order, and the exit status. Then run it and compare with the status the sandbox reports.',
     ],
     debug: {
       brief: 'A shell script runs this tool as `./tool && deploy`. When the tool\'s input is bad, it prints an error, yet the script still deploys. Why?',

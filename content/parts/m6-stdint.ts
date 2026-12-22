@@ -11,9 +11,10 @@ export const parts: Lesson[] = [
     summary: '<stdint.h> names integer types with an exact number of bits, such as uint8_t and int32_t, and their limits.',
     prerequisites: ['m3-fixedwidth', 'm3-struct'],
     intro: [
-      'C\'s basic types have only **minimum** sizes: int is at least 16 bits and long at least 32. On x86-64 Linux int is 32 bits and long is 64, but on 64-bit Windows long is 32 bits. Code that talks to hardware, files or networks needs sizes that do not move, so `<stdint.h>` defines **exact-width** types.',
-      '`int8_t`, `int16_t`, `int32_t` and `int64_t` are signed integers of exactly 8, 16, 32 and 64 bits, with no padding bits and two\'s complement representation; `uint8_t` … `uint64_t` are the unsigned ones. The header also names their limits: `INT8_MIN`, `INT32_MAX`, `UINT16_MAX` and so on.',
-      'Two more families promise "at least N bits": `int_leastN_t` is the smallest such type and `int_fastN_t` the one that is fastest on this platform. Their sizes are platform choices. Use exact widths for data layouts and limits that must match the outside world.',
+      'C\'s basic types have only **minimum** sizes: int is at least 16 bits, long at least 32. On x86-64 Linux int is 32 bits and long 64, but on 64-bit Windows long is 32. Hardware registers, file formats and network packets need sizes that do not move, so `<stdint.h>` defines **exact-width** types.',
+      'Each **exact-width type (intN_t)** has exactly N bits. `int8_t`, `int16_t`, `int32_t` and `int64_t` are signed, with no padding bits and two\'s complement representation; `uint8_t` … `uint64_t` are unsigned. **The name is the size.** The header also names their limits: `INT8_MIN`, `INT32_MAX`, `UINT16_MAX` and so on.',
+      'Two more families promise "at least N bits": **int_leastN_t / int_fastN_t** are the smallest such type and the fastest one on this platform. Their sizes are platform choices. Use exact widths for data layouts and limits that must match the outside world.',
+      'Small types still follow C\'s arithmetic rules. **Integer promotion** converts a uint8_t to int before any arithmetic. Unsigned results then get **wrap-around (unsigned)** when stored: 255 + 1 in a uint8_t gives 0.',
     ],
     terms: [
       { term: 'Exact-width type (intN_t)', meaning: 'An integer type with exactly N bits and no padding. Optional in the standard, but provided on every mainstream platform.' },
@@ -43,15 +44,15 @@ int main(void) {
 }
 `, note: 'The sizes in the first line are the same on every platform that provides these types. PRId32 comes from <inttypes.h>: it expands to the right printf conversion for int32_t. Watch ttl go from 255 to 0, and note that a + b is the int 300: the wrap to 44 happens only when the result is stored back into a uint8_t.' },
     internals: [
-      'stdint.h holds only typedefs and macros, no code. On x86-64 glibc, int32_t is int, int64_t is long and uint8_t is unsigned char. That is why printing an int64_t with %d is wrong even where it seems to work: use PRId64 from <inttypes.h>, or %ld after checking the typedef.',
-      'Small types are promoted to int before arithmetic and comparison. `uint8_t vid` compared with 300 is first converted to int, and since a uint8_t holds only 0…255, `vid < 300` is always true.',
-      'Details (optional): int_fast16_t is 8 bytes in glibc on x86-64 (glibc chose 64-bit fast types on 64-bit platforms), while musl uses 4. int_least16_t is 2 bytes on both.',
+      '**Typedefs.** stdint.h holds only typedefs and macros, no code. On x86-64 glibc, int32_t is int, int64_t is long and uint8_t is unsigned char. That is why printing an int64_t with %d is wrong even where it seems to work: use PRId64 from <inttypes.h>, or %ld after checking the typedef.',
+      '**Promote.** Small types are promoted to int before arithmetic and comparison. `uint8_t vid` compared with 300 is first converted to int, and since a uint8_t holds only 0…255, `vid < 300` is always true.',
+      '**Platform choice.** Details (optional): int_fast16_t is 8 bytes in glibc on x86-64 (glibc chose 64-bit fast types on 64-bit platforms), while musl uses 4. int_least16_t is 2 bytes on both.',
     ],
     experiments: [
       'Example 1: `uint16_t port = 65535; port++;` leaves port equal to 0. 65535 is UINT16_MAX, and unsigned arithmetic wraps modulo 2^16 = 65536.',
       'Example 2: `uint8_t x = 250; x += 10;` makes x equal to 4. x + 10 is computed as the int 260, and storing 260 in a uint8_t keeps 260 mod 256 = 4.',
       'Example 3: `printf("%zu\\n", sizeof(int64_t));` prints 8 on every platform that has int64_t, while `sizeof(long)` is 8 on x86-64 Linux and 4 on 64-bit Windows. That difference is why exact-width types exist.',
-      'In the lab, set 8 bits, all ones. Read it as unsigned (255, UINT8_MAX) and as signed (-1).',
+      'In the lab, set 8 bits, all ones. Read them as unsigned (255, UINT8_MAX) and as signed (-1).',
     ],
     debug: {
       brief: 'The loop should fill 300 VLAN entries, but it never stops on its own: a watchdog breaks out after 260 iterations. With -Wextra, gcc prints a warning that explains it.',
@@ -92,9 +93,9 @@ printf("%d\\n", a + b);`, options: ['300', '44', '255', 'Undefined'], answer: 0,
     summary: '<stddef.h> defines size_t for sizes and counts, ptrdiff_t for pointer differences, NULL and offsetof.',
     prerequisites: ['m6-stdint.1'],
     intro: [
-      '`<stddef.h>` names the types that the language itself produces. `size_t` is the **unsigned** type of `sizeof` and of every object size; it is 64 bits on x86-64 Linux and is printed with `%zu`. Use it for lengths, counts and array indexes: strlen, malloc and memcpy all use it.',
-      '`ptrdiff_t` is the **signed** type of the difference of two pointers into the same array, measured in elements, printed with `%td`. `NULL` is the null pointer constant. `offsetof(type, member)` gives the byte offset of a struct member from the start of the struct, as a size_t.',
-      'Because size_t is unsigned, it can never be negative: 0 minus 1 wraps to the largest size_t value, `SIZE_MAX`. Loops that count down need care, as the program shows.',
+      '`<stddef.h>` names the types the language itself produces. size_t is the **unsigned** type of `sizeof` and of every object size: 64 bits on x86-64 Linux, printed with `%zu`. Use it for lengths, counts and array indexes; strlen, malloc and memcpy all do.',
+      'ptrdiff_t is the **signed** type of the difference of two pointers into the same array, in elements, printed with `%td`. `NULL` is the null pointer constant. offsetof(type, member) gives the byte offset of a struct member from the start of the struct, as a size_t.',
+      '**size_t is unsigned, so it can never be negative.** 0 minus 1 wraps to the largest size_t value, SIZE_MAX. Loops that count down need care, as the program shows.',
     ],
     terms: [
       { term: 'size_t', meaning: 'Unsigned type of sizeof and of object sizes. 64 bits on x86-64. Printed with %zu.' },
@@ -121,15 +122,15 @@ int main(void) {
 }
 `, note: 'n is a size_t holding 10. The gap between &arr[7] and &arr[2] is 5 elements (20 bytes), as a ptrdiff_t. Step the loop: the test i-- > 0 uses i and then decrements it, so the body sees 9 down to 0, and the loop stops before i could wrap.' },
     internals: [
-      'On x86-64 glibc, size_t is unsigned long and ptrdiff_t is long, both 8 bytes. They are typedefs, so the compiler treats them as those types; %zu and %td exist so that code does not have to know which.',
-      'offsetof is implemented with a compiler builtin (__builtin_offsetof in gcc). The offsets include any padding added for alignment. For `struct eth_hdr { uint8_t dst[6]; uint8_t src[6]; uint16_t ethertype; }` the offsets are 0, 6 and 12 and the size is 14: the uint16_t already lands on an even offset, so no padding is needed.',
-      'Details (optional): glibc defines NULL as ((void *)0) in C. The standard does not promise that a null pointer has all bits zero, though it does on every platform you are likely to use.',
+      '**Typedefs.** On x86-64 glibc, size_t is unsigned long and ptrdiff_t is long, both 8 bytes. They are typedefs, so the compiler treats them as those types. %zu and %td exist so that code does not have to know which.',
+      '**Offsets.** offsetof is implemented with a compiler builtin (__builtin_offsetof in gcc). The offsets include any padding added for alignment. For `struct eth_hdr { uint8_t dst[6]; uint8_t src[6]; uint16_t ethertype; }` the offsets are 0, 6 and 12 and the size is 14: the uint16_t already lands on an even offset, so no padding is needed.',
+      '**NULL.** Details (optional): glibc defines NULL as ((void *)0) in C. The standard does not promise that a null pointer has all bits zero, though it does on every platform you are likely to use.',
     ],
     experiments: [
-      'Example 1: `size_t len = strlen("vlan10");` is 6, printed with `printf("%zu\\n", len);`. Using %d instead makes gcc -Wall warn that the argument has type size_t.',
-      'Example 2: `size_t a = 3, b = 5; size_t d = a - b;` does not give -2: unsigned arithmetic wraps, so d is SIZE_MAX - 1 = 18446744073709551614 on x86-64. Use ptrdiff_t or compare first when a difference can be negative.',
+      'Example 1: `size_t len = strlen("vlan10");` is 6, printed with `printf("%zu\\n", len);`. With %d instead, gcc -Wall warns that the argument has type size_t.',
+      'Example 2: `size_t a = 3, b = 5; size_t d = a - b;` does not give -2. Unsigned arithmetic wraps, so d is SIZE_MAX - 1 = 18446744073709551614 on x86-64. Use ptrdiff_t, or compare first, when a difference can be negative.',
       'Example 3: `struct h { uint8_t a[6]; uint8_t b[6]; uint16_t t; };` gives `offsetof(struct h, t) == 12`: 6 + 6 bytes come first, and 12 is already a multiple of 2.',
-      'In the program, add a printf of `&arr[2] - &arr[7]` with %td and predict it before running.',
+      'In the program, add a printf of `&arr[2] - &arr[7]` with %td. Predict the value before you run it.',
     ],
     debug: {
       brief: 'This loop should print the indexes 2, 1, 0 and stop, but it never ends: the watchdog stops it, and the index printed is huge. gcc -Wextra warns about the loop condition.',
@@ -161,12 +162,12 @@ int main(void) {
 
   L({
     id: 'm6-stdint.3', title: 'Booleans',
-    summary: '<stdbool.h> gives the name bool for _Bool, a type that holds only 0 or 1: any nonzero value converts to 1.',
+    summary: '<stdbool.h> gives the name bool for _Bool, a type that holds only 0 or 1. Any nonzero value converts to 1.',
     prerequisites: ['m6-stdint.2'],
     intro: [
-      '`<stdbool.h>` defines `bool`, `true` and `false`. `bool` is a macro for the built-in type `_Bool`, and `true` and `false` are the integers 1 and 0.',
-      'A `_Bool` holds only 0 or 1. Converting **any nonzero value** to it gives 1, and zero gives 0. So `bool up = 42;` stores 1, and even `bool b = 0.5;` stores 1, while converting 0.5 to int gives 0.',
-      'Conditions in C do not need bool: `if`, `while`, `&&`, `||` and `!` treat any nonzero value as true. Use bool to say that a variable is a yes/no flag, and do not compare an int with `true`, because true is just 1.',
+      '`<stdbool.h>` defines `bool`, `true` and `false`. **_Bool / bool**: bool is a macro for the built-in type _Bool. **true / false** are just the integers 1 and 0.',
+      'A _Bool holds only 0 or 1, like a light switch. **Any nonzero value converts to 1; zero converts to 0.** So `bool up = 42;` stores 1, and even `bool b = 0.5;` stores 1, while converting 0.5 to int gives 0.',
+      'Conditions in C do not need bool. `if`, `while`, `&&`, `||` and `!` read the **truth value** of any number: nonzero is true. Use bool to mark a variable as a yes/no flag. Do not compare an int with `true`: true is just 1.',
     ],
     terms: [
       { term: '_Bool / bool', meaning: 'The boolean type: holds 0 or 1. Any nonzero value converts to 1.' },
@@ -190,9 +191,9 @@ int main(void) {
 }
 `, note: 'Watch up in the Variables panel: 42 is stored as 1. half is 1 although int from 0.5 is 0, because bool asks only "is it nonzero?". A bool is 1 byte on x86-64. The last lines use bool the intended way: as a flag in a condition.' },
     internals: [
-      'On x86-64 a _Bool occupies one byte that holds 0 or 1. Converting to it compiles to a compare-with-zero followed by a set-on-not-equal instruction, not a plain copy of the low byte. That is why 256 converts to 1, while 256 stored in an unsigned char becomes 0.',
-      'Like other small types, a bool is promoted to int in arithmetic and when passed to printf, so %d prints it.',
-      'Details (optional): C23 makes bool, true and false keywords, and <stdbool.h> becomes unnecessary. In C17 the header is required.',
+      '**Convert.** On x86-64 a _Bool occupies one byte that holds 0 or 1. Converting to it compiles to a compare-with-zero followed by a set-on-not-equal instruction, not a plain copy of the low byte. That is why 256 converts to 1, while 256 stored in an unsigned char becomes 0.',
+      '**Promote.** Like other small types, a bool is promoted to int in arithmetic and when passed to printf, so %d prints it.',
+      '**Standard.** Details (optional): C23 makes bool, true and false keywords, and <stdbool.h> becomes unnecessary. In C17 the header is required.',
     ],
     experiments: [
       'Example 1: `bool b = 256;` stores 1, but `unsigned char c = 256;` stores 0 (gcc warns about the overflow). bool tests for nonzero; unsigned char keeps the low 8 bits.',

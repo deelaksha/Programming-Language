@@ -8,12 +8,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-pthreads.1', title: 'Create a thread',
-    summary: 'pthread_create starts a second flow of execution inside the same process, running a function you choose with one void * argument.',
+    summary: 'pthread_create starts a second flow of execution inside the same process. It runs a function you choose with one void * argument.',
     prerequisites: ['m9-fork', 'm3-struct'],
     intro: [
-      'A **thread** is one flow of execution: its own registers (including the instruction pointer) and its own **stack** for local variables. A process starts with one thread, the one running `main`. Unlike fork(), which makes a second process with a copy of the memory, a new thread lives in the **same** process: it sees the same global variables, the same heap and the same open files.',
-      '`pthread_create(&t, NULL, fn, arg)` starts a new thread that runs `fn(arg)` and stores a handle for it in `t` (type `pthread_t`). The second argument chooses attributes; NULL means the defaults. The thread function always has the type `void *fn(void *)`: it receives one pointer, usually to a struct that holds its input and a place for its answer, and returns a pointer.',
-      'pthread functions do **not** set errno: they return 0 on success or an error number directly, such as `EAGAIN` when no more threads can be made. In the program, main waits for the thread with `pthread_join(t, NULL)` before it reads the answer; that call is the subject of the next part.',
+      'A **thread** is one flow of execution: its own registers (including the instruction pointer) and its own **stack** for local variables. A process starts with one thread, the one running `main`. fork() makes a second process with a copy of the memory. A new thread instead lives in the **same** process, like a second cook in the same kitchen: it sees the same global variables, the same heap and the same open files. The kernel gives each thread its own ID, the **TID**.',
+      '**pthread_create**, called as `pthread_create(&t, NULL, fn, arg)`, starts a new thread that runs `fn(arg)` and stores a handle for it in `t`, of type **pthread_t**. The second argument chooses attributes; NULL means the defaults. The **thread function** always has the type `void *fn(void *)`. It receives one pointer, usually to a struct holding its input and a place for its answer, and returns a pointer.',
+      '**pthread functions do not set errno**: they return 0 on success or an error number directly, such as `EAGAIN` when no more threads can be made. In the program, main waits for the thread with `pthread_join(t, NULL)` before it reads the answer. That call is the subject of the next part.',
     ],
     terms: [
       { term: 'Thread', meaning: 'An independent flow of execution inside a process, with its own registers and stack, sharing memory and open files with the other threads.' },
@@ -49,15 +49,16 @@ int main(void) {
 }
 ` },
     internals: [
-      'On Linux a thread is a kernel **task** that shares its address space with other tasks. glibc\'s pthread_create calls the clone3 (or clone) system call with flags such as `CLONE_VM` (same memory), `CLONE_FILES` (same file descriptor table), `CLONE_SIGHAND` (same signal handlers) and `CLONE_THREAD` (same thread group, so getpid() returns the same PID). Each task has its own TID and is scheduled on its own, so two threads can run on two cores at the same moment.',
-      'Each thread needs its own user stack. glibc allocates it with mmap; on x86-64 Linux its default size follows the stack size limit (`ulimit -s`, commonly 8 MiB). Local variables of worker live on that stack and are private to it, unless a pointer to them is handed to another thread.',
-      'Details (optional): since glibc 2.34 the pthread functions are part of libc itself, so the program links without `-pthread` or `-lpthread` (both still work and are harmless). On older systems compile threaded code with `gcc -pthread`. gettid() has a glibc wrapper since glibc 2.30; it needs `_GNU_SOURCE`.',
+      '**Clone.** On Linux a thread is a kernel **task** that shares its address space with other tasks. glibc\'s pthread_create calls the clone3 (or clone) system call with flags such as `CLONE_VM` (same memory), `CLONE_FILES` (same file descriptor table), `CLONE_SIGHAND` (same signal handlers) and `CLONE_THREAD` (same thread group, so getpid() returns the same PID).',
+      '**Schedule.** Each task has its own TID and is scheduled on its own, so two threads can run on two cores at the same moment.',
+      '**Stack.** Each thread needs its own user stack. glibc allocates it with mmap; on x86-64 Linux its default size follows the stack size limit (`ulimit -s`, commonly 8 MiB). worker\'s local variables live on that stack and are private to it, unless a pointer to them is handed to another thread.',
+      '**Link (optional).** Since glibc 2.34 the pthread functions are part of libc itself, so the program links without `-pthread` or `-lpthread` (both still work and are harmless). On older systems compile threaded code with `gcc -pthread`. gettid() has a glibc wrapper since glibc 2.30; it needs `_GNU_SOURCE`.',
     ],
     experiments: [
-      'Example 1: `struct job j = { .n = 5 };` passed as `&j` gives the thread a pointer to main\'s struct. When the thread writes `j->square = 25`, main sees 25 in `j.square` after the join: there is only one struct, in memory both threads share.',
-      'Example 2: `pthread_create(&t, NULL, worker, NULL);` passes NULL as the argument. worker receives `arg == NULL`; a thread that needs no input can ignore it with `(void)arg;`, as many programs do.',
+      'Example 1: `struct job j = { .n = 5 };` passed as `&j` gives the thread a pointer to main\'s struct. When the thread writes `j->square = 25`, main sees 25 in `j.square` after the join. There is only one struct, in memory both threads share.',
+      'Example 2: `pthread_create(&t, NULL, worker, NULL);` passes NULL as the argument, so worker receives `arg == NULL`. A thread that needs no input can ignore it with `(void)arg;`, as many programs do.',
       'Example 3: `int err = pthread_create(...);` followed by `if (err != 0)` is the right check. Testing `== -1` and printing errno would be wrong: pthread functions return the error number itself (for example EAGAIN) and leave errno alone.',
-      'Run the program under `strace -f ./a.out`: the new thread appears as a clone3(...) call whose flags include CLONE_VM and CLONE_THREAD.',
+      'Run the program under `strace -f ./a.out`. The new thread appears as a clone3(...) call whose flags include CLONE_VM and CLONE_THREAD.',
     ],
     debug: {
       brief: 'A program starts three threads with `for (int i = 0; i < 3; i++) pthread_create(&t[i], NULL, worker, &i);` and each worker records `*(int *)arg` as its id. The ids should be 0, 1 and 2, once each. Run six times here (gcc 13.3, x86-64 Ubuntu), no run recorded id 0, several recorded the same id twice, and most recorded id 3, a value the loop body never sees. Why?',
@@ -76,12 +77,12 @@ int main(void) {
 
   L({
     id: 'm9-pthreads.2', title: 'Join a thread',
-    summary: 'pthread_join waits until a thread has finished and collects its return value; main must join before it uses the results or returns.',
+    summary: 'pthread_join waits until a thread has finished and collects its return value. main must join before it uses the results or returns.',
     prerequisites: ['m9-pthreads.1'],
     intro: [
-      '`pthread_join(t, &ret)` puts the calling thread to sleep until thread t has finished, then stores the pointer that t\'s function returned into `ret`. Pass NULL instead of `&ret` if you do not need it. It is the thread version of waitpid(): one join per thread, and after the join everything the thread wrote is safe to read.',
+      '**pthread_join**, called as `pthread_join(t, &ret)`, puts the calling thread to sleep until thread t has finished. It then stores the **return value of a thread**, the pointer t\'s function returned, into `ret`. Pass NULL instead of `&ret` if you do not need it. It is the thread version of waitpid(): **one join per thread, and after the join everything the thread wrote is safe to read**.',
       'Threads run in no fixed order: the second thread created may finish first. A program that prints from several threads can print in a different order on every run. The reliable pattern is the one in the program: each thread writes its result into its own struct, and main joins the threads one by one and prints in the order it chooses.',
-      'Returning from main, or calling exit(), ends the **whole process**, including every thread that is still running. So main must join its threads before it returns. A thread can end itself by returning from its function or by calling `pthread_exit(value)`; either way, value is what pthread_join hands back.',
+      'Returning from main, or calling exit(), ends the **whole process**, including every thread still running. So main must join its threads before it returns. A thread can end itself by returning from its function or by calling **pthread_exit**(value); either way, value is what pthread_join hands back. A **detached thread** is the exception: nobody joins it, and its resources are freed automatically when it ends.',
     ],
     terms: [
       { term: 'pthread_join', meaning: 'Waits for a thread to finish and receives its return value.' },
@@ -124,14 +125,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'When a thread ends, glibc\'s start code stores its return value and the kernel clears a word in the thread\'s descriptor and wakes anyone waiting on it with a futex. pthread_join sleeps on that word: run the program under gdb and interrupt a join, and the main thread is inside `__pthread_clockjoin_ex`.',
-      'pthread_join also **synchronizes**: everything the thread wrote before it ended is visible to the joining thread afterwards. That is why main may read `j->sum` without any lock once the join has returned, but must not read it before.',
-      'A thread that has ended but was never joined, and was not detached, keeps its stack and descriptor until the process ends, much like a zombie process. Joining the same thread twice, or joining a detached thread, is undefined behaviour. A thread that calls pthread_join on itself gets the error EDEADLK.',
+      '**Finish.** When a thread ends, glibc\'s start code stores its return value. The kernel clears a word in the thread\'s descriptor and wakes anyone waiting on it with a futex.',
+      '**Wait.** pthread_join sleeps on that word. Run the program under gdb and interrupt a join: the main thread is inside `__pthread_clockjoin_ex`.',
+      '**Synchronize.** pthread_join also **synchronizes**: everything the thread wrote before it ended is visible to the joining thread afterwards. That is why main may read `j->sum` without any lock once the join has returned, but must not read it before.',
+      '**Leftovers.** A thread that has ended but was never joined, and was not detached, keeps its stack and descriptor until the process ends, much like a zombie process. Joining the same thread twice, or joining a detached thread, is undefined behaviour. A thread that calls pthread_join on itself gets the error EDEADLK.',
     ],
     experiments: [
       'Example 1: with `#define THREADS 4` (N stays 120) the slices are 1..30, 31..60, 61..90 and 91..120. The total is still 7260: the slices cover every number exactly once.',
       'Example 2: `pthread_join(tid[t], NULL);` waits just the same but throws the return value away. The program could then read `jobs[t].sum` directly, because the thread wrote into that struct.',
-      'Example 3: a worker that ends with `pthread_exit(j);` instead of `return j;` gives the same output: pthread_join receives j either way.',
+      'Example 3: a worker that ends with `pthread_exit(j);` instead of `return j;` gives the same output. pthread_join receives j either way.',
     ],
     debug: {
       brief: 'A worker sleeps 200 ms and then prints "worker: report saved". main calls `pthread_create(&t, NULL, save_report, NULL);`, prints "main: worker started" and ends with `return 0;`. Run here (gcc 13.3, x86-64 Ubuntu), only "main: worker started" appears, and the exit status is 0. Why?',

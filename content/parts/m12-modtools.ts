@@ -12,12 +12,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm12-modtools.1', title: 'List modules: lsmod and /proc/modules',
-    summary: 'lsmod lists the loaded modules; the kernel publishes that list in /proc/modules, one line per module.',
+    summary: 'lsmod lists the loaded modules. The kernel publishes that list in /proc/modules, one line per module.',
     prerequisites: ['m12-kconfig'],
     intro: [
-      'A **kernel module** is a `.ko` file (kernel object): an ELF relocatable object, like a `.o` file, plus metadata. Loading one links its code into the running kernel, where it runs with full kernel privileges. The tools that list, load and unload modules come from the **kmod** package (version 31 on the course machine).',
-      '`lsmod` lists the modules that are loaded now. Any user may run it. Four lines captured on the course machine (130 modules were loaded): `8021q 49152 0`, `garp 24576 1 8021q`, `mrp 24576 1 8021q`, `stp 12288 2 bridge,garp`. The columns are the module name, its size in bytes, its **reference count** (how many users it has) and, under "Used by", which loaded modules use it. 8021q, the 802.1Q VLAN module, calls functions in garp and mrp, so they each have one user.',
-      'The kernel publishes the same list as the text file **/proc/modules**. Each line has six fields: name, size, reference count, the users (comma-separated with a trailing comma, or `-` for none), the state and the load address, for example `garp 24576 1 8021q, Live 0x0000000000000000`.',
+      'A kernel module is a **.ko file** (kernel object): an ELF relocatable object, like a `.o` file, plus metadata. Loading one links its code into the running kernel, where it runs with full kernel privileges. The tools that list, load and unload modules come from the **kmod** package (version 31 on the course machine).',
+      '**lsmod** lists the modules loaded now. Any user may run it. Four lines captured on the course machine (130 modules were loaded): `8021q 49152 0`, `garp 24576 1 8021q`, `mrp 24576 1 8021q`, `stp 12288 2 bridge,garp`. The columns are the module name, its size in bytes, its **reference count (Used by)**, and the loaded modules that use it. The reference count says how many users the module has. 8021q, the 802.1Q VLAN module, calls functions in garp and mrp, so they each have one user.',
+      'The kernel publishes the same list as the text file **/proc/modules**. Each line has six fields: name, size, reference count, the users (comma-separated with a trailing comma, or `-` for none), the **module state** and the load address. For example: `garp 24576 1 8021q, Live 0x0000000000000000`.',
     ],
     terms: [
       { term: '.ko file', meaning: 'A kernel module: an ELF relocatable object with extra sections for metadata, exports and parameters.' },
@@ -56,15 +56,15 @@ int main(void) {
       note: 'A model of lsmod over three fixed /proc/modules lines (the real ones change from machine to machine, so they are copied in). sscanf splits each line into its first five fields; the program then turns "-" into an empty Used by and removes the trailing comma. Step the second line and watch users change from "8021q," to "8021q".',
     },
     internals: [
-      'The kernel builds /proc/modules each time it is read (kernel/module/procfs.c in Linux 6.6). It prints, per module: the name, the total size of its memory, the reference count, the users followed by commas (or `-`), the state as `Live`, `Loading` or `Unloading`, and the load address. A module that tainted the kernel gets a seventh field such as `(OE)`.',
-      'The address reads as 0x0000000000000000 for a reader that is not allowed to see kernel addresses, such as a normal user, so that the file does not leak the kernel\'s memory layout.',
-      'kmod 31\'s lsmod takes the module names and sizes from /proc/modules, but reads the use count from `/sys/module/<name>/refcnt` and the users from the directory `/sys/module/<name>/holders/`. That is why the order of names can differ: /proc/modules lists stp\'s users as `garp,bridge,` while lsmod printed `bridge,garp`. On the course machine `/sys/module/8021q/initstate` contains `live` and `/sys/module/garp/refcnt` contains `1`.',
+      '**Generate.** The kernel builds /proc/modules each time it is read (kernel/module/procfs.c in Linux 6.6). Per module it prints: the name, the total size of its memory, the reference count, the users followed by commas (or `-`), the state as `Live`, `Loading` or `Unloading`, and the load address. A module that tainted the kernel gets a seventh field, such as `(OE)`.',
+      '**Hide.** The address reads as 0x0000000000000000 for a reader not allowed to see kernel addresses, such as a normal user. That way the file does not leak the kernel\'s memory layout.',
+      '**Format.** kmod 31\'s lsmod takes the module names and sizes from /proc/modules. But it reads the use count from `/sys/module/<name>/refcnt` and the users from the directory `/sys/module/<name>/holders/`. That is why the order of names can differ: /proc/modules lists stp\'s users as `garp,bridge,` while lsmod printed `bridge,garp`. On the course machine `/sys/module/8021q/initstate` contains `live` and `/sys/module/garp/refcnt` contains `1`.',
     ],
     experiments: [
       'Example 1: `8021q 49152 0 - Live 0x0000000000000000` reads: module 8021q, 49152 bytes, no users (`-`), state Live, address hidden. lsmod shows it as `8021q 49152 0` with an empty Used by.',
       'Example 2: `garp 24576 1 8021q, Live …` has refcount 1 because 8021q uses garp. The program removes the trailing comma and prints `garp      24576  1 8021q (Live)`.',
-      'Example 3: `stp 12288 2 garp,bridge, Live …` has two users. bridge is the Ethernet bridging module; stp (spanning tree) is shared by both, and stays loaded as long as either is.',
-      'Add the captured line "llc 16384 3 garp,bridge,stp, Live 0x0000000000000000" as a fourth entry and predict its output line.',
+      'Example 3: `stp 12288 2 garp,bridge, Live …` has two users. bridge is the Ethernet bridging module. stp (spanning tree) is shared by both, and stays loaded as long as either is.',
+      'Add the captured line "llc 16384 3 garp,bridge,stp, Live 0x0000000000000000" as a fourth entry, and predict its output line.',
     ],
     debug: {
       brief: 'A learner reads `/proc/modules` as a normal user, sees `Live 0x0000000000000000` at the end of every line, and concludes that all modules are loaded at address 0.',
@@ -83,12 +83,12 @@ int main(void) {
 
   L({
     id: 'm12-modtools.2', title: 'Load by path: insmod',
-    summary: 'insmod loads exactly the .ko file you name, and fails if a symbol it needs is not already in the kernel.',
+    summary: 'insmod loads exactly the .ko file you name. It fails if a symbol the module needs is not already in the kernel.',
     prerequisites: ['m12-modtools.1'],
     intro: [
-      '`insmod path/to/file.ko` loads exactly that file into the running kernel. It needs root: the kernel checks that the caller has the CAP_SYS_MODULE capability. As a normal user on the course machine, `insmod /lib/modules/7.0.0-43-generic/kernel/net/llc/llc.ko.zst` printed `insmod: ERROR: could not insert module /lib/modules/7.0.0-43-generic/kernel/net/llc/llc.ko.zst: Operation not permitted`. In this course modules are only ever loaded in a disposable VM.',
-      'A module calls functions that live elsewhere in the kernel or in other modules. Those names are **undefined symbols** in the .ko file. While loading, the kernel looks up each one among the symbols that vmlinux and the already-loaded modules **export**. If one is missing, the load fails.',
-      'insmod does not look for other modules: it takes one path and passes it to the kernel. If the module needs a symbol from a module that is not loaded yet, you must load that one first, by hand, in the right order.',
+      '**insmod** loads exactly the file you name, as in `insmod path/to/file.ko`. It needs root: the kernel checks that the caller has the **CAP_SYS_MODULE** capability. As a normal user on the course machine, `insmod /lib/modules/7.0.0-43-generic/kernel/net/llc/llc.ko.zst` printed `insmod: ERROR: could not insert module /lib/modules/7.0.0-43-generic/kernel/net/llc/llc.ko.zst: Operation not permitted`. In this course, modules are only ever loaded in a disposable VM.',
+      'A module calls functions that live elsewhere in the kernel or in other modules. Each such name is an **undefined symbol** in the .ko file. While loading, the kernel looks each one up among the symbols that vmlinux and the already-loaded modules export. **Every undefined symbol must match an exported symbol, or the whole load fails.** The kernel also checks the module\'s **vermagic**: the kernel release and key options it was built for.',
+      'insmod does not look for other modules. It takes one path and passes it to the kernel. If the module needs a symbol from a module that is not loaded yet, you must load that one first, by hand, in the right order.',
     ],
     terms: [
       { term: 'insmod', meaning: 'Loads one module file, given by path. Does not resolve dependencies.' },
@@ -122,15 +122,16 @@ int main(void) {
       note: 'A model of the kernel\'s symbol resolution: consumer.ko needs three symbols, and provider_add is exported only by provider.ko, which is not loaded. Watch the inner loop search the exported table for each needed name; one miss is enough to refuse the whole module.',
     },
     internals: [
-      'insmod hands the module to the kernel with the finit_module(2) system call (the open file) or init_module(2) (the file\'s contents in memory). In Linux 6.6 (kernel/module/main.c) the kernel first checks `capable(CAP_SYS_MODULE)` and that loading has not been disabled (`/proc/sys/kernel/modules_disabled`, a one-way switch; 0 on the course machine). Without the capability the call fails with EPERM, which insmod prints as "Operation not permitted".',
-      'The kernel then copies the module into kernel memory, checks its format and vermagic, and resolves every undefined symbol. For a symbol it cannot find it logs `<module>: Unknown symbol <name> (err -2)` in the kernel log and fails with ENOENT; kmod 31\'s insmod reports that as "Unknown symbol in module". A vermagic or format mismatch fails with ENOEXEC, reported as "Invalid module format".',
-      'Only after every symbol is resolved does the kernel run the module\'s init function. If init returns an error, the kernel frees the module again and it never appears in lsmod. If init succeeds the module becomes Live.',
+      '**Hand over.** insmod passes the module to the kernel with the finit_module(2) system call (the open file) or init_module(2) (the file\'s contents in memory).',
+      '**Permit.** In Linux 6.6 (kernel/module/main.c) the kernel first checks `capable(CAP_SYS_MODULE)`, and that loading has not been disabled (`/proc/sys/kernel/modules_disabled`, a one-way switch; 0 on the course machine). Without the capability the call fails with EPERM, which insmod prints as "Operation not permitted".',
+      '**Check and resolve.** The kernel then copies the module into kernel memory, checks its format and vermagic, and resolves every undefined symbol. For a symbol it cannot find, it logs `<module>: Unknown symbol <name> (err -2)` and fails with ENOENT; kmod 31\'s insmod reports that as "Unknown symbol in module". A vermagic or format mismatch fails with ENOEXEC, reported as "Invalid module format".',
+      '**Init.** Only after every symbol is resolved does the kernel run the module\'s init function. If init returns an error, the kernel frees the module again, and it never appears in lsmod. If init succeeds, the module becomes Live.',
     ],
     experiments: [
-      'Example 1: `needed[0]` is "printk", which is in the exported table, so the program prints `printk        resolved`. In a real kernel printk is exported by vmlinux itself.',
-      'Example 2: "provider_add" is not in the table because provider.ko is not loaded, so the program prints `Unknown symbol` and refuses the module. Change the table\'s "kfree" to "provider_add" (as if provider.ko had been loaded first) and the last line becomes `all resolved, init runs`.',
-      'Example 3: as a normal user, `insmod /nonexistent.ko` printed `insmod: ERROR: could not load module /nonexistent.ko: No such file or directory`: insmod could not open the file, so the kernel was never asked.',
-      'In the lab, run "module built for another kernel" and find the step where the vermagic check stops the load.',
+      'Example 1: `needed[0]` is "printk", which is in the exported table, so the program prints `printk        resolved`. In a real kernel, printk is exported by vmlinux itself.',
+      'Example 2: "provider_add" is not in the table because provider.ko is not loaded, so the program prints `Unknown symbol` and refuses the module. Change the table\'s "kfree" to "provider_add" (as if provider.ko had been loaded first), and the last line becomes `all resolved, init runs`.',
+      'Example 3: as a normal user, `insmod /nonexistent.ko` printed `insmod: ERROR: could not load module /nonexistent.ko: No such file or directory`. insmod could not open the file, so the kernel was never asked.',
+      'In the lab, run "module built for another kernel", and find the step where the vermagic check stops the load.',
     ],
     debug: {
       brief: 'In a VM, `sudo insmod consumer.ko` fails with `insmod: ERROR: could not insert module consumer.ko: Unknown symbol in module`. consumer.ko was built without errors, and provider.ko, which defines and exports provider_add(), is in the same directory.',
@@ -149,12 +150,12 @@ int main(void) {
 
   L({
     id: 'm12-modtools.3', title: 'Resolve dependencies: modprobe and modules.dep',
-    summary: 'modprobe loads a module by name from /lib/modules/<release>/, loading the modules it depends on first, using the list depmod wrote.',
+    summary: 'modprobe loads a module by name from /lib/modules/<release>/. It loads the modules it depends on first, using the list depmod wrote.',
     prerequisites: ['m12-modtools.2'],
     intro: [
-      '`modprobe name` loads a module by name. It finds the file under `/lib/modules/$(uname -r)/` and loads every module it depends on first, in an order that works. It does not search the directory tree each time: it reads index files written by **depmod**.',
-      'The main index is **modules.dep**, one line per installed module: the module\'s path, a colon, then the paths of every module it needs, directly or through another module. The line for 8021q on the course machine is `kernel/net/8021q/8021q.ko.zst: kernel/net/802/garp.ko.zst kernel/net/802/mrp.ko.zst kernel/net/802/stp.ko.zst kernel/net/llc/llc.ko.zst`. 8021q itself uses only garp and mrp (`modinfo -F depends 8021q` prints `garp,mrp`); stp and llc are listed because garp needs them.',
-      'The `.zst` ending means the modules are stored compressed with zstd; this kernel has 6,900 of them. `modprobe --show-depends 8021q` (a dry run, allowed for any user) printed the load order: `insmod …/kernel/net/llc/llc.ko.zst`, then `…/net/802/stp.ko.zst`, `…/net/802/mrp.ko.zst`, `…/net/802/garp.ko.zst` and finally `…/net/8021q/8021q.ko.zst`: the dependency list from the last entry to the first, then the module itself.',
+      '**modprobe** loads a module by name: `modprobe name`. It finds the file under `/lib/modules/$(uname -r)/` and loads every module it depends on first, in an order that works. It does not search the directory tree each time. It reads index files written by **depmod**.',
+      'The main index is **modules.dep**, one line per installed module: the module\'s path, a colon, then the paths of every module it needs, directly or through another module. The line for 8021q on the course machine is `kernel/net/8021q/8021q.ko.zst: kernel/net/802/garp.ko.zst kernel/net/802/mrp.ko.zst kernel/net/802/stp.ko.zst kernel/net/llc/llc.ko.zst`. 8021q itself uses only garp and mrp: **modinfo** reads that from the module (`modinfo -F depends 8021q` prints `garp,mrp`). stp and llc are listed because garp needs them.',
+      'The `.zst` ending means the modules are stored compressed with zstd; this kernel has 6,900 of them. `modprobe --show-depends 8021q` (a dry run, allowed for any user) printed the **load order**: `insmod …/kernel/net/llc/llc.ko.zst`, then `…/net/802/stp.ko.zst`, `…/net/802/mrp.ko.zst`, `…/net/802/garp.ko.zst` and finally `…/net/8021q/8021q.ko.zst`. **Dependencies come first, from the last entry of the list to the first, then the module itself.**',
     ],
     terms: [
       { term: 'modprobe', meaning: 'Loads a module by name from /lib/modules/<release>/, loading its dependencies first. With -r, removes it and unused dependencies.' },
@@ -196,15 +197,15 @@ int main(void) { modprobe("garp"); modprobe("8021q"); printf("%d modules loaded\
       note: 'A model of modprobe over the real modules.dep lines (shortened to names). For each request it walks the dependency list from the last entry to the first, then the module itself, and skips anything already loaded. Watch the second request: llc, stp and garp were loaded by the first one, so only mrp and 8021q are new.',
     },
     internals: [
-      'modules.dep lists the whole set of modules a module needs, not just the ones it calls directly. depmod builds the list from the symbols each .ko exports and uses (that is how it knows 8021q needs garp), then adds the needs of the needs. Because the list is complete, modprobe does not have to follow chains itself.',
-      'Besides modules.dep, depmod writes a binary version of it (`modules.dep.bin`, which modprobe reads for speed) and `modules.alias`: which module handles which device ID. A driver declares its IDs with `MODULE_DEVICE_TABLE`, the kernel announces new devices to udev with their IDs, and udev runs modprobe on the matching alias. That is how drivers load automatically when hardware appears.',
-      'Details (optional): `make modules_install` runs depmod for you. After copying a .ko by hand you must run `depmod -a` yourself, or modprobe will not know the module exists.',
+      '**Index.** modules.dep lists the whole set of modules a module needs, not just the ones it calls directly. depmod builds the list from the symbols each .ko exports and uses (that is how it knows 8021q needs garp), then adds the needs of the needs. Because the list is complete, modprobe does not have to follow chains itself.',
+      '**Alias.** Besides modules.dep, depmod writes a binary version of it (`modules.dep.bin`, which modprobe reads for speed) and `modules.alias`: which module handles which device ID. A driver declares its IDs with `MODULE_DEVICE_TABLE`. The kernel announces new devices to udev with their IDs, and udev runs modprobe on the matching alias. That is how drivers load automatically when hardware appears.',
+      '**Install.** Details (optional): `make modules_install` runs depmod for you. After copying a .ko by hand, you must run `depmod -a` yourself, or modprobe will not know the module exists.',
     ],
     experiments: [
-      'Example 1: `modprobe garp` uses the line `garp: stp llc`. From the last entry to the first that is llc, then stp, then garp itself. The program prints three insmod lines.',
+      'Example 1: `modprobe garp` uses the line `garp: stp llc`. From the last entry to the first, that is llc, then stp, then garp itself. The program prints three insmod lines.',
       'Example 2: `modprobe 8021q` after `modprobe garp` uses `8021q: garp mrp stp llc`. Reversed: llc, stp, mrp, garp. llc, stp and garp are already loaded and skipped, so only mrp and 8021q are loaded.',
       'Example 3: `mrp: ` has an empty list, matching the real modules.dep line `kernel/net/802/mrp.ko.zst:`. `modprobe mrp` would load mrp alone.',
-      'Swap the two calls in main (8021q first, then garp) and predict the output: what does the second request load now?',
+      'Swap the two calls in main (8021q first, then garp), and predict the output. What does the second request load now?',
     ],
     debug: {
       brief: 'You copy your freshly built `b2h.ko` into `/lib/modules/$(uname -r)/extra/` in your VM and run `sudo modprobe b2h`. It fails with `modprobe: FATAL: Module b2h not found in directory /lib/modules/7.0.0-43-generic` (the same message was captured here with a dry run, `modprobe -n b2h`). The file is definitely there, and `insmod` with the full path works.',
@@ -223,12 +224,12 @@ int main(void) { modprobe("garp"); modprobe("8021q"); printf("%d modules loaded\
 
   L({
     id: 'm12-modtools.4', title: 'Unload: rmmod and modprobe -r',
-    summary: 'rmmod unloads a module only when nothing uses it, so a stack of modules comes out in the reverse of its load order.',
+    summary: 'rmmod unloads a module only when nothing uses it. So a stack of modules comes out in the reverse of its load order.',
     prerequisites: ['m12-modtools.3'],
     intro: [
-      '`rmmod name` unloads a module. Like loading, it needs root: as a normal user, `rmmod bonding` printed `rmmod: ERROR: could not remove module bonding: Operation not permitted`.',
-      'A module can only be unloaded while nothing uses it, that is, while its reference count is 0. kmod 31\'s rmmod checks this itself before asking the kernel. Captured as a normal user on the course machine: `rmmod garp` printed `rmmod: ERROR: Module garp is in use by: 8021q`, and `rmmod llc` printed `rmmod: ERROR: Module llc is in use by: bridge stp garp`.',
-      'So a stack of modules comes out in the **reverse** of its load order: the module nobody uses first (8021q), then the modules it was holding. `modprobe -r 8021q` does this for you: it removes 8021q and then each of its dependencies that nothing else uses any more.',
+      '**rmmod** unloads a module: `rmmod name`. Under the hood it makes the system call **delete_module(2)**. Like loading, it needs root: as a normal user, `rmmod bonding` printed `rmmod: ERROR: could not remove module bonding: Operation not permitted`.',
+      '**A module can be unloaded only while nothing uses it: its reference count must be 0.** Each module that uses it is a **holder**. kmod 31\'s rmmod checks this itself before asking the kernel. Captured as a normal user on the course machine: `rmmod garp` printed `rmmod: ERROR: Module garp is in use by: 8021q`, and `rmmod llc` printed `rmmod: ERROR: Module llc is in use by: bridge stp garp`.',
+      'So a stack of modules comes out in the **reverse** of its load order, like plates off a pile: the module nobody uses first (8021q), then the modules it was holding. **modprobe -r** does this for you: `modprobe -r 8021q` removes 8021q, then each of its dependencies that nothing else uses any more.',
     ],
     terms: [
       { term: 'rmmod', meaning: 'Unloads a module by name, if nothing is using it.' },
@@ -266,15 +267,16 @@ int main(void) {
       note: 'A model of the reference counts of the 802.1Q stack without the bridge module (garp uses stp and llc, stp uses llc, 8021q uses garp and mrp). The first rmmod is refused. Then the loop walks the load order backwards: watch refs in the Variables panel drop each time a user is unloaded, so every module reaches 0 just in time.',
     },
     internals: [
-      'rmmod calls the delete_module(2) system call. In Linux 6.6 (kernel/module/main.c) the kernel checks CAP_SYS_MODULE first (EPERM without it), then refuses with EWOULDBLOCK while other modules depend on the module or its reference count is not 0, and with EBUSY if the module is not Live or has an init function but no exit function. Otherwise it marks the module Unloading, calls its exit function and frees its memory.',
-      'kmod 31\'s rmmod does its own check first: it reads `/sys/module/<name>/holders/` and `/sys/module/<name>/refcnt`, and prints "is in use by: …" without calling the kernel at all. That is why a normal user gets that message for garp rather than "Operation not permitted". For a module that is not loaded it prints, for example, `rmmod: ERROR: Module nosuchmod is not currently loaded`.',
-      'A reference is not always another module. A character-device driver sets `.owner = THIS_MODULE` in its file_operations, and the kernel takes a reference on that module for every open file, so the driver cannot be unloaded while a program holds its device open. Closing the file lets the count fall to 0.',
+      '**Check in user space.** kmod 31\'s rmmod checks first, on its own: it reads `/sys/module/<name>/holders/` and `/sys/module/<name>/refcnt`, and prints "is in use by: …" without calling the kernel at all. That is why a normal user gets that message for garp rather than "Operation not permitted". For a module that is not loaded it prints, for example, `rmmod: ERROR: Module nosuchmod is not currently loaded`.',
+      '**Check in the kernel.** Otherwise rmmod calls delete_module(2). In Linux 6.6 (kernel/module/main.c) the kernel checks CAP_SYS_MODULE first (EPERM without it). It refuses with EWOULDBLOCK while other modules depend on the module or its reference count is not 0. It refuses with EBUSY if the module is not Live, or has an init function but no exit function.',
+      '**Unload.** If every check passes, the kernel marks the module Unloading, calls its exit function and frees its memory.',
+      '**Open files count.** A reference is not always another module. A character-device driver sets `.owner = THIS_MODULE` in its file_operations, and the kernel takes a reference on that module for every open file. So the driver cannot be unloaded while a program holds its device open. Closing the file lets the count fall to 0.',
     ],
     experiments: [
       'Example 1: `rmmod(3)` tries garp first. refs[3] is 1 (8021q uses it), so the model prints `in use (refcount 1)`, as the real `rmmod garp` printed `Module garp is in use by: 8021q`.',
-      'Example 2: the loop starts with 8021q, whose refcount is 0. Unloading it releases garp and mrp, so refs[3] and refs[2] drop to 0 and both can go next.',
+      'Example 2: the loop starts with 8021q, whose refcount is 0. Unloading it releases garp and mrp, so refs[3] and refs[2] drop to 0, and both can go next.',
       'Example 3: llc starts with refs 2 (stp and garp). It reaches 0 only after both are unloaded, which is why it is last: the exact reverse of modprobe\'s load order llc, stp, mrp, garp, 8021q.',
-      'Change the loop to run forwards (m = 0 up to N - 1) and predict which modules are unloaded.',
+      'Change the loop to run forwards (m = 0 up to N - 1), and predict which modules are unloaded.',
     ],
     debug: {
       brief: 'A cleanup script in a VM runs `sudo rmmod llc` and then `sudo rmmod 8021q`. The first command fails with `rmmod: ERROR: Module llc is in use by: bridge stp garp`, and the script stops.',

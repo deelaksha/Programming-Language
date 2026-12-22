@@ -8,18 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm15-tables.1', title: 'SRAM',
-    summary: 'An exact-match table lives in SRAM: the key is hashed to a bucket, and the stored keys in that bucket are compared with the search key.',
+    summary: 'An exact-match table lives in SRAM. The key is hashed to a bucket, and the keys stored in that bucket are compared with the search key.',
     prerequisites: ['m15-parser', 'm7-hash'],
     intro: [
-      "Every match-action table lives in on-chip memory. The most common kind is **SRAM** (static RAM): ordinary fast memory that returns the word stored at the address you give it. SRAM is read by address, not by content, so to find a key such as an IPv4 host address the chip **hashes** the key into a bucket address and compares the key stored there with the one it is looking for. That is an **exact-match** table: the hash tables of Module 7, built in hardware.",
-      "Different keys can hash to the same bucket: a **hash collision**. Hardware tables handle it by giving each bucket several **ways** (slots), so a bucket with 2 ways can hold 2 colliding keys. When every way of a bucket is used, a new key that hashes there cannot be stored, even if other buckets are empty.",
-      "The hash only says where to look. A hit needs the stored key to equal the search key in every bit; that comparison is what makes the table exact. A key that is not found is a miss, and the table's default action runs.",
+      "Every match-action table lives in on-chip memory. The most common kind is **SRAM** (static RAM): ordinary fast memory that returns the word stored at the address you give it. SRAM is read by address, not by content. So to find a key such as an IPv4 host address, the chip **hashes** the key into a bucket address and compares the key stored there with the one it is looking for. That is an **exact match** table: the hash tables of Module 7, built in hardware.",
+      "Different keys can hash to the same **bucket**: a **hash collision**. Hardware gives each bucket several **ways** (slots), so a bucket with 2 ways can hold 2 colliding keys. When every way of a bucket is used, a new key that hashes there cannot be stored, even if other buckets are empty.",
+      "The hash only says where to look. **A hit needs the stored key to equal the search key in every bit.** That comparison is what makes the table exact. A key that is not found is a miss, and the table's default action runs.",
     ],
     terms: [
       { term: 'SRAM', meaning: 'Static random-access memory: fast on-chip memory read by address. Holds hash tables, counters and action data.' },
-      { term: 'Exact match', meaning: 'The stored key must equal the search key in every bit. Implemented with hashing in SRAM.' },
+      { term: 'Exact match', meaning: 'The stored key must equal the search key in every bit. Built with hashing in SRAM.' },
       { term: 'Bucket', meaning: 'The group of slots a key\'s hash points to.' },
-      { term: 'Way', meaning: 'One slot in a bucket; a bucket with 2 ways can hold 2 keys that hash to it.' },
+      { term: 'Way', meaning: 'One slot in a bucket. A bucket with 2 ways can hold 2 keys that hash to it.' },
       { term: 'Hash collision', meaning: 'Two different keys hashing to the same bucket.' },
     ],
     program: { code: `#include <stdio.h>
@@ -62,14 +62,14 @@ int main(void) {
 }
 `, note: 'A user-space model of an SRAM exact-match table with 4 buckets × 2 ways. The hash is deterministic: the same key always lands in the same bucket. Watch 10.0.1.1, 10.0.1.4 and 10.0.1.9 all hash to bucket 2: the first two fill its two ways, the third is refused although buckets 0 and 3 are empty. 10.0.1.12 also hashes to bucket 2, is compared with both stored keys, and misses.' },
     internals: [
-      "Real exact-match tables use the same idea with more of everything: many thousands of buckets, often 4 or more ways per bucket, and often two or more hash functions (cuckoo-style), so a new key has several candidate buckets and existing keys can be moved to make room. An insert can still fail before the table is 100% full; vendor datasheets quote capacities that assume typical key distributions.",
-      "Tables whose keys never need wildcards are exact match: the MAC address table (VLAN, MAC), host routes (/32 IPv4, /128 IPv6) and neighbor entries. The entry's action data (port, next-hop index, MAC) sits in SRAM too, either in the same word as the key or at an address derived from the entry's position.",
-      "A lookup reads one bucket (all ways in parallel) and compares the full keys, so it takes a fixed time no matter how full the table is. That fixed time is what a pipeline stage needs: one lookup per packet per clock.",
+      "**Hash.** Real exact-match tables use the same idea with more of everything: many thousands of buckets, often 4 or more ways per bucket, and often two or more hash functions (cuckoo-style). A new key then has several candidate buckets, and existing keys can be moved to make room. An insert can still fail before the table is 100% full. Vendor datasheets quote capacities that assume typical key distributions.",
+      "**Store.** Tables whose keys never need wildcards are exact match: the MAC address table (VLAN, MAC), host routes (/32 IPv4, /128 IPv6) and neighbor entries. The entry's action data (port, next-hop index, MAC) sits in SRAM too, either in the same word as the key or at an address derived from the entry's position.",
+      "**Lookup.** A lookup reads one bucket (all ways in parallel) and compares the full keys. It takes a fixed time no matter how full the table is. That fixed time is what a pipeline stage needs: one lookup per packet per clock.",
     ],
     experiments: [
-      'Example 1: hash(10.0.1.1) and hash(10.0.1.4) are both 2: a collision. The first insert takes bucket 2 way 0, the second takes way 1, and both can be found, because lookup compares the full key in each way.',
-      'Example 2: 10.0.1.9 also hashes to bucket 2, which is full, so the program prints "bucket 2 FULL, not stored" and later lookup(10.0.1.9) returns -1. The table holds 3 keys out of 8 slots and still refuses an insert.',
-      'Example 3: change WAYS to 3. Now 10.0.1.9 is stored in bucket 2 way 2 and its lookup returns 19. More ways per bucket means fewer refused inserts for the same number of buckets.',
+      'Example 1: hash(10.0.1.1) and hash(10.0.1.4) are both 2: a collision. The first insert takes bucket 2 way 0, the second takes way 1. Both can be found, because lookup compares the full key in each way.',
+      'Example 2: 10.0.1.9 also hashes to bucket 2, which is full. The program prints "bucket 2 FULL, not stored", and later lookup(10.0.1.9) returns -1. The table holds 3 keys in 8 slots and still refuses an insert.',
+      'Example 3: change WAYS to 3. Now 10.0.1.9 is stored in bucket 2 way 2, and its lookup returns 19. More ways per bucket means fewer refused inserts for the same number of buckets.',
     ],
     debug: {
       brief: 'Only 10.0.1.1 was installed, yet a lookup of 10.0.1.4, which was never installed, returns next hop 11. Step it.',
@@ -111,19 +111,19 @@ int main(void) {
 
   L({
     id: 'm15-tables.2', title: 'TCAM',
-    summary: 'A TCAM compares the key with every value/mask row at once, and the highest-priority (first) matching row wins.',
+    summary: 'A TCAM compares the key with every value/mask row at once. The highest-priority (first) matching row wins.',
     prerequisites: ['m15-tables.1'],
     intro: [
-      "Exact match cannot say \"every key that starts with 1010\" or \"TCP to port 23 from anywhere\". For that the chip uses a **TCAM**, ternary content-addressable memory. Each row stores a **value** and a **mask**: a 1 in the mask means \"compare this bit\", a 0 means \"don't care\" (written x). A key matches a row if (key & mask) == (value & mask).",
-      "You give a TCAM the key, and every row compares itself to it **at the same time**. Several rows can match. A **priority encoder** returns the lowest-numbered matching row, so software stores rows in priority order: the highest-priority rule in row 0, a catch-all with mask 0 last. The winning row number then addresses the action data in SRAM.",
-      "TCAM is expensive. Each bit needs more transistors than an SRAM bit, and every search activates every row, so it costs much more area and power per entry. Chips therefore have a lot of SRAM and comparatively little TCAM, and use TCAM only for tables that need don't-care bits: ACLs, traps, parser rules and often routes.",
+      "Exact match cannot say \"every key that starts with 1010\" or \"TCP to port 23 from anywhere\". For that the chip uses a **TCAM**, ternary content-addressable memory. Each row stores a **value / mask** pair. A 1 in the mask means \"compare this bit\". A 0 means **don't care (x)**. **A key matches a row if (key & mask) == (value & mask).**",
+      "You give a TCAM the key, and every row compares itself to it **at the same time**. Several rows can match. A **priority encoder** returns the lowest-numbered matching row, so row order is **priority**: software puts the highest-priority rule in row 0 and a catch-all with mask 0 last. The winning row number then addresses the action data in SRAM.",
+      "TCAM is expensive. Each bit needs more transistors than an SRAM bit, and every search activates every row, so it costs much more area and power per entry. Chips therefore have a lot of SRAM and little TCAM. They use TCAM only for tables that need don't-care bits: ACLs, traps, parser rules and often routes.",
     ],
     terms: [
-      { term: 'TCAM', meaning: 'Ternary content-addressable memory: searched by content; every row compares to the key in parallel; bits can be 0, 1 or don\'t care.' },
+      { term: 'TCAM', meaning: 'Ternary content-addressable memory: searched by content, every row compares to the key in parallel, bits can be 0, 1 or don\'t care.' },
       { term: 'Value / mask', meaning: 'The two words of a ternary row. A key matches if (key & mask) == (value & mask).' },
       { term: "Don't care (x)", meaning: 'A bit whose mask bit is 0: it matches both 0 and 1.' },
       { term: 'Priority encoder', meaning: 'Circuit that outputs the index of the first (lowest-numbered) matching row.' },
-      { term: 'Priority', meaning: 'Which rule wins when several match. In a TCAM it is expressed by row order.' },
+      { term: 'Priority', meaning: 'Which rule wins when several match. In a TCAM, row order sets it.' },
     ],
     lab: { id: 'm15-tcam', caption: 'Flip bits of the key and edit the patterns. Each step compares the key with one TCAM row (in hardware all rows compare in the same cycle). Red ✕ marks a cared-about bit that differs. The last step shows the priority encoder choosing the lowest matching row.' },
     program: { code: `#include <stdio.h>
@@ -155,13 +155,14 @@ int main(void) {
 }
 `, note: 'A user-space model of a TCAM with 4 rows stored highest priority first. tcam returns the first row whose cared-about bits equal the value; in hardware all rows compare at once and the priority encoder picks the lowest index. Watch 0xAC: it matches all four rows, and row 0 wins. 0x13 matches only the catch-all row 3.' },
     internals: [
-      "A TCAM cell stores a value bit and a mask bit and has comparison transistors; all cells in a row share a **match line** that stays charged only if every cared-about bit agrees. A search precharges all match lines and lets the mismatching ones discharge. That parallel discharge is why a search takes one cycle, and why it costs power in proportion to the table size.",
-      "Priority by position makes updates costly. Inserting a high-priority rule into a full region can mean moving other rows down, one write each, while the table stays correct for traffic in the meantime. Vendor software leaves free gaps between priority groups to make this cheap. SAI exposes an ACL entry's priority as a number (SAI_ACL_ENTRY_ATTR_PRIORITY, within the switch's minimum and maximum ACL entry priority) and leaves the row placement to the vendor's implementation.",
-      "Longest prefix match can be done in a TCAM: store each prefix as value/mask with the mask covering the prefix length, sorted longest first, and the priority encoder returns the longest match. Chips also do LPM algorithmically in SRAM (tries, or hash tables per prefix length), and many combine both. Table sizes are shared resources, and chips often let you choose a profile that trades, for example, more routes for fewer ACL entries.",
+      "**Compare.** A TCAM cell stores a value bit and a mask bit and has comparison transistors. All cells in a row share a **match line** that stays charged only if every cared-about bit agrees. A search precharges all match lines and lets the mismatching ones discharge. That parallel discharge is why a search takes one cycle, and why it costs power in proportion to the table size.",
+      "**Update.** Priority by position makes updates costly. Inserting a high-priority rule into a full region can mean moving other rows down, one write each, while the table stays correct for traffic in the meantime. Vendor software leaves free gaps between priority groups to make this cheap. SAI exposes an ACL entry's priority as a number (SAI_ACL_ENTRY_ATTR_PRIORITY, within the switch's minimum and maximum ACL entry priority) and leaves the row placement to the vendor's implementation.",
+      "**LPM.** Longest prefix match can be done in a TCAM. Store each prefix as value/mask with the mask covering the prefix length, sorted longest first, and the priority encoder returns the longest match. Chips also do LPM algorithmically in SRAM (tries, or hash tables per prefix length), and many combine both.",
+      "**Share.** Table sizes are shared resources. Chips often let you choose a profile that trades, for example, more routes for fewer ACL entries.",
     ],
     experiments: [
-      'Example 1: key 0xA5 (10100101). Row 0 (10101100, all bits compared) fails; row 1 (1010xxxx) matches; rows 2 and 3 also match. tcam returns row 1, so the program prints "row 1 (prio 30): drop".',
-      'Example 2: a classic mistake is setting mask bits that should be don\'t care. Change row 1\'s mask from 0xF0 to 0xFF: now it matches only 0xA0 exactly, key 0xA5 falls through to row 2 and prints "count" instead of "drop".',
+      'Example 1: key 0xA5 (10100101). Row 0 (10101100, all bits compared) fails. Row 1 (1010xxxx) matches, and so do rows 2 and 3. tcam returns row 1, so the program prints "row 1 (prio 30): drop".',
+      'Example 2: a classic mistake is setting mask bits that should be don\'t care. Change row 1\'s mask from 0xF0 to 0xFF. Now it matches only 0xA0 exactly, and key 0xA5 falls through to row 2 and prints "count" instead of "drop".',
       'Example 3: compare without masking the value, (k & mask[r]) == value[r], and set row 1\'s value to 0xAC (copied from a sample key). (0xAC & 0xF0) = 0xA0, which never equals 0xAC, so row 1 matches nothing. Mask both sides, or store values with their don\'t-care bits cleared.',
     ],
     debug: {

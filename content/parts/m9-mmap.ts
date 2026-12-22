@@ -7,17 +7,17 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-mmap.1', title: 'Map a file into memory',
-    summary: 'mmap makes a range of addresses refer to a file, so ordinary loads and stores read and change the file.',
+    summary: 'mmap makes a range of addresses refer to a file. Ordinary loads and stores then read and change the file.',
     prerequisites: ['m9-fileio', 'm9-fork'],
     intro: [
-      '`mmap` asks the kernel to make a range of your **virtual address space** refer to something: the contents of a file, or fresh zero-filled memory. That range is a **mapping**. Afterwards you use an ordinary pointer: `p[0]` reads the first byte of the file, and `p[0] = \'H\'` changes it, with no read() or write() call.',
-      'The call is `mmap(addr, length, prot, flags, fd, offset)`. `addr` is usually NULL (the kernel chooses). `prot` gives the permissions: `PROT_READ`, `PROT_WRITE`, `PROT_EXEC`. `flags` contains exactly one of **`MAP_SHARED`** (stores go into the file and are seen by everyone who reads or maps it) or **`MAP_PRIVATE`** (stores go into a private copy that nobody else sees). Add **`MAP_ANONYMOUS`**, with fd -1, for memory not backed by any file. On failure mmap returns **`MAP_FAILED`**, not NULL.',
-      'Mappings are made of whole **pages**: 4096 bytes on x86-64 Linux. The offset must be a multiple of the page size, and the length is rounded up to whole pages. Nothing is read at mmap time: the first access to each page causes a **page fault**, and the kernel then fills that page from the file.',
+      '`mmap` asks the kernel to make a range of your **virtual address space** refer to something: a file\'s contents, or fresh zero-filled memory. That range is a **mapping**, a window onto the file. Afterwards you use an ordinary pointer: `p[0]` reads the first byte of the file, and `p[0] = \'H\'` changes it, with no read() or write() call.',
+      'The call is `mmap(addr, length, prot, flags, fd, offset)`. `addr` is usually NULL (the kernel chooses). `prot` gives the permissions: `PROT_READ`, `PROT_WRITE`, `PROT_EXEC`. `flags` holds exactly one of **MAP_SHARED / MAP_PRIVATE**. Shared: stores go into the file, seen by everyone who reads or maps it. Private: stores go into a copy nobody else sees. Add **MAP_ANONYMOUS**, with fd -1, for memory backed by no file. **On failure mmap returns MAP_FAILED, not NULL.**',
+      'Mappings are made of whole **pages**: 4096 bytes on x86-64 Linux. The offset must be a multiple of the page size, and the length is rounded up to whole pages. Nothing is read at mmap time. The first access to each page causes a **page fault**, and the kernel then fills that page from its **page cache**, its in-RAM copy of the file.',
     ],
     terms: [
       { term: 'Mapping', meaning: 'A range of virtual addresses that refers to a file or to anonymous memory.' },
       { term: 'Page', meaning: 'The unit of mapping: 4096 bytes on x86-64 Linux.' },
-      { term: 'MAP_SHARED / MAP_PRIVATE', meaning: 'Shared: stores reach the file and every other user of it. Private: stores go to a copy of the page that only this process sees.' },
+      { term: 'MAP_SHARED / MAP_PRIVATE', meaning: 'Shared: stores reach the file and every other user of it. Private: stores go to a copy only this process sees.' },
       { term: 'MAP_ANONYMOUS', meaning: 'Memory not backed by a file; it starts as zeros.' },
       { term: 'MAP_FAILED', meaning: '(void *)-1, the error return of mmap. errno says why.' },
       { term: 'Page cache', meaning: 'The kernel\'s copy of file data in RAM, used by both read() and file mappings.' },
@@ -47,14 +47,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'The kernel records each mapping as a **VMA** (virtual memory area): start, end, permissions, flags and the backing file. `cat /proc/<pid>/maps` lists a process\'s VMAs. mmap only creates the VMA; the page-table entries are filled in later, page by page, by the page-fault handler.',
-      'A shared file mapping and read() use the same page-cache pages. The store through p changes the page in the page cache, and read() copies from that same page, which is why read() sees "Hello" without msync. The kernel writes dirty pages back to the disk later; `msync(p, len, MS_SYNC)` forces it now.',
-      'With MAP_PRIVATE, the pages start shared with the page cache but read-only in the page tables. The first write faults, the kernel copies the page, and only this process sees the copy (copy-on-write). The file is not changed.',
+      '**Record.** The kernel records each mapping as a **VMA** (virtual memory area): start, end, permissions, flags and the backing file. `cat /proc/<pid>/maps` lists a process\'s VMAs. mmap only creates the VMA.',
+      '**Fault.** The page-table entries are filled in later, page by page, by the page-fault handler.',
+      '**Share.** A shared file mapping and read() use the same page-cache pages. The store through p changes the page in the page cache, and read() copies from that same page. That is why read() sees "Hello" without msync. The kernel writes dirty pages back to the disk later; `msync(p, len, MS_SYNC)` forces it now.',
+      '**Copy on write.** With MAP_PRIVATE, the pages start shared with the page cache but read-only in the page tables. The first write faults, the kernel copies the page, and only this process sees the copy. The file is not changed.',
     ],
     experiments: [
-      'Example 1: in the program, change MAP_SHARED to MAP_PRIVATE. The store still changes p[0], but read() prints "hello mmap" with a small h: the store went into a private copy of the page, not into the file. Checked with gcc on x86-64 Linux.',
-      'Example 2: `mmap(NULL, 100, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)` succeeds and maps a whole page of zeros, 4096 bytes: the length is rounded up to the page size.',
-      'Example 3: mmap with length 0 fails: it returns MAP_FAILED with errno EINVAL. A just-created empty file has nothing to map until something is written to it (or ftruncate gives it a size).',
+      'Example 1: in the program, change MAP_SHARED to MAP_PRIVATE. The store still changes p[0], but read() prints "hello mmap" with a small h. The store went into a private copy of the page, not into the file. Checked with gcc on x86-64 Linux.',
+      'Example 2: `mmap(NULL, 100, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)` succeeds and maps a whole page of zeros, 4096 bytes. The length is rounded up to the page size.',
+      'Example 3: mmap with length 0 fails: it returns MAP_FAILED with errno EINVAL. A just-created empty file has nothing to map until something is written to it, or ftruncate gives it a size.',
       'Open the file with O_RDONLY and keep PROT_WRITE with MAP_SHARED. What does mmap return, and with which errno?',
     ],
     debug: {
@@ -74,18 +75,18 @@ int main(void) {
 
   L({
     id: 'm9-mmap.2', title: 'Unmap',
-    summary: 'munmap removes a mapping; the addresses become invalid, while data stored through a shared file mapping stays in the file.',
+    summary: 'munmap removes a mapping. The addresses become invalid, but data stored through a shared file mapping stays in the file.',
     prerequisites: ['m9-mmap.1'],
     intro: [
-      '`munmap(addr, length)` removes the mappings in a range of addresses. It returns 0 on success. The address must be a multiple of the page size (otherwise -1 with EINVAL), and the length is rounded up to whole pages. You can unmap part of a mapping, for example one page out of three; the rest stays usable.',
-      'After munmap the pointer still holds the old number, but nothing is mapped there any more. Touching it kills the process with **SIGSEGV**: it is a use-after-free with pages instead of heap blocks. Process exit (and exec) unmaps everything automatically.',
-      'A mapping and its fd are independent. Closing the fd does not remove the mapping (the mapping keeps its own reference to the file), and munmap does not close the fd. What was stored through a MAP_SHARED file mapping stays in the file after munmap.',
+      '**munmap**, called as `munmap(addr, length)`, removes the mappings in a range of addresses and returns 0 on success. The address must be **page-aligned**, a multiple of the page size; otherwise it returns -1 with EINVAL. The length is rounded up to whole pages. You can unmap part of a mapping, for example one page out of three; the rest stays usable.',
+      'After munmap the pointer still holds the old number, but nothing is mapped there. It is a **dangling pointer**, and touching it kills the process with **SIGSEGV**: a use-after-free with pages instead of heap blocks. Process exit (and exec) unmaps everything automatically.',
+      '**A mapping and its fd are independent.** Closing the fd does not remove the mapping, which keeps its own reference to the file, and munmap does not close the fd. What was stored through a MAP_SHARED file mapping stays in the file after munmap.',
     ],
     terms: [
       { term: 'munmap', meaning: 'Removes the mappings in an address range: munmap(addr, length).' },
       { term: 'Page-aligned', meaning: 'A multiple of the page size (4096 on x86-64). munmap needs a page-aligned address.' },
       { term: 'Dangling pointer', meaning: 'A pointer whose memory is gone, here because the range was unmapped.' },
-      { term: 'SIGSEGV', meaning: 'The signal sent for an access to an address that is not mapped (or not allowed, such as a store to a read-only page).' },
+      { term: 'SIGSEGV', meaning: 'The signal for an access to an address that is not mapped, or not allowed (such as a store to a read-only page).' },
     ],
     program: { realOnly: true, note: 'The file gets a size of one page with ftruncate, is mapped, and the fd is closed straight away: the store of "kept" still works. munmap returns 0. msync on the old range never touches the memory; it only asks the kernel about the range, and the answer ENOMEM means nothing is mapped there now. Reading the file afterwards shows "kept": the data outlived the mapping. In the System calls tab: mmap, close(3), munmap(..., 4096) = 0 and msync(...) = -1 ENOMEM.', code: String.raw`#define _GNU_SOURCE
 #include <errno.h>
@@ -114,14 +115,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'munmap removes the VMAs (or the parts of them) in the range and clears their page-table entries. The CPU caches translations in the TLB, so the kernel must also flush those entries on the CPUs that may have cached them. That flush is part of why munmap (and mmap with many small regions) is not free.',
-      'For a shared file mapping, the dirty pages are not lost at munmap: they stay in the page cache and are written to the file later, so read() sees them at once. For a private or anonymous mapping, the pages are simply freed.',
-      'glibc\'s malloc serves large requests (128 KiB and more by default) with an anonymous mmap, and free() of such a block calls munmap. That is why a use-after-free of a big malloc block often ends in SIGSEGV at once, while a small one silently reads stale data.',
+      '**Remove.** munmap removes the VMAs, or the parts of them, in the range and clears their page-table entries.',
+      '**Flush the TLB.** The CPU caches translations in the TLB, so the kernel must also flush those entries on the CPUs that may have cached them. That flush is part of why munmap (and mmap with many small regions) is not free.',
+      '**Keep or free.** For a shared file mapping, dirty pages are not lost at munmap. They stay in the page cache and are written to the file later, so read() sees them at once. For a private or anonymous mapping, the pages are simply freed.',
+      '**malloc.** glibc\'s malloc serves large requests (128 KiB and more by default) with an anonymous mmap, and free() of such a block calls munmap. That is why a use-after-free of a big malloc block often ends in SIGSEGV at once, while a small one silently reads stale data.',
     ],
     experiments: [
-      'Example 1: map 3 pages, then `munmap(a + 4096, 4096)`. It returns 0 and only the middle page is gone: a[0] and a[8192] still work. A second munmap of the same range also returns 0: unmapping a range with nothing in it is not an error. Checked with gcc on x86-64 Linux.',
-      'Example 2: `munmap(a + 1, 10)` returns -1 with errno EINVAL: the address is not a multiple of the page size.',
-      'Example 3: `close(fd);` right after mmap, then `p[0] = \'x\';` works. The mapping holds its own reference to the file, so it outlives the fd; the program does exactly this.',
+      'Example 1: map 3 pages, then `munmap(a + 4096, 4096)`. It returns 0 and only the middle page is gone; a[0] and a[8192] still work. A second munmap of the same range also returns 0: unmapping a range with nothing in it is not an error. Checked with gcc on x86-64 Linux.',
+      'Example 2: `munmap(a + 1, 10)` returns -1 with errno EINVAL. The address is not a multiple of the page size.',
+      'Example 3: `close(fd);` right after mmap, then `p[0] = \'x\';` works. The mapping holds its own reference to the file, so it outlives the fd. The program does exactly this.',
       'In the program, move close(fd) after munmap. Does the output change?',
     ],
     debug: {

@@ -9,11 +9,11 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm15-pipelines.1', title: 'Ingress pipeline',
-    summary: 'The ingress pipeline runs on the input side before the packet is queued and decides where it goes: VLAN, bridge or route, output port, ACL verdict and queue, all written into metadata.',
+    summary: 'The ingress pipeline runs on the input side, before the packet is queued, and decides where it goes. VLAN, bridge or route, output port, ACL verdict and queue are all written into metadata.',
     prerequisites: ['m15-arch'],
     intro: [
-      "A packet crosses a switch chip in two halves. The first half, the **ingress pipeline**, belongs to the port the packet arrived on and runs **before** the packet is queued. Its job is to decide **where** the packet goes.",
-      "It is a fixed list of stages, each using the parsed header fields: assign the packet to a **VLAN** (from its tag, or the port's default VLAN if it is untagged); check whether the destination MAC is the router's own MAC, which decides between **bridging** (L2 lookup of the destination MAC) and **routing** (L3 lookup of the destination IP and its next hop); apply the ingress **ACL**, which may drop the packet or send it to the CPU; and choose an output **queue** (traffic class), often from the packet's DSCP or priority bits.",
+      "A packet crosses a switch chip in two halves. The first half, the **ingress pipeline**, belongs to the port the packet arrived on and runs **before** the packet is queued. **Ingress decides where the packet goes.**",
+      "It is a fixed list of stages, each reading the parsed header fields. First, assign the packet to a **VLAN**: from its tag, or the port's default VLAN if it is untagged. Next, check whether the destination MAC is the **router MAC**, the switch's own MAC. That picks **bridge / route**: bridging is an L2 lookup of the destination MAC, routing is an L3 lookup of the destination IP and its next hop. An unknown destination MAC means a **flood** to the VLAN's other ports. Then apply the ingress **ACL**, which may drop the packet or send it to the CPU. Last, choose an output **queue** (traffic class), often from the packet's **DSCP** or priority bits.",
       "Ingress does not change the packet's bytes. It writes its decisions into **metadata**: information that travels with the packet but is not part of its headers, such as the output port, the output VLAN, a routed flag, a drop flag and the queue. The traffic manager uses the metadata to queue the packet.",
     ],
     terms: [
@@ -21,7 +21,7 @@ export const parts: Lesson[] = [
       { term: 'Metadata', meaning: 'Information about the packet that is not in its headers (input port, chosen output port, queue, flags), carried between stages.' },
       { term: 'Router MAC', meaning: 'The switch\'s own MAC address for routing. A frame sent to it is routed; any other destination MAC is bridged.' },
       { term: 'Bridge / route', meaning: 'Bridge: forward within the VLAN by destination MAC. Route: forward between subnets by destination IP.' },
-      { term: 'Flood', meaning: 'Send a frame to every port of its VLAN except the one it came in on, used when the destination MAC is unknown.' },
+      { term: 'Flood', meaning: 'Send a frame to every port of its VLAN except the input port; used when the destination MAC is unknown.' },
       { term: 'DSCP', meaning: 'Differentiated Services Code Point: 6 bits in the IP header that mark a packet\'s traffic class.' },
     ],
     lab: { id: 'm15-switch', props: { preset: 'l3' }, caption: 'A packet routed from VLAN 10 to VLAN 20. Step the top row (ingress): VLAN assignment, the FDB, the router MAC check, the route and neighbor lookups and the ACL. Watch the metadata on the right fill in until it says "egress port p3".' },
@@ -53,14 +53,15 @@ int main(void) {
 }
 `, note: 'A model with made-up tables written as if-statements. ingress receives the packet by value and returns only metadata. Watch m fill in stage by stage: packet 1 floods (out port 0), packet 2 is routed into queue 5, packet 3 is routed but dropped by the ACL.' },
     internals: [
-      "A typical ingress order in public descriptions and the P4 reference designs is: port and VLAN assignment → L2 lookup and MAC learning → router MAC check → L3 lookup → next hop → ingress ACL → policer → choose queue. Real chips run several lookups in parallel stages and merge the results with priorities: an ACL drop or a trap to the CPU beats a route.",
-      "The metadata is the only thing ingress hands on. In the P4 language it is called standard and user metadata; vendor chips have their own formats. It travels with the packet's descriptor through the traffic manager, which uses the output port and queue to place the packet, and replicates it if the output is a flood or multicast.",
-      "Ingress decides **where**, not **how** the packet looks on the wire. The new MAC addresses, the decremented TTL and the outgoing VLAN tag depend on the output port, so those changes wait for the egress half.",
+      "**Order.** A typical ingress order in public descriptions and the P4 reference designs is: port and VLAN assignment → L2 lookup and MAC learning → router MAC check → L3 lookup → next hop → ingress ACL → policer → choose queue.",
+      "**Merge.** Real chips run several lookups in parallel stages and merge the results with priorities: an ACL drop or a trap to the CPU beats a route.",
+      "**Hand off.** The metadata is the only thing ingress hands on. In the P4 language it is called standard and user metadata; vendor chips have their own formats. It travels with the packet's descriptor through the traffic manager, which uses the output port and queue to place the packet, and replicates it if the output is a flood or multicast.",
+      "**Wait for egress.** Ingress decides **where**, not **how** the packet looks on the wire. The new MAC addresses, the decremented TTL and the outgoing VLAN tag depend on the output port, so those changes wait for the egress half.",
     ],
     experiments: [
       'Example 1: packet 0 is untagged, so stage 1 gives it VLAN 10. Its destination is not the router MAC, so stage 3 does an L2 lookup: host 2 is on port 2. The metadata says vlan 10, out port 2, routed 0.',
       'Example 2: packet 2 is sent to the router MAC, so stage 2 routes it: output VLAN 20, port 3, routed 1. Its DSCP is 46 (often used for voice), and 46 >> 3 = 5 selects queue 5.',
-      'Example 3: packet 3 is routed exactly like packet 2, but its TCP destination port is 23 (telnet). The ACL stage sets drop = 1. The route lookup still found port 3; the drop decision wins when the results are merged.',
+      'Example 3: packet 3 is routed exactly like packet 2, but its TCP destination port is 23 (telnet), so the ACL stage sets drop = 1. The route lookup still found port 3. When the results are merged, the drop wins.',
       'Make packet 1 tagged with VLAN 30 (second field). Which stage changes its result? What should a real switch do with a VLAN tag that the input port is not a member of?',
     ],
     debug: {
@@ -102,13 +103,13 @@ int main(void) {
     summary: 'The egress pipeline runs per output port after scheduling, once for each copy of a packet, and decides how it leaves: VLAN tag, MAC and TTL rewrite for routed packets, egress ACL and counters.',
     prerequisites: ['m15-pipelines.1'],
     intro: [
-      "The second half, the **egress pipeline**, belongs to the **output** port and runs **after** the traffic manager has scheduled the packet to leave. Its job is to decide **how** the packet leaves.",
-      "Egress reads the metadata ingress wrote and applies the output port's own settings: add or remove the **VLAN tag** (the same VLAN can be tagged on one port and untagged on another), and for routed packets **rewrite** the headers: the source MAC becomes the router's MAC, the destination MAC becomes the next hop's MAC, and the TTL drops by one. It can also apply an **egress ACL** and update per-port counters.",
-      "If a packet must leave on several ports (a flood or a multicast), the traffic manager **replicates** it: ingress ran once, but egress runs once **for each copy**, and each copy is changed only for its own port. That is why the per-port changes wait until egress: before replication, one packet would have to look right on every port at once.",
+      "The second half, the **egress pipeline**, belongs to the **output** port and runs **after** the traffic manager has scheduled the packet to leave. **Egress decides how the packet leaves.**",
+      "Egress reads the metadata ingress wrote and applies the output port's own settings. It adds or removes the VLAN tag, because each port is a **tagged / untagged member** of the VLAN: the same VLAN can be tagged on one port and untagged on another. For routed packets it will **rewrite** the headers: the source MAC becomes the router's MAC, the destination MAC becomes the next hop's MAC, and the **TTL** drops by one. It can also apply an **egress ACL** and update per-port counters.",
+      "A flood or a multicast must leave on several ports. The traffic manager makes the copies (**replication**): ingress ran once, but **egress runs once for each copy**, and each copy is changed only for its own port. That is why the per-port changes wait until egress. Before replication, one packet would have to look right on every port at once.",
     ],
     terms: [
       { term: 'Egress pipeline', meaning: 'Processing on the output side, after scheduling: tagging, header rewrite, egress ACL, egress counters.' },
-      { term: 'Replication', meaning: 'Making several copies of a packet for flooding or multicast; done by the traffic manager. Each copy then runs egress separately.' },
+      { term: 'Replication', meaning: 'Making several copies of a packet for flooding or multicast, done by the traffic manager. Each copy then runs egress separately.' },
       { term: 'Rewrite', meaning: 'Changing header fields on the way out: MAC addresses and TTL for routed packets, the VLAN tag.' },
       { term: 'TTL', meaning: 'Time to live: an IPv4 field each router decrements by 1; a packet that would reach 0 is not forwarded.' },
       { term: 'Tagged / untagged member', meaning: 'A port that sends a VLAN\'s frames with an 802.1Q tag (tagged) or without one (untagged).' },
@@ -139,14 +140,15 @@ int main(void) {
 }
 `, note: 'A model: struct pkt is passed by value, so each call to egress works on its own copy, like a replicated packet. Watch the two flood copies differ only in the tag, the routed copy get the router MAC and TTL 63, and the original stay unchanged.' },
     internals: [
-      "The traffic manager holds the packet's descriptor in the queue chosen by ingress, replicates it for flood or multicast, enforces buffer limits and runs the scheduler. Only when the scheduler picks a copy does that copy's egress processing start. Copies share the same stored bytes in the buffer; each one's differences are applied as it is read out.",
-      "Egress rewrites are what make routing visible on the wire: new destination and source MACs, TTL minus one, and an updated IPv4 header checksum (RFC 791). The checksum is usually updated incrementally from the old value and the changed field (RFC 1624) instead of being summed over the whole header again. Bridged packets keep their MACs and TTL; only the tag may change.",
-      "A header field must be rewritten in exactly one place. If both ingress and egress decrement the TTL, every routed hop subtracts 2. Mirroring (sending a copy to an analyser port) can be done at ingress or at egress, and the mirrored copy carries metadata saying which.",
+      "**Queue and copy.** The traffic manager holds the packet's descriptor in the queue chosen by ingress, replicates it for flood or multicast, enforces buffer limits and runs the scheduler.",
+      "**Read out.** Only when the scheduler picks a copy does that copy's egress processing start. Copies share the same stored bytes in the buffer, and each one's differences are applied as it is read out.",
+      "**Rewrite.** Egress rewrites are what make routing visible on the wire: new destination and source MACs, TTL minus one, and an updated IPv4 header checksum (RFC 791). The checksum is usually updated incrementally from the old value and the changed field (RFC 1624) instead of being summed over the whole header again. Bridged packets keep their MACs and TTL; only the tag may change.",
+      "**Once only.** A header field must be rewritten in exactly one place. If both ingress and egress decrement the TTL, every routed hop subtracts 2. Mirroring (sending a copy to an analyser port) can be done at ingress or at egress, and the mirrored copy carries metadata saying which.",
     ],
     experiments: [
-      'Example 1: the flood copies. Port 2 is an untagged member of VLAN 10, so its copy leaves with tag 0; port 4 is a tagged member, so its copy gets tag 10. Both keep src MAC 0x01 and TTL 64, because bridging does not rewrite them.',
+      'Example 1: the flood copies. Port 2 is an untagged member of VLAN 10, so its copy leaves with tag 0. Port 4 is a tagged member, so its copy gets tag 10. Both keep src MAC 0x01 and TTL 64, because bridging does not rewrite them.',
       'Example 2: the routed copy to port 3. Its src MAC becomes 0xaa (the router MAC) and its TTL becomes 63. Port 3 is an untagged member of VLAN 20, so it leaves untagged.',
-      'Example 3: the last line prints the original p: tag 0, src MAC 0x01, TTL 64. Each egress call changed its own copy, just as replicated copies in the chip do not affect each other.',
+      'Example 3: the last line prints the original p: tag 0, src MAC 0x01, TTL 64. Each egress call changed only its own copy, just as replicated copies in the chip do not affect each other.',
       'Change egress to take struct pkt *c (using c->) and pass &p. What does the last line print now, and why would that be wrong for copies of one packet?',
     ],
     debug: {

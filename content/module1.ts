@@ -6,29 +6,30 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const module1: Lesson[] = [
   L({
     id: 'm1-signals', title: 'Electricity, digital signals, HIGH and LOW',
-    summary: 'Why computers use only two voltage levels, and how a wire becomes a 0 or a 1.',
+    summary: 'A computer reads each wire as one of two voltage levels, HIGH or LOW. That two-way choice is a 0 or a 1.',
     prerequisites: [],
     intro: [
-      'A computer is built from millions of tiny electrical switches. Inside the chip, wires carry a **voltage** — an electrical "pressure" measured in volts (V).',
-      'Instead of trying to read exact voltages (which drift with temperature and noise), digital circuits only ask one question: **is this voltage high enough to count as HIGH, or low enough to count as LOW?**',
-      'We call HIGH `1` and LOW `0`. One such yes/no value is a **bit**. Everything a computer stores — numbers, text, pictures, programs — is ultimately a pattern of these HIGH/LOW signals.',
+      'A computer is built from millions of tiny electrical switches. Inside the chip, wires carry a **voltage**: an electrical "pressure" measured in volts (V).',
+      'Exact voltages drift with temperature and noise, so a chip never tries to read them exactly. A **digital signal** is read as one of a few fixed levels, here just two. The chip asks one question: **is this voltage above the HIGH threshold or below the LOW threshold?** Each **threshold** is a fixed voltage boundary.',
+      'The two levels sit far apart. That gap is the **noise margin**: a signal can pick up some noise and still land on the right side.',
+      '**HIGH = 1, LOW = 0.** One such yes/no value is a **bit**. Everything a computer stores, from numbers and text to pictures and programs, is a pattern of these HIGH/LOW signals.',
     ],
     terms: [
       { term: 'Voltage', meaning: 'Electrical potential difference, measured in volts (V). Logic chips commonly run at 3.3 V or lower.' },
-      { term: 'Digital signal', meaning: 'A signal interpreted as one of a fixed number of levels (here two), instead of any value.' },
-      { term: 'Threshold', meaning: 'The voltage boundary a logic input uses to decide LOW vs HIGH.' },
-      { term: 'Noise margin', meaning: 'How much unwanted voltage noise a signal can absorb and still be read correctly.' },
+      { term: 'Digital signal', meaning: 'A signal read as one of a fixed number of levels (here two), not as any value.' },
+      { term: 'Threshold', meaning: 'The voltage boundary a logic input uses to decide LOW or HIGH.' },
+      { term: 'Noise margin', meaning: 'How much unwanted voltage noise a signal can take and still be read correctly.' },
       { term: 'Bit', meaning: 'Binary digit: a single 0 or 1.' },
     ],
     lab: { id: 'signal', caption: 'Drag the input voltage and add noise. Watch how the receiving logic input interprets it.' },
     internals: [
-      'This lab uses typical 3.3 V LVTTL input thresholds: an input reads LOW at or below 0.8 V (V_IL max) and HIGH at or above 2.0 V (V_IH min). Between them the result is **not guaranteed** — real circuits are designed so signals never sit there for long.',
-      'Because a valid 1 may be anywhere from 2.0 V to 3.3 V, a little noise does not change the bit. This tolerance is why digital electronics is reliable and why copying digital data loses nothing.',
-      'A **clock** signal switches between LOW and HIGH at a fixed rate (for example 3 GHz = 3 billion times per second). Circuits update their stored bits on clock edges — covered in Module 2.',
+      '**Thresholds.** This lab uses typical 3.3 V LVTTL input thresholds. An input reads LOW at or below 0.8 V (V_IL max) and HIGH at or above 2.0 V (V_IH min). Between them the result is **not guaranteed**. Real circuits are designed so signals never sit there for long.',
+      '**Tolerance.** A valid 1 may be anywhere from 2.0 V to 3.3 V, so a little noise does not change the bit. This is why digital electronics is reliable, and why copying digital data loses nothing.',
+      '**Clock.** A **clock** signal switches between LOW and HIGH at a fixed rate (for example 3 GHz = 3 billion times per second). Circuits update their stored bits on clock edges. Module 2 covers this.',
     ],
     experiments: [
       'Set the voltage to 3.1 V, then add the maximum noise. Does the bit ever change?',
-      'Set 1.4 V. Why does the lab refuse to give a reliable answer?',
+      'Set 1.4 V. Why can the lab not give a reliable answer?',
       'Find the lowest voltage that is still a guaranteed HIGH.',
     ],
     debug: {
@@ -50,16 +51,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-bits', title: 'Bits, nibbles, bytes and words',
-    summary: 'Grouping bits into the units every computer uses.',
+    summary: 'Bits are grouped into nibbles, bytes and words. n bits give 2ⁿ different patterns.',
     prerequisites: ['m1-signals'],
     intro: [
-      'One bit can only say 0 or 1. To represent more, we group bits. With **n bits** there are **2ⁿ** different patterns.',
-      '4 bits = a **nibble** (16 patterns). 8 bits = a **byte** (256 patterns). The byte is the smallest unit of memory that has its own **address** on almost every modern computer.',
-      'A **word** is the natural chunk a particular CPU works with. The size depends on the architecture: on x86-64, registers are 64 bits, but Intel manuals still call 16 bits a "word" for historical reasons. Always ask "word on which CPU?"',
+      'One bit can only say 0 or 1. To say more, group bits together. **n bits give 2ⁿ different patterns.**',
+      '4 bits make a **nibble** (16 patterns). 8 bits make a **byte** (256 patterns). On almost every modern computer, the byte is the smallest unit of memory with its own **address**. Think of memory as a street of houses, one byte per house.',
+      'A **word** is the natural chunk a particular CPU works with, and its size depends on the architecture. On x86-64, registers are 64 bits, but Intel manuals still call 16 bits a "word" for historical reasons. Always ask: word on which CPU?',
+      'Inside a group, the bit with the highest value is the most significant bit and the bit worth 1 is the least significant: **MSB / LSB** for short. In C, the **sizeof** operator tells you how many bytes a type takes.',
     ],
     terms: [
-      { term: 'Nibble', meaning: '4 bits — exactly one hexadecimal digit.' },
-      { term: 'Byte', meaning: '8 bits. The smallest individually addressable unit of memory on modern systems.' },
+      { term: 'Nibble', meaning: '4 bits: exactly one hexadecimal digit.' },
+      { term: 'Byte', meaning: '8 bits. The smallest unit of memory with its own address on modern systems.' },
       { term: 'Word', meaning: 'An architecture-dependent unit of data (commonly 16, 32 or 64 bits).' },
       { term: 'MSB / LSB', meaning: 'Most / Least Significant Bit: the leftmost (highest value) and rightmost (value 1) bit.' },
       { term: 'Address', meaning: 'A number that identifies one byte of memory.' },
@@ -71,11 +73,11 @@ export const module1: Lesson[] = [
       note: 'sizeof is evaluated by the compiler. The sizes shown are those of x86-64 Linux (the LP64 model). On other platforms int or long may differ — that is why fixed-width types like uint32_t exist.',
     },
     internals: [
-      'Memory is a long row of bytes, each with an address. A 4-byte `int` occupies 4 consecutive addresses.',
-      'Bit positions are numbered from 0 at the right (LSB). Bit k has the value 2ᵏ. In a byte, bit 7 (value 128) is the MSB.',
-      'The C standard only guarantees minimum sizes (char ≥ 8 bits, int ≥ 16 bits). x86-64 Linux uses char=1, short=2, int=4, long=8 bytes.',
+      '**Compile.** The compiler works out `sizeof` for each type. The C standard only guarantees minimum sizes (char ≥ 8 bits, int ≥ 16 bits). x86-64 Linux uses char = 1, short = 2, int = 4, long = 8 bytes.',
+      '**Memory.** Memory is a long row of bytes, each with an address. A 4-byte `int` occupies 4 consecutive addresses.',
+      '**Bits.** Bit positions are numbered from 0 at the right (the LSB). Bit k has the value 2ᵏ. In a byte, bit 7 (value 128) is the MSB.',
     ],
-    experiments: ['Set all 8 bits to 1. What is the largest value of a byte?', 'Switch to 16 bits. How many times larger is the maximum?', 'In the program, change 0xA5 to 300 and step. What gets stored? (You will learn why in the overflow lesson.)'],
+    experiments: ['Set all 8 bits to 1. What is the largest value of a byte?', 'Switch to 16 bits. How many times larger is the maximum?', 'In the program, change 0xA5 to 300 and step. What gets stored? (The overflow lesson explains why.)'],
     debug: {
       brief: 'A student assumes `long` is always 4 bytes and writes `printf("%zu", sizeof(long));` expecting 4. Run it in the simulator (x86-64 model). What is printed and why?',
       code: `#include <stdio.h>\n\nint main(void) {\n    printf("%zu\\n", sizeof(long));\n    return 0;\n}\n`,
@@ -95,19 +97,20 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-decimal', title: 'Decimal and positional number systems',
-    summary: 'The place-value idea behind every number system.',
+    summary: 'In a positional system, each digit is worth digit × place value, and each place is worth base times the one to its right.',
     prerequisites: ['m1-bits'],
     intro: [
-      'In decimal, 4721 means 4×1000 + 7×100 + 2×10 + 1×1. Each position is worth 10 times the position to its right. This is a **positional** number system with **base** 10.',
-      'Nothing is special about 10 — it comes from human fingers. Any base works: position k is worth baseᵏ. Computers use base 2 because each digit is then one HIGH/LOW signal.',
+      'In decimal, 4721 means 4×1000 + 7×100 + 2×10 + 1×1. Each position is worth 10 times the position to its right. This is a **positional** number system with **base** 10. Think of an odometer: when one wheel rolls past 9, the next wheel moves up by one.',
+      'The weight of a position is its **place value**: **position k is worth baseᵏ**, counting from 0 on the right. The **base (radix)** is both the number of digit symbols and the multiplier between positions.',
+      'Nothing is special about 10. It comes from human fingers, and any base works. Computers use base 2 because each digit is then one HIGH/LOW signal.',
     ],
     terms: [
-      { term: 'Base (radix)', meaning: 'How many different digit symbols a system has, and the multiplier between positions.' },
+      { term: 'Base (radix)', meaning: 'How many digit symbols a system has, and the multiplier between positions.' },
       { term: 'Place value', meaning: 'The weight of a digit position: baseᵏ for position k (counting from 0 on the right).' },
     ],
     lab: { id: 'positional', caption: 'Change the base and the digits. The lab expands the number into digit × place value.' },
-    internals: ['Value = Σ digitₖ × baseᵏ. The same formula converts any base to decimal.', 'The largest n-digit number in base b is bⁿ − 1 (for example 999 = 10³ − 1, and 1111₂ = 2⁴ − 1 = 15).'],
-    experiments: ['Enter 4721 in base 10 and check each place value.', 'Switch to base 2 and enter 1111. Compare with 2⁴ − 1.', 'Try base 8 with digit 8. Why is it rejected?'],
+    internals: ['**Expand.** Value = Σ digitₖ × baseᵏ. The same formula converts any base to decimal.', '**Largest value.** The largest n-digit number in base b is bⁿ − 1 (for example 999 = 10³ − 1, and 1111₂ = 2⁴ − 1 = 15).'],
+    experiments: ['Enter 4721 in base 10 and check each place value.', 'Switch to base 2 and enter 1111. Compare it with 2⁴ − 1.', 'Try base 8 with the digit 8. Why is it rejected?'],
     debug: {
       brief: 'Someone claims 1000₂ is "one thousand". Use the lab to find its real value.',
       hint: 'Set base 2 and enter 1000.',
@@ -125,18 +128,21 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-binary', title: 'The binary number system',
-    summary: 'Counting with only 0 and 1.',
+    summary: 'Binary is base 2: only the digits 0 and 1, with place values 1, 2, 4, 8 and so on.',
     prerequisites: ['m1-decimal'],
     intro: [
-      'Binary is base 2: the digits are 0 and 1, and the place values are 1, 2, 4, 8, 16, 32, 64, 128 …',
-      'To read binary, add up the place values of the positions that hold a 1. `1011` = 8 + 0 + 2 + 1 = 11.',
-      'In C you can write a number in binary by starting it with `0b`: `0b1011` is eleven.',
+      'Binary is base 2. The digits are 0 and 1, and the place values double at each step: 1, 2, 4, 8, 16, 32, 64, 128 …',
+      'To read binary, **add up the place values of the positions that hold a 1**. `1011` = 8 + 0 + 2 + 1 = 11.',
+      'In C you can write a number in binary with the **0b prefix**: `0b1011` is eleven.',
     ],
     terms: [{ term: '0b prefix', meaning: 'Marks a number written in binary. 0b1011 == 11.' }],
     lab: { id: 'bits', props: { width: 8, showWeights: true }, caption: 'Each bit shows its place value. The total is the sum of the place values of the 1-bits.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int a = 0b1011;   // binary literal\n    int b = 11;       // the same value in decimal\n    printf("%d %d\\n", a, b);\n    printf("equal? %d\\n", a == b);\n    return 0;\n}\n`, note: 'The compiler converts every literal into the same binary bit pattern. Decimal, hex and binary are only ways of WRITING a number.' },
     internals: [
-      'Standards detail (optional): the `0b` prefix is standard C only since C23. Before that it was a GCC and Clang extension, so `gcc -std=c17 -Wpedantic` warns about it — this lesson\'s program compiles, with that one warning.','Memory never stores "decimal". `int b = 11;` stores the bit pattern 00000000 00000000 00000000 00001011.', 'Counting in binary: 0, 1, 10, 11, 100 … each time a position overflows from 1 back to 0 it carries 1 to the next position.'],
+      '**Compile.** The compiler turns every literal into the same bit pattern. Memory never stores "decimal": `int b = 11;` stores 00000000 00000000 00000000 00001011.',
+      '**Count.** Counting in binary goes 0, 1, 10, 11, 100 … Each time a position rolls over from 1 back to 0, it carries 1 to the next position.',
+      '**Standards.** The `0b` prefix is standard C only since C23. Before that it was a GCC and Clang extension, so `gcc -std=c17 -Wpedantic` warns about it. This lesson\'s program compiles, with that one warning.',
+    ],
     experiments: ['Make the value 100 with the bit editor.', 'Make 255, then add 1 to bit 0. What happens to the 8-bit value?'],
     debug: { brief: 'A student writes `int mask = 1011;` expecting the binary mask 0b1011. Step the program and compare.', code: `#include <stdio.h>\n\nint main(void) {\n    int mask = 1011;\n    int want = 0b1011;\n    printf("%d %d\\n", mask, want);\n    return 0;\n}\n`, hint: 'Without a prefix, C reads digits as decimal.', rootCause: '1011 is the decimal number one thousand and eleven. Only the 0b prefix makes it binary.', fix: 'Write 0b1011, or 0xB (hexadecimal), or 11.' },
     quiz: [
@@ -150,17 +156,18 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-octal-hex', title: 'Octal and hexadecimal',
-    summary: 'Short ways to write long binary numbers.',
+    summary: 'Hex and octal are short ways to write long binary numbers. One hex digit is 4 bits; one octal digit is 3 bits.',
     prerequisites: ['m1-binary'],
     intro: [
-      'Binary numbers get long. **Hexadecimal** (base 16) uses the digits 0–9 and A–F (A = 10 … F = 15). One hex digit is exactly one nibble (4 bits), so converting between hex and binary is digit-by-digit.',
-      '**Octal** (base 8) uses digits 0–7; one octal digit is exactly 3 bits. It appears in Unix file permissions (for example `chmod 755`).',
-      'In C, `0x` starts a hex literal, and a **leading 0** starts an octal literal — so `010` is eight, not ten!',
+      'Binary numbers get long. **Hexadecimal** (base 16) uses the digits 0–9 and A–F (A = 10 … F = 15). **One hex digit is exactly one nibble (4 bits)**, so hex and binary convert digit by digit.',
+      '**Octal** (base 8) uses the digits 0–7. One octal digit is exactly 3 bits. It appears in Unix file permissions, for example `chmod 755`.',
+      'In C, the **0x prefix** starts a hex literal. A **leading 0** starts an octal literal, so `010` is eight, not ten.',
+      'To print a value in these bases, printf has **%x / %o**: hex and octal. The value stored is the same; only the way it is written changes.',
     ],
     terms: [{ term: '0x prefix', meaning: 'Marks a hexadecimal literal: 0xFF == 255.' }, { term: 'Leading 0', meaning: 'Marks an octal literal in C: 017 == 15.' }, { term: '%x / %o', meaning: 'printf format specifiers that print an integer in hex / octal.' }],
     lab: { id: 'baseconv', caption: 'Type a number in any box. The others update, and the binary is grouped in nibbles to show the hex link.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int v = 255;\n    printf("dec %d\\n", v);\n    printf("hex %x  HEX %X  with prefix %#x\\n", v, v, v);\n    printf("oct %o\\n", v);\n    int perm = 0755;           // octal literal\n    printf("0755 = %d\\n", perm);\n    return 0;\n}\n`, note: 'Every printf here prints the SAME stored value in different bases.' },
-    internals: ['Hex ↔ binary: replace each hex digit with its 4 bits. 0x3C → 0011 1100.', 'Hex is used everywhere in systems work: memory addresses, MAC addresses (aa:bb:cc:…), register values and packet dumps.'],
+    internals: ['**Convert.** Hex ↔ binary: replace each hex digit with its 4 bits. 0x3C → 0011 1100.', '**Use.** Hex is everywhere in systems work: memory addresses, MAC addresses (aa:bb:cc:…), register values and packet dumps.'],
     experiments: ['Type 0xFF in the hex box and check the binary.', 'Type 777 in octal. Group the binary in 3s.'],
     debug: { brief: 'A program stores phone extensions as integers. Extension "0123" prints as 83. Step it and find out why.', code: `#include <stdio.h>\n\nint main(void) {\n    int ext = 0123;\n    printf("extension %d\\n", ext);\n    return 0;\n}\n`, hint: 'What does a leading 0 mean in a C literal?', rootCause: '0123 is an OCTAL literal: 1×64 + 2×8 + 3 = 83.', fix: 'Write 123, or store such codes as strings ("0123") because they are labels, not quantities.' },
     quiz: [
@@ -174,17 +181,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-conversions', title: 'Number system conversions',
-    summary: 'Step-by-step conversion between decimal, binary, octal and hex.',
+    summary: 'Three recipes convert between decimal, binary, octal and hex: expand, divide, or group bits.',
     prerequisites: ['m1-octal-hex'],
     intro: [
-      '**To decimal:** multiply each digit by its place value and add (the previous lessons).',
-      '**From decimal:** repeatedly divide by the base and keep the remainders. Reading the remainders from last to first gives the digits.',
-      '**Binary ↔ hex/octal:** group bits in 4s (hex) or 3s (octal), starting from the right.',
+      '**To decimal:** multiply each digit by its place value and add. The previous lessons did this.',
+      '**From decimal:** divide by the base again and again, and keep each remainder. Every division gives a **quotient / remainder** pair: the quotient goes into the next division, the remainder is the next digit. **Read the remainders from last to first.**',
+      '**Binary ↔ hex/octal:** group the bits in 4s (hex) or 3s (octal), starting from the right.',
     ],
     terms: [{ term: 'Quotient / remainder', meaning: 'For 13 ÷ 2: quotient 6, remainder 1. In C: 13 / 2 == 6 and 13 % 2 == 1.' }],
     lab: { id: 'baseconv', props: { showTrace: true }, caption: 'Enter a decimal number and pick a target base to see each division step.' },
     program: { code: `#include <stdio.h>\n\n// Print n in binary using repeated division (prints digits in reverse order)\nint main(void) {\n    int n = 13;\n    printf("remainders (LSB first): ");\n    while (n > 0) {\n        printf("%d", n % 2);\n        n = n / 2;\n    }\n    printf("\\n");\n    return 0;\n}\n`, note: 'Step through the loop: % gives the remainder (the next bit) and / gives the quotient.' },
-    internals: ['The first remainder is the least significant digit. That is why the program prints the bits in reverse order.', 'CPUs do not convert anything to "store" numbers — conversion only happens when printing text (printf) or parsing text (scanf/atoi).'],
+    internals: ['**Divide.** The first remainder is the least significant digit. That is why the program prints the bits in reverse order.', '**Store vs print.** A CPU converts nothing to store a number. Conversion only happens when printing text (printf) or parsing text (scanf/atoi).'],
     experiments: ['Change n to 200 and read the bits backwards.', 'Change the divisor to 8 to get octal digits.'],
     debug: { brief: 'This converter prints nothing for n = 0. Why?', code: `#include <stdio.h>\n\nint main(void) {\n    int n = 0;\n    while (n > 0) {\n        printf("%d", n % 2);\n        n = n / 2;\n    }\n    printf("\\n");\n    return 0;\n}\n`, hint: 'Step: is the loop body ever entered?', rootCause: 'The condition n > 0 is false at the start, so the body never runs.', fix: 'Handle 0 specially, or use a do-while loop, which runs its body at least once.' },
     quiz: [
@@ -198,15 +205,16 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-arith', title: 'Binary arithmetic and carries',
-    summary: 'How a CPU adds: one column at a time, with carries.',
+    summary: 'A CPU adds binary numbers one column at a time from the right, passing a carry to the next column.',
     prerequisites: ['m1-conversions'],
     intro: [
-      'Binary addition follows four rules: 0+0=0, 0+1=1, 1+1=10 (write 0, carry 1), 1+1+1=11 (write 1, carry 1).',
-      'Just as in decimal, you add column by column from the right and pass the **carry** to the next column. A CPU adder does exactly this in hardware (Module 2 builds it from logic gates).',
+      'Binary addition has four rules: 0+0=0, 0+1=1, 1+1=10 (write 0, carry 1), 1+1+1=11 (write 1, carry 1).',
+      'It works just like decimal addition on paper. **Add column by column from the right, and pass the carry to the next column.** A **carry** is the 1 that does not fit in its column. A CPU adder does exactly this in hardware; Module 2 builds one from logic gates.',
+      'After an add, the CPU records what happened in flags. The **carry flag (CF)** says a carry fell off the top bit: the unsigned result did not fit. The **overflow flag (OF)** says the signed result came out with the wrong sign.',
     ],
     terms: [{ term: 'Carry', meaning: 'The 1 passed to the next column when a column sum is 2 or 3.' }, { term: 'Carry flag (CF)', meaning: 'A CPU flag set when an unsigned addition produces a carry out of the top bit.' }, { term: 'Overflow flag (OF)', meaning: 'A CPU flag set when a SIGNED addition gives a result with the wrong sign.' }],
     lab: { id: 'adder', caption: 'Pick two 8-bit operands and press Play or Next step to watch the carry ripple from bit 0 to bit 7.' },
-    internals: ['Each column is a **full adder**: inputs a, b and carry-in; outputs sum = a XOR b XOR cin and carry-out = majority(a, b, cin).', 'The lab also computes the flags an x86-64 `add` instruction would set: CF (unsigned overflow), OF (signed overflow), ZF (result is zero), SF (top bit of the result).'],
+    internals: ['**Column.** Each column is a **full adder**. Inputs: a, b and carry-in. Outputs: sum = a XOR b XOR cin, and carry-out = majority(a, b, cin).', '**Flags.** The lab also computes the flags an x86-64 `add` instruction would set: CF (unsigned overflow), OF (signed overflow), ZF (result is zero), SF (top bit of the result).'],
     experiments: ['Add 0b01111111 + 1. Which flag turns on?', 'Add 255 + 1. Which flag turns on now, and why is the 8-bit result 0?'],
     debug: { brief: 'A student adds 1011 + 0110 by hand and gets 1101. Use the lab to find the mistake.', hint: 'Set a = 11 and b = 6 and step column by column.', rootCause: 'The correct answer is 10001 (17). The student forgot the carry out of column 1 (1+1 = 10) and the carries that follow.', fix: 'Write the carry above the next column at every step.' },
     quiz: [
@@ -220,17 +228,18 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-signed', title: 'Signed and unsigned numbers, integer ranges',
-    summary: 'The same bits can mean different numbers.',
+    summary: 'The same bits can mean different numbers. The type decides: unsigned reads them as 0 and up, signed allows negatives.',
     prerequisites: ['m1-arith'],
     intro: [
-      'An **unsigned** integer uses all its bits for magnitude: 8 bits hold 0 … 255.',
-      'A **signed** integer must also represent negative numbers. Every modern CPU (and C23, officially) uses **two\'s complement**: the top bit has a NEGATIVE weight. For 8 bits the MSB is worth −128, so the range is −128 … 127.',
-      'The bits in memory are identical; only the TYPE tells the compiler how to interpret them. `11111111` is 255 as `unsigned char` and −1 as `signed char`.',
+      'An **unsigned** integer uses all its bits for size: 8 bits hold 0 … 255.',
+      'A **signed** integer must also hold negative numbers. Every modern CPU (and C23, officially) uses **two\'s complement**: **the top bit has a NEGATIVE weight**. For 8 bits the MSB is worth −128, so the range is −128 … 127.',
+      'The bits in memory are identical. **Only the TYPE tells the compiler how to read them.** `11111111` is 255 as `unsigned char` and −1 as `signed char`. It is like a word that means different things in two languages.',
+      'printf needs to know too: `%d` prints a value as signed, and **%u** prints it as unsigned.',
     ],
     terms: [{ term: 'unsigned', meaning: 'C keyword: the type holds only non-negative values.' }, { term: 'signed', meaning: 'The type can hold negative values (int is signed by default).' }, { term: 'Two\'s complement', meaning: 'Signed encoding where the MSB has weight −2ⁿ⁻¹ (next lesson).' }, { term: '%u', meaning: 'printf specifier: print as unsigned decimal.' }],
     lab: { id: 'signedunsigned', caption: 'Flip bits and compare both interpretations. The range table shows the limits for each width.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int x = -1;\n    unsigned int u = x;       // same 32 bits, new interpretation\n    printf("x = %d\\n", x);\n    printf("u = %u\\n", u);\n    printf("hex: %x\\n", u);\n    printf("-1 < 1u ? %d\\n", -1 < 1u);\n    return 0;\n}\n`, note: 'The last line is a classic trap: when signed meets unsigned of the same size, the signed value is converted to unsigned.' },
-    internals: ['Unsigned range: 0 … 2ⁿ − 1. Signed range: −2ⁿ⁻¹ … 2ⁿ⁻¹ − 1. For n = 32: −2147483648 … 2147483647 (see INT_MIN and INT_MAX in <limits.h>).', 'Converting a signed value to unsigned in C is well-defined: the result is the value modulo 2ⁿ. So −1 becomes 4294967295.'],
+    internals: ['**Ranges.** Unsigned range: 0 … 2ⁿ − 1. Signed range: −2ⁿ⁻¹ … 2ⁿ⁻¹ − 1. For n = 32: −2147483648 … 2147483647 (see INT_MIN and INT_MAX in <limits.h>).', '**Convert.** Converting a signed value to unsigned in C is well-defined: the result is the value modulo 2ⁿ. So −1 becomes 4294967295.'],
     experiments: ['Set only the MSB in 8-bit mode. What are both interpretations?', 'In the program, step the comparison line and read the explanation of the conversion.'],
     debug: { brief: 'This loop is supposed to print 3, 2, 1, 0 and stop. It never ends. Step it and find out why.', code: `#include <stdio.h>\n\nint main(void) {\n    for (unsigned int i = 3; i >= 0; i--) {\n        printf("%u\\n", i);\n    }\n    return 0;\n}\n`, hint: 'What happens when an unsigned 0 is decremented? Can an unsigned value ever be < 0?', rootCause: 'An unsigned value is always >= 0, so the condition is always true. After 0, i-- wraps to 4294967295.', fix: 'Use a signed int for counting down, or write the loop as for (unsigned i = 4; i-- > 0; ).' },
     quiz: [
@@ -245,16 +254,16 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-twos', title: 'One\'s complement and two\'s complement',
-    summary: 'How negative numbers are encoded, and why "invert and add 1" works.',
+    summary: 'Two\'s complement encodes −x as "invert every bit, then add 1". It has one zero and works with the same adder as unsigned numbers.',
     prerequisites: ['m1-signed'],
     intro: [
-      '**One\'s complement** of a number = flip every bit (the C operator `~`). Old machines used it for negatives, but it has two zeros (+0 = 0000, −0 = 1111).',
-      '**Two\'s complement** of x = (~x) + 1. It gives −x, has only one zero, and lets the SAME adder circuit handle both signed and unsigned numbers. That is why every modern CPU uses it.',
+      'The **one\'s complement** of a number flips every bit. In C that is the **~ (bitwise NOT)** operator. Old machines used it for negatives, but it has two zeros (+0 = 0000, −0 = 1111).',
+      'The **two\'s complement** of x is (~x) + 1, and it gives −x. So **negation = invert, then add 1**. It has only one zero, and the SAME adder circuit handles both signed and unsigned numbers. That is why every modern CPU uses it.',
     ],
     terms: [{ term: '~ (bitwise NOT)', meaning: 'C operator that flips every bit.' }, { term: 'Negation', meaning: 'Computing −x. In two\'s complement: −x == ~x + 1.' }],
     lab: { id: 'twos', caption: 'Choose a value and press Step: original → invert → add 1. Then check that x + (−x) = 0.' },
     program: { code: `#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    int8_t x = 5;\n    int8_t ones = ~x;          // flip all bits\n    int8_t twos = ~x + 1;      // invert and add 1\n    printf("x=%d ~x=%d ~x+1=%d -x=%d\\n", x, ones, twos, -x);\n    printf("bits of -5: %x\\n", (uint8_t)twos);\n    return 0;\n}\n`, note: 'Watch the memory panel: compare the raw bytes of x, ones and twos.' },
-    internals: ['Why it works: x + ~x = 111…1 = 2ⁿ − 1, so ~x + 1 = 2ⁿ − x, which is the n-bit pattern for −x (modulo 2ⁿ).', 'The most negative value has no positive partner: −(−128) in 8 bits is −128 again. In C, negating INT_MIN is undefined behavior.'],
+    internals: ['**Why it works.** x + ~x = 111…1 = 2ⁿ − 1, so ~x + 1 = 2ⁿ − x. That is the n-bit pattern for −x (modulo 2ⁿ).', '**The odd one out.** The most negative value has no positive partner: −(−128) in 8 bits is −128 again. In C, negating INT_MIN is undefined behavior.'],
     experiments: ['Take the two\'s complement of −128. What happens?', 'Take the two\'s complement twice. Do you get the original back?'],
     debug: { brief: 'A student computes −6 in 8-bit as "1000 0110" (sign bit + magnitude). Use the lab to check.', hint: 'Enter 6 and step to −6.', rootCause: 'That is sign-magnitude encoding, not two\'s complement. Two\'s complement −6 is 1111 1010 (0xFA).', fix: 'Invert all bits of 6 (1111 1001), then add 1.' },
     quiz: [
@@ -268,16 +277,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-overflow', title: 'Overflow and underflow',
-    summary: 'What happens when a result does not fit.',
+    summary: 'When a result does not fit its type, unsigned values wrap around. Signed overflow is undefined behavior in C.',
     prerequisites: ['m1-twos'],
     intro: [
-      'A fixed number of bits can only hold a fixed range. If a result needs more bits, the extra carry is lost and the value **wraps around**, like a car odometer going from 999999 to 000000.',
-      'In C: **unsigned** arithmetic is defined to wrap (it is computed modulo 2ⁿ). **Signed** overflow is **undefined behavior** — the hardware usually wraps, but the compiler may assume it never happens and optimize on that assumption.',
+      'A fixed number of bits holds a fixed range. If a result needs more bits, the extra carry is lost and the value **wraps around**, like a car odometer going from 999999 to 000000.',
+      'Going past the maximum is **overflow**. Going below the minimum, such as unsigned 0 − 1, is called **underflow** here.',
+      'C treats the two kinds of integer differently. **Unsigned arithmetic is defined to wrap** (it is computed modulo 2ⁿ). **Signed overflow is undefined behavior (UB)**: the hardware usually wraps, but the compiler may assume it never happens and optimize on that assumption.',
     ],
-    terms: [{ term: 'Overflow', meaning: 'A result larger than the maximum of the type.' }, { term: 'Underflow', meaning: 'Used here for going below the minimum (for example unsigned 0 − 1). With floating point it means a value too close to zero.' }, { term: 'Undefined behavior (UB)', meaning: 'The C standard places no requirements on what happens. The program may appear to work, crash, or be "optimized" in surprising ways.' }],
+    terms: [{ term: 'Overflow', meaning: 'A result larger than the maximum of the type.' }, { term: 'Underflow', meaning: 'Used here for going below the minimum (for example unsigned 0 − 1). With floating point it means a value too close to zero.' }, { term: 'Undefined behavior (UB)', meaning: 'The C standard places no requirements on what happens. The program may seem to work, crash, or be "optimized" in surprising ways.' }],
     lab: { id: 'overflow', caption: 'Pick a type and press +1 / −1 near the limits. Watch the wrap and the flags.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    unsigned char u = 250;\n    for (int i = 0; i < 8; i++) {\n        u = u + 1;              // well-defined wrap after 255\n        printf("%u ", u);\n    }\n    printf("\\n");\n    int big = 2147483647;       // INT_MAX\n    big = big + 1;              // signed overflow: undefined behavior!\n    printf("%d\\n", big);\n    return 0;\n}\n`, note: 'The simulator shows the hardware-style wrap for the signed case and raises a UB warning. Real compilers at -O2 may produce different results.' },
-    internals: ['`u + 1` is actually computed as int (integer promotion, Module 3), giving 256; storing 256 into an unsigned char keeps the low 8 bits, which is 0.', 'Use `gcc -fsanitize=undefined` to catch signed overflow at run time (Module 10).'],
+    internals: ['**Promote.** `u + 1` is actually computed as int (integer promotion, Module 3), giving 256.', '**Store.** Storing 256 into an unsigned char keeps the low 8 bits, which is 0.', '**Catch.** Use `gcc -fsanitize=undefined` to catch signed overflow at run time (Module 10).'],
     experiments: ['Start u at 0 and use u = u − 1.', 'Change the loop to run 300 times. How often does u wrap?'],
     debug: { brief: 'This loop should print 300 numbers. Step it: why does it never finish?', code: `#include <stdio.h>\n\nint main(void) {\n    int count = 0;\n    for (unsigned char i = 0; i < 300; i++) {\n        count++;\n    }\n    printf("%d\\n", count);\n    return 0;\n}\n`, hint: 'What is the largest value an unsigned char can hold? Can it ever reach 300?', rootCause: 'i wraps from 255 back to 0, so i < 300 is always true: an infinite loop. The simulator stops it at the step limit; gcc even warns "comparison is always true".', fix: 'Use int (or uint16_t) for the counter.' },
     quiz: [
@@ -291,18 +301,19 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-text', title: 'ASCII, Unicode and UTF-8',
-    summary: 'Characters are just numbers.',
+    summary: 'Characters are stored as numbers. ASCII, Unicode and UTF-8 are the tables and rules that say which number means which character.',
     prerequisites: ['m1-octal-hex'],
     intro: [
-      'A computer cannot store "A" — only numbers. **ASCII** assigns numbers 0–127 to English letters, digits, punctuation and control codes: \'A\' = 65, \'a\' = 97, \'0\' = 48, newline = 10.',
-      '**Unicode** gives every character in every language a **code point** (for example € is U+20AC). **UTF-8** encodes each code point as 1–4 bytes, and the 1-byte form is exactly ASCII.',
-      'In C a `char` is a 1-byte integer. `\'A\'` is simply another way to write 65.',
+      'A computer cannot store "A", only numbers. A **character encoding** is the codebook that maps characters to numbers. **ASCII** assigns 0–127 to English letters, digits, punctuation and control codes: \'A\' = 65, \'a\' = 97, \'0\' = 48, newline = 10.',
+      '**Unicode** gives every character in every language a **code point** (for example € is U+20AC). **UTF-8** stores each code point as 1–4 bytes, and the 1-byte form is exactly ASCII.',
+      'In C a `char` is a 1-byte integer. `\'A\'` is just **another way to write 65**. printf with **%c** prints the character for a code; `%d` prints the code itself.',
+      'Some characters cannot be written directly inside quotes. An **escape sequence**, starting with a backslash, stands in for them: `\\n` is newline, `\\0` is byte 0.',
     ],
     terms: [{ term: 'Character encoding', meaning: 'A rule that maps characters to numbers (bytes).' }, { term: 'Code point', meaning: 'Unicode\'s number for a character, written U+XXXX.' }, { term: '%c', meaning: 'printf specifier: print the character with this code.' }, { term: 'Escape sequence', meaning: 'Backslash codes such as \\n (newline) and \\0 (byte 0) inside quotes.' }],
     lab: { id: 'text', caption: 'Type any text, including emoji or non-English letters, and inspect each character\'s code point and UTF-8 bytes.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    char c = 'A';\n    printf("%c = %d = 0x%x\\n", c, c, c);\n    char lower = c + 32;        // 'a' - 'A' == 32\n    printf("%c\\n", lower);\n    char digit = '7';\n    int value = digit - '0';    // character to number\n    printf("'%c' -> %d\\n", digit, value);\n    return 0;\n}\n`, note: 'Characters are integers, so arithmetic on them is legal and common.' },
-    internals: ['Upper and lower case differ only in bit 5 (value 32): \'A\' = 0100 0001 and \'a\' = 0110 0001.', 'In UTF-8 a multi-byte character starts with 110xxxxx, 1110xxxx or 11110xxx, and every continuation byte is 10xxxxxx. Because of this, strlen() counts BYTES, not characters.'],
-    experiments: ['Type "Aa" in the lab and compare the bits.', 'Type "€" — how many bytes does it use?'],
+    internals: ['**Case bit.** Upper and lower case differ only in bit 5 (value 32): \'A\' = 0100 0001 and \'a\' = 0110 0001.', '**UTF-8 bytes.** A multi-byte character starts with 110xxxxx, 1110xxxx or 11110xxx, and every continuation byte is 10xxxxxx.', '**strlen.** strlen() counts BYTES up to the \\0, not characters. A 2-byte character such as é adds 2.'],
+    experiments: ['Type "Aa" in the lab and compare the bits.', 'Type "€". How many bytes does it use?'],
     debug: { brief: 'This code tries to upper-case a character, but for \'5\' it prints a strange symbol. Why?', code: `#include <stdio.h>\n\nint main(void) {\n    char c = '5';\n    char up = c - 32;\n    printf("[%c] %d\\n", up, up);\n    return 0;\n}\n`, hint: 'Subtracting 32 only makes sense for which characters?', rootCause: '\'5\' is 53; 53 − 32 = 21, a non-printable control code. Subtracting 32 is only valid for \'a\'…\'z\'.', fix: 'Check if (c >= \'a\' && c <= \'z\') first, or use toupper() from <ctype.h>.' },
     quiz: [
       { q: 'What does printf("%d", \'B\' - \'A\') print?', options: ['1', 'B', '66', 'error'], answer: 0, explain: '66 − 65 = 1.' },
@@ -315,16 +326,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-float', title: 'Floating point and IEEE 754', level: 'intermediate',
-    summary: 'How fractions and huge numbers fit into 32 bits — and why 0.1 is not exact.',
+    summary: 'Floating point stores fractions and huge numbers as binary scientific notation. Most decimal fractions, like 0.1, are only approximated.',
     prerequisites: ['m1-twos'],
     intro: [
-      'Integers cannot hold 3.14 or 6×10²³. **Floating point** stores a number like scientific notation in binary: **sign × 1.mantissa × 2^(exponent − bias)**.',
-      'IEEE 754 single precision (`float`) uses 32 bits: 1 sign bit, 8 exponent bits (bias 127) and 23 mantissa (fraction) bits. `double` uses 64 bits (1 + 11 + 52).',
-      'Most decimal fractions, including 0.1, have no exact binary form, so the nearest representable value is stored instead.',
+      'Integers cannot hold 3.14 or 6×10²³. **Floating point** stores a number like scientific notation, in binary: **sign × 1.mantissa × 2^(exponent − bias)**.',
+      'IEEE 754 single precision (`float`) uses 32 bits: 1 sign bit, 8 exponent bits and 23 **mantissa / fraction** bits. The exponent is stored with an **exponent bias** of 127 added, so it fits in an unsigned field. `double` uses 64 bits (1 + 11 + 52).',
+      'A few patterns are reserved. An all-ones exponent encodes **NaN / Infinity**. An all-zeros exponent encodes **subnormal** numbers: tiny values with no implicit leading 1.',
+      '**Most decimal fractions, including 0.1, have no exact binary form.** The nearest value that fits is stored instead, like writing 1/3 as 0.333.',
     ],
     terms: [{ term: 'Mantissa / fraction', meaning: 'The significant digits after the implicit leading 1.' }, { term: 'Exponent bias', meaning: 'A constant (127 for float) added so the exponent can be stored as unsigned.' }, { term: 'NaN / Infinity', meaning: 'Special values encoded with an all-ones exponent.' }, { term: 'Subnormal', meaning: 'Tiny values with an all-zeros exponent and no implicit leading 1.' }],
     lab: { id: 'float', caption: 'Type a decimal value or click individual bits. The lab decodes sign, exponent and mantissa and shows the exact stored value.' },
-    internals: ['The value of a normal float is (−1)^s × (1 + m/2²³) × 2^(e−127).', 'The CPU has separate floating-point registers and instructions (on x86-64: the XMM registers and SSE instructions such as addss).', 'Note: the C simulator in this platform does not execute float/double yet; this lab computes the real IEEE 754 encoding using your browser\'s float32 hardware conversion.'],
+    internals: ['**Decode.** The value of a normal float is (−1)^s × (1 + m/2²³) × 2^(e−127).', '**Execute.** The CPU has separate floating-point registers and instructions (on x86-64: the XMM registers and SSE instructions such as addss).', '**Simulator note.** The C simulator on this platform does not run float/double yet. This lab computes the real IEEE 754 encoding with your browser\'s float32 hardware conversion.'],
     experiments: ['Enter 0.1 and compare "stored exactly as" with 0.1.', 'Set the exponent to all ones and the mantissa to 0. What do you get?', 'Enter 16777217 (2²⁴ + 1). Is it stored exactly?'],
     debug: { brief: 'A program checks `if (0.1 + 0.2 == 0.3)` (doubles) and takes the "false" branch. Use the lab to look at the stored values of 0.1, 0.2 and 0.3.', hint: 'None of these values is stored exactly.', rootCause: 'Each value is rounded to the nearest double, and the rounded sum lands one step above the double nearest 0.3. Comparing rounded results with == is unreliable: with float the same sum happens to round to equal, which is luck, not correctness.', fix: 'Compare with a tolerance: fabs(a − b) < 1e-9, or use integers (for example cents instead of dollars).' },
     quiz: [
@@ -338,16 +350,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-endian', title: 'Endianness (byte order)',
-    summary: 'Which byte of a multi-byte number comes first in memory.',
+    summary: 'Endianness is the order in which the bytes of a multi-byte number sit in memory: little end first or big end first.',
     prerequisites: ['m1-bits', 'm1-octal-hex'],
     intro: [
       'A 4-byte int needs 4 addresses. Which byte goes at the lowest address? **Little-endian** puts the least significant byte first (x86-64 and, by default, ARM64). **Big-endian** puts the most significant byte first.',
       'Network protocols use big-endian, called **network byte order**. That is why C networking code calls `htons()` and `htonl()` (Module 11).',
+      'To see the order, the program uses a **pointer**: a variable that holds an address. Here it reads the int one byte at a time. Module 5 covers pointers fully.',
     ],
     terms: [{ term: 'Little-endian', meaning: 'Least significant byte at the lowest address.' }, { term: 'Big-endian', meaning: 'Most significant byte at the lowest address. Network byte order.' }, { term: 'Pointer', meaning: 'A variable that holds an address (taught fully in Module 5). Here it is used to read one byte at a time.' }],
     lab: { id: 'endian', caption: 'Enter a 16- or 32-bit value and compare its memory layout in both byte orders.' },
     program: { code: `#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    uint32_t value = 0x12345678;\n    uint8_t *p = (uint8_t *)&value;   // look at value one byte at a time\n    for (int i = 0; i < 4; i++) {\n        printf("byte %d: %02x\\n", i, p[i]);\n    }\n    return 0;\n}\n`, note: 'The simulator models x86-64, which is little-endian, so byte 0 is 0x78. Look at the raw bytes of value in the memory panel.' },
-    internals: ['Endianness only affects how multi-byte values are laid out in memory or on a wire. Inside a register, 0x12345678 is just a number.', 'A packet parser must convert big-endian fields from the wire into host order before using them (ntohs/ntohl).'],
+    internals: ['**Register.** Inside a register, 0x12345678 is just a number. **Endianness only affects how multi-byte values are laid out in memory or on a wire.**', '**Wire.** A packet parser must convert big-endian fields from the wire into host order before using them (ntohs/ntohl).'],
     experiments: ['Change value to 0x000000FF. Which byte holds FF?', 'In the lab, compare the hex dump order with the value.'],
     debug: { brief: 'A parser reads the 2-byte EtherType of an IPv4 frame directly into a uint16_t on an x86 machine and gets 0x0008 instead of 0x0800. Explain why using the lab.', hint: 'The wire bytes are 08 00. Which order does x86 assume?', rootCause: 'The wire is big-endian (08 then 00). Loading those bytes as a little-endian uint16_t treats 08 as the LOW byte, giving 0x0008.', fix: 'Use ntohs(), or build the value explicitly: (b[0] << 8) | b[1].' },
     quiz: [
@@ -362,17 +375,18 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-gates', title: 'Logic gates and truth tables',
-    summary: 'AND, OR, XOR, NOT, NAND, NOR and XNOR — the building blocks of all hardware.',
+    summary: 'Logic gates (AND, OR, XOR, NOT, NAND, NOR, XNOR) turn input bits into an output bit. All hardware is built from them.',
     prerequisites: ['m1-signals'],
     intro: [
       'A **logic gate** is a tiny circuit (a few transistors) that computes an output bit from input bits. A **truth table** lists the output for every possible input combination.',
-      'AND = 1 only if both inputs are 1. OR = 1 if any input is 1. XOR = 1 if the inputs differ. NOT flips its input. NAND, NOR and XNOR are AND, OR and XOR with the output inverted.',
-      'NAND alone can build every other gate — it is called **universal**. A CPU is billions of these gates.',
+      '**AND = 1 only if both inputs are 1. OR = 1 if any input is 1. XOR = 1 if the inputs differ.** NOT flips its input. NAND, NOR and XNOR are AND, OR and XOR with the output inverted.',
+      'NAND alone can build every other gate, so it is a **universal gate**. A CPU is billions of these gates, like a wall built from one kind of brick.',
+      'C has **bitwise operators** (`&`, `|`, `^`, `~`) that apply a gate to every bit position of a number at once.',
     ],
     terms: [{ term: 'Truth table', meaning: 'A table of outputs for all input combinations.' }, { term: 'Universal gate', meaning: 'A gate type from which any logic function can be built (NAND, NOR).' }, { term: 'Bitwise operators', meaning: 'C operators & | ^ ~ that apply a gate to every bit position at once.' }],
     lab: { id: 'gates', caption: 'Choose a gate and toggle the inputs. The matching truth-table row lights up.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    // the C bitwise operators apply a gate to each bit position\n    int a = 0xC, b = 0xA;   // 1100 and 1010 in binary\n    printf("AND %d\\n", a & b);   // 1000 = 8\n    printf("OR  %d\\n", a | b);   // 1110 = 14\n    printf("XOR %d\\n", a ^ b);   // 0110 = 6\n    printf("NAND low 4 bits %d\\n", ~(a & b) & 0xF);  // 0111 = 7\n    return 0;\n}\n`, note: 'One C expression such as a & b drives 32 AND gates in parallel inside the ALU.' },
-    internals: ['In CMOS technology, a NAND gate uses 4 transistors and NOT uses 2. AND is usually built as NAND followed by NOT.', 'XOR is the "sum" output of a 1-bit adder, and AND is its "carry" output (the half adder, Module 2).'],
+    internals: ['**Transistors.** In CMOS technology, a NAND gate uses 4 transistors and NOT uses 2. AND is usually built as NAND followed by NOT.', '**Adder.** XOR is the "sum" output of a 1-bit adder, and AND is its "carry" output (the half adder, Module 2).'],
     experiments: ['Find the only input combination that makes NAND output 0.', 'Build NOT from NAND: what happens when both NAND inputs are tied together?'],
     debug: { brief: 'A student writes `if (flags & 4 == 4)` to test bit 2, and the test is never true. Step it.', code: `#include <stdio.h>\n\nint main(void) {\n    int flags = 6;   // 0110: bit 2 is set\n    if (flags & 4 == 4) {\n        printf("bit 2 set\\n");\n    } else {\n        printf("bit 2 clear\\n");\n    }\n    return 0;\n}\n`, hint: 'Operator precedence: does == or & bind tighter?', rootCause: '== has higher precedence than &, so it is parsed as flags & (4 == 4), i.e. flags & 1, which is 0 because bit 0 of 6 is clear.', fix: 'Write if ((flags & 4) == 4) or simply if (flags & 4).' },
     quiz: [
@@ -387,17 +401,18 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-shifts', title: 'Left shift and right shift',
-    summary: 'Moving bits sideways — fast multiply/divide by powers of two.',
+    summary: 'Shifts slide bits left or right. Each left shift multiplies by 2; each right shift divides by 2, rounding down.',
     prerequisites: ['m1-gates', 'm1-signed'],
     intro: [
-      '`x << n` moves every bit n places to the left, filling with zeros on the right. Each shift multiplies by 2 (as long as nothing falls off the top).',
-      '`x >> n` moves bits to the right. For unsigned values zeros fill in from the left (a **logical** shift), and each shift divides by 2, rounding down. For negative signed values the result is implementation-defined; GCC copies the sign bit (an **arithmetic** shift).',
-      '`1 << k` is the standard way to build a number with only bit k set — the basis of bit masks.',
+      'The shift operators **<< / >>** slide every bit sideways, like beads on a wire. `x << n` moves every bit n places to the left, filling with zeros on the right. **Each left shift multiplies by 2**, as long as nothing falls off the top.',
+      '`x >> n` moves bits to the right. For unsigned values zeros fill in from the left, a **logical shift**, and each shift divides by 2, rounding down.',
+      'For negative signed values the result of `>>` is **implementation-defined**: the compiler picks a behavior and documents it. GCC copies the sign bit, an **arithmetic shift**.',
+      '`1 << k` is the standard way to build a number with only bit k set. That is the basis of bit masks.',
     ],
     terms: [{ term: '<< / >>', meaning: 'C left / right shift operators.' }, { term: 'Logical shift', meaning: 'Fills vacated bits with 0.' }, { term: 'Arithmetic shift', meaning: 'Fills vacated bits with copies of the sign bit.' }, { term: 'Implementation-defined', meaning: 'The compiler must choose a behavior and document it (unlike UB).' }],
     lab: { id: 'shift', caption: 'Shift the value left or right and watch the bits move, drop off, and fill in.' },
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    unsigned int x = 5;          // 101\n    printf("%u %u %u\\n", x << 1, x << 3, x >> 1);\n    printf("1<<5 = %d\\n", 1 << 5);\n    int neg = -16;\n    printf("-16 >> 2 = %d\\n", neg >> 2);  // implementation-defined: gcc gives -4\n    return 0;\n}\n`, note: 'Shifting by a count >= the width of the type (for example 1 << 32 on a 32-bit int) is undefined behavior; the simulator warns about it.' },
-    internals: ['x86-64 has SHL, SHR (logical) and SAR (arithmetic) instructions. Compilers often turn x * 8 into x << 3.', 'Bits shifted beyond the type width are lost; the last one shifted out goes into the CPU carry flag.'],
+    internals: ['**Compile.** x86-64 has SHL, SHR (logical) and SAR (arithmetic) instructions. Compilers often turn x * 8 into x << 3.', '**Execute.** Bits shifted beyond the type width are lost. The last one shifted out goes into the CPU carry flag.'],
     experiments: ['Shift 1 left until it falls off an 8-bit value.', 'Compare >> on 0xF0 read as unsigned and as signed in the lab.'],
     debug: { brief: 'A program builds bit 31 with `1 << 31` and gets a warning. Step it — why?', code: `#include <stdio.h>\n\nint main(void) {\n    int top = 1 << 31;\n    unsigned int ok = 1u << 31;\n    printf("%d %u\\n", top, ok);\n    return 0;\n}\n`, hint: '1 has type int. Does 2³¹ fit in int?', rootCause: 'Shifting a 1 into the sign bit of a signed int overflows its range — undefined behavior in C17.', fix: 'Shift an unsigned constant: 1u << 31 (or UINT32_C(1) << 31).' },
     quiz: [
@@ -411,17 +426,18 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-bitmask', title: 'Bit masking: set, clear, check and toggle',
-    summary: 'The four bit operations every driver and protocol parser uses.',
+    summary: 'Set, clear, check and toggle: four mask operations that every driver and protocol parser uses.',
     prerequisites: ['m1-shifts'],
     intro: [
-      'A **mask** is a number whose 1-bits select the positions you want to work on. With `mask = 1 << k`:',
+      'A **mask** is a number whose 1-bits pick the positions you want to work on. Think of a stencil laid over the bits. With `mask = 1 << k`:',
       '• **Set** bit k: `x |= mask` (OR forces it to 1). • **Clear** bit k: `x &= ~mask` (AND with 0 forces it to 0). • **Toggle** bit k: `x ^= mask` (XOR flips it). • **Check** bit k: `(x & mask) != 0`, or `(x >> k) & 1`.',
-      'Masks are everywhere: TCP flags, VLAN IDs, Linux kernel flags and hardware registers (revisited in Modules 11–15).',
+      'The operators **|= &= ^=** are compound assignments: `x |= m` means `x = x | m`. **Set with |=, clear with &= ~, toggle with ^=.**',
+      'A field wider than one bit is read by **field extraction**: shift it down to bit 0, then mask off its width. Masks are everywhere: TCP flags, VLAN IDs, Linux kernel flags and hardware registers (revisited in Modules 11–15).',
     ],
     terms: [{ term: 'Mask', meaning: 'A bit pattern that selects bit positions.' }, { term: '|= &= ^=', meaning: 'Compound assignment: x |= m means x = x | m.' }, { term: 'Field extraction', meaning: '(x >> shift) & ((1 << width) − 1) reads a multi-bit field.' }],
     lab: { id: 'bitmask', caption: 'Choose an operation and a bit. The lab shows the mask, the operation column by column, and the equivalent C statement.' },
     program: { code: `#include <stdio.h>\n#include <stdint.h>\n\n#define LINK_UP   (1u << 0)\n#define PROMISC   (1u << 3)\n\nint main(void) {\n    uint8_t flags = 0;\n    flags |= LINK_UP;             // set bit 0\n    flags |= PROMISC;             // set bit 3\n    printf("flags = 0x%02x\\n", flags);\n    if (flags & PROMISC) printf("promiscuous\\n");\n    flags &= ~LINK_UP;            // clear bit 0\n    flags ^= 0x80;                // toggle bit 7\n    printf("flags = 0x%02x\\n", flags);\n    return 0;\n}\n`, note: 'Named masks (macros) make register and flag code readable. Linux defines IFF_UP and IFF_PROMISC the same way.' },
-    internals: ['Each operation is ONE CPU instruction (or, and, xor, test). Reading a hardware register, changing one bit and writing it back is called read-modify-write (Module 14).', 'The parentheses in #define PROMISC (1u << 3) matter: macros are pasted as text (Module 4).'],
+    internals: ['**Preprocess.** The parentheses in #define PROMISC (1u << 3) matter: macros are pasted as text (Module 4).', '**Execute.** Each operation is ONE CPU instruction (or, and, xor, test).', '**Hardware.** Reading a hardware register, changing one bit and writing it back is called read-modify-write (Module 14).'],
     experiments: ['Set bits 0 and 3 in the lab, then toggle bit 3 twice.', 'Extract the 3-bit field at bits 5–7 of 0xA5.'],
     debug: { brief: 'This code is meant to CLEAR bit 3, but it wipes almost everything. Step it.', code: `#include <stdio.h>\n\nint main(void) {\n    unsigned int reg = 0xFF;\n    reg &= (1u << 3);        // intended: clear bit 3\n    printf("0x%x\\n", reg);\n    return 0;\n}\n`, hint: 'AND keeps only the bits that are 1 in the mask.', rootCause: 'reg & (1u << 3) KEEPS only bit 3 and clears all the others, giving 0x8.', fix: 'Invert the mask: reg &= ~(1u << 3); gives 0xF7.' },
     quiz: [
@@ -436,16 +452,17 @@ export const module1: Lesson[] = [
 
   L({
     id: 'm1-ethertype', title: 'Lab: Decoding the Ethernet EtherType', level: 'intermediate',
-    summary: 'Hex, byte order and masking together on a real protocol field.',
+    summary: 'Hex, byte order and masking work together to decode a real protocol field: the Ethernet EtherType and VLAN tag.',
     prerequisites: ['m1-endian', 'm1-bitmask'],
     intro: [
-      'An Ethernet frame starts with the destination MAC (6 bytes), the source MAC (6 bytes) and a 2-byte **EtherType** that says what comes next: 0x0800 = IPv4, 0x0806 = ARP, 0x86DD = IPv6, 0x8100 = an 802.1Q VLAN tag.',
-      'With a VLAN tag (0x8100), the next 2 bytes are the **TCI**: a 3-bit priority (PCP), a 1-bit DEI and a 12-bit **VLAN ID**, followed by the real EtherType. Extracting them uses the shifts and masks from the previous lessons.',
+      'A **frame** is one unit of data on an Ethernet link. It starts with the destination **MAC address** (6 bytes), the source MAC address (6 bytes) and a 2-byte **EtherType** that says what comes next: 0x0800 = IPv4, 0x0806 = ARP, 0x86DD = IPv6, 0x8100 = an 802.1Q VLAN tag.',
+      'With a VLAN tag (0x8100), the next 2 bytes are the **TCI**: a 3-bit priority (PCP), a 1-bit DEI and a 12-bit **VLAN ID**. The real EtherType follows.',
+      'Decoding them uses everything from this module: hex to read the bytes, byte order to join them, and the shifts and masks from the previous lessons to pull out each field.',
     ],
     terms: [{ term: 'Frame', meaning: 'A unit of data on an Ethernet link.' }, { term: 'MAC address', meaning: '6-byte hardware address of a network interface.' }, { term: 'EtherType', meaning: '2-byte field identifying the payload protocol (big-endian on the wire).' }, { term: 'TCI', meaning: 'Tag Control Information: PCP(3) | DEI(1) | VID(12).' }],
     lab: { id: 'ethertype', caption: 'Edit the frame bytes or pick a preset. The decoder walks the header field by field.' },
     program: { code: `#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    // dst MAC, src MAC, 0x8100 VLAN tag, TCI, inner EtherType 0x0800\n    uint8_t f[18] = {0xff,0xff,0xff,0xff,0xff,0xff,\n                     0x02,0x00,0x00,0x00,0x00,0x01,\n                     0x81,0x00, 0xa0,0x64, 0x08,0x00};\n    uint16_t type = (f[12] << 8) | f[13];   // big-endian to host value\n    printf("EtherType 0x%04x\\n", type);\n    if (type == 0x8100) {\n        uint16_t tci = (f[14] << 8) | f[15];\n        printf("PCP %d DEI %d VID %d\\n", (tci >> 13) & 0x7, (tci >> 12) & 1, tci & 0xfff);\n        uint16_t inner = (f[16] << 8) | f[17];\n        printf("inner 0x%04x\\n", inner);\n    }\n    return 0;\n}\n`, note: 'Building the 16-bit value from two bytes with << and | works on any CPU, whatever its endianness.' },
-    internals: ['On real hardware a switch ASIC parser does exactly this in silicon, at line rate (Module 15).', 'In the Linux kernel, skb->protocol holds the EtherType in network byte order (__be16) and is compared against htons(ETH_P_IP) (Module 13).'],
+    internals: ['**Kernel.** In the Linux kernel, skb->protocol holds the EtherType in network byte order (__be16) and is compared against htons(ETH_P_IP) (Module 13).', '**ASIC.** On real hardware, a switch ASIC parser does exactly this in silicon, at line rate (Module 15).'],
     experiments: ['Change the TCI bytes to 0x00, 0x0A. What VLAN ID is that?', 'In the lab, change the EtherType to 0x86DD.'],
     debug: { brief: 'This VLAN decoder prints VID 41060 instead of 100 for TCI 0xA064. Step it.', code: `#include <stdio.h>\n#include <stdint.h>\n\nint main(void) {\n    uint16_t tci = 0xa064;\n    int vid = tci & 0xffff;\n    printf("VID %d\\n", vid);\n    return 0;\n}\n`, hint: 'How many bits wide is the VLAN ID field?', rootCause: 'The mask 0xffff keeps all 16 bits, including the PCP and DEI bits, so the result is 0xA064 = 41060. The VLAN ID is only the low 12 bits.', fix: 'vid = tci & 0x0fff (12 bits), giving 0x064 = 100.' },
     quiz: [

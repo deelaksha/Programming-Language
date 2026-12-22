@@ -10,9 +10,9 @@ export const m1GatesParts: Lesson[] = [
     summary: 'A truth table lists a gate\'s output for every possible combination of its input bits.',
     prerequisites: ['m1-signals'],
     intro: [
-      'A **logic gate** is a tiny circuit, a few transistors, that takes one or more input bits and produces one output bit. Its inputs and output are wires that are HIGH (1) or LOW (0).',
-      'A **truth table** describes a gate completely. It has one column per input, one column for the output, and one **row** for every possible combination of inputs. Read a row left to right: "when the inputs are these, the output is this".',
-      'A gate with 2 inputs has 2² = 4 rows: 00, 01, 10, 11. A gate with 3 inputs has 2³ = 8 rows. The rows are just every bit pattern the inputs can make.',
+      'A **logic gate** is a tiny circuit of a few transistors. It takes one or more input bits and produces one output bit. Its inputs and output are wires that are HIGH (1) or LOW (0).',
+      'A **truth table** describes a gate completely, like a full answer key. It has one column per input, one column for the output, and **one row for every possible combination of inputs**. Read a row left to right: "when the inputs are these, the output is this".',
+      'A gate with 2 inputs has 2² = 4 rows: 00, 01, 10, 11. A gate with 3 inputs has 2³ = 8 rows. The rows are simply every bit pattern the inputs can make.',
     ],
     terms: [
       { term: 'Logic gate', meaning: 'A small circuit that computes one output bit from its input bits.' },
@@ -21,13 +21,13 @@ export const m1GatesParts: Lesson[] = [
     ],
     lab: { id: 'gates', caption: 'Choose AND (any gate works for this part). Press Next to walk the truth table one row at a time: the lab sets the inputs A and B for that row and reveals the output. Then flip A and B yourself and watch which row lights up. Ignore the 4-bit panel below for now.' },
     internals: [
-      'A gate has no memory: its output depends only on its inputs right now. That is why a table of every input combination tells you everything it will ever do.',
-      'The number of rows doubles with each input, just like bit patterns: n inputs give 2ⁿ rows. Every gate in this lesson has one or two inputs.',
+      '**No memory.** A gate\'s output depends only on its inputs right now. So a table of every input combination tells you everything it will ever do.',
+      '**Rows double.** Each extra input doubles the rows, just like bit patterns: n inputs give 2ⁿ rows. Every gate in this lesson has one or two inputs.',
     ],
     experiments: [
       'Example 1: For a 2-input gate the rows are, in order, A B = 0 0, 0 1, 1 0, 1 1. These are all four 2-bit patterns.',
       'Example 2: In the lab, choose AND and press Next three times. Row 3 is A = 1, B = 0, and the output column for that row shows 0.',
-      'Example 3: A 3-input gate needs 8 rows: 000, 001, 010, 011, 100, 101, 110, 111. Leaving any out would leave a case undescribed.',
+      'Example 3: A 3-input gate needs 8 rows: 000, 001, 010, 011, 100, 101, 110, 111. Leave any out and one case goes undescribed.',
     ],
     debug: {
       brief: 'A student writes a truth table for a 2-input gate with only three rows: 00, 01 and 11. A teammate builds the circuit and finds a case the table never mentioned. Which one?',
@@ -49,22 +49,22 @@ export const m1GatesParts: Lesson[] = [
     summary: 'NOT has one input and outputs the opposite bit.',
     prerequisites: ['m1-gates.1'],
     intro: [
-      '**NOT** is the simplest gate. It has one input and one output, and the output is the **opposite** of the input: NOT 0 = 1, NOT 1 = 0. It is also called an **inverter**.',
+      '**NOT** is the simplest gate. It has one input and one output, and **the output is the opposite of the input**: NOT 0 = 1, NOT 1 = 0. It is also called an **inverter**: a mirror for bits.',
       'With one input, its truth table has only 2 rows.',
-      'Applying NOT twice gives back what you started with: NOT(NOT A) = A.',
+      'Apply NOT twice and you get back what you started with: NOT(NOT A) = A.',
     ],
     terms: [
       { term: 'NOT (inverter)', meaning: 'A one-input gate whose output is the opposite of its input.' },
     ],
     lab: { id: 'gates', caption: 'Choose NOT. It has only input A, and its truth table has two rows. Flip A and watch the output always take the other value. Press Next to walk both rows.' },
     internals: [
-      'In CMOS, the technology of almost every modern chip, a NOT gate is just 2 transistors: one connects the output to the supply (HIGH) when the input is LOW, the other connects it to ground (LOW) when the input is HIGH.',
-      'NOT is often drawn as a small circle on another gate\'s output. A gate name that starts with N, such as NAND, means "that gate followed by NOT".',
+      '**Two transistors.** CMOS is the technology of almost every modern chip. A CMOS NOT gate is just 2 transistors. One connects the output to the supply (HIGH) when the input is LOW. The other connects it to ground (LOW) when the input is HIGH.',
+      '**The bubble.** NOT is often drawn as a small circle on another gate\'s output. A gate name that starts with N, such as NAND, means "that gate followed by NOT".',
     ],
     experiments: [
       'Example 1: Input A = 0 → output 1. The two rows of the table are 0 → 1 and 1 → 0.',
       'Example 2: Two NOT gates in a row: 1 → 0 → 1. The second undoes the first.',
-      'Example 3: A door sensor outputs 1 when the door is closed. Passed through NOT, the signal is 1 when the door is open: the same information, flipped.',
+      'Example 3: A door sensor outputs 1 when the door is closed. Through a NOT, the signal is 1 when the door is open: the same information, flipped.',
     ],
     debug: {
       brief: 'A warning light should be on (1) when a tank is NOT full. The full-sensor outputs 1 when full. The designer passes it through two NOT gates "to be safe", and the light is on when the tank is full. Why?',
@@ -86,8 +86,8 @@ export const m1GatesParts: Lesson[] = [
     prerequisites: ['m1-gates.2'],
     intro: [
       '**AND** has two inputs. Its output is 1 **only when both inputs are 1**. If either input is 0, the output is 0.',
-      'Its truth table has one 1 in the output column: 00 → 0, 01 → 0, 10 → 0, 11 → 1.',
-      'Think of two switches in a row on one wire (in **series**): the lamp lights only when switch A **and** switch B are both on.',
+      'Its truth table has a single 1 in the output column: 00 → 0, 01 → 0, 10 → 0, 11 → 1.',
+      'Picture two switches one after another on one wire, in **series**. The lamp lights only when switch A **and** switch B are both on.',
     ],
     terms: [
       { term: 'AND', meaning: 'A gate whose output is 1 only when all its inputs are 1.' },
@@ -95,13 +95,13 @@ export const m1GatesParts: Lesson[] = [
     ],
     lab: { id: 'gates', caption: 'Choose AND and press Next to walk all four rows: only the last row (A = 1, B = 1) outputs 1. Then try the 4-bit panel below: it applies AND to four pairs of bits at once, and a result bit is 1 only where both bits above it are 1. Ignore the line of code under it.' },
     internals: [
-      'In CMOS the natural gate is NAND (NOT AND, 4 transistors). An AND gate is usually built as a NAND followed by a NOT, 6 transistors in all.',
-      'AND can let a bit through or block it: AND with 1 passes the other input unchanged; AND with 0 forces 0. A computer uses this to pick out some bits of a byte and clear the rest.',
+      '**Built from NAND.** In CMOS the natural gate is NAND (NOT AND, 4 transistors). An AND gate is usually a NAND followed by a NOT: 6 transistors in all.',
+      '**Pass or block.** AND with 1 passes the other input unchanged. AND with 0 forces 0. A computer uses this to pick out some bits of a byte and clear the rest.',
     ],
     experiments: [
       'Example 1: A = 1, B = 1 → AND = 1. The only row with output 1.',
       'Example 2: A = 1, B = 0 → AND = 0. One 0 is enough to make the output 0.',
-      'Example 3: The 4-bit panel with A = 1100 and B = 1010: column by column, both are 1 only in the leftmost position, so the result is 1000.',
+      'Example 3: The 4-bit panel with A = 1100 and B = 1010. Column by column, both are 1 only in the leftmost position, so the result is 1000.',
     ],
     debug: {
       brief: 'An alarm should sound (1) only when it is armed (1) AND a door is open (1). The designer uses an OR gate instead, and the alarm sounds as soon as it is armed, with every door shut. Why?',
@@ -125,7 +125,7 @@ export const m1GatesParts: Lesson[] = [
     intro: [
       '**OR** has two inputs. Its output is 1 when **at least one** input is 1, including when both are. It outputs 0 only when both inputs are 0.',
       'Its truth table: 00 → 0, 01 → 1, 10 → 1, 11 → 1. Three rows output 1.',
-      'Think of two switches side by side (in **parallel**), each able to complete the circuit: the lamp lights when switch A **or** switch B, or both, are on.',
+      'Picture two switches side by side, in **parallel**, each able to complete the circuit. The lamp lights when switch A **or** switch B, or both, are on.',
     ],
     terms: [
       { term: 'OR', meaning: 'A gate whose output is 1 when at least one input is 1.' },
@@ -133,13 +133,13 @@ export const m1GatesParts: Lesson[] = [
     ],
     lab: { id: 'gates', caption: 'Choose OR and press Next to walk all four rows: only the first row (A = 0, B = 0) outputs 0. In the 4-bit panel below, a result bit is 1 wherever at least one of the two bits above it is 1. Ignore the line of code under it.' },
     internals: [
-      'In CMOS, OR is usually built as NOR (NOT OR, 4 transistors) followed by NOT.',
-      'OR can force bits to 1: OR with 1 always gives 1; OR with 0 passes the other input unchanged. A computer uses this to switch some bits of a byte on and leave the rest as they were.',
+      '**Built from NOR.** In CMOS, OR is usually a NOR (NOT OR, 4 transistors) followed by a NOT.',
+      '**Force to 1.** OR with 1 always gives 1. OR with 0 passes the other input unchanged. A computer uses this to switch some bits of a byte on and leave the rest as they were.',
     ],
     experiments: [
       'Example 1: A = 0, B = 0 → OR = 0. The only row with output 0.',
       'Example 2: A = 1, B = 1 → OR = 1. "At least one" includes both.',
-      'Example 3: The 4-bit panel with A = 1100 and B = 1010: a column is 0 only where both bits are 0 (the rightmost one), so the result is 1110.',
+      'Example 3: The 4-bit panel with A = 1100 and B = 1010. A column is 0 only where both bits are 0 (the rightmost one), so the result is 1110.',
     ],
     debug: {
       brief: 'A hallway lamp should be on when switch A or switch B is on. The designer uses XOR (pick XOR in the lab). With both switches on, the lamp goes dark. Why?',
@@ -161,22 +161,22 @@ export const m1GatesParts: Lesson[] = [
     summary: 'XOR (exclusive OR) outputs 1 when its two inputs differ.',
     prerequisites: ['m1-gates.4'],
     intro: [
-      '**XOR**, "exclusive OR", outputs 1 when its inputs are **different** and 0 when they are the **same**. It is like OR, except that 1 and 1 give 0: one or the other, but not both.',
+      '**XOR**, "exclusive OR", asks "are the inputs different?" **1 when the inputs differ, 0 when they match.** It is OR except that 1 and 1 give 0: one or the other, but not both.',
       'Its truth table: 00 → 0, 01 → 1, 10 → 1, 11 → 0.',
-      'XOR is a **controlled NOT**: XOR with 1 flips the other input, XOR with 0 leaves it unchanged. Think of a staircase light with a switch at the top and the bottom: flipping either switch changes the light.',
+      'XOR is a **controlled NOT**: XOR with 1 flips the other input, XOR with 0 leaves it alone. Think of a staircase light with a switch at the top and one at the bottom. Flipping either switch changes the light.',
     ],
     terms: [
       { term: 'XOR (exclusive OR)', meaning: 'A gate whose output is 1 when its two inputs differ.' },
     ],
     lab: { id: 'gates', caption: 'Choose XOR and press Next to walk all four rows: the output is 1 exactly in the two middle rows, where A and B differ. In the 4-bit panel, set B to 1111 and watch the result become A with every bit flipped; set B to 0000 and the result equals A. Ignore the line of code under it.' },
     internals: [
-      'Adding two 1-bit numbers: 0 + 0 = 0, 0 + 1 = 1, 1 + 0 = 1, and 1 + 1 = 10 in binary. The right-hand digit of the sum is exactly XOR of the two bits; the carry is exactly AND. That pair of gates is called a half adder.',
-      'XOR answers "are these two bits different?". Comparing two bytes with XOR gives a 1 at every position where they differ and 0s where they match.',
+      '**Half adder.** Add two 1-bit numbers: 0 + 0 = 0, 0 + 1 = 1, 1 + 0 = 1, and 1 + 1 = 10 in binary. The right-hand digit of the sum is exactly XOR of the two bits. The carry is exactly AND. That pair of gates is called a half adder.',
+      '**Difference finder.** XOR two bytes and you get a 1 at every position where they differ and 0s where they match.',
     ],
     experiments: [
-      'Example 1: XOR(1, 1) = 0. The inputs are the same, so the output is 0. This is the row where XOR differs from OR.',
+      'Example 1: XOR(1, 1) = 0. The inputs match, so the output is 0. This is the row where XOR differs from OR.',
       'Example 2: XOR with 1 flips: XOR(0, 1) = 1 and XOR(1, 1) = 0. XOR with 0 keeps: XOR(0, 0) = 0 and XOR(1, 0) = 1.',
-      'Example 3: The 4-bit panel with A = 1100 and B = 1010: the columns differ in the middle two positions, so the result is 0110.',
+      'Example 3: The 4-bit panel with A = 1100 and B = 1010. The columns differ in the middle two positions, so the result is 0110.',
     ],
     debug: {
       brief: 'A student fills in the XOR truth table and writes XOR(1, 1) = 1, "because at least one input is 1". Check the lab. What did they mix up?',

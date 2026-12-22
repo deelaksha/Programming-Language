@@ -187,13 +187,13 @@ const HINT: Record<string, string> = {
   experiments: 'Change & predict', debug: 'Find the bug', check: 'Check yourself', summary: 'Lock it in',
 };
 
-function Section({ s, n, children, right, hidden, lead }: { s: SectionDef; n: number; children: React.ReactNode; right?: React.ReactNode; hidden?: boolean; lead?: string }) {
+function Section({ s, n, children, right, hidden, lead, done }: { s: SectionDef; n: number; children: React.ReactNode; right?: React.ReactNode; hidden?: boolean; lead?: string; done?: boolean }) {
   return (
     <section className={`lsec ${s.wide ? 'wide' : ''} tone-${s.tone}`} id={s.id} aria-labelledby={`${s.id}-h`} hidden={hidden}>
       <div className="lsec-head">
         <span className="lsec-n" aria-hidden>{n}</span>
         <h2 id={`${s.id}-h`}>{s.label}</h2>
-        {right && <div className="right">{right}</div>}
+        <div className="right">{right}<span className={`sc-pill ${done ? 'pill-true' : 'pill-info'}`}>{done ? '✓ Done' : HINT[s.id]}</span></div>
       </div>
       {lead && <p className="lsec-lead">{lead}</p>}
       {children}
@@ -325,7 +325,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const bookmarked = prog.bookmarks.includes(id);
   const advanced = prog.settings.advancedPanels;
   // one page by default; "one section at a time" is a setting
-  const guided = (prog.settings.lessonMode ?? 'guided') === 'guided';
+  const guided = (prog.settings.lessonMode ?? 'full') === 'guided';
   const cat = lessonById(id);
   // each new term becomes an expandable definition in the first intro paragraph that mentions it
   const firstDefs = useMemo(() => {
@@ -448,9 +448,6 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
             {labCat && (HW_MODEL.has(labCat) || labCat === 'SONiC')
               ? <span className="tag" data-tip={`The lab is a teaching model of ${labCat === 'SONiC' ? 'SONiC switch software' : 'the hardware'}, not data captured from a real device`}>{labCat === 'SONiC' ? 'Educational model' : 'Educational hardware model'}</span> : null}
             {done && <span className="status-pill done"><Icon name="check" size={12} />Completed</span>}
-            <button className="small mode-choice" aria-pressed={guided} onClick={() => update(p => { p.settings.lessonMode = guided ? 'full' : 'guided'; })}>
-              <Icon name="layers" size={14} />{guided ? 'Show whole lesson' : 'One section at a time'}
-            </button>
           </div>
         </div>
       </header>
@@ -549,7 +546,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           <ol className="exp-list">{lesson.experiments.map((t, i) => <li key={i}><span><Rich text={t} /></span></li>)}</ol>
         </Section>
 
-        <Section s={sec('debug')} n={num('debug')} hidden={hide('debug')} right={<span className="small muted">{dbg.attempts} fix attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
+        <Section s={sec('debug')} n={num('debug')} hidden={hide('debug')} done={stageDone.debug} right={<span className="small muted">{dbg.attempts} fix attempt{dbg.attempts === 1 ? '' : 's'}</span>}>
           <ol className="dbg-flow">
             <li className="done"><div className="dbg-n">The problem</div>
               <div className="prose"><p><Rich text={lesson.debug.brief} /></p></div></li>
@@ -586,7 +583,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           </ol>
         </Section>
 
-        <Section s={sec('check')} n={num('check')} hidden={hide('check')}>
+        <Section s={sec('check')} n={num('check')} hidden={hide('check')} done={stageDone.check}>
           <div className="quiz-top">
             <span className="small muted">{quizAnswered}/{lesson.quiz.length} answered · {quizRight} right first time</span>
             <div className="bar accent" aria-hidden><div style={{ width: `${(quizAnswered / Math.max(1, lesson.quiz.length)) * 100}%` }} /></div>

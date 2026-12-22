@@ -11,20 +11,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm13-fib.1', title: 'FIB lookup: rules, tables and the longest prefix',
-    summary: 'Linux picks a route by walking the policy rules to choose a routing table and taking the longest matching prefix in it, with the lowest metric breaking ties.',
+    summary: 'Linux picks a route by walking the policy rules to choose a routing table, then taking the longest matching prefix in it. The lowest metric breaks ties.',
     prerequisites: ['m13-napi', 'm7-trie', 'm3-bitwise'],
     intro: [
-      'Every IPv4 packet the host sends or forwards needs a route: an output device and a **next hop**, which is either a gateway (`via 192.168.1.1`) or, on a directly connected network, the destination itself. The kernel finds it in the **FIB** (Forwarding Information Base), its set of **routing tables**.',
-      'A table holds prefixes such as `10.0.0.0/8`: an address and a prefix length, the number of leading bits that must match. A destination can match several. The **longest prefix match** wins, because it is the most specific. `0.0.0.0/0` matches everything and is the **default route**. If two routes have the same prefix, the one with the lower **metric** is used (`ip route` shows it as `metric 100`).',
-      'There is more than one table. **Policy rules** decide which tables to search, in order. `ip rule` on the course machine printed `0: from all lookup local`, `32766: from all lookup main` and `32767: from all lookup default`. The **local** table (number 255) is searched first and holds the host\'s own addresses, such as `local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1`: a match there means "deliver to this host". **main** (254) is the table `ip route` shows. The first table that has a match gives the answer.',
+      'Every IPv4 packet the host sends or forwards needs a route: an output device and a **next hop**. The next hop is either a gateway (`via 192.168.1.1`) or, on a directly connected network, the destination itself. The kernel finds the route in the **FIB** (Forwarding Information Base), its set of **routing tables**.',
+      'A table holds prefixes such as `10.0.0.0/8`. Each **prefix** is an address plus a prefix length: the number of leading bits that must match. A destination can match several, like a letter that fits "Europe", "France" and "Paris". **The longest prefix match wins**, because it is the most specific. `0.0.0.0/0` matches everything and is the **default route**. If two routes have the same prefix, **the lower metric wins** (`ip route` shows it as `metric 100`).',
+      'There is more than one table. **Policy rules** decide which tables to search, and in which order. Each **policy rule** names a table: `ip rule` on the course machine printed `0: from all lookup local`, `32766: from all lookup main` and `32767: from all lookup default`. The **local** table (number 255) is searched first and holds the host\'s own addresses, such as `local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1`; a match there means "deliver to this host". The **main** table (254) is the one `ip route` shows. **The first table that has a match gives the answer.**',
     ],
     terms: [
       { term: 'FIB', meaning: 'Forwarding Information Base: the kernel\'s routing tables, used for every routing decision.' },
       { term: 'Prefix / prefix length', meaning: 'A network such as 10.0.0.0/8: the first 8 bits must equal those of 10.0.0.0.' },
       { term: 'Longest prefix match', meaning: 'Among matching routes, pick the one with the longest prefix length.' },
-      { term: 'Default route', meaning: '0.0.0.0/0: matches every address; used when nothing more specific does.' },
-      { term: 'Metric', meaning: 'A route\'s priority among routes with the same prefix; lower wins.' },
-      { term: 'Policy rule', meaning: 'An `ip rule` entry that selects which routing table to search; rules are tried in priority order.' },
+      { term: 'Default route', meaning: '0.0.0.0/0: matches every address. Used when nothing more specific does.' },
+      { term: 'Metric', meaning: 'A route\'s priority among routes with the same prefix. Lower wins.' },
+      { term: 'Policy rule', meaning: 'An `ip rule` entry that selects which routing table to search. Rules are tried in priority order.' },
       { term: 'local / main table', meaning: 'Table 255 (the host\'s own addresses, searched first) and table 254 (normal routes, shown by `ip route`).' },
     ],
     program: { code: `#include <stdio.h>
@@ -67,12 +67,13 @@ int main(void) {
 }
 `, note: 'A user-space MODEL with a linear scan instead of the kernel\'s trie. Step fib_lookup for 10.1.2.7: the local table has no match, then in main four routes match (both defaults, the /8 and the /24), and best ends on the /24. For 8.8.8.8 only the two default routes match; they have the same length, so the metric decides: 100 beats 600.' },
     internals: [
-      'For each route the test is `(dst & mask) == prefix`, where the mask has `plen` one bits at the top. For plen 0 the mask must be 0; writing `0xffffffffu << 32` instead is undefined behaviour in C (the shift count must be less than the width of the type), which is why the program tests `e->plen ?` first.',
-      'Linux does not scan. Each table is an **LC-trie** (`net/ipv4/fib_trie.c`), a compressed binary trie whose nodes may branch on several bits at once. Lookup walks down the bits of the destination to a leaf, then backs up to shorter prefixes if needed, so it takes a few memory reads even with a million routes. `/proc/net/fib_trie` prints the trie and `/proc/net/fib_triestat` its statistics. Routes with the same prefix hang off one leaf as a list ordered by priority (the metric), and the first usable one is taken.',
-      'Details (optional): `fib_lookup()` walks the rules and calls `fib_table_lookup()` on each table. The result (`struct fib_result`) gives the route type (RTN_LOCAL: deliver here; RTN_UNICAST: send on; RTN_UNREACHABLE, RTN_BLACKHOLE…) and the next hop. The table ids are in `include/uapi/linux/rtnetlink.h`: RT_TABLE_DEFAULT 253, RT_TABLE_MAIN 254, RT_TABLE_LOCAL 255. `ip route get 8.8.8.8` asks the kernel for the result of a real lookup.',
+      '**Match.** For each route the test is `(dst & mask) == prefix`, where the mask has `plen` one bits at the top. For plen 0 the mask must be 0. Writing `0xffffffffu << 32` instead is undefined behaviour in C (the shift count must be less than the width of the type), which is why the program tests `e->plen ?` first.',
+      '**Walk the trie.** Linux does not scan. Each table is an **LC-trie** (`net/ipv4/fib_trie.c`): a compressed binary trie whose nodes may branch on several bits at once. Lookup walks down the bits of the destination to a leaf, then backs up to shorter prefixes if needed, so it takes a few memory reads even with a million routes. `/proc/net/fib_trie` prints the trie and `/proc/net/fib_triestat` its statistics.',
+      '**Break ties.** Routes with the same prefix hang off one leaf as a list ordered by priority (the metric), and the first usable one is taken.',
+      '**Return (optional).** `fib_lookup()` walks the rules and calls `fib_table_lookup()` on each table. The result (`struct fib_result`) gives the route type (RTN_LOCAL: deliver here; RTN_UNICAST: send on; RTN_UNREACHABLE, RTN_BLACKHOLE…) and the next hop. The table ids are in `include/uapi/linux/rtnetlink.h`: RT_TABLE_DEFAULT 253, RT_TABLE_MAIN 254, RT_TABLE_LOCAL 255. `ip route get 8.8.8.8` asks the kernel for the result of a real lookup.',
     ],
     experiments: [
-      'Example 1: 10.1.2.7 matches `0.0.0.0/0` (twice), `10.0.0.0/8` and `10.1.2.0/24`. The longest is /24, so the answer is `10.1.2.0/24 dev eth1`, a directly connected network: the next hop is 10.1.2.7 itself.',
+      'Example 1: 10.1.2.7 matches `0.0.0.0/0` (twice), `10.0.0.0/8` and `10.1.2.0/24`. The longest is /24, so the answer is `10.1.2.0/24 dev eth1`. That is a directly connected network, so the next hop is 10.1.2.7 itself.',
       'Example 2: 8.8.8.8 matches only the two default routes. Both are /0, so the metric breaks the tie: `default via 192.168.1.1 dev eth0` (metric 100) wins over the wlan0 route (metric 600).',
       'Example 3: 192.168.1.5 matches the /32 in the local table. Rule 0 searches local before main, so the answer is "deliver to this host", even though the main table\'s default route would also match.',
       'Add a host route `{ 254, IP(10, 1, 2, 7), 32, 0, "10.1.2.7/32 dev eth2" }` (and make the loop bound 6). Which route does 10.1.2.7 use now?',
@@ -123,12 +124,12 @@ int main(void) {
 
   L({
     id: 'm13-fib.2', title: 'Neighbour lookup: from next hop to MAC address',
-    summary: 'The neighbour subsystem maps the next hop\'s IP address to a MAC address with ARP, and each entry moves through NUD states (INCOMPLETE, REACHABLE, STALE, DELAY, PROBE, FAILED) as replies and timers arrive.',
+    summary: 'The neighbour subsystem maps the next hop\'s IP address to a MAC address with ARP. Each entry moves through NUD states (INCOMPLETE, REACHABLE, STALE, DELAY, PROBE, FAILED) as replies and timers arrive.',
     prerequisites: ['m13-fib.1'],
     intro: [
-      'The FIB answered "send to next hop 192.168.1.1 on eth0". An Ethernet frame needs a destination **MAC** address, so the kernel must still map that IP address to a MAC. That is the job of the **neighbour subsystem** (`net/core/neighbour.c`); for IPv4 it uses **ARP** (`net/ipv4/arp.c`). It keeps one **struct neighbour** per next hop: the IP address, the MAC once known, and a **NUD state** (Neighbour Unreachability Detection).',
-      'A new entry starts **INCOMPLETE**: the kernel broadcasts an ARP request and **queues** the packet on the entry instead of dropping it. The ARP reply makes it **REACHABLE**: the MAC is stored and the queued packets are sent. If no reply comes after 3 requests (1 s apart by default), the entry becomes **FAILED** and the queued packets are dropped.',
-      'Reachability is not trusted for ever. After `reachable_time` without confirmation the entry becomes **STALE**: the MAC is kept and still used. The next packet sent to a STALE entry goes out at once, and the entry moves to **DELAY**, giving upper layers 5 s to confirm it (a TCP ACK counts). Without a confirmation it moves to **PROBE** and sends unicast ARP requests; a reply makes it REACHABLE again, and 3 unanswered probes make it FAILED. `ip neigh` shows each entry\'s state.',
+      'The FIB answered "send to next hop 192.168.1.1 on eth0". An Ethernet frame needs a destination **MAC** address, so the kernel must still map that IP address to a MAC. That is the job of the **neighbour subsystem** (`net/core/neighbour.c`), the kernel\'s address book; for IPv4 it uses **ARP** (`net/ipv4/arp.c`). It keeps one **struct neighbour** per next hop: the IP address, the MAC once known, and a **NUD state** (Neighbour Unreachability Detection).',
+      'A new entry starts **INCOMPLETE**. The kernel broadcasts an ARP request and **queues** the packet on the entry instead of dropping it. The ARP reply makes the entry **REACHABLE**: the MAC is stored and the queued packets are sent. If no reply comes after 3 requests (1 s apart by default), the entry becomes **FAILED** and the queued packets are dropped.',
+      '**Reachability is not trusted for ever.** After `reachable_time` without **confirmation** the entry becomes **STALE**: the MAC is kept and still used. The next packet sent to a STALE entry goes out at once, and the entry moves to **DELAY**, giving upper layers 5 s to confirm it (a TCP ACK counts). Without a confirmation it moves to **PROBE** and sends unicast ARP requests. A reply makes it REACHABLE again; 3 unanswered probes make it FAILED. `ip neigh` shows each entry\'s state.',
     ],
     terms: [
       { term: 'Neighbour subsystem', meaning: 'The kernel table that maps next-hop IP addresses to link-layer addresses.' },
@@ -177,16 +178,17 @@ int main(void) {
 }
 `, note: 'A user-space MODEL of one neighbour entry. step() is the state machine; main feeds it a fixed list of events and prints each transition. Watch the full cycle INCOMPLETE → REACHABLE → STALE → DELAY → PROBE → REACHABLE, then a second round in which the neighbour stops answering: three timer events in PROBE use up the tries and the entry becomes FAILED.' },
     internals: [
-      'The states are bits (`include/uapi/linux/neighbour.h`), so the kernel can test groups at once: NUD_VALID is any state with a usable MAC (PERMANENT, NOARP, REACHABLE, PROBE, STALE, DELAY), NUD_IN_TIMER the states that run a timer (INCOMPLETE, REACHABLE, DELAY, PROBE). The timer function `neigh_timer_handler()` (Linux 6.12) does the timed moves: REACHABLE → STALE after reachable_time (or straight to DELAY if the entry was used in the last delay_first_probe_time), DELAY → REACHABLE if a confirmation arrived or else → PROBE, and INCOMPLETE or PROBE → FAILED once the number of probes reaches `neigh_max_probes()`.',
-      'Sending is done by `__neigh_event_send()`: on an entry with no state it starts resolution (INCOMPLETE), on STALE it moves to DELAY. While INCOMPLETE, packets are queued on the entry up to `unres_qlen_bytes`; the oldest are dropped beyond that. Once the entry is valid, `neigh_output()` copies a cached Ethernet header in front of the packet: no lookup at all.',
-      'Details (optional): defaults on the course machine, in `/proc/sys/net/ipv4/neigh/default/`: `base_reachable_time_ms` 30000 (each entry uses a random reachable_time between 15 and 45 s), `delay_first_probe_time` 5, `retrans_time_ms` 1000, `mcast_solicit` 3 (broadcast requests while INCOMPLETE), `ucast_solicit` 3 (unicast probes in PROBE), `app_solicit` 0. The model counts "3 tries" for both, which is what these defaults give.',
+      '**State bits.** The states are bits (`include/uapi/linux/neighbour.h`), so the kernel can test groups at once. NUD_VALID is any state with a usable MAC (PERMANENT, NOARP, REACHABLE, PROBE, STALE, DELAY). NUD_IN_TIMER is the states that run a timer (INCOMPLETE, REACHABLE, DELAY, PROBE).',
+      '**Timers.** The timer function `neigh_timer_handler()` (Linux 6.12) does the timed moves. REACHABLE → STALE after reachable_time, or straight to DELAY if the entry was used in the last delay_first_probe_time. DELAY → REACHABLE if a confirmation arrived, else → PROBE. INCOMPLETE or PROBE → FAILED once the number of probes reaches `neigh_max_probes()`.',
+      '**Send.** Sending goes through `__neigh_event_send()`. On an entry with no state it starts resolution (INCOMPLETE); on STALE it moves to DELAY. While INCOMPLETE, packets are queued on the entry up to `unres_qlen_bytes`, and the oldest are dropped beyond that. Once the entry is valid, `neigh_output()` copies a cached Ethernet header in front of the packet: no lookup at all.',
+      '**Defaults (optional).** On the course machine, `/proc/sys/net/ipv4/neigh/default/` holds: `base_reachable_time_ms` 30000 (each entry uses a random reachable_time between 15 and 45 s), `delay_first_probe_time` 5, `retrans_time_ms` 1000, `mcast_solicit` 3 (broadcast requests while INCOMPLETE), `ucast_solicit` 3 (unicast probes in PROBE), `app_solicit` 0. The model counts "3 tries" for both, which is what these defaults give.',
     ],
     experiments: [
-      'Example 1: the first `send` finds no entry. It creates one in INCOMPLETE and a broadcast ARP request goes out; the packet waits on the entry. The `reply` then moves it to REACHABLE, and the waiting packet is sent.',
-      'Example 2: REACHABLE + `timer` → STALE: reachable_time passed with no confirmation. The next `send` is not delayed: it uses the old MAC at once and the entry goes to DELAY, so the kernel will check soon.',
-      'Example 3: in the second round nobody answers. DELAY + `timer` → PROBE (first unicast request), then two more timers send the second and third, and the fourth timer finds all 3 tries used: FAILED.',
+      'Example 1: the first `send` finds no entry. It creates one in INCOMPLETE, and a broadcast ARP request goes out; the packet waits on the entry. The `reply` then moves it to REACHABLE, and the waiting packet is sent.',
+      'Example 2: REACHABLE + `timer` → STALE: reachable_time passed with no confirmation. The next `send` is not delayed. It uses the old MAC at once and the entry goes to DELAY, so the kernel will check soon.',
+      'Example 3: in the second round nobody answers. DELAY + `timer` → PROBE (first unicast request). Two more timers send the second and third, and the fourth timer finds all 3 tries used: FAILED.',
       'Remove the last TIMER from the events array (and make the loop bound 11). Which state does the entry end in?',
-      'On a Linux machine run `ip neigh` and find the entry of your default gateway; run it again a minute later and compare the state.',
+      'On a Linux machine run `ip neigh` and find the entry of your default gateway. Run it again a minute later and compare the state.',
     ],
     debug: {
       brief: 'A model of neighbour output loses packets: two packets are sent before the ARP reply and only one of three arrives. Run it.',

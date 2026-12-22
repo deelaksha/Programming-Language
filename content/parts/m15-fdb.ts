@@ -14,9 +14,10 @@ export const parts: Lesson[] = [
     summary: 'For every received frame, a switch records "source MAC, in this VLAN, is behind this input port" in its FDB.',
     prerequisites: ['m15-tables', 'm7-hash-probe'],
     intro: [
-      "An Ethernet switch sends a frame to the port where its destination MAC address lives. It finds that out without configuration, by **learning**: whenever a frame arrives, the switch notes \"source MAC S, in VLAN V, is behind input port P\". The table of these facts is the **FDB** (forwarding database), also called the MAC table.",
-      "The key is (VLAN, MAC), not the MAC alone. Each VLAN is a separate broadcast domain, and the same MAC can legitimately appear in two VLANs on different ports (a router or a virtual-machine host often uses one MAC in several VLANs). Keying by MAC alone would let one VLAN overwrite the other's entry.",
-      "If the source is already in the FDB on the same port, nothing changes. If it is known on a different port, the host has moved (or a cable was moved): a **station move**, and the entry is updated to the new port. A new source gets a new entry. In the switch chip the FDB is the exact-match SRAM hash table of the previous lesson; the program uses a small array to keep the learning logic in view.",
+      "An Ethernet switch sends a frame to the port where its destination MAC lives. It finds that out without configuration, by **learning**, like a receptionist noting who came in through which door. Whenever a frame arrives, the switch records \"source MAC S, in VLAN V, is behind input port P\". The table of these facts is the **FDB** (forwarding database), also called the MAC table.",
+      "**The key is (VLAN, MAC), not the MAC alone.** Each VLAN is a separate broadcast domain, and the same MAC can legitimately appear in two VLANs on different ports: a router or a virtual-machine host often uses one MAC in several VLANs. Keying by MAC alone would let one VLAN overwrite the other's entry.",
+      "Three outcomes are possible. If the source is already in the FDB on the same port, nothing changes. If it is known on a different port, the host (or its cable) has moved: a **station move**, and the entry is updated to the new port. A new source gets a new entry. In the switch chip the FDB is the exact-match SRAM hash table of the previous lesson; the program uses a small array to keep the learning logic in view.",
+      "Who writes the entry differs. With **hardware learning**, the chip inserts new entries itself at line rate and tells software afterwards. With **software learning**, the chip only reports the unknown source (or traps the frame), and CPU software decides and writes the entry.",
     ],
     terms: [
       { term: 'FDB', meaning: 'Forwarding database: (VLAN, MAC) → port. The table an L2 switch forwards with; also called the MAC table.' },
@@ -59,12 +60,13 @@ int main(void) {
 }
 `, note: 'A user-space model of FDB learning. learn looks up (VLAN, source MAC): a hit on the same port is a refresh, a hit on another port is a station move, a miss takes the first free entry. Watch MAC ...01 get two entries, one in VLAN 10 and one in VLAN 20, and then move from port 1 to port 3 in VLAN 10 only.' },
     internals: [
-      "With **hardware learning**, the ingress pipeline looks up the source as well as the destination for every frame. A source miss makes the chip insert the entry itself (or queue a learn event in a FIFO that its own logic or firmware drains; designs differ), and software is told afterwards. With **software learning**, the chip does not insert: it reports the unknown source or traps the frame to the CPU, and software decides whether to add the entry, which allows policy (limits per port, security checks) at the cost of speed.",
-      "SAI expresses this per bridge port with SAI_BRIDGE_PORT_ATTR_FDB_LEARNING_MODE. Its values include SAI_BRIDGE_PORT_FDB_LEARNING_MODE_HW (the default: learn in hardware), _DISABLE (do not learn, still forward), _DROP, _CPU_TRAP, _CPU_LOG and _FDB_NOTIFICATION (do not learn in hardware, send one learn notification per unknown source). The SAI FDB entry key is (switch_id, mac_address, bv_id), where bv_id is the VLAN for an 802.1Q bridge: the VLAN is part of the key.",
-      "Learned, moved and aged entries reach software through the FDB event callback registered with SAI_SWITCH_ATTR_FDB_EVENT_NOTIFY, with events such as SAI_FDB_EVENT_LEARNED and SAI_FDB_EVENT_MOVE. In public SONiC, orchagent's FdbOrch handles these events and records each entry in STATE_DB's FDB_TABLE under a key of the form Vlan<vid>:<mac>, with fields port and type (checked against sonic-swss master).",
+      "**Lookup.** With hardware learning, the ingress pipeline looks up the source as well as the destination for every frame.",
+      "**Learn.** With hardware learning, a source miss makes the chip insert the entry itself (or queue a learn event in a FIFO that its own logic or firmware drains; designs differ), and software is told afterwards. With software learning, the chip does not insert: it reports the unknown source or traps the frame to the CPU, and software decides whether to add the entry. That allows policy (limits per port, security checks) at the cost of speed.",
+      "**SAI.** SAI sets this per bridge port with SAI_BRIDGE_PORT_ATTR_FDB_LEARNING_MODE. Its values include SAI_BRIDGE_PORT_FDB_LEARNING_MODE_HW (the default: learn in hardware), _DISABLE (do not learn, still forward), _DROP, _CPU_TRAP, _CPU_LOG and _FDB_NOTIFICATION (do not learn in hardware, send one learn notification per unknown source). The SAI FDB entry key is (switch_id, mac_address, bv_id), where bv_id is the VLAN for an 802.1Q bridge: the VLAN is part of the key.",
+      "**Notify.** Learned, moved and aged entries reach software through the FDB event callback registered with SAI_SWITCH_ATTR_FDB_EVENT_NOTIFY, with events such as SAI_FDB_EVENT_LEARNED and SAI_FDB_EVENT_MOVE. In public SONiC, orchagent's FdbOrch handles these events and records each entry in STATE_DB's FDB_TABLE under a key of the form Vlan<vid>:<mac>, with fields port and type (checked against sonic-swss master).",
     ],
     experiments: [
-      'Example 1: the first frame comes from ...01 in VLAN 10 on port 1. find returns -1, so it takes entry 0: "learned in entry 0". The third frame is identical, finds entry 0 with port 1, and prints "already known": a refresh, no new entry.',
+      'Example 1: the first frame comes from ...01 in VLAN 10 on port 1. find returns -1, so it takes entry 0: "learned in entry 0". The third frame is identical. It finds entry 0 with port 1 and prints "already known": a refresh, no new entry.',
       'Example 2: the fourth frame comes from the same MAC ...01 but in VLAN 20, on port 4. find compares the VLAN too, misses, and creates entry 2. Both entries now exist side by side, one per VLAN.',
       'Example 3: the fifth frame comes from ...01 in VLAN 10 on port 3. find hits entry 0, whose port is 1, so the program prints "move from port 1" and stores port 3. The VLAN 20 entry still says port 4.',
     ],
@@ -116,12 +118,13 @@ int main(void) {
 
   L({
     id: 'm15-fdb.2', title: 'Look up destination',
-    summary: 'The switch looks up (VLAN, destination MAC): a hit forwards to one port, a miss or a broadcast floods to every other port of the VLAN.',
+    summary: 'The switch looks up (VLAN, destination MAC). A hit forwards to one port; a miss or a broadcast floods to every other port of the VLAN.',
     prerequisites: ['m15-fdb.1'],
     intro: [
       "To forward, the switch looks up (VLAN, destination MAC) in the FDB. A **hit** gives the output port, and the frame goes out of that port only.",
-      "A **miss** is an **unknown unicast**: the switch has not yet heard from that MAC in this VLAN. It **floods** the frame: one copy to every port of the VLAN except the input port. When the destination answers, its reply is learned (part 1), and later frames go to one port only. The broadcast address ff:ff:ff:ff:ff:ff is always flooded the same way, and so are most multicast frames unless the switch has multicast state for them.",
-      "One more case: the FDB says the destination is behind the very port the frame came in on. Sending it back would only duplicate it on that segment, so the switch **filters** (discards) it.",
+      "A **miss** is an **unknown unicast**: the switch has not yet heard from that MAC in this VLAN. So it shouts into every room: it will **flood** the frame, one copy to every port of the VLAN except the input port. When the destination answers, its reply is learned (part 1), and later frames go to one port only. The **broadcast** address ff:ff:ff:ff:ff:ff is always flooded the same way, and so are most multicast frames unless the switch has multicast state for them.",
+      "One more case: the FDB says the destination is behind the very port the frame came in on. Sending it back would only duplicate it on that segment, so the switch applies a **filter**: it discards the frame.",
+      "**Hit → one port. Miss or broadcast → flood. Destination on the input port → filter.**",
     ],
     terms: [
       { term: 'Unknown unicast', meaning: 'A frame to a single MAC that is not in the FDB for its VLAN. It is flooded.' },
@@ -165,14 +168,15 @@ int main(void) {
 }
 `, note: 'A user-space model of the destination lookup; the two FDB entries were learned earlier. forward checks for broadcast, then looks up (VLAN, dst MAC). Watch the three outcomes: forward to one port, flood to every member except the input port, and filter when the destination is behind the input port.' },
     internals: [
-      "In the chip, the destination lookup runs in the same L2 stage as the source lookup, on the same exact-match table, and produces either an output port or a flood decision in the packet's metadata. Flooding is done by the traffic manager, which replicates the packet once per member port of the VLAN's flood group; each copy then goes through egress on its own port.",
-      "Flooding is how a switch works without configuration, but it costs bandwidth: every unknown-unicast frame is seen by every port of the VLAN. If the FDB is full (or a hash bucket is), new MACs cannot be learned and traffic to them is flooded for as long as that lasts. A MAC flooding attack exploits this by sending frames from huge numbers of random source MACs; port security features limit how many MACs a port may learn.",
-      "Flooding also needs a loop-free topology: two switches connected twice will flood the same broadcast round and round. Spanning Tree Protocol (STP) and its variants block redundant links; data centers more often avoid L2 loops by routing between racks. A MAC that keeps moving between two ports is a classic sign of a loop.",
+      "**Lookup.** In the chip, the destination lookup runs in the same L2 stage as the source lookup, on the same exact-match table. It writes either an output port or a flood decision into the packet's metadata.",
+      "**Replicate.** Flooding is done by the traffic manager, which replicates the packet once per member port of the VLAN's flood group. Each copy then goes through egress on its own port.",
+      "**Cost.** Flooding is how a switch works without configuration, but it costs bandwidth: every unknown-unicast frame is seen by every port of the VLAN. If the FDB is full (or a hash bucket is), new MACs cannot be learned, and traffic to them is flooded for as long as that lasts. A MAC flooding attack exploits this by sending frames from huge numbers of random source MACs; port security features limit how many MACs a port may learn.",
+      "**Loops.** Flooding also needs a loop-free topology: two switches connected twice will flood the same broadcast round and round. Spanning Tree Protocol (STP) and its variants block redundant links; data centers more often avoid L2 loops by routing between racks. A MAC that keeps moving between two ports is a classic sign of a loop.",
     ],
     experiments: [
-      'Example 1: frame from port 1 to ...02 in VLAN 10. lookup finds port 2, which is not the input port, so the program prints "forward to port 2": one copy only.',
-      'Example 2: frame from port 2 to ...09. lookup returns -1 (unknown unicast), so the program floods to ports 1, 3 and 4: every member of VLAN 10 except port 2.',
-      'Example 3: frame from port 2 to ...02. lookup returns port 2, equal to the input port, so the program prints "filter": the destination already received it on that segment.',
+      'Example 1: a frame from port 1 to ...02 in VLAN 10. lookup finds port 2, which is not the input port, so the program prints "forward to port 2": one copy only.',
+      'Example 2: a frame from port 2 to ...09. lookup returns -1 (unknown unicast), so the program floods to ports 1, 3 and 4: every member of VLAN 10 except port 2.',
+      'Example 3: a frame from port 2 to ...02. lookup returns port 2, the same as the input port, so the program prints "filter": the destination already received it on that segment.',
     ],
     debug: {
       brief: 'An unknown-unicast frame arrives on port 2 of VLAN 10 (ports 1–4), but port 2 also receives a copy. Step it.',
@@ -210,12 +214,13 @@ int main(void) {
 
   L({
     id: 'm15-fdb.3', title: 'Age entries',
-    summary: 'Dynamic FDB entries carry an age that frames from the MAC reset; a background sweep removes entries that stay silent longer than the aging time.',
+    summary: 'Dynamic FDB entries carry an age that frames from the MAC reset. A background sweep removes entries that stay silent longer than the aging time.',
     prerequisites: ['m15-fdb.2'],
     intro: [
-      "Learned entries cannot stay forever. Hosts are unplugged, move, or stop sending, and the table is finite. So each **dynamic** (learned) entry has an age: a frame **from** that MAC resets it, and a background sweep increases it. An entry that has seen no frames for the **aging time** is removed. IEEE 802.1D's default aging time is 300 seconds; operators can change it.",
+      "Learned entries cannot stay forever. Hosts are unplugged, move, or stop sending, and the table is finite. So each **dynamic entry** (a learned one) has an age, like a guest-list name that is crossed off when the guest is not seen for a while. A frame **from** that MAC resets the age to 0. A background sweep raises it by one on each **tick**.",
+      "**Aging** removes an entry that has seen no frames for the **aging time**. IEEE 802.1D's default aging time is 300 seconds; operators can change it.",
       "After an entry ages out, the next frame to that MAC is unknown unicast again and is flooded, until the host sends something and is learned again. That is why aging is harmless for active hosts and self-correcting for ones that moved.",
-      "**Static** entries are configured, not learned. They never age and are not moved by learning, so a static entry for a gateway's MAC stays even if the gateway is silent.",
+      "A **static entry** is configured, not learned. It never ages and is not moved by learning, so a static entry for a gateway's MAC stays even if the gateway is silent.",
     ],
     terms: [
       { term: 'Aging', meaning: 'Removing a dynamic entry that has seen no frames from its MAC for the aging time.' },
@@ -261,12 +266,13 @@ int main(void) {
 }
 `, note: 'A user-space model of FDB aging with a tick counter. Each tick adds 1 to the age of every dynamic entry and removes it when the age exceeds AGE_LIMIT; seen() resets the age when a frame arrives from that MAC. Watch B age out at tick 4, A survive because it sent a frame at tick 3, and the static gateway entry never age.' },
     internals: [
-      "Hardware usually keeps a hit bit or a small age counter per entry. A source lookup that hits sets the bit or clears the counter; a background sweep walks the table, clears bits or increments counters, and removes entries that stayed unused for the configured time. In the program the sweep is tick and the source hit is seen.",
-      "SAI sets the aging time with SAI_SWITCH_ATTR_FDB_AGING_TIME, in seconds, where 0 disables aging. Removed entries are reported through the FDB event callback as SAI_FDB_EVENT_AGED. Entry types are SAI_FDB_ENTRY_TYPE_DYNAMIC and SAI_FDB_ENTRY_TYPE_STATIC.",
-      "In public SONiC, orchagent maps the switch setting fdb_aging_time to SAI_SWITCH_ATTR_FDB_AGING_TIME, and the orchagent container's switch.json template sets it to 600 seconds by default (checked against sonic-swss and sonic-buildimage master): SONiC's default is not the 802.1D value.",
+      "**Mark.** Hardware usually keeps a hit bit or a small age counter per entry. A source lookup that hits sets the bit or clears the counter. In the program, the source hit is seen.",
+      "**Sweep.** A background sweep walks the table, clears bits or increments counters, and removes entries that stayed unused for the configured time. In the program, the sweep is tick.",
+      "**SAI.** SAI sets the aging time with SAI_SWITCH_ATTR_FDB_AGING_TIME, in seconds, where 0 disables aging. Removed entries are reported through the FDB event callback as SAI_FDB_EVENT_AGED. Entry types are SAI_FDB_ENTRY_TYPE_DYNAMIC and SAI_FDB_ENTRY_TYPE_STATIC.",
+      "**SONiC.** In public SONiC, orchagent maps the switch setting fdb_aging_time to SAI_SWITCH_ATTR_FDB_AGING_TIME, and the orchagent container's switch.json template sets it to 600 seconds by default (checked against sonic-swss and sonic-buildimage master). SONiC's default is not the 802.1D value.",
     ],
     experiments: [
-      'Example 1: B is learned at age 0 and never sends again. Ticks 1, 2, 3 raise its age to 1, 2, 3; tick 4 raises it to 4, which is more than AGE_LIMIT 3, so the program prints "tick 4: aged out 020000000002".',
+      'Example 1: B is learned at age 0 and never sends again. Ticks 1, 2, 3 raise its age to 1, 2, 3. Tick 4 raises it to 4, which is more than AGE_LIMIT 3, so the program prints "tick 4: aged out 020000000002".',
       'Example 2: A sends a frame just before tick 3, so seen sets its age back to 0. Ticks 3, 4, 5 bring it to 3, not more than 3, so A is still present at the end. Every frame from a host restarts its clock.',
       'Example 3: the gateway entry has is_static = 1, so tick skips it: its age stays 0 and it is present at the end. Change it to is_static = 0 and it ages out at tick 4 together with B.',
     ],

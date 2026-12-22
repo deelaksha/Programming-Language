@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     summary: 'Breadth-first search visits a graph level by level from a start vertex, using a FIFO queue and a visited array.',
     prerequisites: ['m7-graph-rep', 'm7-queue'],
     intro: [
-      "**Breadth-first search** (BFS) explores a graph in rings around a start vertex: first the start, then all its neighbours, then all their not-yet-seen neighbours, and so on. It is the graph version of \"spreading outwards\".",
-      "The tool that keeps the rings in order is a **FIFO queue**. Put the start in the queue. Then, while the queue is not empty, take the vertex at the front and add each of its not-yet-seen neighbours at the back. Every vertex of one ring is queued before any vertex of the next ring, so the queue hands them out ring by ring.",
-      "A **visited** array prevents repeated work: a vertex is marked the moment it is put into the queue, so it is queued at most once. Without it, a graph with a cycle would be explored forever.",
+      "**BFS**, breadth-first search, explores a graph in rings around a start vertex, like ripples from a stone dropped in water. First the start, then all its neighbours, then all their not-yet-seen neighbours, and so on.",
+      "A **queue (FIFO)** keeps the rings in order. Put the start in the queue. Then, while the queue is not empty, take the vertex at the front and add each of its not-yet-seen neighbours at the back. Every vertex of one ring is queued before any vertex of the next, so the queue hands them out ring by ring.",
+      "A **visited array** prevents repeated work. **Mark a vertex the moment it is queued**, so it is queued at most once. Without it, a graph with a cycle would be explored forever.",
     ],
     terms: [
       { term: 'BFS', meaning: 'Breadth-first search: visit vertices in rings of increasing distance from the start.' },
@@ -57,15 +57,15 @@ int main(void) {
 }
 `, note: 'The queue is the array queue[] with two indexes: head (next to dequeue) and tail (next free slot); queue[head..tail-1] is the waiting line, printed after each visit. Step the while loop: A queues B and C; B queues D; C queues E; D queues F. E finds F already marked, so it queues nothing.' },
     internals: [
-      "Because every vertex is enqueued at most once, an array of V slots is enough and no wrap-around is needed. A general circular queue is in the queue lesson.",
-      "**Why mark visited at enqueue time?** If a vertex is marked only when it is dequeued, two different vertices can both see it unmarked and both enqueue it. It is then processed twice, its neighbours are enqueued twice, and the queue can grow far beyond V entries.",
+      "**Enqueue.** Every vertex is enqueued at most once, so an array of V slots is enough and no wrap-around is needed. A general circular queue is in the queue lesson.",
+      "**Mark.** Why mark at enqueue time? If a vertex is marked only when dequeued, two different vertices can both see it unmarked and both enqueue it. It is then processed twice, its neighbours are enqueued twice, and the queue can grow far beyond V entries.",
       "**Cost.** Every vertex is enqueued and dequeued once: O(V). With adjacency lists each list is scanned once when its vertex is dequeued, 2E entries in total: O(V + E). With the matrix used here, scanning a row costs V for every dequeued vertex: O(V²).",
-      "BFS reaches exactly the vertices that have a path from the start. Vertices in another connected component are never queued.",
+      "**Reach.** BFS reaches exactly the vertices that have a path from the start. Vertices in another connected component are never queued.",
     ],
     experiments: [
       "Example 1: from A, the queue goes [A] → [B C] → [C D] → [D E] → [E F] → [F] → []. The visit order is A B C D E F: ring 0 (A), ring 1 (B C), ring 2 (D E), ring 3 (F).",
-      "Example 2: when E is dequeued, its neighbours are C and F. Both are already marked (C was visited, F was queued by D), so nothing is added. Marking at enqueue time is what keeps F out of the queue a second time.",
-      "Example 3: if the edge D-F is removed, F is reached only through E. The visit order is still A B C D E F, but F is now queued by E instead of D.",
+      "Example 2: when E is dequeued, its neighbours are C and F. Both are already marked (C was visited, F was queued by D), so nothing is added. Marking at enqueue time is what keeps F from entering the queue a second time.",
+      "Example 3: if the edge D-F is removed, F is reached only through E. The visit order is still A B C D E F, but now E queues F instead of D.",
       "In the program, start from F instead (mark and queue 5). Predict the visit order (F D E B C A) before running.",
       "In the lab, use the disconnected preset. Which vertices never enter the queue?",
     ],
@@ -138,17 +138,17 @@ int main(void) {
 
   L({
     id: 'm7-bfs.2', title: 'Unweighted distance',
-    summary: 'BFS records dist[v] = dist[u] + 1 and parent[v] = u, which give the shortest path in number of edges.',
+    summary: 'BFS records dist[v] = dist[u] + 1 and parent[v] = u. Together they give the shortest path in number of edges.',
     prerequisites: ['m7-bfs.1'],
     intro: [
-      "Because BFS visits ring by ring, the ring a vertex is in is its **distance** from the start: the smallest number of edges on any path to it. BFS can record it as it goes. When u discovers v, v is one edge further than u: `dist[v] = dist[u] + 1`.",
-      "BFS also records `parent[v] = u`, the vertex that discovered v. Following parent[] back from any vertex leads to the start along a **shortest path**, in reverse. The edges parent[v]-v together form the **BFS tree**.",
-      "These distances count edges only. They are the shortest paths when every edge counts the same (an **unweighted** graph): hop counts in a network, or the fewest moves in a puzzle. When edges have different costs, the path with the fewest edges is not always the cheapest; that needs Dijkstra's algorithm, a later lesson.",
+      "BFS visits ring by ring, so **the ring a vertex is in is its distance from the start**: the fewest edges on any path to it. BFS records it as **dist[v]** while it runs. When u discovers v, v is one edge further than u: `dist[v] = dist[u] + 1`.",
+      "BFS also records **parent[v]** = u, the vertex that discovered v. Following parent[] back from any vertex leads to the start along a shortest path, in reverse. The edges parent[v]-v together form the **BFS tree**.",
+      "These distances count edges only. They are the shortest paths when every edge counts the same (an unweighted graph): the **hop count** in a network, or the fewest moves in a puzzle. When edges have different costs, the path with the fewest edges is not always the cheapest; that needs Dijkstra's algorithm, a later lesson.",
     ],
     terms: [
       { term: 'dist[v]', meaning: 'Number of edges on the shortest path from the start to v (-1 = not reached).' },
       { term: 'parent[v]', meaning: 'The vertex from which BFS discovered v; -1 for the start and for unreached vertices.' },
-      { term: 'BFS tree', meaning: 'The edges parent[v]-v. It contains a shortest path from the start to every reachable vertex.' },
+      { term: 'BFS tree', meaning: 'The edges parent[v]-v. It holds a shortest path from the start to every reachable vertex.' },
       { term: 'Hop count', meaning: 'The number of links a packet crosses: a shortest path in an unweighted graph.' },
     ],
     program: { code: `#include <stdio.h>
@@ -193,10 +193,10 @@ int main(void) {
 }
 `, note: 'dist[v] == -1 means "not reached yet", so it also does the job of visited[]: dist is set when v is enqueued. Step the loop and watch dist[] and parent[] fill in. At the end the path is read from parent[] backwards (F D B A) into path[], and printed from the end of path[] so it comes out forwards.' },
     internals: [
-      "**Why the distances are shortest.** The queue holds vertices in non-decreasing order of dist, never more than two consecutive values at once. When v is first discovered from u, every vertex closer to the start has already been dequeued, so no shorter route to v can appear later.",
-      "The path is rebuilt backwards: from the target, follow parent[] until -1. The vertices come out in reverse order, so the program stores them in path[] and prints that array from the end. Recursion (print the parent's path first, then the vertex) is the other common way.",
-      "Unreached vertices keep dist = -1 and parent = -1, so after BFS, dist[v] == -1 means \"no path from the start\".",
-      "When a vertex has two shortest routes, the neighbour order decides which one parent[] records. F is at distance 3 via both D and E; D is dequeued first, so parent[F] = D.",
+      "**Discover.** The queue holds vertices in non-decreasing order of dist, never more than two consecutive values at once. When v is first discovered from u, every vertex closer to the start has already been dequeued, so no shorter route to v can appear later. That is why the distances are shortest.",
+      "**Tie-break.** When a vertex has two shortest routes, the neighbour order decides which one parent[] records. F is at distance 3 via both D and E; D is dequeued first, so parent[F] = D.",
+      "**Unreached.** Unreached vertices keep dist = -1 and parent = -1. After BFS, dist[v] == -1 means \"no path from the start\".",
+      "**Rebuild.** The path is rebuilt backwards: from the target, follow parent[] until -1. The vertices come out in reverse, so the program stores them in path[] and prints that array from the end. Recursion (print the parent's path first, then the vertex) is the other common way.",
     ],
     experiments: [
       "Example 1: A is the start, so dist[A] = 0. A discovers B and C: dist 1, parent A. B discovers D and C discovers E: dist 2. D discovers F: dist 3, parent D.",

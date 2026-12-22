@@ -10,17 +10,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm14-phy.1', title: 'Firmware and request_firmware()',
-    summary: 'Many devices run their own code, firmware, which the driver loads at probe time from files under /lib/firmware.',
+    summary: 'Many devices run their own code, called firmware. The driver loads it at probe time from a file under /lib/firmware.',
     prerequisites: ['m14-regbits'],
     intro: [
-      'Many devices contain a small processor of their own: network cards, Wi-Fi chips, GPUs, switch chips. The code that runs on that processor is **firmware**. Some devices keep it in flash on the board; many expect the driver to send it to them every time the device starts.',
-      'A Linux driver does this in its probe function. It calls `request_firmware(&fw, "vendor/file.bin", dev)`. The kernel looks for that file on the root filesystem and, if it finds it, returns a `struct firmware` holding the file\'s bytes (`fw->data`) and length (`fw->size`). The driver copies those bytes into the device through registers or DMA, then calls `release_firmware(fw)` to free the kernel\'s copy.',
-      'The file name is relative: the driver asks for `rtl_nic/rtl8168h-2.fw`, not for a full path. The kernel tries a fixed list of directories in order, ending with `/lib/firmware`. If no directory has the file, request_firmware() returns a negative error code and the kernel log shows a line such as `Direct firmware load for rtl_nic/rtl8168h-2.fw failed with error -2` (-2 is -ENOENT, "no such file").',
+      'Many devices carry a small processor of their own: network cards, Wi-Fi chips, GPUs, switch chips. The code that runs on that processor is **firmware**. Some devices keep it in flash on the board. Many expect the driver to send it to them every time the device starts.',
+      'A Linux driver does this in its probe function by calling **request_firmware()**: `request_firmware(&fw, "vendor/file.bin", dev)`. The kernel looks for that file on the root filesystem. If it finds it, it returns a `struct firmware` holding the file\'s bytes (`fw->data`) and length (`fw->size`). The driver copies those bytes into the device through registers or DMA, then calls **release_firmware()** to free the kernel\'s copy. **Every successful request needs one release.**',
+      'The file name is relative: the driver asks for `rtl_nic/rtl8168h-2.fw`, not a full path. The kernel tries the directories of its **firmware search path** in order, ending with `/lib/firmware`. If none has the file, request_firmware() returns a negative error code and the kernel log shows a line such as `Direct firmware load for rtl_nic/rtl8168h-2.fw failed with error -2` (-2 is -ENOENT, "no such file").',
+      'The lookup reads whatever filesystem is mounted when probe runs. A driver that probes during boot, before the real root filesystem is mounted, sees only the **initramfs**, so its firmware must be copied in there too.',
     ],
     terms: [
       { term: 'Firmware', meaning: 'Code that runs on a processor inside a device, not on the main CPU.' },
       { term: 'request_firmware()', meaning: 'Kernel function a driver calls to get the bytes of a firmware file by name.' },
-      { term: 'release_firmware()', meaning: 'Frees the copy that request_firmware() returned; every successful request needs one.' },
+      { term: 'release_firmware()', meaning: 'Frees the copy that request_firmware() returned. Every successful request needs one.' },
       { term: 'Firmware search path', meaning: 'The directories the kernel tries, in order, when a driver asks for a firmware file.' },
       { term: 'initramfs', meaning: 'A small filesystem in memory that the kernel uses at boot, before the real root filesystem is mounted.' },
     ],
@@ -52,14 +53,15 @@ int main(void) {
 `,
     },
     internals: [
-      'In Linux 6.6 the list is `fw_path[]` in drivers/base/firmware_loader/main.c: a custom path (empty unless set), `/lib/firmware/updates/<release>`, `/lib/firmware/updates`, `/lib/firmware/<release>`, `/lib/firmware`, where <release> is the kernel release string. The custom path comes from the module parameter `path` of firmware_class, so it can be set on the kernel command line as `firmware_class.path=/some/dir`. An empty entry is skipped.',
-      'Distributions ship firmware compressed. If the plain name is missing everywhere, a kernel built with CONFIG_FW_LOADER_COMPRESS_ZSTD tries every directory again with `.zst` appended and decompresses the file; with CONFIG_FW_LOADER_COMPRESS_XZ it then tries `.xz`. On the build machine for this course (Ubuntu 24.04), `/lib/firmware` has 570 entries and the Realtek NIC files in `rtl_nic/` all end in `.fw.zst`.',
-      'Details (optional): the file is read from the filesystem that is mounted when probe runs. A driver that is built into the kernel, or whose module loads from the initramfs, probes before the real root filesystem is mounted, so its firmware must be copied into the initramfs too. If every lookup fails, kernels built with the optional fallback mechanisms can ask user space (through sysfs) or platform firmware for the file before giving up.',
+      '**Search.** In Linux 6.6 the list is `fw_path[]` in drivers/base/firmware_loader/main.c: a custom path (empty unless set), `/lib/firmware/updates/<release>`, `/lib/firmware/updates`, `/lib/firmware/<release>`, `/lib/firmware`, where <release> is the kernel release string. An empty entry is skipped. The custom path comes from the module parameter `path` of firmware_class, so it can be set on the kernel command line as `firmware_class.path=/some/dir`.',
+      '**Decompress.** Distributions ship firmware compressed. If the plain name is missing everywhere, a kernel built with CONFIG_FW_LOADER_COMPRESS_ZSTD tries every directory again with `.zst` appended and decompresses the file; with CONFIG_FW_LOADER_COMPRESS_XZ it then tries `.xz`. On the build machine for this course (Ubuntu 24.04), `/lib/firmware` has 570 entries and the Realtek NIC files in `rtl_nic/` all end in `.fw.zst`.',
+      '**Boot timing.** The file is read from the filesystem that is mounted when probe runs. A driver that is built into the kernel, or whose module loads from the initramfs, probes before the real root filesystem is mounted, so its firmware must be copied into the initramfs too.',
+      '**Fall back.** If every lookup fails, kernels built with the optional fallback mechanisms can ask user space (through sysfs) or platform firmware for the file before giving up.',
     ],
     experiments: [
-      'Example 1: the driver asks for `rtl_nic/rtl8168h-2.fw` and the disk has `/lib/firmware/rtl_nic/rtl8168h-2.fw`. The first three directories fail, the fourth succeeds, and the .zst round is never needed. The program would print three "no" lines and one FOUND.',
-      'Example 2: a vendor ships a newer file as `/lib/firmware/updates/rtl_nic/rtl8168h-2.fw` while the old one stays in `/lib/firmware/rtl_nic/`. `/lib/firmware/updates` comes earlier in the list, so the new file wins without deleting the old one.',
-      'Example 3: the file was installed as `/lib/firmware/rtl8168h-2.fw` (without the `rtl_nic/` directory). Every lookup builds `<dir>/rtl_nic/rtl8168h-2.fw`, so all of them fail, the log shows "Direct firmware load for rtl_nic/rtl8168h-2.fw failed with error -2", and the driver\'s probe usually fails or runs without firmware.',
+      'Example 1: the driver asks for `rtl_nic/rtl8168h-2.fw` and the disk has `/lib/firmware/rtl_nic/rtl8168h-2.fw`. The first three directories fail and the fourth succeeds, so the .zst round is never needed. The program would print three "no" lines and one FOUND.',
+      'Example 2: a vendor ships a newer file as `/lib/firmware/updates/rtl_nic/rtl8168h-2.fw` and the old one stays in `/lib/firmware/rtl_nic/`. `/lib/firmware/updates` comes earlier in the list, so the new file wins without deleting the old one.',
+      'Example 3: the file was installed as `/lib/firmware/rtl8168h-2.fw`, without the `rtl_nic/` directory. Every lookup builds `<dir>/rtl_nic/rtl8168h-2.fw`, so all of them fail. The log shows "Direct firmware load for rtl_nic/rtl8168h-2.fw failed with error -2", and the driver\'s probe usually fails or runs without firmware.',
       'Change on_disk in the program to "/lib/firmware/updates/rtl_nic/rtl8168h-2.fw" and predict how many lines it prints before FOUND.',
     ],
     debug: {
@@ -93,11 +95,11 @@ int main(void) {
 
   L({
     id: 'm14-phy.2', title: 'The PHY and its registers',
-    summary: 'The PHY drives the cable and negotiates the link; software controls it through a small set of standard 16-bit registers.',
+    summary: 'The PHY drives the cable and negotiates the link. Software controls it through a small set of standard 16-bit registers.',
     prerequisites: ['m14-phy.1'],
     intro: [
-      'An Ethernet port needs a chip, or a block inside a chip, that turns bits into electrical or optical signals on the cable and back. That is the **PHY** (physical-layer device). It encodes bits for the wire, detects whether a cable with a working partner is attached (the **link**), and agrees with the other end on speed and duplex. That agreement is called **auto-negotiation**.',
-      'Software controls a PHY through 32 **registers** of 16 bits each, numbered 0 to 31. The first ones have the same meaning on every PHY (IEEE 802.3 clause 22): register 0 is **BMCR** (basic mode control), register 1 is **BMSR** (basic mode status), and registers 2 and 3 hold the **PHY identifier**. The rest are vendor-specific.',
+      'An Ethernet port needs a chip, or a block inside a chip, that turns bits into electrical or optical signals on the cable and back. That is the **PHY** (physical-layer device), the port\'s translator to the wire. It encodes bits for the wire and detects whether a cable with a working partner is attached: the **link**. It also agrees with the other end on speed and duplex, and that agreement is **auto-negotiation**.',
+      'Software controls a PHY through 32 **registers** of 16 bits each, numbered 0 to 31. The first few mean the same on every PHY (IEEE 802.3 clause 22). Registers 0 and 1 are **BMCR / BMSR**: basic mode control and basic mode status. Registers 2 and 3 hold the **PHY identifier**. The rest are vendor-specific.',
       'Useful BMCR bits: bit 15 resets the PHY, bit 12 enables auto-negotiation, bit 9 restarts it, bits 13 and 6 select the speed when auto-negotiation is off, bit 8 selects full duplex. Useful BMSR bits: bit 2 is link status, bit 5 is "auto-negotiation complete", bits 11–15 say which 10 and 100 Mb/s modes the PHY can do.',
     ],
     terms: [
@@ -130,12 +132,13 @@ int main(void) {
 `,
     },
     internals: [
-      'The identifier layout: register 2 holds bits 3–18 of the vendor\'s OUI (the organisation number from IEEE), register 3 bits 15–10 hold OUI bits 19–24, bits 9–4 the vendor\'s model number and bits 3–0 the revision. Linux builds the 32-bit value exactly like the program: `phy_id = PHYSID1 << 16 | PHYSID2` (get_phy_c22_id() in drivers/net/phy/phy_device.c).',
-      'Linux binds a **PHY driver** by that identifier. In Linux 6.6 a `struct phy_driver` has `.phy_id` and `.phy_id_mask`, and the match succeeds when the two IDs agree in every bit set in the mask. drivers/net/phy/realtek.c lists the RTL8211F as `PHY_ID_MATCH_EXACT(0x001cc916)` (all 32 bits must match); `PHY_ID_MATCH_MODEL(id)` uses the mask GENMASK(31, 4), which ignores the 4 revision bits. If no driver matches, phylib uses its built-in "Generic PHY" driver, which only knows the standard registers.',
-      'Details (optional): the register names in kernel code come from include/uapi/linux/mii.h: MII_BMCR 0x00, MII_BMSR 0x01, MII_PHYSID1 0x02, MII_PHYSID2 0x03, and bit masks such as BMCR_ANENABLE 0x1000, BMCR_ANRESTART 0x0200, BMCR_RESET 0x8000, BMSR_LSTATUS 0x0004 and BMSR_ANEGCOMPLETE 0x0020. A driver reads them with `phy_read(phydev, MII_BMSR)`.',
+      '**Identify.** Registers 2 and 3 split the ID. Register 2 holds bits 3–18 of the vendor\'s OUI (the organisation number from IEEE). In register 3, bits 15–10 hold OUI bits 19–24, bits 9–4 the vendor\'s model number and bits 3–0 the revision. Linux builds the 32-bit value exactly like the program: `phy_id = PHYSID1 << 16 | PHYSID2` (get_phy_c22_id() in drivers/net/phy/phy_device.c).',
+      '**Match.** Linux binds a **PHY driver** by that identifier. In Linux 6.6 a `struct phy_driver` has `.phy_id` and `.phy_id_mask`, and the match succeeds when the two IDs agree in every bit set in the mask. drivers/net/phy/realtek.c lists the RTL8211F as `PHY_ID_MATCH_EXACT(0x001cc916)` (all 32 bits must match); `PHY_ID_MATCH_MODEL(id)` uses the mask GENMASK(31, 4), which ignores the 4 revision bits.',
+      '**Fall back.** If no driver matches, phylib uses its built-in "Generic PHY" driver, which only knows the standard registers.',
+      '**Access.** The register names in kernel code come from include/uapi/linux/mii.h: MII_BMCR 0x00, MII_BMSR 0x01, MII_PHYSID1 0x02, MII_PHYSID2 0x03, and bit masks such as BMCR_ANENABLE 0x1000, BMCR_ANRESTART 0x0200, BMCR_RESET 0x8000, BMSR_LSTATUS 0x0004 and BMSR_ANEGCOMPLETE 0x0020. A driver reads them with `phy_read(phydev, MII_BMSR)`.',
     ],
     experiments: [
-      'Example 1: BMCR = 0x1140 is bits 12, 8 and 6: auto-negotiation enabled, full duplex, and speed bits 13:6 = 0:1, which means 1000 Mb/s when auto-negotiation is off. This is a common reset value of a gigabit PHY.',
+      'Example 1: BMCR = 0x1140 sets bits 12, 8 and 6: auto-negotiation enabled, full duplex, and speed bits 13:6 = 0:1, which means 1000 Mb/s when auto-negotiation is off. This is a common reset value of a gigabit PHY.',
       'Example 2: BMSR = 0x7949 differs from 0x796d in bits 2 and 5 (0x6d = 0110 1101, 0x49 = 0100 1001). The program would print "link up 0, autoneg complete 0": no cable, or the partner has not finished negotiating.',
       'Example 3: registers 2 and 3 read 0x001c and 0xc917. The id is 0x001cc917: same vendor and model 17, revision 7. A driver with PHY_ID_MATCH_EXACT(0x001cc916) does not match it; one with PHY_ID_MATCH_MODEL(0x001cc916) does, because the mask ignores bits 3–0.',
       'Set reg[0] to 0x8000 | 0x1140 in the program. Which printed line changes? (None: the program does not print bit 15, the reset bit. Add a line that does.)',
@@ -169,12 +172,12 @@ int main(void) {
 
   L({
     id: 'm14-phy.3', title: 'The MAC and the MAC–PHY interface',
-    summary: 'The MAC builds and checks Ethernet frames and moves them to memory; MII, RGMII and SGMII are the standard ways it passes bits to the PHY.',
+    summary: 'The MAC builds and checks Ethernet frames and moves them to memory. MII, RGMII and SGMII are standard ways for it to pass bits to the PHY.',
     prerequisites: ['m14-phy.2'],
     intro: [
-      'The PHY deals with signals. The **MAC** (media access controller) deals with frames. On transmit it takes a frame from the descriptor ring, adds the preamble and start-of-frame delimiter in front and the **FCS** (a CRC-32 checksum) at the end, and hands the bits to the PHY. On receive it checks the FCS, drops frames with a bad checksum, filters on destination MAC address, and writes good frames into receive buffers.',
-      'The MAC and the PHY are often separate chips, or separate blocks inside one chip, so the way they exchange data is standardised. **MII** (media-independent interface) uses 4 data lines in each direction clocked at 25 MHz for 100 Mb/s. **GMII** widens that to 8 lines at 125 MHz for 1000 Mb/s. **RGMII** (reduced GMII) keeps 4 lines but sends data on both edges of a 125 MHz clock, saving pins. **SGMII** (serial GMII) uses one differential pair per direction at 1.25 Gbaud.',
-      'Which interface a board uses is fixed by its wiring, so the driver has to be told. On a system-on-chip the device tree says it, for example `phy-mode = "rgmii-id";`, and Linux keeps it as a `phy_interface_t` value such as PHY_INTERFACE_MODE_RGMII or PHY_INTERFACE_MODE_SGMII.',
+      'The PHY deals with signals; the **MAC** (media access controller) deals with frames. On transmit it takes a frame from the descriptor ring, adds the preamble and start-of-frame delimiter in front and the **FCS** (a CRC-32 checksum) at the end, and hands the bits to the PHY. On receive it checks the FCS, drops frames with a bad checksum, filters on destination MAC address, and writes good frames into receive buffers.',
+      'The MAC and the PHY are often separate chips, or separate blocks inside one chip, so the way they talk is standardised. **MII / GMII** are the parallel options. MII (media-independent interface) uses 4 data lines in each direction clocked at 25 MHz for 100 Mb/s; GMII widens that to 8 lines at 125 MHz for 1000 Mb/s. **RGMII** (reduced GMII) keeps 4 lines but sends data on both edges of a 125 MHz clock, saving pins. **SGMII** (serial GMII) uses one differential pair per direction at 1.25 Gbaud, with **8b/10b** coding.',
+      'Which interface a board uses is fixed by its wiring, so the driver has to be told. On a system-on-chip the device tree says it, for example `phy-mode = "rgmii-id";`. Linux keeps it as a `phy_interface_t` value such as PHY_INTERFACE_MODE_RGMII or PHY_INTERFACE_MODE_SGMII.',
     ],
     terms: [
       { term: 'MAC', meaning: 'Media access controller: builds and checks frames (preamble, FCS), filters addresses, moves frames to and from memory.' },
@@ -208,9 +211,10 @@ int main(void) {
 `,
     },
     internals: [
-      'On the wire every Ethernet frame starts with 7 bytes of preamble (0x55) and a start-of-frame delimiter (0xD5), defined in IEEE 802.3 clause 3. The MAC generates them on transmit and strips them on receive, and it computes and checks the 4-byte FCS. Software normally never sees the preamble or SFD, and sees the FCS only if it asks for it.',
-      'RGMII samples data on both clock edges, so the data must be stable around each edge. The board or one of the chips adds about 2 ns of delay to the clock. The Linux phy-mode names say who adds it: "rgmii" (neither chip adds the delay, the board traces must), "rgmii-id" (the PHY adds it in both directions), "rgmii-rxid" and "rgmii-txid" (only one direction). A wrong choice gives a link that comes up but loses or corrupts most frames.',
-      'Details (optional): SGMII also carries 10 and 100 Mb/s by repeating each byte 100 or 10 times, and it passes the PHY\'s link state to the MAC in its own auto-negotiation words. Where the blocks live varies: a PCIe NIC usually contains MAC and PHY; a system-on-chip has the MAC on-chip and an external PHY; a switch chip has many MACs.',
+      '**Frame.** On the wire every Ethernet frame starts with 7 bytes of preamble (0x55) and a start-of-frame delimiter (0xD5), defined in IEEE 802.3 clause 3. The MAC generates them on transmit and strips them on receive, and it computes and checks the 4-byte FCS. Software normally never sees the preamble or SFD, and sees the FCS only if it asks for it.',
+      '**Clock.** RGMII samples data on both clock edges, so the data must be stable around each edge. The board or one of the chips adds about 2 ns of delay to the clock. The Linux phy-mode names say who adds it: "rgmii" (neither chip adds the delay, the board traces must), "rgmii-id" (the PHY adds it in both directions), "rgmii-rxid" and "rgmii-txid" (only one direction). A wrong choice gives a link that comes up but loses or corrupts most frames.',
+      '**Serialise.** SGMII also carries 10 and 100 Mb/s by repeating each byte 100 or 10 times, and it passes the PHY\'s link state to the MAC in its own auto-negotiation words.',
+      '**Placement.** Where the blocks live varies: a PCIe NIC usually contains MAC and PHY; a system-on-chip has the MAC on-chip and an external PHY; a switch chip has many MACs.',
     ],
     experiments: [
       'Example 1: MII at 10 Mb/s keeps the 4 lines but slows the clock to 2.5 MHz: 4 x 2.5 = 10 Mb/s. The same pins serve both speeds.',
@@ -244,12 +248,12 @@ int main(void) {
 
   L({
     id: 'm14-phy.4', title: 'MDIO: reading and writing PHY registers',
-    summary: 'The MAC reads and writes PHY registers over MDIO, a two-wire bus whose clause-22 frame carries an opcode, a PHY address, a register number and 16 data bits.',
+    summary: 'The MAC reads and writes PHY registers over MDIO, a two-wire bus. A clause-22 frame carries an opcode, a PHY address, a register number and 16 data bits.',
     prerequisites: ['m14-phy.3'],
     intro: [
-      'The data interface carries frames. PHY registers are reached over a second, slow bus: **MDIO** (management data input/output, IEEE 802.3 clause 22). It has two wires: **MDC**, a clock driven by the MAC, and **MDIO**, a data line that both sides can drive. Several PHYs can share one bus; each has a 5-bit **PHY address**.',
-      'Every access is one **frame**: 32 bits of **preamble** (all 1s), start **ST = 01**, opcode **OP = 10** for a read or **01** for a write, the 5-bit PHY address, the 5-bit register number, a 2-bit **turnaround** (TA), and 16 data bits, most significant bit first. For a write the MAC sends everything, with TA = 10. For a read the MAC stops driving the line at TA, the PHY drives a 0 in the second TA bit, and then the PHY sends the 16 data bits.',
-      'One trap: BMSR bit 2, link status, is **latching low**. If the link drops even briefly, the bit reads 0 until BMSR has been read, even if the link came back long ago. The first read reports "there was a drop"; a second read gives the link state now.',
+      'The data interface carries frames. PHY registers are reached over a second, slow side channel, **MDIO / MDC** (management data input/output, IEEE 802.3 **clause 22**). It has two wires: MDC, a clock driven by the MAC, and MDIO, a data line both sides can drive. Several PHYs can share one bus; each has a 5-bit **PHY address**.',
+      'Every access is one **frame**: 32 bits of **preamble** (all 1s), start **ST = 01**, opcode **OP = 10** for a read or **01** for a write, the 5-bit PHY address, the 5-bit register number, a 2-bit **turnaround (TA)**, and 16 data bits, most significant bit first. For a write the MAC sends everything, with TA = 10. For a read the MAC stops driving the line at TA, the PHY drives a 0 in the second TA bit, and then the PHY sends the 16 data bits.',
+      'One trap: BMSR bit 2, link status, is a **latching-low bit**. If the link drops even briefly, the bit reads 0 until BMSR has been read, even if the link came back long ago. **The first read reports "there was a drop"; a second read gives the link state now.**',
     ],
     terms: [
       { term: 'MDIO / MDC', meaning: 'The management bus: MDIO is the data line, MDC the clock driven by the MAC.' },
@@ -285,9 +289,10 @@ int main(void) {
 `,
     },
     internals: [
-      'With the preamble a frame is 64 bit times, and clause 22 limits MDC to 2.5 MHz (a period of at least 400 ns), so one register access takes about 25.6 µs. That is slow compared with a memory-mapped register, so drivers poll PHYs about once a second or use the PHY\'s interrupt pin. Some PHYs accept frames without the preamble.',
-      'Linux 6.6, drivers/net/phy/phy_device.c, genphy_update_link(): it reads BMSR, and if the link bit is 1 it stops there. If the bit is 0, it reads BMSR again and uses the second value, so a latched drop does not hide a link that is up now. In polling mode with the link already up it does only one read, on purpose, so that a short drop is noticed. The kernel comment: "The link state is latched low so that momentary link drops can be detected."',
-      'Details (optional): MAC drivers register the bus with `mdiobus_register()`; phylib then scans the 32 addresses, reads registers 2 and 3 of each, and binds PHY drivers by ID. `phy_read(phydev, MII_BMSR)` and `phy_write(phydev, MII_BMCR, val)` end in the bus driver\'s read and write functions, which shift out these frames (often in hardware). Clause 45 frames start with ST = 00 and reach many more registers, for 10 Gb/s and faster PHYs.',
+      '**Register.** MAC drivers register the bus with `mdiobus_register()`. phylib then scans the 32 addresses, reads registers 2 and 3 of each, and binds PHY drivers by ID.',
+      '**Shift out.** `phy_read(phydev, MII_BMSR)` and `phy_write(phydev, MII_BMCR, val)` end in the bus driver\'s read and write functions, which shift out these frames (often in hardware). With the preamble a frame is 64 bit times, and clause 22 limits MDC to 2.5 MHz (a period of at least 400 ns), so one register access takes about 25.6 µs. That is slow compared with a memory-mapped register, so drivers poll PHYs about once a second or use the PHY\'s interrupt pin. Some PHYs accept frames without the preamble.',
+      '**Read the link.** Linux 6.6, drivers/net/phy/phy_device.c, genphy_update_link(): it reads BMSR, and if the link bit is 1 it stops there. If the bit is 0, it reads BMSR again and uses the second value, so a latched drop does not hide a link that is up now. In polling mode with the link already up it does only one read, on purpose, so that a short drop is noticed. The kernel comment: "The link state is latched low so that momentary link drops can be detected."',
+      '**Clause 45.** Clause 45 frames start with ST = 00 and reach many more registers, for 10 Gb/s and faster PHYs.',
     ],
     experiments: [
       'Example 1: read register 2 (PHYID1) of the PHY at address 3. ST 01, OP 10, PHYAD 00011, REGAD 00010, TA 10: the first 16 bits are `01 10 00011 00010 10`, and the PHY fills in the 16 data bits, 0x001c on an RTL8211F.',

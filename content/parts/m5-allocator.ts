@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     summary: 'malloc hands out blocks with a size header stored just before the pointer, and rounds every request up to the block granularity.',
     prerequisites: ['m5-heapbugs', 'm5-align'],
     intro: [
-      'An **allocator** manages one large region of memory, the heap, and cuts it into **blocks**. Each block carries a little **metadata**: a **header** stored right before the address malloc returns, holding the block\'s size (and, in real allocators, a few flag bits). The bytes after the header, the ones you may use, are the **payload**.',
-      'The header is why `free(p)` needs no size argument: free reads the size from the header just before p. In glibc on x86-64 that size field is the 8 bytes at p − 8.',
-      'Requests are rounded up. glibc on x86-64 makes every block (glibc calls it a **chunk**) a multiple of 16 bytes and at least 32 bytes: chunk = n + 8, rounded up to a multiple of 16, with 32 as the minimum. malloc(1) and malloc(24) both use a 32-byte chunk; malloc(25) uses 48. The bytes lost to rounding inside a block are **internal fragmentation**.',
+      'An **allocator** manages one large region of memory, the heap, and cuts it into blocks. glibc calls each one a chunk, so this course says **chunk / block**. Each carries a little metadata: a **header** right before the address malloc returns, holding the block\'s size (and, in real allocators, a few flag bits). The bytes after the header, the ones you may use, are the **payload**.',
+      'The header is why `free(p)` needs no size argument: **free reads the size from the header just before p**. In glibc on x86-64 that size field is the 8 bytes at p − 8.',
+      'Requests are rounded up. glibc on x86-64 makes every chunk a multiple of 16 bytes and at least 32: chunk = n + 8, rounded up to a multiple of 16, with 32 as the minimum. malloc(1) and malloc(24) both use a 32-byte chunk; malloc(25) uses 48. The bytes lost to rounding inside a block are **internal fragmentation**.',
     ],
     terms: [
       { term: 'Allocator', meaning: 'The code behind malloc and free that manages the heap.' },
@@ -48,9 +48,9 @@ int main(void) {
 }
 `, note: 'A MODEL, not glibc itself: the heap is a static array and byte offsets stand in for addresses, so the output is the same on every run. model_malloc writes the chunk size into a header word, then returns the offset just after it, as malloc does. Watch the distance between consecutive offsets: it is the chunk size of the earlier block (32, 32, 48), never the size requested. The header 8 bytes before each offset is what free would read.' },
     internals: [
-      'The model\'s sizes are glibc\'s. Measured on glibc 2.36 and 2.39 on x86-64: malloc(1) and malloc(24) use 32-byte chunks with 24 usable bytes; malloc(25) and malloc(40) use 48 (40 usable); malloc(100) uses 112 (104 usable); malloc(1000) uses 1008 (1000 usable). The usable size is the chunk minus the 8-byte size field.',
-      'Details (optional): in glibc the low 3 bits of the size field are flags, possible because sizes are multiples of 16: 1 = PREV_INUSE (the chunk before is in use), 2 = IS_MMAPPED (the block got its own mmap because it is above the mmap threshold, 128 KiB by default), 4 = NON_MAIN_ARENA. A chunk formally starts 8 bytes before the size field, at a prev_size field that belongs to the previous chunk while that chunk is in use, which is why usable = chunk − 8 and not chunk − 16.',
-      'Because the metadata lives inline, next to user data, writing past the end of a block overwrites the next block\'s header. That is how a heap overflow damages the allocator itself, and why glibc checks headers for plausibility before using them.',
+      '**Round.** The model\'s sizes are glibc\'s. Measured on glibc 2.36 and 2.39 on x86-64: malloc(1) and malloc(24) use 32-byte chunks with 24 usable bytes; malloc(25) and malloc(40) use 48 (40 usable); malloc(100) uses 112 (104 usable); malloc(1000) uses 1008 (1000 usable). The usable size is the chunk minus the 8-byte size field.',
+      '**Flag.** Details (optional): in glibc the low 3 bits of the size field are flags, possible because sizes are multiples of 16: 1 = PREV_INUSE (the chunk before is in use), 2 = IS_MMAPPED (the block got its own mmap because it is above the mmap threshold, 128 KiB by default), 4 = NON_MAIN_ARENA. A chunk formally starts 8 bytes before the size field, at a prev_size field that belongs to the previous chunk while that chunk is in use, which is why usable = chunk − 8 and not chunk − 16.',
+      '**Overwrite.** The metadata lives inline, next to user data, so writing past the end of a block overwrites the next block\'s header. That is how a heap overflow damages the allocator itself, and why glibc checks headers for plausibility before using them.',
     ],
     experiments: [
       'Example 1: malloc(40). 40 + 8 = 48, already a multiple of 16, so the chunk is 48 bytes and all 40 requested bytes are usable.',
@@ -93,9 +93,9 @@ int main(void) {
     summary: 'free puts a block on a free list linked through the free blocks themselves, and malloc searches that list before carving new space.',
     prerequisites: ['m5-allocator.1'],
     intro: [
-      'When a block is freed, the allocator keeps it for reuse on a **free list**: a linked list of free blocks. The link costs no extra memory, because it is stored in the freed block\'s own payload, which nobody is using any more.',
-      'malloc searches the list for a block that is big enough. **First fit** takes the first one found; **best fit** takes the smallest that fits; real allocators keep one list per **size class** (a range of sizes), so the search is short. If the block found is much bigger than needed, the allocator **splits** it: the front part is returned and the rest stays free.',
-      'Freed blocks can end up scattered. If 64 bytes are free in two separate 32-byte pieces, a request for 48 fails even though enough bytes are free in total: **external fragmentation**. Merging free blocks that are next to each other in memory, **coalescing**, turns small pieces back into large ones.',
+      'A freed block goes on a **free list / bin**: a linked list of free blocks kept for reuse. The link costs no extra memory, because it is stored in the freed block\'s own payload, which nobody uses any more.',
+      'malloc searches the list for a block that is big enough. **First fit** takes the first one found; best fit takes the smallest that fits; real allocators keep one list per **size class** (a range of sizes), so the search is short. If the block found is much bigger than needed, **splitting** cuts it: the front part is returned and the rest stays free.',
+      'Freed blocks can end up scattered. If 64 bytes are free in two separate 32-byte pieces, a request for 48 fails although enough bytes are free in total: **external fragmentation**. **Coalescing**, merging free blocks that sit next to each other in memory, turns small pieces back into large ones.',
     ],
     terms: [
       { term: 'Free list / bin', meaning: 'A linked list of free blocks, often one per size class.' },
@@ -139,14 +139,15 @@ int main(void) {
 }
 `, note: 'A MODEL over a static array: offsets stand in for addresses and 0 plays NULL. Three blocks of 32, 48 and 32 bytes sit side by side. model_free stores the old list head in the freed payload, so the newest free block is first on the list. Watch the first request: 64 bytes are free, in two 32-byte blocks, so a 48-byte request gets 0. After block 40 is freed, the same request succeeds, and the 32-byte request takes 88, the first block on the list that fits.' },
     internals: [
-      'glibc keeps several kinds of list. Since glibc 2.26, small freed chunks (up to 1032 bytes) go first to a per-thread **tcache**: 64 singly linked lists, one per size class, at most 7 entries each by default, with no locking and no coalescing. A chunk that does not fit there goes to a fastbin (small, not coalesced at once) or the unsorted bin, and is sorted into small and large bins later. Space that was never used is carved from the **top chunk** at the end of the heap.',
-      'Coalescing needs to know whether the neighbours are free. glibc reads the PREV_INUSE bit in a chunk\'s size field, and the prev_size field just before it, to find and merge the previous chunk; it looks at the next chunk through the size of the current one. Chunks in the tcache and fastbins stay marked in use, so they are not merged until they move to the other bins.',
-      'Because the links live inside freed payloads, a write through a dangling pointer (use after free) overwrites a free-list link, and a double free puts the same block on the list twice. Both corrupt the allocator\'s own data, which is why these bugs are so dangerous.',
+      '**Cache.** glibc keeps several kinds of list. Since glibc 2.26, small freed chunks (up to 1032 bytes) go first to a per-thread **tcache**: 64 singly linked lists, one per size class, at most 7 entries each by default, with no locking and no coalescing.',
+      '**Sort.** A chunk that does not fit in the tcache goes to a fastbin (small, not coalesced at once) or the unsorted bin, and is sorted into small and large bins later. Space never used before is carved from the **top chunk** at the end of the heap.',
+      '**Merge.** Coalescing needs to know whether the neighbours are free. glibc reads the PREV_INUSE bit in a chunk\'s size field, and the prev_size field just before it, to find and merge the previous chunk; it finds the next chunk through the current chunk\'s size. Chunks in the tcache and fastbins stay marked in use, so they are not merged until they move to the other bins.',
+      '**Corrupt.** The links live inside freed payloads. A write through a dangling pointer (use after free) overwrites a free-list link, and a double free puts the same block on the list twice. Both corrupt the allocator\'s own data, which is why these bugs are so dangerous.',
     ],
     experiments: [
-      'Example 1: free three 40-byte blocks in a row, in the order A, C, B, with a free-list that pushes at the head. The list is now B → C → A: the most recently freed block is reused first (last in, first out), like glibc\'s tcache.',
+      'Example 1: free three 40-byte blocks in the order A, C, B, with a free list that pushes at the head. The list is now B → C → A: the most recently freed block is reused first (last in, first out), like glibc\'s tcache.',
       'Example 2: a 112-byte free block and a request whose chunk is 48. First fit takes the block and splits it: the front 48 bytes are returned, and a 64-byte free block stays on the list.',
-      'Example 3: two free 32-byte blocks that are next to each other in memory. Coalescing merges them into one 64-byte block, which can now satisfy a 48-byte chunk that neither piece could.',
+      'Example 3: two free 32-byte blocks that sit next to each other in memory. Coalescing merges them into one 64-byte block, which can now satisfy a 48-byte chunk that neither piece could.',
       'In the program, free 40 before the first request instead of after it. Predict all three results before running.',
     ],
     debug: {

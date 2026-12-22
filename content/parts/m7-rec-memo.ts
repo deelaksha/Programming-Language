@@ -9,19 +9,20 @@ const c = String.raw; // C source below is written exactly as the learner sees i
 export const parts: Lesson[] = [
   L({
     id: 'm7-rec-memo.1', title: 'Memoization',
-    summary: 'Write each answer down the first time you compute it, so the Fibonacci call tree collapses to a chain.',
+    summary: 'Write each answer down the first time you compute it. The Fibonacci call tree collapses to a chain.',
     prerequisites: ['m7-rec-tree', 'm3-arrays'],
     intro: [
-      'Plain recursive fib is slow only because it solves the same subproblems over and over: fib(12) computes fib(2) 89 separate times. The fix: the first time you compute fib(k), **write the answer down**; the next time, read it instead of recomputing. This is **memoization**, and the table of answers is the **memo** (a cache).',
-      'In C a memo for small integer inputs is just an array: `memo[k]` holds fib(k), or **-1** meaning "not known yet". -1 can never be a real Fibonacci number, so it is a safe **sentinel**. The function checks the memo first; on a miss it computes the answer, stores it in the memo, and returns it.',
+      'Plain recursive fib is slow for one reason: it solves the same subproblems over and over. fib(12) computes fib(2) 89 separate times. The fix is a notebook. The first time you compute fib(k), **write the answer down**; the next time, read it instead of recomputing. That is **memoization**, and the notebook is the **memo / cache**.',
+      'For small integer inputs, a memo in C is just an array: `memo[k]` holds fib(k), or -1 meaning "not known yet". -1 is never a real Fibonacci number, so it is a safe **sentinel value**. The function checks the memo first; on a miss it computes the answer, stores it, and returns it.',
       'Watch the call tree. fib_memo(n) calls fib_memo(n - 1), which runs all the way down the left edge, filling memo[1], memo[2], ... on the way back. When fib_memo(n) then asks for fib_memo(n - 2), the answer is already there: a **cache hit**, returned with no further calls. The tree collapses to a chain plus one cache hit per level.',
+      'This only works for a **pure function**: one whose result depends only on its arguments. **Same argument, same answer, every time**, or the memo returns stale results.',
     ],
     terms: [
-      { term: 'Memoization', meaning: 'Storing each computed result so a later call with the same argument returns it immediately.' },
+      { term: 'Memoization', meaning: 'Store each computed result, so a later call with the same argument returns it immediately.' },
       { term: 'Memo / cache', meaning: 'The table of remembered results, here an array indexed by n.' },
       { term: 'Sentinel value', meaning: 'A special value (here -1) that means "not computed yet" and can never be a real answer.' },
       { term: 'Cache hit', meaning: 'A call whose answer is already in the memo, so it returns without recursing.' },
-      { term: 'Pure function', meaning: 'A function whose result depends only on its arguments, so its results can safely be remembered.' },
+      { term: 'Pure function', meaning: 'Its result depends only on its arguments, so its results can safely be remembered.' },
     ],
     program: {
       code: c`#include <stdio.h>
@@ -53,15 +54,15 @@ int main(void) {
       note: 'The two counters show the cost instead of a timer. Plain fib(12) makes 465 calls; fib_memo(20), a bigger input, makes only 39 (plain fib(20) would make 21,891, too many to step here). Step into fib_memo and watch memo[] in the Globals panel: it fills from memo[1] and memo[0] upward, and every second call returns at once from the if.',
     },
     internals: [
-      'With an empty memo, fib_memo(n) makes exactly 2n - 1 calls for n >= 1: n calls down the left edge (n, n-1, ..., 1) plus n - 1 cache hits, one for each right child. fib_memo(20) makes 39. Plain fib(n) makes 2·fib(n + 1) - 1 calls, which grows exponentially: 465 for n = 12, 331,160,281 for n = 40.',
-      'The depth does not change: fib_memo(20) still has 20 fib_memo frames on the stack at its deepest point, because the first call goes all the way down before anything is cached. Memoization fixes the time, not the depth.',
-      'The memo must be a global, a static, or passed in as a pointer, so that it outlives each call and is shared by all of them. A local array inside fib_memo would be a fresh, uninitialized copy in every frame and would remember nothing.',
-      'Memoization only works for a **pure** function with **overlapping subproblems**: the same argument must always give the same answer, and the same argument must come up more than once. This top-down approach (recursion plus a memo) is the first form of **dynamic programming**.',
+      '**Count calls.** With an empty memo, fib_memo(n) makes exactly 2n - 1 calls for n >= 1: n calls down the left edge (n, n-1, ..., 1) plus n - 1 cache hits, one for each right child. fib_memo(20) makes 39. Plain fib(n) makes 2·fib(n + 1) - 1 calls, which grows exponentially: 465 for n = 12, 331,160,281 for n = 40.',
+      '**Depth.** The depth does not change. fib_memo(20) still has 20 fib_memo frames on the stack at its deepest point, because the first call goes all the way down before anything is cached. **Memoization fixes the time, not the depth.**',
+      '**Storage.** The memo must be a global, a static, or passed in as a pointer, so that it outlives each call and is shared by all of them. A local array inside fib_memo would be a fresh, uninitialized copy in every frame and would remember nothing.',
+      '**When it applies.** Memoization needs a **pure** function with **overlapping subproblems**: the same argument must always give the same answer, and the same argument must come up more than once. This top-down approach (recursion plus a memo) is the first form of **dynamic programming**.',
     ],
     experiments: [
       'Example 1: fib_memo(5) on an empty memo. The calls go 5, 4, 3, 2, 1 down the left edge (fib_memo(1) stores 1). fib_memo(2) then calls fib_memo(0), which stores 0, and stores memo[2] = 1. Back in fib_memo(3), the call fib_memo(1) is a cache hit. The same happens for fib_memo(2) inside fib_memo(4) and fib_memo(3) inside fib_memo(5). Total: 5 + 4 = 9 calls, 2·5 - 1.',
-      'Example 2: call fib_memo(20) a second time after the first call has filled the memo. memo[20] is no longer -1, so the very first check is a cache hit: 1 call, answer 6765.',
-      'Example 3: fill the memo for 0..12 with fib_memo(12) (23 calls), then call fib_memo(20). It walks down from 20 to 13 (8 calls); fib_memo(13) gets two cache hits for 12 and 11, and each of 14..20 gets one cache hit for its n - 2. Total 8 + 2 + 7 = 17 calls: each new n costs only 2 calls.',
+      'Example 2: call fib_memo(20) a second time, after the first call has filled the memo. memo[20] is no longer -1, so the very first check is a cache hit: 1 call, answer 6765.',
+      'Example 3: fill the memo for 0..12 with fib_memo(12) (23 calls), then call fib_memo(20). It walks down from 20 to 13 (8 calls). fib_memo(13) gets two cache hits, for 12 and 11, and each of 14..20 gets one cache hit for its n - 2. Total 8 + 2 + 7 = 17 calls: each new n costs only 2 calls.',
       'In the program, swap the two calls to `fib_memo(n - 2) + fib_memo(n - 1)`. Predict whether the number of calls changes, then run it.',
     ],
     debug: {
@@ -104,17 +105,18 @@ int main(void) {
 
   L({
     id: 'm7-rec-memo.2', title: 'Bottom-up table',
-    summary: 'Fill the table from the smallest subproblem upward with a loop: the same O(n) work, with no recursion at all.',
+    summary: 'Fill the table with a loop, from the smallest subproblem upward. Same O(n) work, no recursion at all.',
     prerequisites: ['m7-rec-memo.1'],
     intro: [
-      'Memoization still recurses: it starts from the big problem and lets the recursion find the small ones. **Bottom-up dynamic programming** turns this around. You already know which subproblems fib(n) needs: fib(0), fib(1), ..., fib(n - 1). So fill a table in that order with a loop: `t[0] = 0; t[1] = 1;` then `t[i] = t[i - 1] + t[i - 2]` for i = 2 up to n.',
-      'The order is the whole trick: when the loop reaches t[i], both entries it needs have already been filled. Nothing is computed twice, nothing is looked up before it exists, and there are no recursive calls, so the stack never grows.',
+      '**Dynamic programming (DP)** solves a problem by combining stored answers to smaller, overlapping subproblems. Memoization is the **top-down** form: it starts from the big problem and lets the recursion find the small ones. It still recurses.',
+      '**Bottom-up** DP turns this around. You already know which subproblems fib(n) needs: fib(0), fib(1), ..., fib(n - 1). So fill a **DP table** in that order with a loop: `t[0] = 0; t[1] = 1;` then `t[i] = t[i - 1] + t[i - 2]` for i = 2 up to n.',
+      'The order is the whole trick: **when the loop reaches t[i], every entry it needs is already filled**. Nothing is computed twice, nothing is read before it exists, and there are no recursive calls, so the stack never grows.',
       'Often you do not even need the whole table. Each Fibonacci entry uses only the two before it, so two variables are enough: keep the last two values and slide them forward on every step.',
     ],
     terms: [
-      { term: 'Dynamic programming (DP)', meaning: 'Solving a problem by combining stored answers to smaller, overlapping subproblems.' },
+      { term: 'Dynamic programming (DP)', meaning: 'Solve a problem by combining stored answers to smaller, overlapping subproblems.' },
       { term: 'Top-down', meaning: 'Recursion with a memo: subproblems are solved on demand, starting from the big one.' },
-      { term: 'Bottom-up', meaning: 'A loop that fills the table from the smallest subproblem upward, with no recursion.' },
+      { term: 'Bottom-up', meaning: 'A loop fills the table from the smallest subproblem upward, with no recursion.' },
       { term: 'DP table', meaning: 'The array of subproblem answers; entry i holds the answer for input i.' },
     ],
     program: {
@@ -147,15 +149,15 @@ int main(void) {
       note: 'Step the first loop and watch t[] fill left to right in the Variables panel: each new entry is the sum of the two to its left. fib(40) costs 39 loop steps, where the memo version made 79 calls and plain recursion 331,160,281. The second loop gets the same answer with only a and b: after i steps, a holds fib(i).',
     },
     internals: [
-      'Bottom-up DP does the same O(n) work as the memo version but uses one stack frame instead of n: there is no recursion to overflow the stack, and no call overhead per entry.',
-      'The table costs O(n) memory. Because each entry only needs the two before it, the two-variable loop computes the same answer in O(1) memory. Many DP problems allow this kind of saving: keep only the rows or entries the next step still reads.',
-      'fib(46) = 1,836,311,903 is the largest Fibonacci number that fits in a 32-bit int; computing fib(47) in an int overflows, which is undefined behaviour. Real DP code picks an integer type wide enough for the answer, such as `long long` or `uint64_t`.',
-      'The hard part of bottom-up DP is finding an order in which every entry\'s inputs are ready before the entry itself. For fib it is simply increasing i; for a 2-D table it is often row by row, left to right.',
+      '**Stack.** Bottom-up DP does the same O(n) work as the memo version but uses one stack frame instead of n. There is no recursion to overflow the stack, and no call overhead per entry.',
+      '**Memory.** The table costs O(n) memory. Because each entry only needs the two before it, the two-variable loop computes the same answer in O(1) memory. Many DP problems allow this saving: keep only the rows or entries the next step still reads.',
+      '**Overflow.** fib(46) = 1,836,311,903 is the largest Fibonacci number that fits in a 32-bit int. Computing fib(47) in an int overflows, which is undefined behaviour. Real DP code picks an integer type wide enough for the answer, such as `long long` or `uint64_t`.',
+      '**Order.** The hard part of bottom-up DP is finding an order in which every entry\'s inputs are ready before the entry itself. For fib it is simply increasing i; for a 2-D table it is often row by row, left to right.',
     ],
     experiments: [
       'Example 1: fill a table for fib(6). t[0] = 0, t[1] = 1, then t[2] = 1, t[3] = 2, t[4] = 3, t[5] = 5, t[6] = 8. Five loop steps, one per entry from 2 to 6, and every right-hand side reads entries that already exist.',
-      'Example 2: the two-variable loop for fib(5). Start a = 0, b = 1. Each step sets (a, b) to (b, a + b): (1, 1), (1, 2), (2, 3), (3, 5), (5, 8). After 5 steps a = 5 = fib(5).',
-      'Example 3: grid paths. The number of routes from the top-left corner to cell (r, c) moving only right or down is p[r][c] = p[r - 1][c] + p[r][c - 1], with 1 everywhere in row 0 and column 0. Filling a 3 × 3 table row by row gives p[1][1] = 2, p[1][2] = 3, p[2][1] = 3 and p[2][2] = 6.',
+      'Example 2: the two-variable loop for fib(5). Start with a = 0, b = 1. Each step sets (a, b) to (b, a + b): (1, 1), (1, 2), (2, 3), (3, 5), (5, 8). After 5 steps a = 5 = fib(5).',
+      'Example 3: grid paths. The number of routes from the top-left corner to cell (r, c), moving only right or down, is p[r][c] = p[r - 1][c] + p[r][c - 1], with 1 everywhere in row 0 and column 0. Filling a 3 × 3 table row by row gives p[1][1] = 2, p[1][2] = 3, p[2][1] = 3 and p[2][2] = 6.',
       'In the program, change the first print loop to `i <= 15` and check the last number against the memo version from the previous part.',
     ],
     debug: {

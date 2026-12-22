@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     summary: 'A mutex lets only one thread at a time run the code between pthread_mutex_lock and pthread_mutex_unlock.',
     prerequisites: ['m9-pthreads'],
     intro: [
-      'When two threads update the same variable, their steps can interleave: `counter++` is a load, an add and a store, and if both threads load the same old value, one increment is lost. Code that touches shared data and must not be run by two threads at once is called a **critical section**.',
-      'A **mutex** (from "mutual exclusion") is a lock that protects a critical section. `pthread_mutex_lock(&m)` takes it; if another thread holds it, the caller **blocks** (sleeps) until it is free. `pthread_mutex_unlock(&m)` releases it. Only the thread that locked a mutex may unlock it.',
-      'A mutex declared as a global can be set up with `PTHREAD_MUTEX_INITIALIZER`, as in the program. The rule that makes it work: every shared variable has one mutex that protects it, and **every** access to that variable, reads included, happens while holding that mutex.',
+      'When two threads update the same variable, their steps can interleave. `counter++` is a load, an add and a store; if both threads load the same old value, one increment is lost. Code that touches shared data and must not be run by two threads at once is a **critical section**.',
+      'A **mutex** (from "mutual exclusion") is a lock that protects a critical section, like the single key to a one-person room. `pthread_mutex_lock(&m)` takes it. If another thread holds it, the caller **blocks** (sleeps) until it is free; threads wanting the same lock at once are in **contention**. `pthread_mutex_unlock(&m)` releases it. Only the thread that locked a mutex may unlock it.',
+      'A global mutex can be set up with **PTHREAD_MUTEX_INITIALIZER**, as in the program. The rule that makes it work: **every shared variable has one mutex that protects it, and every access to that variable, reads included, happens while holding that mutex.**',
     ],
     terms: [
       { term: 'Critical section', meaning: 'Code that accesses shared data and must not be run by two threads at once.' },
@@ -50,13 +50,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'glibc\'s mutex is a 32-bit word in user memory. Locking a free mutex is one atomic compare-and-swap instruction, with no system call. Only when the mutex is held does the thread mark it "contended" and call `futex(FUTEX_WAIT)` to sleep in the kernel; unlocking a contended mutex calls `futex(FUTEX_WAKE)` to wake a waiter. "Futex" means fast user-space mutex.',
-      'Lock and unlock also order memory: everything a thread wrote before unlocking is visible to the next thread that locks the same mutex. That is why the counter needs no other special treatment.',
-      'Details (optional): locking a default mutex twice from the same thread is undefined in POSIX; glibc\'s default mutex simply waits forever. A mutex of type `PTHREAD_MUTEX_ERRORCHECK` returns EDEADLK instead, and `PTHREAD_MUTEX_RECURSIVE` lets the owner lock it again (it must then unlock as many times). Hold a lock briefly: printing or slow work inside the critical section makes every other thread wait.',
+      '**Fast path.** glibc\'s mutex is a 32-bit word in user memory. Locking a free mutex is one atomic compare-and-swap instruction, with no system call.',
+      '**Slow path.** Only when the mutex is held does the thread mark it "contended" and call `futex(FUTEX_WAIT)` to sleep in the kernel. Unlocking a contended mutex calls `futex(FUTEX_WAKE)` to wake a waiter. "Futex" means fast user-space mutex.',
+      '**Order memory.** Lock and unlock also order memory: everything a thread wrote before unlocking is visible to the next thread that locks the same mutex. That is why the counter needs no other special treatment.',
+      '**Types (optional).** Locking a default mutex twice from the same thread is undefined in POSIX; glibc\'s default mutex simply waits forever. A mutex of type `PTHREAD_MUTEX_ERRORCHECK` returns EDEADLK instead, and `PTHREAD_MUTEX_RECURSIVE` lets the owner lock it again (it must then unlock as many times). Hold a lock briefly: printing or slow work inside the critical section makes every other thread wait.',
     ],
     experiments: [
-      'Example 1: `pthread_mutex_lock(&lock); counter++; pthread_mutex_unlock(&lock);` in both threads: the three steps of counter++ can no longer interleave, because the second thread cannot get past lock until the first has unlocked. 2 × 1000000 increments give exactly 2000000.',
-      'Example 2: only one thread takes the lock, the other does a plain counter++. The mutex then protects nothing: a lock only works if every access to the variable takes it.',
+      'Example 1: `pthread_mutex_lock(&lock); counter++; pthread_mutex_unlock(&lock);` in both threads. The three steps of counter++ can no longer interleave, because the second thread cannot get past lock until the first has unlocked. 2 × 1000000 increments give exactly 2000000.',
+      'Example 2: only one thread takes the lock; the other does a plain counter++. The mutex then protects nothing: a lock works only if every access to the variable takes it.',
       'Example 3: `int r = -1; pthread_mutex_lock(&m); if (ok) { r = 0; } pthread_mutex_unlock(&m); return r;` has a single exit, so the unlock can never be skipped. A function with several return statements must unlock before each one.',
     ],
     debug: {
@@ -76,12 +77,12 @@ int main(void) {
 
   L({
     id: 'm9-sync.2', title: 'Semaphore',
-    summary: 'A semaphore is a counter that never goes below zero: sem_wait takes one, sleeping while it is 0, and sem_post gives one back.',
+    summary: 'A semaphore is a counter that never goes below zero. sem_wait takes one, sleeping while it is 0, and sem_post gives one back.',
     prerequisites: ['m9-sync.1'],
     intro: [
-      'A **semaphore** is a counter with two atomic operations. `sem_wait(&s)` decrements it, but if it is 0 the caller sleeps until it is above 0 again. `sem_post(&s)` increments it and wakes one sleeper if there is one. `sem_init(&s, 0, n)` sets the starting value to n; the 0 in the middle means the semaphore is shared by the threads of one process.',
-      'Started at N, a semaphore lets at most N threads into a region at a time: a pool of N connections, N parking places. The program models a room with 2 places and 5 visitors. Started at 0, a semaphore works as a "something is ready" signal: one thread posts when it has produced an item, another waits for it.',
-      'Unlike a mutex, a semaphore has no owner: any thread may post, not only the one that waited. And it **remembers**: a post made before anyone waits is kept in the count, so a later sem_wait returns at once.',
+      'A **semaphore** is a counter with two atomic operations, **sem_wait / sem_post**. `sem_wait(&s)` decrements it, but if it is 0 the caller sleeps until it is above 0 again. `sem_post(&s)` increments it and wakes one sleeper if there is one. **sem_init**, as `sem_init(&s, 0, n)`, sets the starting value to n; the 0 in the middle means the semaphore is shared by the threads of one process.',
+      'A **counting semaphore** started at N lets at most N threads into a region at a time, like a car park with N places: a pool of N connections, N parking places. The program models a room with 2 places and 5 visitors. Started at 0, a semaphore works as a "something is ready" signal: one thread posts when it has produced an item, another waits for it.',
+      'Unlike a mutex, a semaphore has **no owner**: any thread may post, not only the one that waited. And it **remembers**: a post made before anyone waits is kept in the count, so a later sem_wait returns at once.',
     ],
     terms: [
       { term: 'Semaphore', meaning: 'A non-negative counter: sem_wait takes one (sleeping at 0), sem_post gives one back.' },
@@ -127,14 +128,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'glibc keeps the semaphore\'s value in a word of the sem_t in user memory. sem_post and a sem_wait that finds the value above 0 are atomic instructions only; a sem_wait that finds 0 sleeps with the futex system call, and sem_post wakes it.',
-      'Semaphores, unlike pthread functions, report errors the classic way: they return -1 and set errno. sem_wait can be interrupted by a signal handler and then fails with errno EINTR, so robust code calls it in a loop. `sem_trywait` returns -1 with EAGAIN instead of sleeping.',
-      'Details (optional): `sem_init` makes an unnamed semaphore in memory you provide. A named semaphore, `sem_open("/name", O_CREAT, 0600, 1)`, lives in /dev/shm on Linux and can be opened by unrelated processes. A semaphore started at 1 can be used as a lock, but it has no owner, so nothing stops the wrong thread from posting it.',
+      '**Count.** glibc keeps the semaphore\'s value in a word of the sem_t in user memory. sem_post, and a sem_wait that finds the value above 0, are atomic instructions only.',
+      '**Sleep.** A sem_wait that finds 0 sleeps with the futex system call, and sem_post wakes it.',
+      '**Errors.** Semaphores, unlike pthread functions, report errors the classic way: they return -1 and set errno. sem_wait can be interrupted by a signal handler and then fails with errno EINTR, so robust code calls it in a loop. `sem_trywait` returns -1 with EAGAIN instead of sleeping.',
+      '**Named semaphores (optional).** `sem_init` makes an unnamed semaphore in memory you provide. A named semaphore, `sem_open("/name", O_CREAT, 0600, 1)`, lives in /dev/shm on Linux and can be opened by unrelated processes. A semaphore started at 1 can be used as a lock, but it has no owner, so nothing stops the wrong thread from posting it.',
     ],
     experiments: [
       'Example 1: started at 3, five threads call sem_wait and nobody posts. The first three take the value from 3 to 0 and go on; the other two sleep until someone calls sem_post.',
       'Example 2: `sem_init(&s, 0, 0); sem_post(&s); sem_wait(&s);` does not sleep. The post raised the value to 1 before anyone waited, and the wait takes it back to 0.',
-      'Example 3: `sem_init(&places, 0, 1)` in the program turns the room into a single place: max_inside can only be 1, so the semaphore now works as a lock around the room.',
+      'Example 3: `sem_init(&places, 0, 1)` in the program turns the room into a single place. max_inside can only be 1, so the semaphore now works as a lock around the room.',
     ],
     debug: {
       brief: 'In the program, someone changes the setup line to `sem_init(&places, 0, 0);` "because the room starts empty". The program now prints nothing and never ends.',
@@ -156,9 +158,9 @@ int main(void) {
     summary: 'A condition variable lets a thread sleep, without spinning, until another thread changes shared data and signals it.',
     prerequisites: ['m9-sync.2'],
     intro: [
-      'Often a thread must wait until something is true: "an item is in the queue", "the result is ready". Checking in a loop wastes a core. A **condition variable** lets the thread sleep until another thread says the data has changed. It is always used together with a mutex that protects that data.',
-      'The waiting side follows a fixed pattern: lock the mutex, then `while (!ready) pthread_cond_wait(&cv, &m);`. **pthread_cond_wait** releases the mutex and goes to sleep in one atomic step, and locks the mutex again before it returns. The changing side locks the mutex, changes the data (`ready = 1`), calls `pthread_cond_signal(&cv)` to wake one waiter (or `pthread_cond_broadcast` to wake all), and unlocks.',
-      'The test must be a **while**, not an if. POSIX allows **spurious wake-ups**, returns from pthread_cond_wait that nobody signalled, and another thread may change the data again before the woken thread gets the mutex back. A condition variable also has no memory: a signal sent while nobody waits is lost. The shared variable, read under the mutex, is the truth; the signal only says "look again".',
+      'Often a thread must wait until something is true: "an item is in the queue", "the result is ready". Checking in a loop wastes a core. A **condition variable** lets the thread sleep until another thread says the data has changed, like a doorbell. It is always used together with a mutex that protects that data. The condition being waited for, such as `ready == 1`, is the **predicate**.',
+      'The waiting side follows a fixed pattern: lock the mutex, then `while (!ready) pthread_cond_wait(&cv, &m);`. **pthread_cond_wait** releases the mutex and goes to sleep in one atomic step, and locks the mutex again before it returns. The changing side locks the mutex, changes the data (`ready = 1`), wakes waiters and unlocks. **pthread_cond_signal / broadcast** wake one waiter or all of them: `pthread_cond_signal(&cv)` or `pthread_cond_broadcast(&cv)`.',
+      '**The test must be a while, not an if.** POSIX allows a **spurious wake-up**, a return from pthread_cond_wait that nobody signalled, and another thread may change the data again before the woken thread gets the mutex back. A condition variable also has no memory: a signal sent while nobody waits is lost. The shared variable, read under the mutex, is the truth; the signal only says "look again".',
     ],
     terms: [
       { term: 'Condition variable', meaning: 'A queue of sleeping threads that wait for a condition on data protected by a mutex.' },
@@ -200,14 +202,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Why the release and the sleep must be one step: if pthread_cond_wait unlocked first and slept second, the producer could lock, set ready, signal and unlock in the gap. The signal would find nobody waiting and be lost, and the consumer would then sleep forever. Doing both atomically closes that gap.',
-      'When a woken thread returns from pthread_cond_wait it holds the mutex again, but other threads may have run in between. With several consumers, one may take the only item before another wakes up. The while loop handles this and spurious wake-ups in the same way: it simply checks again.',
-      'Details (optional): the classic use is a **bounded buffer**, a fixed-size queue between producer and consumer threads, with two condition variables, not_full and not_empty, and one mutex. glibc implements condition variables on top of futexes too; `pthread_cond_timedwait` adds a deadline and returns ETIMEDOUT when it passes.',
+      '**Release and sleep.** These must be one step. If pthread_cond_wait unlocked first and slept second, the producer could lock, set ready, signal and unlock in the gap. The signal would find nobody waiting and be lost, and the consumer would then sleep forever. Doing both atomically closes that gap.',
+      '**Wake and re-check.** A woken thread returns from pthread_cond_wait holding the mutex again, but other threads may have run in between. With several consumers, one may take the only item before another wakes up. The while loop handles this and spurious wake-ups the same way: it simply checks again.',
+      '**Bounded buffer (optional).** The classic use is a **bounded buffer**, a fixed-size queue between producer and consumer threads, with two condition variables, not_full and not_empty, and one mutex.',
+      '**Implementation (optional).** glibc implements condition variables on top of futexes too. `pthread_cond_timedwait` adds a deadline and returns ETIMEDOUT when it passes.',
     ],
     experiments: [
-      'Example 1: the consumer runs first. It locks, sees ready == 0 and calls pthread_cond_wait, which unlocks and sleeps. main locks, sets data and ready, signals and unlocks; the consumer wakes, re-locks, sees ready == 1, leaves the loop and reads 42.',
-      'Example 2: main runs first and finishes the whole lock / set / signal / unlock before the consumer starts. The signal is lost because nobody waits, but that does not matter: the consumer\'s while test finds ready == 1 and it never calls pthread_cond_wait.',
-      'Example 3: `pthread_cond_broadcast(&changed)` instead of signal wakes every waiting thread. With one consumer the output is the same; with several, each wakes, takes the mutex in turn and re-checks its condition.',
+      'Example 1: the consumer runs first. It locks, sees ready == 0 and calls pthread_cond_wait, which unlocks and sleeps. main locks, sets data and ready, signals and unlocks. The consumer wakes, re-locks, sees ready == 1, leaves the loop and reads 42.',
+      'Example 2: main runs first and finishes the whole lock / set / signal / unlock before the consumer starts. The signal is lost because nobody waits, but that does not matter: the consumer\'s while test finds ready == 1, so it never calls pthread_cond_wait.',
+      'Example 3: `pthread_cond_broadcast(&changed)` instead of signal wakes every waiting thread. With one consumer the output is the same. With several, each wakes, takes the mutex in turn and re-checks its condition.',
     ],
     debug: {
       brief: 'A queue has one producer and two consumer threads. Each consumer runs `pthread_mutex_lock(&m); if (count == 0) pthread_cond_wait(&not_empty, &m); item = buf[--count]; pthread_mutex_unlock(&m);`. Usually it works, but now and then a consumer takes an item from an empty queue: count goes to -1 and it reads outside the buffer.',

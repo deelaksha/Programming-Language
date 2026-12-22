@@ -8,13 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m2MuxdecParts: Lesson[] = [
   L({
     id: 'm2-muxdec.1', title: 'Select an input',
-    summary: 'A multiplexer copies one of several data inputs to its single output, chosen by a binary number on its select lines.',
+    summary: 'A multiplexer is a rotary switch: a binary number on its select lines picks which data input reaches the single output.',
     prerequisites: ['m2-transistors'],
     intro: [
-      'A computer constantly has to **choose**: which of several values should go on to the next circuit? The circuit that makes this choice is the **multiplexer**, or **mux** for short.',
-      'A mux has several **data inputs**, a few **select lines** and one output. The select lines carry a binary number, and that number says which data input is copied to the output. A 4-to-1 mux has data inputs D0, D1, D2 and D3 and two select bits S1 S0. With S1 S0 = 10 (binary for 2), the output equals D2, and the other three inputs are ignored.',
-      'k select bits can count from 0 to 2ᵏ − 1, so they can choose among 2ᵏ inputs: 1 bit chooses 1 of 2, 2 bits 1 of 4, 3 bits 1 of 8.',
-      'Inside, a mux is made of the gates you already know. Each data input has its own AND gate that opens only for its select number, and an OR gate collects the four AND outputs. Only one AND gate is open, so the OR output is the selected input.',
+      'A computer keeps having to **choose**: which of several values goes on to the next circuit? The circuit that chooses is the **multiplexer**, or **mux**. Think of a rotary switch with one output.',
+      'A mux has several **data inputs**, a few **select lines** and one output. The select lines carry a binary number, and **the output copies the data input with that number**. A 4-to-1 mux has inputs D0 to D3 and two select bits S1 S0. With S1 S0 = 10 (binary 2), the output equals D2 and the other three are ignored.',
+      'k select bits count from 0 to 2ᵏ − 1, so they choose among 2ᵏ inputs: 1 bit picks 1 of 2, 2 bits 1 of 4, 3 bits 1 of 8.',
+      'Inside, it is gates you already know. Each data input has its own AND gate that opens only for its select number, and one OR gate collects the AND outputs. Only one AND is open, so the OR output is the selected input. The reverse circuit, a **demultiplexer**, sends one input out to one of several outputs.',
     ],
     terms: [
       { term: 'Multiplexer (mux)', meaning: 'Copies one of several data inputs to its output, chosen by the select lines.' },
@@ -28,14 +28,14 @@ export const m2MuxdecParts: Lesson[] = [
       note: 'You do not need to read the C yet: it is a model of the circuit in the lab. Run it and compare the output with the lab. The data inputs are fixed at D0..D3 = 0, 1, 1, 0, and each line tries one select value; the output always equals the data input with that number.',
     },
     internals: [
-      'The mux output is a sum of products: OUT = (D0 · S̄1 · S̄0) + (D1 · S̄1 · S0) + (D2 · S1 · S̄0) + (D3 · S1 · S0), where · is AND, + is OR and a bar is NOT. For any select value exactly one of the four products can be 1, and it equals its data input.',
-      'Where muxes live in a processor: in front of each input of the arithmetic circuit (a value from a register, or a constant from the instruction?), in front of the register that holds the next instruction address (the next instruction, or a jump target?), and on every register read port, which is a wide mux choosing 1 of 16 or 32 registers.',
-      'Details (optional): in real chips, wide multiplexers are often built from transmission gates or tri-state drivers on a shared wire rather than a literal AND-OR tree, but the logical function is the same.',
+      '**Equation.** The mux output is a sum of products: OUT = (D0 · S̄1 · S̄0) + (D1 · S̄1 · S0) + (D2 · S1 · S̄0) + (D3 · S1 · S0), where · is AND, + is OR and a bar is NOT. For any select value only one product can be 1, and it equals its data input.',
+      '**In a processor.** Muxes sit in front of each input of the arithmetic circuit (a register value, or a constant from the instruction?), in front of the register that holds the next instruction address (the next instruction, or a jump target?), and on every register read port, which is a wide mux picking 1 of 16 or 32 registers.',
+      '**In silicon (optional).** Real chips often build wide multiplexers from transmission gates or tri-state drivers on a shared wire rather than a literal AND-OR tree. The logical function is the same.',
     ],
     experiments: [
-      'Example 1: D0..D3 = 1, 0, 0, 1 and S1 S0 = 01. Select 01 is the number 1, so OUT = D1 = 0. Changing D0 or D3 does nothing; changing D1 to 1 makes OUT = 1.',
+      'Example 1: D0..D3 = 1, 0, 0, 1 and S1 S0 = 01. Select 01 is the number 1, so OUT = D1 = 0. Changing D0 or D3 does nothing. Changing D1 to 1 makes OUT = 1.',
       'Example 2: a 2-to-1 mux has one select bit S. S = 0 passes input A, S = 1 passes input B: OUT = (A · S̄) + (B · S).',
-      'Example 3: an 8-to-1 mux can be built from two 4-to-1 muxes and one 2-to-1 mux. The low two select bits drive both 4-to-1 muxes (one handles D0–D3, the other D4–D7); the top select bit S2 picks which of their two outputs wins.',
+      'Example 3: build an 8-to-1 mux from two 4-to-1 muxes and one 2-to-1 mux. The low two select bits drive both 4-to-1 muxes (one handles D0–D3, the other D4–D7). The top select bit S2 picks which of their two outputs wins.',
       'In the lab, set S1 S0 = 11 and toggle D0, D1 and D2. Does OUT ever change? Now toggle D3.',
     ],
     debug: {
@@ -54,13 +54,13 @@ export const m2MuxdecParts: Lesson[] = [
 
   L({
     id: 'm2-muxdec.2', title: 'Decode an address',
-    summary: 'A decoder turns an n-bit number into 2ⁿ output lines with exactly one of them set to 1, so a number can select one thing out of many.',
+    summary: 'A decoder turns an n-bit number into 2ⁿ output lines with exactly one line at 1. A number becomes a choice of one thing out of many.',
     prerequisites: ['m2-muxdec.1'],
     intro: [
-      'A mux chooses which **value** gets through. Often the computer needs the opposite: given a number, switch on exactly **one thing** out of many, such as one memory row or one register. That is the job of a **decoder**.',
-      'A decoder has n input bits and 2ⁿ outputs, numbered 0 to 2ⁿ − 1. Exactly one output is 1: the one whose number equals the input. A 2-to-4 decoder with input A1 A0 = 10 makes Y2 = 1 and Y0, Y1, Y3 = 0. A group of bits with exactly one 1 is called **one-hot**.',
-      'Most decoders also have an **enable** input, EN. When EN = 0 no output is 1, whatever the input. This lets several decoders share the same input lines while only one of them is switched on.',
-      'The number fed into a decoder is often an **address**: a number that names one location. Decoding the address is how the hardware turns "location 2" into a signal on the one wire that leads to location 2. You also saw a decoder hidden inside the mux: its select bits are decoded to open one AND gate.',
+      'A mux picks which **value** gets through. Often the computer needs the opposite: given a number, switch on exactly **one thing** out of many, such as one memory row or one register. That is the job of a **decoder**.',
+      'A decoder has n input bits and 2ⁿ outputs, numbered 0 to 2ⁿ − 1. **Exactly one output is 1: the one whose number equals the input.** A 2-to-4 decoder with input A1 A0 = 10 makes Y2 = 1 and Y0, Y1, Y3 = 0. A group of bits with exactly one 1 is called **one-hot**.',
+      'Most decoders also have an **enable** input, EN. When EN = 0, no output is 1, whatever the input. Several decoders can then share the same input lines while only one is switched on.',
+      'The number fed in is often an **address**: a number that names one location. Decoding turns "location 2" into a signal on the one wire that leads to location 2. You already met a decoder inside the mux: its select bits are decoded to open one AND gate.',
     ],
     terms: [
       { term: 'Decoder', meaning: 'n inputs → 2ⁿ outputs; exactly the output numbered by the input is 1.' },
@@ -74,15 +74,15 @@ export const m2MuxdecParts: Lesson[] = [
       note: 'You do not need to read the C yet: it models the decoder in the lab. Each output line shows Y3 Y2 Y1 Y0 from left to right. With EN = 1 the single 1 moves one place left as the input counts 00, 01, 10, 11; the last line has EN = 0, so all four outputs are 0.',
     },
     internals: [
-      'Each decoder output is one AND gate. Yk gets the input bits, each either straight or inverted according to the binary digits of k: Y2 = A1 · Ā0. With enable, EN is one more AND input: Y2 = EN · A1 · Ā0. For any input exactly one AND gate sees all 1s.',
-      'Where decoders live: a memory chip decodes the row part of an address to activate one row (word line) out of thousands; a processor decodes the register number inside an instruction to select one register; and a computer decodes the high address bits to choose which memory chip answers.',
-      'Big decoders are built from small ones: a 3-to-8 decoder can be two 2-to-4 decoders whose enables are driven by the top input bit (one gets A2, the other NOT A2).',
+      '**Gates.** Each output is one AND gate. Yk gets the input bits, each straight or inverted to match the binary digits of k: Y2 = A1 · Ā0. Enable is one more AND input: Y2 = EN · A1 · Ā0. For any input, exactly one AND gate sees all 1s.',
+      '**In use.** A memory chip decodes the row part of an address to activate one row (word line) out of thousands. A processor decodes the register number inside an instruction to select one register. A computer decodes the high address bits to choose which memory chip answers.',
+      '**Scaling.** Big decoders are built from small ones: a 3-to-8 decoder can be two 2-to-4 decoders whose enables are driven by the top input bit (one gets A2, the other NOT A2).',
     ],
     experiments: [
       'Example 1: 2-to-4 decoder, EN = 1, A1 A0 = 01. 01 is the number 1, so Y1 = 1 and Y0, Y2, Y3 = 0. Written Y3..Y0 the outputs are 0010.',
       'Example 2: 3-to-8 decoder, EN = 1, input 110. 110 is the number 6, so only Y6 is 1. The other seven outputs are 0.',
-      'Example 3: 2-to-4 decoder, EN = 0, input 11. Every AND gate gets EN = 0, so all four outputs are 0: nothing is selected, even though the input names output 3.',
-      'In the lab, find the input that lights Y3. Then flip EN off and on and watch Y3.',
+      'Example 3: 2-to-4 decoder, EN = 0, input 11. Every AND gate gets EN = 0, so all four outputs are 0. Nothing is selected, even though the input names output 3.',
+      'In the lab, find the input that lights Y3. Then flip EN off and on, and watch Y3.',
     ],
     debug: {
       brief: 'A student builds a 2-to-4 decoder and checks it with input 11. Both Y1 and Y3 light up. Their gate list says Y1 = A0 and Y3 = A1 · A0.',

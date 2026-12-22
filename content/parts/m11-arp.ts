@@ -8,13 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-arp.1', title: 'ARP',
-    summary: 'ARP turns the next hop\'s IPv4 address into a MAC address with a broadcast request, a unicast reply and a cache.',
+    summary: 'ARP turns the next hop\'s IPv4 address into a MAC address: a broadcast request, a unicast reply, and a cache to remember the answer.',
     prerequisites: ['m11-ethernet', 'm11-ip'],
     intro: [
-      'IP decides **which machine** gets the packet next: the destination itself, or a router. But Ethernet can only deliver a frame to a **MAC address**. Something has to translate "next hop 10.0.0.2" into "02:00:00:00:00:0b". For IPv4 that is **ARP**, the Address Resolution Protocol (RFC 826).',
-      'ARP is a question and an answer. Host A broadcasts an **ARP request** to ff:ff:ff:ff:ff:ff: "who has 10.0.0.2? tell 10.0.0.1". Every host on the link receives it; only the owner of 10.0.0.2 answers, with a unicast **ARP reply**: "10.0.0.2 is at 02:00:00:00:00:0b". ARP messages travel directly inside Ethernet frames with EtherType 0x0806; they are not IP packets.',
-      'Asking before every packet would be slow, so each host keeps an **ARP cache** (Linux calls it the **neighbour table**; `ip neigh` shows it) that maps IP to MAC, and forgets entries after a while so it notices when a machine changes.',
-      'What is resolved is the **next hop**, not the final destination. To reach 198.51.100.7 on another network, A asks for the **gateway\'s** MAC: the frame goes to the router, while the IP header still says 198.51.100.7.',
+      'IP decides **which machine** gets the packet next: the destination itself, or a router. That machine is the **next hop**. But Ethernet can only deliver a frame to a **MAC address**. Something has to translate "next hop 10.0.0.2" into "02:00:00:00:00:0b". For IPv4 that is **ARP**, the Address Resolution Protocol (RFC 826).',
+      'ARP is a question shouted to the room and a direct answer: an **ARP request / reply** pair. Host A broadcasts the request to ff:ff:ff:ff:ff:ff: "who has 10.0.0.2? tell 10.0.0.1". Every host on the link receives it. Only the owner of 10.0.0.2 answers, with a unicast reply: "10.0.0.2 is at 02:00:00:00:00:0b". ARP messages travel directly inside Ethernet frames with EtherType 0x0806. They are not IP packets.',
+      'Asking before every packet would be slow, so each host keeps an **ARP cache / neighbour table** (`ip neigh` shows it) that maps IP to MAC. It forgets entries after a while, so it notices when a machine changes. A host can also announce its own mapping unasked, with a **gratuitous ARP**, so others update their caches.',
+      '**ARP resolves the next hop, not the final destination.** To reach 198.51.100.7 on another network, A asks for the **gateway\'s** MAC. The frame goes to the router, while the IP header still says 198.51.100.7.',
     ],
     terms: [
       { term: 'ARP', meaning: 'Address Resolution Protocol (RFC 826): maps an IPv4 address on the local link to a MAC address.' },
@@ -45,14 +45,15 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'The 28-byte ARP payload for IPv4 over Ethernet: hardware type 1 (Ethernet), protocol type 0x0800 (IPv4), address lengths 6 and 4, the opcode, then sender MAC, sender IP, target MAC, target IP (8 + 2 × (6 + 4) = 28). With the 14-byte Ethernet header the frame is 42 bytes, so the network card pads it to the 60-byte minimum before adding the 4-byte FCS.',
-      'A host that receives a request for its own address also learns the sender\'s mapping from it, so the reply never needs a second ARP in the other direction. ARP has no authentication: any host can claim any IP. That makes **gratuitous ARP** useful for IP failover, and also makes **ARP spoofing** possible; switches defend against it with features such as dynamic ARP inspection.',
-      'Details (optional): Linux neighbour entries move through states: INCOMPLETE (request sent), REACHABLE (confirmed recently), STALE (not confirmed lately; checked again when next used), DELAY and PROBE (re-checking with unicast requests), FAILED. The REACHABLE time is randomized around `base_reachable_time` (30 s by default, so roughly 15–45 s). While a request is outstanding, the kernel queues the packets waiting for the answer; an address that never answers ends with "Destination Host Unreachable".',
+      '**Build.** The 28-byte ARP payload for IPv4 over Ethernet: hardware type 1 (Ethernet), protocol type 0x0800 (IPv4), address lengths 6 and 4, the opcode, then sender MAC, sender IP, target MAC, target IP (8 + 2 × (6 + 4) = 28). With the 14-byte Ethernet header the frame is 42 bytes, so the network card pads it to the 60-byte minimum before adding the 4-byte FCS.',
+      '**Learn.** A host that receives a request for its own address also learns the sender\'s mapping from it, so the reply never needs a second ARP in the other direction.',
+      '**Trust.** ARP has no authentication: any host can claim any IP. That makes **gratuitous ARP** useful for IP failover, and also makes **ARP spoofing** possible. Switches defend against it with features such as dynamic ARP inspection.',
+      '**Cache states (optional).** Linux neighbour entries move through states: INCOMPLETE (request sent), REACHABLE (confirmed recently), STALE (not confirmed lately; checked again when next used), DELAY and PROBE (re-checking with unicast requests), FAILED. The REACHABLE time is randomized around `base_reachable_time` (30 s by default, so roughly 15–45 s). While a request is outstanding, the kernel queues the packets waiting for the answer. An address that never answers ends with "Destination Host Unreachable".',
     ],
     experiments: [
-      'Example 1: A (10.0.0.1/24) sends to 10.0.0.2. 10.0.0.2 is on A\'s subnet, so the next hop is 10.0.0.2 itself. A broadcasts "who has 10.0.0.2?", B replies "10.0.0.2 is at 02:00:00:00:00:0b", A caches that and sends the IP packet to B\'s MAC.',
+      'Example 1: A (10.0.0.1/24) sends to 10.0.0.2. 10.0.0.2 is on A\'s subnet, so the next hop is 10.0.0.2 itself. A broadcasts "who has 10.0.0.2?", B replies "10.0.0.2 is at 02:00:00:00:00:0b", and A caches that and sends the IP packet to B\'s MAC.',
       'Example 2: A sends to 198.51.100.7, which is not on its subnet. The next hop is the gateway 10.0.0.254, so A asks "who has 10.0.0.254?". The finished frame has the router\'s MAC as Ethernet destination and 198.51.100.7 as IP destination.',
-      'Example 3: change `a[7]` to 2 in the program and put a real MAC into bytes 18–23: the bytes now form an ARP **reply**. Opcode 2, and the target fields name the host that asked.',
+      'Example 3: change `a[7]` to 2 in the program and put a real MAC into bytes 18–23. The bytes now form an ARP **reply**: opcode 2, and the target fields name the host that asked.',
       'In the lab, send to 10.0.0.2 and step to the reply. Why does the switch send the reply out of only one port, while the request went out of three?',
     ],
     debug: {
@@ -92,20 +93,20 @@ int main(void) {
 
   L({
     id: 'm11-arp.2', title: 'Neighbor discovery',
-    summary: 'IPv6 resolves addresses with ICMPv6 Neighbor Solicitation and Advertisement, sent to a solicited-node multicast group instead of a broadcast.',
+    summary: 'IPv6 resolves addresses with ICMPv6 Neighbor Solicitation and Advertisement. The question goes to a solicited-node multicast group, not a broadcast.',
     prerequisites: ['m11-arp.1'],
     intro: [
       'IPv6 has the same problem as IPv4: the next hop\'s IPv6 address must become a MAC address. It does not use ARP. It uses **NDP**, Neighbor Discovery (RFC 4861), whose messages are ICMPv6 packets inside IPv6.',
-      'The question is a **Neighbor Solicitation** (NS, ICMPv6 type 135): "who has 2001:db8::10:2a3b:4c5d?". The owner answers with a **Neighbor Advertisement** (NA, type 136) that carries its MAC address. The asker stores the answer in the same neighbour table ARP uses (`ip -6 neigh` shows it).',
-      'IPv6 has no broadcast. The solicitation goes to a **solicited-node multicast** address built from the target: `ff02::1:ff` followed by the **last 24 bits** of the target address. Only hosts whose addresses end in those 24 bits join that group, so almost nobody else has to look at the question.',
-      'NDP does more than ARP: **Router Solicitation** (133) and **Router Advertisement** (134) let hosts find routers and the prefix to build their addresses from, and **Redirect** (137) tells a host about a better first hop.',
+      'The question is a **Neighbor Solicitation (NS)**, ICMPv6 type 135: "who has 2001:db8::10:2a3b:4c5d?". The owner answers with a **Neighbor Advertisement (NA)**, type 136, that carries its MAC address. The asker stores the answer in the same neighbour table ARP uses (`ip -6 neigh` shows it).',
+      'IPv6 has no broadcast. It uses **multicast** instead: a group address that only hosts who joined the group receive. The solicitation goes to a **solicited-node multicast** address built from the target: `ff02::1:ff` followed by **the last 24 bits of the target address**. Only hosts whose addresses end in those 24 bits join that group, so almost nobody else has to look at the question.',
+      'NDP does more than ARP. **Router Solicitation** (133) and **Router Advertisement** (134) let hosts find routers and the prefix to build their addresses from. **Redirect** (137) tells a host about a better first hop.',
     ],
     terms: [
       { term: 'NDP', meaning: 'IPv6 Neighbor Discovery (RFC 4861): ICMPv6 messages for address resolution, router discovery and redirects.' },
       { term: 'Neighbor Solicitation (NS)', meaning: 'ICMPv6 type 135: "who has this IPv6 address?" (also used to re-check a neighbour).' },
       { term: 'Neighbor Advertisement (NA)', meaning: 'ICMPv6 type 136: "this address is at this MAC".' },
-      { term: 'Solicited-node multicast', meaning: 'ff02::1:ffXX:XXXX, where XX:XXXX is the last 24 bits of an IPv6 address; NS messages are sent there.' },
-      { term: 'Multicast', meaning: 'Sending to a group address: only hosts that joined the group receive it, unlike a broadcast that reaches every host.' },
+      { term: 'Solicited-node multicast', meaning: 'ff02::1:ffXX:XXXX, where XX:XXXX is the last 24 bits of an IPv6 address. NS messages are sent there.' },
+      { term: 'Multicast', meaning: 'Sending to a group address: only hosts that joined the group receive it, unlike a broadcast, which reaches every host.' },
     ],
     program: { note: 'The two target addresses differ except in their last 24 bits (3b 4c 5d), so they share one solicited-node group and one Ethernet multicast MAC. The group is ff02::1:ff followed by those 3 bytes; the MAC is 33:33 followed by the last 4 bytes of the group address.', code: String.raw`#include <stdio.h>
 #include <stdint.h>
@@ -129,14 +130,15 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'An NS for 2001:db8::10:2a3b:4c5d is an IPv6 packet to ff02::1:ff3b:4c5d (RFC 4291 defines the ff02::1:ff00:0/104 prefix). On Ethernet an IPv6 multicast address maps to the MAC 33:33 followed by its last 32 bits (RFC 2464), here 33:33:ff:3b:4c:5d. The network card is told to accept that MAC, so other hosts\' cards drop the frame without bothering their CPU.',
-      'The NS carries the asker\'s MAC in a Source Link-Layer Address option, so the target learns it from the question, as in ARP. The NA carries a Target Link-Layer Address option and three flags: R (sender is a router), S (this answers a solicitation) and O (override an existing cache entry). An unsolicited NA plays the role of gratuitous ARP.',
-      'NDP messages are sent with IPv6 hop limit 255, and receivers drop any that arrive with less. A router decrements the hop limit, so a packet with 255 must come from the same link: this blocks spoofed NDP from other networks. Before using a new address, a host sends an NS for it from the unspecified address :: (Duplicate Address Detection, RFC 4862); an answer means someone already has it.',
+      '**Address.** An NS for 2001:db8::10:2a3b:4c5d is an IPv6 packet to ff02::1:ff3b:4c5d (RFC 4291 defines the ff02::1:ff00:0/104 prefix). On Ethernet, an IPv6 multicast address maps to the MAC 33:33 followed by its last 32 bits (RFC 2464), here 33:33:ff:3b:4c:5d. The network card is told to accept that MAC, so other hosts\' cards drop the frame without bothering their CPU.',
+      '**Answer.** The NS carries the asker\'s MAC in a Source Link-Layer Address option, so the target learns it from the question, as in ARP. The NA carries a Target Link-Layer Address option and three flags: R (sender is a router), S (this answers a solicitation) and O (override an existing cache entry). An unsolicited NA plays the role of gratuitous ARP.',
+      '**Guard.** NDP messages are sent with IPv6 hop limit 255, and receivers drop any that arrive with less. A router decrements the hop limit, so a packet with 255 must come from the same link: this blocks spoofed NDP from other networks.',
+      '**Check for duplicates.** Before using a new address, a host sends an NS for it from the unspecified address :: (Duplicate Address Detection, RFC 4862). An answer means someone already has it.',
     ],
     experiments: [
       'Example 1: target 2001:db8::10:2a3b:4c5d. Its last 24 bits are 3b 4c 5d, so the NS goes to ff02::1:ff3b:4c5d and, on Ethernet, to MAC 33:33:ff:3b:4c:5d.',
-      'Example 2: target fe80::1. Its last 24 bits are 00 00 01, so the group is ff02::1:ff00:1 (written with leading zeros dropped). Every address that ends in the same 24 bits, such as 2001:db8::1, shares that group.',
-      'Example 3: host 2001:db8::99:7f3b:4c5d also joins ff02::1:ff3b:4c5d, so it receives the NS for ...10:2a3b:4c5d too. It reads the target field, sees it is not its own address, and ignores the message. A collision costs a little work, not a wrong answer.',
+      'Example 2: target fe80::1. Its last 24 bits are 00 00 01, so the group is ff02::1:ff00:1 (leading zeros dropped). Every address that ends in the same 24 bits, such as 2001:db8::1, shares that group.',
+      'Example 3: host 2001:db8::99:7f3b:4c5d also joins ff02::1:ff3b:4c5d, so it receives the NS for ...10:2a3b:4c5d too. It reads the target field, sees it is not its own address, and ignores the message. A shared group costs a little work, not a wrong answer.',
     ],
     debug: {
       brief: 'The program should send the Neighbor Solicitation for 2001:db8::10:2a3b:4c5d to ff02::1:ff3b:4c5d, but it prints ff02::1:ff2a:3b4c. The target never sees the question.',

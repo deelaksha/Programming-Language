@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 };
 
 // Applies the saved theme before first paint to avoid a flash.
-const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1')||'{}').settings||{};document.documentElement.dataset.theme=p.theme||'light';document.documentElement.dataset.motion=p.motion||'full';}catch(e){}`;
+const themeScript = `try{var p=JSON.parse(localStorage.getItem('b2h-progress-v1')||'{}').settings||{};document.documentElement.dataset.theme=p.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.motion=p.motion||'full';}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

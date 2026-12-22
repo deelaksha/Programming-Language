@@ -7,18 +7,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-dlist.1', title: 'Doubly linked list',
-    summary: 'Every node links to both neighbours, so a node you already hold can be removed in O(1).',
+    summary: 'Every node links to both neighbours, so a node you already hold can be removed in O(1), with no search.',
     prerequisites: ['m7-slist'],
     intro: [
-      'A singly linked list can only move forward. To remove a node you need the node BEFORE it, and the only way to find it is to walk from the head: O(n). A **doubly linked list** gives every node two links: **next** to the node after it and **prev** to the node before it.',
-      'With a pointer to any node you can reach both neighbours, so removing it takes two pointer writes and no search: `n->prev->next = n->next;` makes the left neighbour skip n, and `n->next->prev = n->prev;` makes the right neighbour point back past n. This is called **unlinking** n. It is O(1).',
-      'Inserting a new node n after a node pos takes four writes: `n->prev = pos; n->next = pos->next; pos->next->prev = n; pos->next = n;`. As in a singly linked list, the order matters: read pos->next before you overwrite it.',
-      'In this part the list simply ends in NULL at both ends: the first node\'s prev is NULL and the last node\'s next is NULL. That means the two-line unlink only works on a node that has a neighbour on each side. Removing the first or last node needs an if, and must also update whatever pointer the program keeps to that end.',
+      'A singly linked list only moves forward. To remove a node you need the node BEFORE it, and the only way to find that one is to walk from the head: O(n). A **doubly linked list** gives every node two links: **next** to the node after it and a **prev pointer** to the node before it.',
+      'From any node you can now reach both neighbours. Removing it, called **unlinking**, takes two pointer writes and no search: `n->prev->next = n->next;` makes the left neighbour skip n, and `n->next->prev = n->prev;` makes the right neighbour point back past n. **Unlink is O(1).**',
+      'Inserting a new node n after a node pos takes four writes: `n->prev = pos; n->next = pos->next; pos->next->prev = n; pos->next = n;`. The order matters, as in a singly linked list: read pos->next before you overwrite it.',
+      'In this part the list simply ends in NULL at both ends: the first node\'s prev is NULL and the last node\'s next is NULL. So the two-line unlink only works on a node with a neighbour on each side. Removing the first or last node needs an if, and must also update whatever pointer the program keeps to that end.',
     ],
     terms: [
-      { term: 'prev pointer', meaning: 'The link to the previous node, in addition to next.' },
-      { term: 'Doubly linked list', meaning: 'A list whose nodes have both prev and next pointers.' },
-      { term: 'Unlink', meaning: 'Make a node\'s neighbours point to each other, taking the node out of the list (without freeing it).' },
+      { term: 'prev pointer', meaning: 'The link to the previous node, kept in addition to next.' },
+      { term: 'Doubly linked list', meaning: 'A list whose nodes have both a prev and a next pointer.' },
+      { term: 'Unlink', meaning: 'Make a node\'s neighbours point to each other. The node leaves the list but is not freed.' },
     ],
     lab: { id: 'linkedlist', props: { kind: 'double' }, caption: 'Each node box shows its value with a prev and a next pointer, and arrows in both directions; head and tail point at the ends. Insert after a position and delete by value, one pointer write per step: count the four links an insertion changes and the two that a deletion changes.' },
     program: { note: 'Step it. After the three nodes are linked, watch the two unlink lines: the first changes 10\'s next, the second changes 30\'s prev, and no loop searches for anything. The forward walk follows next from the first node, the backward walk follows prev from the last; both stop at NULL. Every node is freed before main returns.', code: `#include <stdio.h>
@@ -47,15 +47,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'Unlinking only touches the two neighbours. It does not free the node, so the caller decides what happens next: free it (as the program does) or put it into another list. Keeping "unlink" and "free" separate is what makes moving a node between lists O(1).',
-      'In insert_after the write `pos->next = n` must come last: once pos->next is overwritten, the old right neighbour can no longer be found. If pos is the last node, pos->next is NULL and the line `pos->next->prev = n` must be skipped, another end-of-list special case.',
-      'sizeof(struct dnode) is 24 bytes on x86-64 Linux with gcc: the 4-byte int, 4 bytes of padding so the pointers are 8-byte aligned, and two 8-byte pointers. The second pointer is the memory price paid for O(1) removal and backward traversal.',
+      '**Unlink.** Only the two neighbours are touched. The node is not freed, so the caller decides what happens next: free it (as the program does) or put it into another list. Keeping "unlink" and "free" apart is what makes moving a node between lists O(1).',
+      '**Insert.** In insert_after the write `pos->next = n` must come last: once pos->next is overwritten, the old right neighbour can no longer be found. If pos is the last node, pos->next is NULL and the line `pos->next->prev = n` must be skipped, another end-of-list special case.',
+      '**Memory.** sizeof(struct dnode) is 24 bytes on x86-64 Linux with gcc: the 4-byte int, 4 bytes of padding so the pointers are 8-byte aligned, and two 8-byte pointers. The second pointer is the price of O(1) removal and backward traversal.',
     ],
     experiments: [
-      'Example 1: in 10 <-> 20 <-> 30, let n point at 20. `n->prev->next = n->next;` sets 10\'s next to 30, and `n->next->prev = n->prev;` sets 30\'s prev to 10. Two writes, no loop: neither line depends on how long the list is.',
-      'Example 2: insert 15 after pos = 10 in 10 <-> 20: `n->prev = pos;` (15 points back to 10), `n->next = pos->next;` (15 points on to 20), `pos->next->prev = n;` (20 points back to 15), `pos->next = n;` (10 points on to 15). Doing the last write first would make `n->next = pos->next` store n itself, and 20 would be lost.',
+      'Example 1: in 10 <-> 20 <-> 30, let n point at 20. `n->prev->next = n->next;` sets 10\'s next to 30, and `n->next->prev = n->prev;` sets 30\'s prev to 10. Two writes, no loop: neither line depends on the length of the list.',
+      'Example 2: insert 15 after pos = 10 in 10 <-> 20: `n->prev = pos;` (15 points back to 10), `n->next = pos->next;` (15 points on to 20), `pos->next->prev = n;` (20 points back to 15), `pos->next = n;` (10 points on to 15). Do the last write first and `n->next = pos->next` stores n itself: 20 is lost.',
       'Example 3: with c pointing at the last node, `for (p = c; p != NULL; p = p->prev)` prints 30 20 10: the list walked backwards. A singly linked list cannot do this without first reversing itself.',
-      'In the lab, delete a middle node and count the pointer writes. Compare with the singly linked lab, where the list is walked to find the previous node first.',
+      'In the lab, delete a middle node and count the pointer writes. Compare with the singly linked lab, which walks the list to find the previous node first.',
     ],
     debug: { brief: 'After removing 20, the forward walk prints `10 30` but the backward walk still prints `30 20 10`. Step unlink_node and look at the links of the node holding 30.', code: `#include <stdio.h>
 #include <stdlib.h>
@@ -93,17 +93,17 @@ int main(void) {
 
   L({
     id: 'm7-dlist.2', title: 'Circular list',
-    summary: 'The ends link back to a sentinel node, so there is no NULL: insert and remove need no special cases, and every walk stops when it comes back to the start.',
+    summary: 'The ends link back to a sentinel node, so the list has no NULL. Insert and remove need no special cases, and every walk stops when it is back at the start.',
     prerequisites: ['m7-dlist.1'],
     intro: [
-      'In a **circular list** the last node does not point to NULL: its next leads back to the start. In a circular doubly linked list the first node\'s prev also leads to the last node. There is no NULL anywhere in the list.',
-      'Most circular lists add a **sentinel** (also called a **dummy head**): an extra node that holds no data and is never removed. The last node\'s next points to the sentinel and the sentinel\'s prev points to the last node. An **empty list is a sentinel pointing at itself** in both directions.',
-      'Now every real node always has a real prev and a real next, so the four-write insert and the two-write unlink from the previous part work everywhere with no if-statements. Inserting at the front is "insert after the sentinel"; inserting at the back is "insert after sentinel.prev".',
-      'The price is the **stop condition**. A walk cannot stop at NULL, because there is none: it stops when it comes back to where it started, `for (p = s.next; p != &s; p = p->next)`. Freeing the list uses the same condition: save next, free the node, move on, and stop at the sentinel, which must not be freed.',
+      'In a **circular list** the last node does not point to NULL: its next leads back to the start. In a circular doubly linked list the first node\'s prev also leads to the last node. There is no NULL anywhere.',
+      'Most circular lists add a **sentinel**, also called a **dummy head**: an extra node that holds no data and is never removed. The last node\'s next points to the sentinel, and the sentinel\'s prev points to the last node. **An empty list is a sentinel pointing at itself** in both directions.',
+      'Now every real node always has a real prev and a real next. The four-write insert and the two-write unlink from the previous part work everywhere, with no if-statements. Insert at the front is "insert after the sentinel"; insert at the back is "insert after sentinel.prev".',
+      'The price is the **stop condition**. A walk cannot stop at NULL, because there is none. It stops when it is back where it started: `for (p = s.next; p != &s; p = p->next)`. Freeing uses the same test: save next, free the node, move on, and stop at the sentinel, which must not be freed.',
     ],
     terms: [
       { term: 'Circular list', meaning: 'A list whose last node links back to the first (or to the sentinel) instead of NULL.' },
-      { term: 'Sentinel / dummy head', meaning: 'A node without data that is always present, so the list is never truly empty and edge cases disappear.' },
+      { term: 'Sentinel / dummy head', meaning: 'A data-less node that is always present, so the list is never truly empty and the edge cases disappear.' },
       { term: 'Stop condition', meaning: 'The test that ends a walk. In a circular list it is "back at the start", never "reached NULL".' },
     ],
     program: { note: 'Step the declaration of s: both of its links point at s itself, the empty list. Each append writes four links between the last node and s. Both walks stop when p comes back to &s. The freeing loop reads next before free(p) and stops at the sentinel, which lives on main\'s stack and is not freed.', code: `#include <stdio.h>
@@ -134,15 +134,15 @@ int main(void) {
 }
 ` },
     internals: [
-      '`struct dnode s = { 0, &s, &s };` is valid C: the name s is in scope from its declarator onward, so its own initializer may take its address. On the first append, s.prev is &s, so `s.prev->next = n` sets s.next: the empty case needs no special code.',
-      'The freeing loop leaves s pointing at freed nodes. That is fine here because main returns right after; a list that is used again must be reset to `s.next = s.prev = &s` after freeing.',
-      'This is exactly how the Linux kernel builds its lists: `struct list_head { struct list_head *next, *prev; }` is a circular doubly linked list with a sentinel head. The kernel embeds the list_head inside its own structures instead of allocating separate nodes. Details (optional): list_del also writes poison values (LIST_POISON1 and LIST_POISON2) into the removed entry\'s links, so a later use of a removed entry faults at a recognisable address.',
+      '**Initialise.** `struct dnode s = { 0, &s, &s };` is valid C: the name s is in scope from its declarator onward, so its own initializer may take its address. On the first append s.prev is &s, so `s.prev->next = n` sets s.next: the empty case needs no special code.',
+      '**Free.** The freeing loop leaves s pointing at freed nodes. That is fine here because main returns right after. A list that is used again must be reset to `s.next = s.prev = &s` after freeing.',
+      '**In the kernel.** The Linux kernel builds its lists exactly this way: `struct list_head { struct list_head *next, *prev; }` is a circular doubly linked list with a sentinel head. The kernel embeds the list_head inside its own structures instead of allocating separate nodes. Details (optional): list_del also writes poison values (LIST_POISON1 and LIST_POISON2) into the removed entry\'s links, so a later use of a removed entry faults at a recognisable address.',
     ],
     experiments: [
-      'Example 1: with the empty list `struct dnode s = { 0, &s, &s };`, the walk `for (p = s.next; p != &s; p = p->next)` starts with p == &s, so its body never runs and nothing is printed. No NULL check is needed.',
+      'Example 1: with the empty list `struct dnode s = { 0, &s, &s };`, the walk `for (p = s.next; p != &s; p = p->next)` starts with p == &s. Its body never runs and nothing is printed. No NULL check is needed.',
       'Example 2: appending n to that empty list: `n->prev = s.prev;` (that is &s), `n->next = &s;`, `s.prev->next = n;` (this sets s.next, because s.prev is &s), `s.prev = n;`. Now s.next and s.prev are both n, and both of n\'s links point at s.',
-      'Example 3: writing the walk as `for (p = s.next; p != NULL; p = p->next)` never stops: after 30 comes the sentinel (its value 0 is printed), then 10 again, round and round. Only `p != &s` ends it.',
-      'Circular lists are also used without a sentinel for round-robin work: a scheduler keeps a pointer to the current task and moves to cur->next forever. A walk of one full round must remember its starting node and stop when it returns to it.',
+      'Example 3: write the walk as `for (p = s.next; p != NULL; p = p->next)` and it never stops. After 30 comes the sentinel (its value 0 is printed), then 10 again, round and round. Only `p != &s` ends it.',
+      'Circular lists also run without a sentinel for round-robin work: a scheduler keeps a pointer to the current task and moves to cur->next forever. A walk of one full round must remember its starting node and stop when it returns to it.',
     ],
     debug: { brief: 'This program should free the list and print `freed`, but it aborts inside free() first (glibc on this machine reports "double free or corruption (out)"). Step the freeing loop and watch p after the third free.', code: `#include <stdio.h>
 #include <stdlib.h>

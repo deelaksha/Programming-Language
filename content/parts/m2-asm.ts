@@ -10,12 +10,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm2-asm.1', title: 'Machine encoding',
-    summary: 'Machine code is instructions stored as bytes: an opcode byte, then fields for registers, memory locations and constants — on x86-64, 1 to 15 bytes per instruction.',
+    summary: 'Machine code is instructions stored as bytes: an opcode byte, then fields for registers, memory locations and constants. On x86-64 that is 1 to 15 bytes per instruction.',
     prerequisites: ['m2-fde'],
     intro: [
-      '**Machine code** is what the CPU actually fetches and decodes: instructions stored as bytes. On a real processor the format is richer than the toy 1-byte format, but the idea is the same: some bits say what to do, the others say what to do it with.',
-      'An x86-64 instruction starts with an **opcode** byte (sometimes two or more). Depending on the opcode, more bytes may follow: a byte that names registers or a memory location, a **displacement** (a small offset added to a register to form an address), and an **immediate** (a constant stored inside the instruction itself).',
-      'So instructions have different lengths. Real bytes from gcc on x86-64: `c3` (1 byte) returns from a function; `01 f7` (2 bytes) adds two registers; `b8 05 00 00 00` (5 bytes) puts the constant 5 into register eax. A multi-byte immediate is stored **little-endian**, lowest byte first: in `b8 05 00 00 00` the last four bytes are the 32-bit value 5.',
+      '**Machine code** is what the CPU actually fetches and decodes: instructions stored as bytes. A real processor’s format is richer than the toy 1-byte one, but the idea is the same. **Some bits say what to do; the rest say what to do it with.**',
+      'An x86-64 instruction starts with an **opcode byte** (sometimes two or more). Depending on the opcode, more bytes may follow: a byte that names registers or a memory location, a **displacement** (a small offset added to a register to form an address), and an **immediate** (a constant stored inside the instruction itself).',
+      'So instructions vary in length. Real bytes from gcc on x86-64: `c3` (1 byte) returns from a function; `01 f7` (2 bytes) adds two registers; `b8 05 00 00 00` (5 bytes) puts the constant 5 into register eax. A multi-byte immediate is stored **little-endian**, lowest byte first: in `b8 05 00 00 00` the last four bytes are the 32-bit value 5.',
+      'Registers have names such as eax, ecx and edx (their 32-bit forms). Inside the bytes, each is just a small number.',
     ],
     terms: [
       { term: 'Machine code', meaning: 'Instructions as the raw bytes the CPU executes.' },
@@ -27,14 +28,14 @@ export const parts: Lesson[] = [
     ],
     lab: { id: 'pipeline', caption: 'Open stage 4 (Assemble). The objdump listing shows each instruction’s bytes on the left and its meaning on the right. Find `c7 45 fc 0d 00 00 00`: its last four bytes, 0d 00 00 00, are the constant 13 stored lowest byte first.' },
     internals: [
-      'Some opcodes carry a register number in their low bits. Assembled on this machine: `b8 01 00 00 00` is mov eax, 1, `b9 01 00 00 00` is mov ecx, 1 and `ba 01 00 00 00` is mov edx, 1. Only the opcode byte changes: 0xb8 + the register number (eax = 0, ecx = 1, edx = 2).',
-      'Other instructions use a separate byte to name their operands. In `83 45 fc 05` = add DWORD PTR [rbp-0x4], 0x5, the byte 0x45 says “memory at rbp plus an 8-bit displacement”, fc is that displacement (−4) and 05 is the immediate. Change the location to [rbp-0x8] and only the displacement byte changes: `83 45 f8 05`.',
-      'Details (optional): a prefix byte can modify an instruction. `48 83 45 f8 05` is the same add on an 8-byte (QWORD) operand: the 0x48 prefix selects 64-bit operand size. With prefixes, an x86-64 instruction can be up to 15 bytes long.',
+      '**Register in the opcode.** Some opcodes carry a register number in their low bits. Assembled on this machine: `b8 01 00 00 00` is mov eax, 1, `b9 01 00 00 00` is mov ecx, 1 and `ba 01 00 00 00` is mov edx, 1. Only the opcode byte changes: 0xb8 + the register number (eax = 0, ecx = 1, edx = 2).',
+      '**Operand byte.** Other instructions use a separate byte to name their operands. In `83 45 fc 05` = add DWORD PTR [rbp-0x4], 0x5, the byte 0x45 says “memory at rbp plus an 8-bit displacement”, fc is that displacement (−4) and 05 is the immediate. Change the location to [rbp-0x8] and only the displacement byte changes: `83 45 f8 05`.',
+      '**Prefix (optional).** A prefix byte can modify an instruction. `48 83 45 f8 05` is the same add on an 8-byte (QWORD) operand: the 0x48 prefix selects 64-bit operand size. With prefixes, an x86-64 instruction can be up to 15 bytes long.',
     ],
     experiments: [
-      'Example 1: `b8 05 00 00 00` is mov eax, 0x5 and `b8 78 56 34 12` is mov eax, 0x12345678. The opcode byte b8 is the same; the four immediate bytes are the constant, lowest byte (0x78) first.',
+      'Example 1: `b8 05 00 00 00` is mov eax, 0x5 and `b8 78 56 34 12` is mov eax, 0x12345678. The opcode byte b8 stays the same. The four immediate bytes are the constant, lowest byte (0x78) first.',
       'Example 2: in the lab’s stage 4, `83 45 fc 05` (4 bytes) is add DWORD PTR [rbp-0x4], 0x5: the C statement n = n + 5. The last byte, 05, is the 5 from the source.',
-      'Example 3: the -O2 code gcc makes for a function that adds three numbers is `01 f7`, `8d 04 17`, `c3`: 2 + 3 + 1 = 6 bytes for three instructions. Their lengths differ, so the CPU must decode each one to find where the next begins.',
+      'Example 3: gcc -O2 compiles a function that adds three numbers to `01 f7`, `8d 04 17`, `c3`: 2 + 3 + 1 = 6 bytes for three instructions. Their lengths differ, so the CPU must decode each one to find where the next begins.',
     ],
     debug: {
       brief: 'A student reads the bytes `b8 78 56 34 12` from objdump and concludes the instruction puts 0x78563412 into eax. objdump says mov eax, 0x12345678. Who is right?',
@@ -53,12 +54,12 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm2-asm.2', title: 'Assembly notation',
-    summary: 'Assembly language spells each machine instruction as a mnemonic and operands, one line per instruction; on Linux it comes in two notations, AT&T and Intel.',
+    summary: 'Assembly language spells each machine instruction as a mnemonic plus operands, one line per instruction. On Linux it comes in two notations, AT&T and Intel.',
     prerequisites: ['m2-asm.1'],
     intro: [
-      'Bytes like `01 f7` are hard to read. **Assembly language** is a text form of machine code, one line per instruction: `add edi, esi`. An **assembler** turns that text into the bytes; a **disassembler** (such as `objdump -d`) turns bytes back into text.',
-      'A line has a **mnemonic**, the name of the operation (`add`, `mov`, `cmp`, `jle`, `ret`), and **operands**: registers (`eax`), **immediates** (constants such as `5`) and **memory operands** (`DWORD PTR [rbp-0x4]` = the 4 bytes at address rbp − 4). A **label** such as `.L4` names an address so that a jump can refer to it.',
-      'On Linux, x86-64 assembly has two notations. gcc and objdump default to **AT&T syntax**: `addl %esi, %edi` — source first, `%` before registers, a size letter on the mnemonic. With `-masm=intel` (gcc) or `-M intel` (objdump) you get **Intel syntax**: `add edi, esi` — destination first. This module uses Intel syntax.',
+      'Bytes like `01 f7` are hard to read. **Assembly language** is a text form of machine code, one line per instruction: `add edi, esi`. **One line of assembly = one machine instruction.** An **assembler** turns the text into bytes; a **disassembler** (such as `objdump -d`) turns bytes back into text.',
+      'A line has a **mnemonic**, the name of the operation (`add`, `mov`, `cmp`, `jle`, `ret`), and operands: registers (`eax`), immediates (constants such as `5`) and a **memory operand** such as `DWORD PTR [rbp-0x4]` (the 4 bytes at address rbp − 4). A **label** such as `.L4` names an address so a jump can refer to it.',
+      'On Linux, x86-64 assembly has two notations. gcc and objdump default to **AT&T syntax**: `addl %esi, %edi`, with the source first, `%` before registers and a size letter on the mnemonic. With `-masm=intel` (gcc) or `-M intel` (objdump) you get **Intel syntax**: `add edi, esi`, with the destination first. This module uses Intel syntax.',
     ],
     terms: [
       { term: 'Assembly language', meaning: 'A human-readable text form of machine code, one instruction per line.' },
@@ -97,13 +98,14 @@ int main(void) {
       note: 'You do not need to read the C yet: the comments are the point. They show the real assembly gcc 13.3 -O2 produces for the two small functions add3 and max, and the output shows what they compute: 6 and 7.',
     },
     internals: [
-      'Without optimization (-O0) gcc keeps every variable in memory so a debugger can see it. Real `gcc -O0 -masm=intel` output for add3 is 12 instructions after the endbr64 marker: push rbp, mov rbp, rsp, three stores of the inputs (mov DWORD PTR -4[rbp], edi …), loads back into edx and eax, add edx, eax, another load, add eax, edx, pop rbp, ret. At -O2 it is the 3 instructions in the program: the inputs are already in registers, so nothing touches memory.',
-      '`lea` (load effective address) computes an address expression such as rdi + rdx without accessing memory; compilers use it as a free three-operand add. For max, -O0 uses a compare and a jump to a label (`cmp eax, DWORD PTR -8[rbp]` / `jle .L4`); -O2 removes the jump and uses `cmovge`, a conditional move. Assembly shows what the hardware does, not what the source intended.',
-      'Details (optional): the two tools spell the same memory operand differently. gcc -S writes `DWORD PTR -4[rbp]`; objdump -M intel writes `DWORD PTR [rbp-0x4]`. Both mean the 4 bytes at rbp − 4. In AT&T syntax gcc writes `addl %esi, %edi`, and objdump drops the size letter: `add %esi,%edi`.',
+      '**-O0.** Without optimization gcc keeps every variable in memory so a debugger can see it. Real `gcc -O0 -masm=intel` output for add3 is 12 instructions after the endbr64 marker: push rbp, mov rbp, rsp, three stores of the inputs (mov DWORD PTR -4[rbp], edi …), loads back into edx and eax, add edx, eax, another load, add eax, edx, pop rbp, ret.',
+      '**-O2.** It is the 3 instructions in the program: the inputs are already in registers, so nothing touches memory. `lea` (load effective address) computes an address expression such as rdi + rdx without accessing memory; compilers use it as a free three-operand add.',
+      '**Branches.** For max, -O0 uses a compare and a jump to a label (`cmp eax, DWORD PTR -8[rbp]` / `jle .L4`); -O2 removes the jump and uses `cmovge`, a conditional move. Assembly shows what the hardware does, not what the source intended.',
+      '**Two spellings (optional).** gcc -S writes `DWORD PTR -4[rbp]`; objdump -M intel writes `DWORD PTR [rbp-0x4]`. Both mean the 4 bytes at rbp − 4. In AT&T syntax gcc writes `addl %esi, %edi`, and objdump drops the size letter: `add %esi,%edi`.',
     ],
     experiments: [
       'Example 1: `add edi, esi` (Intel) means edi = edi + esi. The same instruction in AT&T syntax is `addl %esi, %edi`. Both are the bytes `01 f7`.',
-      'Example 2: `mov eax, DWORD PTR [rbp-0x8]` copies the 4 bytes at address rbp − 8 into eax. The square brackets mean “the memory at this address”, not the address itself.',
+      'Example 2: `mov eax, DWORD PTR [rbp-0x8]` copies the 4 bytes at address rbp − 8 into eax. Square brackets mean “the memory at this address”, not the address itself.',
       'Example 3: gcc -O2 compiles a function that doubles its input to `lea eax, [rdi+rdi]` / `ret`: no multiply instruction at all. The compiler picks whatever instructions compute the same result.',
     ],
     debug: {

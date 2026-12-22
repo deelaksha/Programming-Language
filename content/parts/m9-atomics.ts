@@ -8,19 +8,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-atomics.1', title: 'Spinlock',
-    summary: 'A spinlock is a lock built from one atomic test-and-set: a thread that finds it taken keeps retrying (spins) instead of sleeping.',
+    summary: 'A spinlock is a lock built from one atomic test-and-set. A thread that finds it taken keeps retrying (spins) instead of sleeping.',
     prerequisites: ['m9-sync'],
     intro: [
-      'A mutex puts a waiting thread to sleep. A **spinlock** does not: a thread that finds it taken keeps trying in a loop, **spinning**, until it is free. That burns CPU time, so a spinlock only pays off when the critical section is a few instructions long and the holder is running on another core, and in places that are not allowed to sleep, such as interrupt handlers in the Linux kernel. User programs usually prefer a mutex.',
-      'The lock is one flag: clear means free, set means taken. Taking it needs an **atomic** step, one that no other thread can see half-done: "set the flag and tell me what it was before". C11\'s `<stdatomic.h>` provides exactly that for the type `atomic_flag`: `atomic_flag_test_and_set(&f)` sets the flag and returns its old value in one indivisible step. If the old value was false, the flag was free and this thread now holds the lock; if it was true, someone else holds it, so try again.',
-      'Unlocking is `atomic_flag_clear(&f)`. In the program four threads each add 2 to a shared total 20000 times, always inside the spinlock, and the total is exact.',
+      'A mutex puts a waiting thread to sleep. A **spinlock** does not. A thread that finds it taken keeps trying in a loop, **spinning**, until it is free. This **busy-waiting** burns CPU time. It pays off only when the critical section is a few instructions long and the holder runs on another core, or where sleeping is not allowed, such as interrupt handlers in the Linux kernel. User programs usually prefer a mutex.',
+      'The lock is one flag: clear means free, set means taken. Taking it needs an **atomic operation**, one no other thread can see half-done: "set the flag and tell me what it was before". That is **test-and-set**. C11\'s `<stdatomic.h>` provides it for the type **atomic_flag**: `atomic_flag_test_and_set(&f)` sets the flag and returns its old value in one indivisible step.',
+      'The rule: **old value false = the lock was free and you now hold it; old value true = someone else holds it, so try again.** Unlocking is `atomic_flag_clear(&f)`.',
+      'In the program four threads each add 2 to a shared total 20000 times, always inside the spinlock. The total is exact.',
     ],
     terms: [
       { term: 'Spinlock', meaning: 'A lock that busy-waits (loops) until it is free, instead of sleeping.' },
       { term: 'Atomic operation', meaning: 'An operation no other thread can see half-done.' },
-      { term: 'atomic_flag', meaning: 'C11\'s simplest atomic type, guaranteed lock-free; supports test_and_set and clear.' },
+      { term: 'atomic_flag', meaning: 'C11\'s simplest atomic type, guaranteed lock-free. Supports test_and_set and clear.' },
       { term: 'Test-and-set', meaning: 'Atomically set a flag and return its previous value.' },
-      { term: 'Busy-waiting', meaning: 'Waiting by running a loop that keeps checking, instead of sleeping.' },
+      { term: 'Busy-waiting', meaning: 'Waiting in a loop that keeps checking, instead of sleeping.' },
     ],
     program: { realOnly: true, note: 'Runs for real. spin_lock loops on atomic_flag_test_and_set until it returns false (the flag was free). Because only one thread at a time gets past it, no += 2 is lost: 4 × 20000 × 2 = 160000 on every run. main only creates and joins the threads.', code: String.raw`#include <pthread.h>
 #include <stdatomic.h>
@@ -57,14 +58,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'On x86-64, gcc 13.3 at -O2 compiles spin_lock to a loop around `xchg al, BYTE PTR spin[rip]`: it swaps 1 into the flag byte and gets the old byte back. An xchg with memory is always atomic on x86 (it has an implicit lock prefix): the core holds the cache line exclusively until the instruction completes, so no other core can slip in between the read and the write.',
-      'If the holder is preempted by the scheduler while it holds the lock, every waiter spins uselessly until it runs again, possibly for a whole time slice. That is why the Linux kernel disables preemption while it holds a spinlock, and why user space rarely uses pure spinlocks. On a machine with one CPU a spinning thread only wastes its time slice, because the holder cannot run at the same time.',
-      'Details (optional): a better spinlock first spins on a plain atomic load and tries test-and-set only when the lock looks free ("test and test-and-set"), so waiting cores do not keep stealing the cache line, and puts a `pause` instruction in the loop on x86. The lock needs only acquire ordering when taken and release ordering when cleared (`atomic_flag_test_and_set_explicit(&spin, memory_order_acquire)`); the plain functions used here are sequentially consistent, which is stronger and also correct. POSIX also offers `pthread_spin_lock`.',
+      '**Compile.** On x86-64, gcc 13.3 at -O2 compiles spin_lock to a loop around `xchg al, BYTE PTR spin[rip]`. It swaps 1 into the flag byte and gets the old byte back.',
+      '**Execute.** An xchg with memory is always atomic on x86: it has an implicit lock prefix. The core holds the cache line exclusively until the instruction completes, so no other core can slip in between the read and the write.',
+      '**Schedule.** If the scheduler preempts the holder while it holds the lock, every waiter spins uselessly until it runs again, possibly for a whole time slice. That is why the Linux kernel disables preemption while it holds a spinlock, and why user space rarely uses pure spinlocks. On a machine with one CPU a spinning thread only wastes its time slice, because the holder cannot run at the same time.',
+      '**Refine (optional).** A better spinlock first spins on a plain atomic load and tries test-and-set only when the lock looks free ("test and test-and-set"), so waiting cores do not keep stealing the cache line. On x86 it also puts a `pause` instruction in the loop. The lock needs only acquire ordering when taken and release ordering when cleared (`atomic_flag_test_and_set_explicit(&spin, memory_order_acquire)`). The plain functions used here are sequentially consistent: stronger, and also correct. POSIX also offers `pthread_spin_lock`.',
     ],
     experiments: [
-      'Example 1: the flag is clear. Thread A calls test_and_set: it gets false and the flag is now set, so A holds the lock. Thread B calls it next: it gets true (already set), so B loops and calls it again, until A clears the flag.',
-      'Example 2: A and B call test_and_set at the same moment on two cores. The hardware orders the two atomic instructions: exactly one of them sees false. They cannot both see false, so they cannot both enter.',
-      'Example 3: a thread that calls spin_lock twice without spin_unlock in between spins forever: its second test_and_set always returns true, and the only thread that could clear the flag is itself.',
+      'Example 1: the flag is clear. Thread A calls test_and_set: it gets false and the flag is now set, so A holds the lock. Thread B calls it next and gets true (already set). B loops and calls it again, until A clears the flag.',
+      'Example 2: A and B call test_and_set at the same moment on two cores. The hardware orders the two atomic instructions, so exactly one of them sees false. They cannot both see false, so they cannot both enter.',
+      'Example 3: a thread that calls spin_lock twice without spin_unlock in between spins forever. Its second test_and_set always returns true, and the only thread that could clear the flag is itself.',
     ],
     debug: {
       brief: 'A hand-made lock uses an atomic_int: `while (atomic_load(&locked) == 1) ; atomic_store(&locked, 1);` to lock and `atomic_store(&locked, 0);` to unlock. Four threads each do total++ 20000 times inside it. The total should be 80000; run three times here (gcc 13.3, x86-64 Ubuntu) it was 56262, 55468 and 54167.',
@@ -86,15 +88,16 @@ int main(void) {
     summary: 'C11 atomic operations such as atomic_fetch_add and compare-and-swap make a read-modify-write one indivisible step, without a lock.',
     prerequisites: ['m9-atomics.1'],
     intro: [
-      '`count++` looks like one operation, but the CPU does it in three: **load** the value into a register, **add** 1, **store** it back. Such a **read-modify-write** can lose updates when two threads interleave. The spinlock of the last part fixes that by letting one thread at a time in. For a single variable there is a lighter way: make the read-modify-write itself atomic.',
-      '`<stdatomic.h>` has atomic types such as `atomic_int` and `atomic_long`, and operations on them: `atomic_load`, `atomic_store`, and `atomic_fetch_add(&v, n)`, which adds n and returns the old value in one indivisible step. No other thread can see or change v in the middle.',
+      '`count++` looks like one operation, but the CPU does it in three: **load** the value into a register, **add** 1, **store** it back. Such a **read-modify-write** (RMW) can lose updates when two threads interleave. The spinlock of the last part fixes that by letting one thread in at a time. For a single variable there is a lighter way: make the read-modify-write itself atomic.',
+      '`<stdatomic.h>` has atomic types such as `atomic_int` and `atomic_long`, with operations `atomic_load`, `atomic_store` and **atomic_fetch_add**. `atomic_fetch_add(&v, n)` adds n and returns the old value in one indivisible step. No other thread can see or change v in the middle. These operations are usually **lock-free**: done with atomic instructions, not a hidden lock.',
       '**Compare-and-swap** (CAS) is the most general one: "if v still holds the value I expect, store my new value; otherwise tell me what it holds now". `atomic_compare_exchange_strong(&v, &expected, desired)` returns true if it stored desired. If not, it writes v\'s current value into expected, so the caller can retry with fresh data. The program shows one success and one failure.',
+      'Plain variables get no such protection. Two threads touching the same non-atomic object without synchronization, at least one writing, is a **data race**, and in C11 **a data race is undefined behaviour**.',
     ],
     terms: [
       { term: 'Read-modify-write (RMW)', meaning: 'Read a value, compute, write it back. Not atomic unless done with an atomic operation.' },
       { term: 'atomic_fetch_add', meaning: 'Atomically adds to a variable and returns the old value.' },
       { term: 'Compare-and-swap (CAS)', meaning: 'Atomically: if *p == expected then *p = desired. Reports success, or the current value.' },
-      { term: 'Lock-free', meaning: 'Done with atomic instructions, not with a hidden lock. atomic_is_lock_free tells you.' },
+      { term: 'Lock-free', meaning: 'Done with atomic instructions, not a hidden lock. atomic_is_lock_free tells you.' },
       { term: 'Data race', meaning: 'Two threads access the same non-atomic object, at least one writes, without synchronization. Undefined behaviour in C11.' },
     ],
     lab: { id: 'm9-threads', props: { scenario: 'atomic', only: ['race', 'atomic', 'mutex'] }, caption: 'Compare three versions of "count++ in two threads": plain load/add/store (try to lose an update), the mutex version, and atomic_fetch_add, a single step that no schedule can split.' },
@@ -131,13 +134,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'On x86-64, gcc 13.3 at -O2 compiles `atomic_fetch_add(&hits, 1)` to `lock add QWORD PTR hits[rip], 1` when the old value is not used, and to `lock xadd` when it is. CAS becomes `lock cmpxchg`. The `lock` prefix makes the core hold the cache line exclusively until the instruction completes. ARM64 uses load-exclusive/store-exclusive pairs or, on newer cores, single atomic instructions (LSE).',
-      'C11 says a **data race**, two threads accessing the same non-atomic object without synchronization with at least one writing, is **undefined behaviour**, not just "a wrong number": the compiler may keep values in registers or merge accesses. Atomics and locks are the portable ways to share changing data between threads; `volatile` is not one of them.',
-      'Details (optional): heavily shared atomics are slow, because the cache line moves from core to core on every operation. Atomics cover one variable; to update two fields together you need a lock or a more elaborate lock-free design. Each operation also has an `_explicit` form that takes a memory order; the plain forms used here are `memory_order_seq_cst`, the strongest.',
+      '**Compile.** On x86-64, gcc 13.3 at -O2 compiles `atomic_fetch_add(&hits, 1)` to `lock add QWORD PTR hits[rip], 1` when the old value is not used, and to `lock xadd` when it is. CAS becomes `lock cmpxchg`.',
+      '**Execute.** The `lock` prefix makes the core hold the cache line exclusively until the instruction completes. ARM64 uses load-exclusive/store-exclusive pairs or, on newer cores, single atomic instructions (LSE).',
+      '**Language rule.** C11 says a **data race** is **undefined behaviour**, not just "a wrong number": the compiler may keep values in registers or merge accesses. Atomics and locks are the portable ways to share changing data between threads. `volatile` is not one of them.',
+      '**Cost and limits (optional).** Heavily shared atomics are slow, because the cache line moves from core to core on every operation. Atomics cover one variable; to update two fields together you need a lock or a more elaborate lock-free design. Each operation also has an `_explicit` form that takes a memory order. The plain forms used here are `memory_order_seq_cst`, the strongest.',
     ],
     experiments: [
-      'Example 1: `atomic_long v = 5; long old = atomic_fetch_add(&v, 3);` leaves v at 8 and old at 5: the function returns the value from before the addition.',
-      'Example 2: `atomic_int v = 3; int exp = 4; atomic_compare_exchange_strong(&v, &exp, 5)` returns false: v is 3, not 4, so nothing is stored. exp is overwritten with 3, the value actually found.',
+      'Example 1: `atomic_long v = 5; long old = atomic_fetch_add(&v, 3);` leaves v at 8 and old at 5. The function returns the value from before the addition.',
+      'Example 2: `atomic_int v = 3; int exp = 4; atomic_compare_exchange_strong(&v, &exp, 5)` returns false. v is 3, not 4, so nothing is stored, and exp is overwritten with 3, the value actually found.',
       'Example 3: a CAS loop that doubles v: `int old = atomic_load(&v); while (!atomic_compare_exchange_strong(&v, &old, old * 2)) ;`. Each failure refreshes old with v\'s current value, so the next try computes from fresh data.',
     ],
     debug: {

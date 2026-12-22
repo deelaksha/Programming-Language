@@ -12,14 +12,14 @@ export const parts: Lesson[] = [
     summary: 'Move n - 1 disks out of the way, move the biggest, move the n - 1 back on top: 2ⁿ - 1 moves.',
     prerequisites: ['m7-rec-tree'],
     intro: [
-      'The **Towers of Hanoi**: n disks of different sizes sit on peg A, biggest at the bottom. Move them all to peg C, one disk at a time, never putting a bigger disk on a smaller one. Peg B is the spare. Planning this move by move is confusing; thinking recursively makes it almost obvious.',
-      'Focus only on the **biggest** disk, n. It can move only when everything above it is gone and peg C is empty. So: (1) move the n - 1 smaller disks from A to B, using C as the spare; (2) move disk n from A to C; (3) move the n - 1 smaller disks from B to C, using A as the spare. Steps 1 and 3 are the same problem with one disk fewer and the pegs renamed: a **subproblem**. Take the leap of faith, trust that `hanoi(n - 1, ...)` works, and the whole solution is three lines.',
+      'The **Towers of Hanoi**: n disks of different sizes sit on peg A, biggest at the bottom. Move them all to peg C, one disk at a time, never putting a bigger disk on a smaller one. Peg B is the **spare peg**. Planning this move by move is confusing. Thinking recursively makes it almost obvious.',
+      'Look only at the **biggest** disk, n. It can move only when everything above it is gone and peg C is empty. So: (1) move the n - 1 smaller disks from A to B, using C as the spare; (2) move disk n from A to C; (3) move the n - 1 smaller disks from B to C, using A as the spare. Steps 1 and 3 are the same problem with one disk fewer and the pegs renamed: a **subproblem**. Take the leap of faith, trust that `hanoi(n - 1, ...)` works, and the whole solution is three lines.',
       'Count the moves: M(n) = M(n - 1) + 1 + M(n - 1) = 2M(n - 1) + 1, with M(0) = 0. So M(1) = 1, M(2) = 3, M(3) = 7, and in general **M(n) = 2ⁿ - 1**, which is also the minimum possible. 10 disks need 1023 moves; 64 disks need about 1.8 × 10¹⁹.',
     ],
     terms: [
-      { term: 'Towers of Hanoi', meaning: 'A puzzle of moving a stack of disks between three pegs without putting a larger disk on a smaller one.' },
-      { term: 'Subproblem', meaning: 'A smaller instance of the same problem, here moving n - 1 disks between two pegs.' },
-      { term: 'Spare peg', meaning: 'The peg that is neither the source nor the target of the current call; its role changes from call to call.' },
+      { term: 'Towers of Hanoi', meaning: 'A puzzle: move a stack of disks between three pegs without ever putting a larger disk on a smaller one.' },
+      { term: 'Subproblem', meaning: 'A smaller instance of the same problem: here, moving n - 1 disks between two pegs.' },
+      { term: 'Spare peg', meaning: 'The peg that is neither source nor target of the current call. Its role changes from call to call.' },
     ],
     program: {
       code: c`#include <stdio.h>
@@ -44,16 +44,16 @@ int main(void) {
       note: 'Step into hanoi(3, ...) and compare each frame\'s from, to and via in the Call stack panel: the roles of the pegs rotate from level to level. moves counts the moves as they are printed; move 4 is disk 3, the biggest, going from A to C, exactly in the middle.',
     },
     internals: [
-      'The pegs are just parameters. The same function body works at every level because each frame gets its own copy of from, to and via, passed in a different order.',
-      'hanoi is tree recursion with two calls, like fib, but a memo cannot help: every move must actually be printed. The 2ⁿ - 1 moves are the answer itself, so no algorithm can be faster. The recursion depth, though, is only n + 1 (hanoi(n) down to hanoi(0)).',
-      'Disk k moves exactly 2ⁿ⁻ᵏ times: the smallest disk moves on every other move (2ⁿ⁻¹ times) and the biggest exactly once. In the 3-disk solution disk 1 moves 4 times, disk 2 twice, disk 3 once.',
-      'hanoi(n) makes 2ⁿ⁺¹ - 1 calls in total: one per move plus 2ⁿ calls with n == 0 that do nothing. For 3 disks that is 15 calls for 7 moves.',
+      '**Pass the pegs.** The pegs are just parameters. The same function body works at every level because each frame gets its own copy of from, to and via, passed in a different order.',
+      '**Branch twice.** hanoi is tree recursion with two calls, like fib, but a memo cannot help: every move must actually be printed. The 2ⁿ - 1 moves are the answer itself, so no algorithm can be faster. The recursion depth, though, is only n + 1 (hanoi(n) down to hanoi(0)).',
+      '**Count disk moves.** Disk k moves exactly 2ⁿ⁻ᵏ times: the smallest disk moves on every other move (2ⁿ⁻¹ times) and the biggest exactly once. In the 3-disk solution disk 1 moves 4 times, disk 2 twice, disk 3 once.',
+      '**Count calls.** hanoi(n) makes 2ⁿ⁺¹ - 1 calls in total: one per move plus 2ⁿ calls with n == 0 that do nothing. For 3 disks that is 15 calls for 7 moves.',
     ],
     experiments: [
       'Example 1: hanoi(1, A, C, B). hanoi(0, ...) does nothing, disk 1 moves from A to C, hanoi(0, ...) does nothing. One move.',
       'Example 2: hanoi(2, A, C, B). Step 1 is hanoi(1, A, B, C): disk 1 from A to B. Step 2: disk 2 from A to C. Step 3 is hanoi(1, B, C, A): disk 1 from B to C. Three moves, and disk 1 never sits under disk 2.',
       'Example 3: hanoi(3, A, C, B). Step 1 is the 2-disk solution with C and B swapped (A to C, A to B, C to B): 3 moves leave disks 1 and 2 on B. Move 4 is disk 3 from A to C. Step 3 is the 2-disk solution from B to C with A as the spare: 3 more. Total 3 + 1 + 3 = 7.',
-      'In the program, change hanoi(3, ...) to hanoi(4, ...). Before running, predict which disk moves on move 8.',
+      'In the program, change hanoi(3, ...) to hanoi(4, ...). Before you run it, predict which disk moves on move 8.',
     ],
     debug: {
       brief: 'This Hanoi solver prints 7 moves, but they break the rules: at one point disk 3 is moved while disk 1 is still sitting on top of it, and the disks do not end on peg C. Follow the pegs move by move.',
@@ -86,17 +86,18 @@ int main(void) {
 
   L({
     id: 'm7-rec-hanoi.2', title: 'Mutual recursion',
-    summary: 'Two functions that call each other, declared with a prototype so the first can call the second.',
+    summary: 'Two functions that call each other. A prototype declares the second one so the first can call it.',
     prerequisites: ['m7-rec-hanoi.1'],
     intro: [
-      '**Mutual recursion** is recursion through more than one function: f calls g, and g calls f. Each call is still an ordinary call with its own stack frame; the stack simply alternates between the two functions.',
-      'A toy example: `is_even(n)` returns 1 if n is 0, and otherwise asks `is_odd(n - 1)`. `is_odd(n)` returns 0 if n is 0, and otherwise asks `is_even(n - 1)`. Each call moves n one step closer to the base case, n == 0, which is where the answer comes from; every frame above passes it back unchanged.',
-      'C reads a file from top to bottom, and a function must be declared before it is called. is_even calls is_odd, which is defined below it, so the file declares is_odd first with a **prototype**: `int is_odd(int n);`. The prototype gives the name, return type and parameter types; the body comes later.',
+      '**Mutual recursion** is recursion through more than one function: f calls g, and g calls f. Each call is still an ordinary call with its own stack frame. The stack simply alternates between the two functions.',
+      'A toy example: `is_even(n)` returns 1 if n is 0, and otherwise asks `is_odd(n - 1)`. `is_odd(n)` returns 0 if n is 0, and otherwise asks `is_even(n - 1)`. Each call moves n one step closer to the base case, n == 0, which is where the answer comes from. Every frame above passes it back unchanged.',
+      'C reads a file from top to bottom, and **a function must be declared before it is called**. is_even calls is_odd, which is defined below it, so the file declares is_odd first with a **prototype**, a forward declaration: `int is_odd(int n);`. The prototype gives the name, return type and parameter types; the body comes later.',
+      'The real-world home of mutual recursion is the **recursive-descent parser**: one function per grammar rule, calling each other as the input nests.',
     ],
     terms: [
       { term: 'Mutual recursion', meaning: 'Two or more functions that call each other in a cycle.' },
       { term: 'Prototype (forward declaration)', meaning: 'A declaration such as `int is_odd(int n);` that lets code call a function defined later in the file.' },
-      { term: 'Recursive-descent parser', meaning: 'A parser with one function per grammar rule; nested input such as parentheses leads to nested calls.' },
+      { term: 'Recursive-descent parser', meaning: 'A parser with one function per grammar rule. Nested input such as parentheses leads to nested calls.' },
     ],
     program: {
       code: c`#include <stdio.h>
@@ -128,15 +129,15 @@ int main(void) {
       note: 'Step through is_even(4) and watch the Call stack panel: is_even, is_odd, is_even, is_odd, is_even, five frames that alternate. The base case is reached in is_even(0), which returns 1, and that 1 is passed back unchanged through every frame. calls shows n + 1 calls for is_even(n).',
     },
     internals: [
-      'Without the prototype, gcc in C17 mode reports an implicit declaration of is_odd: a warning in gcc 12 and 13, an error from gcc 14 on. Every function must be declared before it is called.',
-      'is_even(n) makes n + 1 calls and reaches depth n + 1, so is_even(10000000) compiled with -O0 would overflow the stack, while `n % 2 == 0` is instant. Mutual recursion is a teaching tool here, not a good way to test parity. Both calls are tail calls, so gcc -O2 can turn them into jumps, but you should not depend on that.',
-      'The real-world use of mutual recursion is the **recursive-descent parser**, behind many compilers and calculators. To parse `2 * (3 + 4)`, a function expr parses sums by calling term; term parses products by calling factor; and factor, on seeing `(`, calls expr again for the inside of the parentheses. The recursion depth equals the nesting depth of the input, so real parsers limit how deeply input may nest.',
+      '**Declare.** Without the prototype, gcc in C17 mode reports an implicit declaration of is_odd: a warning in gcc 12 and 13, an error from gcc 14 on. Every function must be declared before it is called.',
+      '**Recurse.** is_even(n) makes n + 1 calls and reaches depth n + 1, so is_even(10000000) compiled with -O0 would overflow the stack, while `n % 2 == 0` is instant. Mutual recursion is a teaching tool here, not a good way to test parity. Both calls are tail calls, so gcc -O2 can turn them into jumps, but you should not depend on that.',
+      '**Parse.** The real-world use of mutual recursion is the **recursive-descent parser**, behind many compilers and calculators. To parse `2 * (3 + 4)`, a function expr parses sums by calling term; term parses products by calling factor; and factor, on seeing `(`, calls expr again for the inside of the parentheses. The recursion depth equals the nesting depth of the input, so real parsers limit how deeply input may nest.',
     ],
     experiments: [
       'Example 1: is_odd(3). is_odd(3) → is_even(2) → is_odd(1) → is_even(0), which returns 1. Four calls, and the 1 travels back through all four frames: 3 is odd.',
       'Example 2: is_even(5). is_even(5) → is_odd(4) → is_even(3) → is_odd(2) → is_even(1) → is_odd(0), which returns 0. Six calls; the last one is an is_odd call, and 5 is not even.',
       'Example 3: is_even(0) returns 1 straight away, in 1 call, without ever calling is_odd. The prototype is still needed: the compiler checks the call to is_odd inside is_even whether or not it runs.',
-      'In the program, add a printf of n at the start of is_even and is_odd and run is_odd(7). Write down the chain of calls it shows.',
+      'In the program, add a printf of n at the start of is_even and is_odd, and run is_odd(7). Write down the chain of calls it shows.',
     ],
     debug: {
       brief: 'This parity checker says every number is both even and odd: it prints `even 1, odd 1` on every line. Trace is_odd(1) by hand.',

@@ -7,12 +7,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-voidnull.1', title: 'Null pointer',
-    summary: 'A null pointer points to no object; check for it before you dereference.',
+    summary: 'A null pointer points to no object. Check for it before you dereference.',
     prerequisites: ['m5-ptrarith', 'm3-functions'],
     intro: [
-      'Sometimes a pointer has nothing to point at. C has a special value for that: the **null pointer**. It points to no object at all, and it compares unequal to the address of every object.',
-      'You write it with **NULL**, a macro from `<stdio.h>` (and other standard headers). `int *m = NULL;` means "m points nowhere yet". Functions return NULL to mean "nothing found" or "failed": a search over an empty array has no answer to point at.',
-      'Before you **dereference** a pointer that might be null (read or write through it with `*`), compare it: `if (m != NULL) { ... *m ... }`. Dereferencing a null pointer is **undefined behaviour**. On Linux it normally kills the program with a segmentation fault (SIGSEGV).',
+      'Sometimes a pointer has nothing to point at. C has a special value for that: the **null pointer**. It is an arrow to nowhere: it points to no object, and it compares unequal to the address of every object.',
+      'You write it with **NULL**, a macro from `<stdio.h>` and other standard headers. `int *m = NULL;` means "m points nowhere yet". Functions return NULL to mean "nothing found" or "failed": a search over an empty array has no answer to point at.',
+      'To **dereference** a pointer is to read or write through it with `*`. **Before you dereference a pointer that might be null, compare it**: `if (m != NULL) { ... *m ... }`. Dereferencing a null pointer is **undefined behaviour**. On Linux it normally kills the program with a segmentation fault (SIGSEGV).',
     ],
     terms: [
       { term: 'Null pointer', meaning: 'A pointer value that points to no object. It compares equal to NULL.' },
@@ -50,14 +50,14 @@ int main(void) {
 }
 `, note: 'find_max answers with a pointer to the element, or with NULL when the array is empty. Step both calls: m gets an arrow to v[1], none gets no arrow. main compares each pointer with NULL before it uses *, so the empty case never dereferences anything.' },
     internals: [
-      'On x86-64 Linux a null pointer is the address 0 (all bits zero). The lowest pages of every process are never mapped (the kernel setting vm.mmap_min_addr, typically 65536, keeps them unmappable), so a load or store through NULL makes the CPU raise a page fault and the kernel sends SIGSEGV.',
-      'Because the behaviour is undefined, the compiler may assume a pointer you dereference is not null and remove later NULL checks on it. Check first, then dereference.',
-      'Details (optional): glibc defines NULL as ((void *)0) in C. The integer constant 0 used where a pointer is expected is also a null pointer constant, so p == 0 and !p both test for null.',
+      '**Source.** glibc defines NULL as ((void *)0) in C. The integer constant 0 used where a pointer is expected is also a null pointer constant, so p == 0 and !p both test for null.',
+      '**Compile.** Because the behaviour is undefined, the compiler may assume a pointer you dereference is not null, and remove later NULL checks on it. Check first, then dereference.',
+      '**Run.** On x86-64 Linux a null pointer is the address 0 (all bits zero). The lowest pages of every process are never mapped (the kernel setting vm.mmap_min_addr, typically 65536, keeps them unmappable). So a load or store through NULL makes the CPU raise a page fault, and the kernel sends SIGSEGV.',
     ],
     experiments: [
       'Example 1: `int *p = NULL;` then `printf("%d\\n", p == NULL);` prints `1`. The comparison is safe: it looks at the pointer, not at the memory it would point to.',
       'Example 2: `int x = 5; int *p = &x;` then `printf("%d\\n", p != NULL);` prints `1`. A pointer to a real object is never equal to NULL.',
-      'Example 3: `int *p = NULL; if (p != NULL) printf("%d\\n", *p);` prints nothing: the test fails, so *p never runs. Without the test, *p would be undefined behaviour (SIGSEGV on Linux).',
+      'Example 3: `int *p = NULL; if (p != NULL) printf("%d\\n", *p);` prints nothing. The test fails, so *p never runs. Without the test, *p would be undefined behaviour (SIGSEGV on Linux).',
     ],
     debug: { brief: 'The program should report that there is no maximum yet, but it crashes with a segmentation fault at the printf line.', code: `#include <stdio.h>
 
@@ -90,12 +90,12 @@ int main(void) {
 
   L({
     id: 'm5-voidnull.2', title: 'Generic object pointer',
-    summary: 'A void * can hold the address of any object, but you must convert it to a real type before you use it.',
+    summary: 'A void * can hold the address of any object. Convert it to a real type before you use it.',
     prerequisites: ['m5-voidnull.1'],
     intro: [
-      '`void *` is the **generic object pointer**: it can hold the address of an object of any type. C converts it to and from any other object pointer type without a cast: `void *g = &k;` and `int *ip = g;` both compile.',
-      'A `void *` says nothing about the object it points to: not its type and not its size. So you cannot dereference it (`*g` is an error) and you cannot do arithmetic on it in standard C. Code converts it to a concrete pointer type first.',
-      'That is how **generic** functions work: a function that takes `const void *data` and a byte count `n` can accept any object. Inside, it views the object as bytes through an `unsigned char *`. The caller must pass the right size, because the pointer does not carry one.',
+      'A void * is the **generic object pointer**: it can hold the address of an object of any type. C converts it to and from any other object pointer type without a cast: `void *g = &k;` and `int *ip = g;` both compile.',
+      'A `void *` is an address with the label torn off. It says nothing about the object it points to: not its type, not its size. So **you cannot dereference it or do arithmetic on it** in standard C (`*g` is an error). Convert it to a concrete pointer type first.',
+      'That is how **generic code** works. A function that takes `const void *data` and a byte count `n` can accept any object. Inside, it views the object as bytes through an unsigned char *. The caller must pass the right size, because the pointer does not carry one.',
     ],
     terms: [
       { term: 'void *', meaning: 'Pointer to an object of unknown type. Converts implicitly to and from other object pointer types.' },
@@ -127,14 +127,15 @@ int main(void) {
 }
 `, note: 'One function, dump, takes an int, a short and a char: the void * parameter accepts any address. %02x prints each byte as two hex digits. 258 is 0x102, and x86-64 is little-endian, so k\'s bytes are 02 01 00 00. The last lines store &k in a void * and convert it back to int * without a cast; the pointer still compares equal to &k.' },
     internals: [
-      'A void * holds an address like any other object pointer: 8 bytes on x86-64 Linux. Converting between void * and int * does not change the address, only the type the compiler uses for it.',
-      'Standard library functions that work on any type use void *: malloc returns one, memcpy and memset take them, and qsort takes a void * to the array plus the element size.',
-      'Details (optional): gcc accepts arithmetic on void * as an extension, treating the size as 1; -Wpedantic warns about it. C++ needs a cast to convert void * to another pointer type; C does not. Function pointers are not object pointers, and ISO C does not define converting them to void *.',
+      '**Store.** A void * holds an address like any other object pointer: 8 bytes on x86-64 Linux.',
+      '**Convert.** Converting between void * and int * does not change the address, only the type the compiler uses for it.',
+      '**Library.** Standard library functions that work on any type use void *. malloc returns one, memcpy and memset take them, and qsort takes a void * to the array plus the element size.',
+      '**Edge cases.** Details (optional): gcc accepts arithmetic on void * as an extension, treating the size as 1; -Wpedantic warns about it. C++ needs a cast to convert void * to another pointer type; C does not. Function pointers are not object pointers, and ISO C does not define converting them to void *.',
     ],
     experiments: [
-      'Example 1: `int x = 7; void *g = &x; int *p = g; printf("%d\\n", *p);` prints `7`. The address goes in and out of the void * unchanged.',
-      'Example 2: `short s = 0x0102; dump(&s, 2);` prints `02 01`: the low byte comes first on little-endian x86-64.',
-      'Example 3: `void *g = &x; printf("%d\\n", *g);` does not compile: gcc reports "dereferencing \'void *\' pointer" and "invalid use of void expression". The compiler does not know what type of object is there.',
+      'Example 1: `int x = 7; void *g = &x; int *p = g; printf("%d\\n", *p);` prints `7`. The address goes into the void * and comes out unchanged.',
+      'Example 2: `short s = 0x0102; dump(&s, 2);` prints `02 01`. On little-endian x86-64 the low byte comes first.',
+      'Example 3: `void *g = &x; printf("%d\\n", *g);` does not compile. gcc reports "dereferencing \'void *\' pointer" and "invalid use of void expression": the compiler does not know what type of object is there.',
     ],
     debug: { brief: 'zero() is meant to clear k to 0, but the program prints `k = 256`.', code: `#include <stdio.h>
 
@@ -166,8 +167,8 @@ int main(void) {
     summary: 'A pointer to a pointer lets a function change the caller\'s pointer.',
     prerequisites: ['m5-voidnull.2'],
     intro: [
-      'A pointer is a variable too, so it has an address. `int **pp = &m;` declares a **pointer to a pointer to int**, called a **double pointer**. `*pp` is m itself, and `**pp` is the int that m points to. Each `*` follows one arrow.',
-      'The main use is letting a function change a pointer that belongs to its caller. C passes every argument by value: a function that receives `int *out` gets a copy of the pointer, and assigning to out changes only the copy. To change the caller\'s pointer, pass its address (`&m`, type `int **`) and assign through it: `*out = ...`.',
+      'A pointer is a variable too, so it has an address. `int **pp = &m;` declares a **pointer to a pointer to int**. `*pp` is m itself, and `**pp` is the int that m points to. Each `*` follows one arrow. The general form, for any type T, is the double pointer (T **).',
+      'The main use: letting a function change a pointer that belongs to its caller. C uses **pass by value** for every argument. A function that receives `int *out` gets a copy of the pointer, and assigning to out changes only the copy. **To change the caller\'s pointer, pass its address** (`&m`, type `int **`) and assign through it: `*out = ...`.',
       'A parameter used this way is an **out-parameter**: the function stores its result there for the caller to read.',
     ],
     terms: [
@@ -203,14 +204,15 @@ int main(void) {
 }
 `, note: 'Step into pick_max: out holds the address of main\'s m, so *out = ... stores into m itself. Back in main, m now points at v[1]. pp points at m, so **pp follows two arrows (pp to m, m to v[1]) and reads 42.' },
     internals: [
-      'out is an ordinary 8-byte parameter holding the address of m. *out = ... is a store to that address, which is where main keeps m.',
-      'Each * is one memory load: **pp loads m from pp\'s target, then loads the int from m\'s target.',
-      'Other common uses of T **: an array of strings (char **argv in main), a table of rows, and list code that edits a "next" pointer in place.',
+      '**Call.** out is an ordinary 8-byte parameter holding the address of m.',
+      '**Store.** `*out = ...` is a store to that address, which is where main keeps m.',
+      '**Load.** Each * is one memory load: `**pp` loads m from pp\'s target, then loads the int from m\'s target.',
+      '**Other uses.** Other common uses of a pointer to a pointer: an array of strings (`char **argv` in main), a table of rows, and list code that edits a "next" pointer in place.',
     ],
     experiments: [
       'Example 1: `int x = 1; int *p = &x; int **pp = &p; **pp = 5;` sets x to 5: pp to p, p to x.',
       'Example 2: `int a = 3, b = 4; int *q = &a; int **qq = &q; *qq = &b; **qq = 9;` leaves a at 3 and sets b to 9. *qq = &b changed q, so the next store went to b.',
-      'Example 3: `sizeof(int *)` and `sizeof(int **)` are both 8 on x86-64 Linux with gcc: every object pointer is 8 bytes, however many levels it has.',
+      'Example 3: `sizeof(int *)` and `sizeof(int **)` are both 8 on x86-64 Linux with gcc. Every object pointer is 8 bytes, however many levels it has.',
     ],
     debug: { brief: 'pick_max should store a pointer to the largest element in m, but m stays NULL and the program crashes at printf.', code: `#include <stdio.h>
 
@@ -245,11 +247,11 @@ int main(void) {
 
   L({
     id: 'm5-voidnull.4', title: 'Triple pointer',
-    summary: 'A triple pointer adds one more arrow; the number of stars you write picks which level you reach.',
+    summary: 'A triple pointer adds one more arrow. The number of stars you write picks which level you reach.',
     prerequisites: ['m5-voidnull.3'],
     intro: [
-      'The pattern does not stop at two. `int ***ppp = &pp;` is a **pointer to a pointer to a pointer to int**: a **triple pointer**. With x, p = &x, pp = &p and ppp = &pp there is a chain of arrows ppp → pp → p → x.',
-      'The number of stars in an expression says how many arrows to follow. `***ppp` follows all three and reaches x. `**ppp` stops at p, a pointer: assigning to it makes p point somewhere else. `*ppp` stops at pp.',
+      'The pattern does not stop at two. `int ***ppp = &pp;` is a **pointer to a pointer to a pointer to int**. With x, p = &x, pp = &p and ppp = &pp there is a chain of arrows: ppp → pp → p → x. For any type T, this is the triple pointer (T ***).',
+      'Each arrow is one **level of indirection**. **The number of stars in an expression says how many arrows to follow.** `***ppp` follows all three and reaches x. `**ppp` stops at p, a pointer: assigning to it makes p point somewhere else. `*ppp` stops at pp.',
       'Triple pointers are rare. They appear when a function must change a caller\'s `T **`, for example a function that sets a caller\'s `char **` list. If you need more levels than that, a struct or a typedef is usually clearer.',
     ],
     terms: [
@@ -274,9 +276,9 @@ int main(void) {
 }
 `, note: 'Follow the arrows in the pointer diagram. ***ppp = 10 reaches x. **ppp = &y stops one level earlier, at p, and redirects it to y; x keeps 10. The type tells you which level you are at: ***ppp is an int, **ppp is an int *.' },
     internals: [
-      '***ppp = 10 needs three memory accesses: load pp\'s address from ppp, load p\'s value from pp, then store 10 at the address held in p.',
-      'Data structures with many levels of pointers are slower than flat arrays: each load depends on the one before it, and each can miss the cache.',
-      'Every level is just an 8-byte pointer variable on x86-64 Linux. The stars in the type are how the compiler knows what each load produces.',
+      '**Compile.** Every level is just an 8-byte pointer variable on x86-64 Linux. The stars in the type are how the compiler knows what each load produces.',
+      '**Run.** `***ppp = 10` needs three memory accesses: load pp\'s address from ppp, load p\'s value from pp, then store 10 at the address held in p.',
+      '**Cost.** Data structures with many levels of pointers are slower than flat arrays. Each load depends on the one before it, and each can miss the cache.',
     ],
     experiments: [
       'Example 1: `int x = 7; int *p = &x; int **pp = &p; int ***ppp = &pp; ***ppp += 1;` makes x 8.',

@@ -7,12 +7,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m7BstParts: Lesson[] = [
   L({
     id: 'm7-bst.1', title: 'BST search',
-    summary: 'The BST invariant lets search discard one whole subtree at every node, so it costs O(h).',
+    summary: 'The BST invariant lets search discard a whole subtree at every node, so search costs O(h).',
     prerequisites: ['m7-bintree'],
     intro: [
-      'A **binary search tree** (BST) is a binary tree with one rule, the **BST invariant**: for every node, all keys in its left subtree are smaller than the node\'s key and all keys in its right subtree are larger. The rule is about whole subtrees, not just the two children. (These lessons store no duplicate keys.)',
-      'Search uses the invariant like binary search on an array. Compare the key you want with the current node: if equal, stop; if smaller, the key can only be in the left subtree; if larger, only in the right. Each comparison throws away one whole subtree.',
-      'The walk goes down one level per comparison and ends either at the key or at a NULL link, which means "not in the tree". So search costs at most h comparisons for a tree of **height** h (the number of nodes on its longest root-to-leaf path): written O(h).',
+      'A **binary search tree (BST)** is a binary tree with one rule, the **BST invariant**: **every key in a node\'s left subtree is smaller than the node\'s key, and every key in its right subtree is larger.** The rule covers whole subtrees, not just the two children. (These lessons store no duplicate keys.)',
+      'Search uses the invariant like binary search on an array. Compare the key you want with the current node. Equal: stop. Smaller: the key can only be in the left subtree. Larger: only in the right. Each comparison throws away a whole subtree.',
+      'The walk goes down one level per comparison and ends at the key or at a NULL link, which means "not in the tree". So search costs at most h comparisons for a tree of **height h** (the number of nodes on its longest root-to-leaf path). That is written **O(h)**.',
     ],
     terms: [
       { term: 'Binary search tree (BST)', meaning: 'A binary tree that obeys the BST invariant at every node.' },
@@ -47,14 +47,14 @@ int main(void) {
 }
 `, note: 'The tree is built by hand from five struct node variables, so the only new code is search. Step it: each "visit" line is one comparison. Searching for 40 goes 50 → 30 → 40. Searching for 45 goes 50 → 30 → 40 and then takes 40\'s right link, which is NULL, so the loop ends with t == NULL: not found.' },
     internals: [
-      'Why one direction is enough: if key < t->key, every key in t\'s right subtree is larger than t->key, so larger than key, and the key cannot be there. The invariant guarantees this at every node, not only at the root.',
-      'The loop needs no recursion and no extra memory: one pointer moves down the tree. For n keys the height is at least ⌈log₂(n + 1)⌉ (the program\'s full 7-key tree would have height 3) and at most n, so search costs between about log₂ n and n comparisons, depending on the tree\'s shape.',
-      'A BST also answers ordered questions a hash table cannot. The minimum is the leftmost node (follow left links until the next one is NULL) and the maximum the rightmost, both O(h).',
+      '**Compare.** One direction is enough: if key < t->key, every key in t\'s right subtree is larger than t->key, so larger than key, and the key cannot be there. The invariant guarantees this at every node, not only at the root.',
+      '**Descend.** The loop needs no recursion and no extra memory: one pointer moves down the tree. For n keys the height is at least ⌈log₂(n + 1)⌉ (the program\'s full 7-key tree would have height 3) and at most n. So search costs between about log₂ n and n comparisons, depending on the tree\'s shape.',
+      '**Order.** A BST also answers ordered questions a hash table cannot. The minimum is the leftmost node (follow left links until the next one is NULL) and the maximum the rightmost, both O(h).',
     ],
     experiments: [
-      'Example 1: In the tree 50; 30, 70; 20, 40, 60, 80, searching for 60 compares 50 (60 > 50, go right), 70 (60 < 70, go left), 60 (equal): found after 3 comparisons.',
-      'Example 2: In the same tree, searching for 65 compares 50, 70 and 60, then takes 60\'s right link, which is NULL: not found after 3 comparisons. A miss costs at most the height, like a hit.',
-      'Example 3: Root 50 with left child 30, and 60 as 30\'s right child, is NOT a BST. 60 > 30 is fine for that pair, but 60 sits in 50\'s left subtree and is larger than 50. A search for 60 goes right at 50 and never finds it.',
+      'Example 1: in the tree 50; 30, 70; 20, 40, 60, 80, searching for 60 compares 50 (60 > 50, go right), 70 (60 < 70, go left), 60 (equal): found after 3 comparisons.',
+      'Example 2: in the same tree, searching for 65 compares 50, 70 and 60, then takes 60\'s right link, which is NULL: not found after 3 comparisons. A miss costs at most the height, like a hit.',
+      'Example 3: root 50 with left child 30, and 60 as 30\'s right child, is NOT a BST. 60 > 30 is fine for that pair, but 60 sits in 50\'s left subtree and is larger than 50. A search for 60 goes right at 50 and never finds it.',
       'In the program, search for 20 and for 80 and count the visit lines before each answer.',
       'Write tree_min(t), which follows left links while t->left != NULL, and print the minimum of the hand-built tree (20).',
     ],
@@ -91,14 +91,15 @@ int main(void) {
     summary: 'Insert walks the search path and hangs a new leaf at the NULL link where the search fell off the tree.',
     prerequisites: ['m7-bst.1'],
     intro: [
-      '**Insert** makes the same walk as search. If it finds the key, there is nothing to do (no duplicates). If it reaches a NULL link, that link is exactly where the key belongs: the new node goes there as a **leaf**, a node with no children.',
-      'The new node comes from malloc, and it must be linked into its parent. In this lesson\'s recursive insert, the function returns the root of the subtree it was given, and the caller stores it: `t->left = insert(t->left, key)`. For an existing subtree that just stores the same pointer back; for the NULL link at the bottom it stores the new node. In main, `root = insert(root, key)` does the same for an empty tree.',
-      'The tree\'s shape depends on the insertion order. Keys in random order give a height close to log₂ n on average. Keys inserted in sorted order (1, 2, 3 …) make every new key the right child of the previous one: a **degenerate** tree of height n, and every operation becomes O(n).',
+      '**Insert** makes the same walk as search. If it finds the key, there is nothing to do (no duplicates). If it reaches a NULL link, that link is exactly where the key belongs. The new node goes there as a **leaf**, a node with no children.',
+      'The new node comes from malloc and must be linked into its parent. This lesson\'s recursive insert returns the root of the subtree it was given, and the caller stores it: `t->left = insert(t->left, key)`. For an existing subtree that stores the same pointer back; for the NULL link at the bottom it stores the new node. In main, `root = insert(root, key)` does the same for an empty tree.',
+      '**The shape depends on the insertion order.** Keys in random order give a height close to log₂ n on average. Keys in sorted order (1, 2, 3 …) make each new key the right child of the previous one: a **degenerate tree** of height n, where every operation is O(n).',
+      'An **inorder traversal** (left subtree, node, right subtree) of a BST lists the keys in sorted order, whatever the insertion order.',
     ],
     terms: [
       { term: 'Leaf', meaning: 'A node with no children; every new BST node starts as one.' },
-      { term: 'Degenerate tree', meaning: 'A tree in which each node has at most one child: height n, effectively a linked list.' },
-      { term: 'Inorder traversal', meaning: 'Visit the left subtree, then the node, then the right subtree. For a BST it lists the keys in sorted order.' },
+      { term: 'Degenerate tree', meaning: 'Each node has at most one child: height n, effectively a linked list.' },
+      { term: 'Inorder traversal', meaning: 'Left subtree, then the node, then the right subtree. For a BST it lists the keys in sorted order.' },
     ],
     lab: { id: 'tree', props: { mode: 'bst' }, caption: 'Insert 50, 30, 70, 20, 40, 60, 80 one at a time and watch each key walk down and become a new leaf. Then reset and insert 1 to 7 in order to see the degenerate chain.' },
     program: { code: `#include <stdio.h>
@@ -140,15 +141,15 @@ int main(void) {
 }
 `, note: 'Step into insert(root, 30): it compares with 50, calls insert(NULL, 30), which mallocs the node and returns it, and the caller stores it in 50\'s left field. The inorder line prints the keys sorted, which confirms the invariant. destroy frees every node, children before parent.' },
     internals: [
-      'Every call returns a pointer, and every caller stores it. Only the call that reaches NULL returns something new; all the others return their own t unchanged, so the stores above the new leaf rewrite the same values.',
-      'An iterative insert needs no recursion: `struct node **p = &root; while (*p) p = key < (*p)->key ? &(*p)->left : &(*p)->right; *p = n;`. p points to the link itself (root, or a parent\'s left or right field), so writing *p links the new node in.',
-      'Inserting n keys in sorted order costs 0 + 1 + … + (n − 1) = n(n − 1)/2 comparisons: O(n²) to build the chain. The balanced trees in m7-avl prevent this.',
-      'destroy must free a node only after both recursive calls: after free(t), reading t->left would read freed memory.',
+      '**Walk.** Every call returns a pointer, and every caller stores it. Only the call that reaches NULL returns something new; all the others return their own t unchanged, so the stores above the new leaf rewrite the same values.',
+      '**Link.** An iterative insert needs no recursion: `struct node **p = &root; while (*p) p = key < (*p)->key ? &(*p)->left : &(*p)->right; *p = n;`. p points to the link itself (root, or a parent\'s left or right field), so writing *p links the new node in.',
+      '**Cost.** Inserting n keys in sorted order costs 0 + 1 + … + (n − 1) = n(n − 1)/2 comparisons: O(n²) to build the chain. The balanced trees in m7-avl prevent this.',
+      '**Free.** destroy must free a node only after both recursive calls: after free(t), reading t->left would read freed memory.',
     ],
     experiments: [
-      'Example 1: Inserting 65 into the tree 50; 30, 70; 20, 40, 60, 80 compares 50 (right), 70 (left), 60 (right), finds NULL there and makes 65 the right child of 60.',
-      'Example 2: Inserting 8, 3, 10, 1, 6 gives root 8 with children 3 and 10, and 1 and 6 below 3. An inorder traversal prints 1 3 6 8 10: sorted, whatever the insertion order.',
-      'Example 3: Inserting 10, 20, 30, 40 in increasing order makes each key the right child of the one before: a chain of height 4. Searching for 40 then compares all four keys.',
+      'Example 1: inserting 65 into the tree 50; 30, 70; 20, 40, 60, 80 compares 50 (right), 70 (left), 60 (right), finds NULL there and makes 65 the right child of 60.',
+      'Example 2: inserting 8, 3, 10, 1, 6 gives root 8 with children 3 and 10, and 1 and 6 below 3. An inorder traversal prints 1 3 6 8 10: sorted, whatever the insertion order.',
+      'Example 3: inserting 10, 20, 30, 40 in increasing order makes each key the right child of the one before: a chain of height 4. Searching for 40 then compares all four keys.',
       'In the program, change keys to { 10, 20, 30, 40, 50, 60, 70 } and delete the printf line that prints root->left (root->left is now NULL, and reading through it would crash). The inorder line is unchanged, but the tree is a chain.',
       'Replace the recursive insert with the iterative struct node ** version from the internals and check that the output is unchanged.',
     ],
@@ -196,8 +197,8 @@ int main(void) {
     summary: 'Delete has three cases: a leaf, a node with one child, and a node with two children, which takes its inorder successor\'s key.',
     prerequisites: ['m7-bst.2'],
     intro: [
-      'Delete first searches for the key, then removes the node in one of three cases. **Leaf**: free it; its parent\'s link becomes NULL. **One child**: free it; the child takes its place, so the parent links to the child, and the child\'s whole subtree comes along.',
-      '**Two children**: the node cannot simply be removed, because its parent has only one link for two subtrees. Instead, find its **inorder successor**, the next larger key: go right once, then left until there is no left child. Copy the successor\'s key into the node, then delete the successor from the right subtree.',
+      'Delete first searches for the key, then removes the node in one of three cases. **Leaf**: free it; the parent\'s link becomes NULL. **One child**: free it, and the child takes its place. The parent now links to the child, and the child\'s whole subtree comes along.',
+      '**Two children**: the node cannot simply go, because its parent has one link for two subtrees. Instead, find its **inorder successor**, the next larger key: go right once, then left until there is no left child. Copy the successor\'s key into the node, then delete the successor from the right subtree. The mirror image works too: the **inorder predecessor**, the next smaller key, is the rightmost node of the left subtree.',
       'That second delete is always easy: the successor has no left child (it would be smaller still), so it is a leaf or has one child. As with insert, each call returns the new root of its subtree and the caller stores it, so the parent\'s link is updated in every case.',
     ],
     terms: [
@@ -263,15 +264,15 @@ int main(void) {
 }
 `, note: 'The three deletes hit the three cases in turn. 20 is a leaf: freed, and 30\'s left becomes NULL. 30 now has one child (40): freed, and 50\'s left becomes 40. 50 has two children: the loop walks 70 → 60, copies 60 into the root, and deletes the old 60 node, a leaf. destroy frees the four nodes that remain.' },
     internals: [
-      'Why the successor is the right replacement: it is larger than every key in the left subtree and smaller than every other key in the right subtree, so placing it at the node keeps the invariant.',
-      'The leaf and one-child cases share one branch: child = t->left ? t->left : t->right is NULL for a leaf and the only child otherwise. Returning child is what reattaches the child\'s subtree to the parent.',
-      'Copying the successor\'s key is simple. If nodes carry large data, or other code holds pointers to particular nodes, implementations relink the successor node into the deleted node\'s position instead of copying.',
-      'Like search and insert, delete follows one root-to-leaf path (the walk to the successor continues down the same subtree): O(h).',
+      '**Find.** Like search and insert, delete follows one root-to-leaf path (the walk to the successor continues down the same subtree): O(h).',
+      '**Unlink.** The leaf and one-child cases share one branch: child = t->left ? t->left : t->right is NULL for a leaf and the only child otherwise. Returning child is what reattaches the child\'s subtree to the parent.',
+      '**Replace.** The successor is the right replacement: it is larger than every key in the left subtree and smaller than every other key in the right subtree, so placing it at the node keeps the invariant.',
+      '**Copy or relink.** Copying the successor\'s key is simple. If nodes carry large data, or other code holds pointers to particular nodes, implementations relink the successor node into the deleted node\'s position instead of copying.',
     ],
     experiments: [
-      'Example 1: Deleting the leaf 80 from 50; 30, 70; 20, 40, 60, 80 frees it and sets 70\'s right to NULL. Nothing else moves.',
-      'Example 2: In the tree 50; 30, 70; 40 (30\'s right child), deleting 30 returns 40 to 50, so 50\'s left becomes 40. The node 40 and anything below it move up one level as a unit.',
-      'Example 3: Deleting 70 from 50; 30, 70; 20, 40, 60, 80: 70 has two children. Its successor is 80 (the right subtree is just 80, with no left child). 80 is copied into 70\'s node and the old 80 leaf is freed. Inorder: 20 30 40 50 60 80.',
+      'Example 1: deleting the leaf 80 from 50; 30, 70; 20, 40, 60, 80 frees it and sets 70\'s right to NULL. Nothing else moves.',
+      'Example 2: in the tree 50; 30, 70; 40 (30\'s right child), deleting 30 returns 40 to 50, so 50\'s left becomes 40. The node 40 and anything below it move up one level as a unit.',
+      'Example 3: deleting 70 from 50; 30, 70; 20, 40, 60, 80. 70 has two children. Its successor is 80 (the right subtree is just 80, with no left child). 80 is copied into 70\'s node and the old 80 leaf is freed. Inorder: 20 30 40 50 60 80.',
       'In the program, delete 50 first, before 20 and 30, and check that the root still becomes 60.',
       'Change the two-children case to use the predecessor (go left once, then right until there is no right child, and delete from t->left). Which key is at the root now after deleting 50?',
     ],

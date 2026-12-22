@@ -11,9 +11,9 @@ export const parts: Lesson[] = [
     prerequisites: ['m5-ptrarith', 'm3-arrays'],
     intro: [
       'An array and a pointer are different things. `int a[4]` is 16 bytes of storage holding four ints. A pointer is a separate 8-byte variable that holds an address.',
-      'But in almost every expression, an array **decays**: C converts it to a pointer to its first element. `int *p = a;` means `int *p = &a[0];`. Because of that, `a[i]`, `p[i]` and `*(a + i)` all name the same element.',
-      'There are exceptions where the array stays a whole array: `sizeof a` gives the size of all of it (16 bytes, not 8), `&a` gives a pointer to the whole array (type `int (*)[4]`), and a string literal that initializes a char array is copied into it.',
-      'A pointer variable can move (`p++`) or be assigned. An array name cannot: `a++` and `a = p` do not compile, because the array is storage, not a variable holding an address.',
+      'But in almost every expression an array goes through **decay**: **C converts it to a pointer to its first element**. `int *p = a;` means `int *p = &a[0];`. So `a[i]`, `p[i]` and `*(a + i)` all name the same element.',
+      'In a few places the array stays whole. `sizeof a` gives the size of all of it (16 bytes, not 8). `&a` gives a pointer to the whole array, of type int (*)[4]. A string literal that initializes a char array is copied into it.',
+      'A pointer variable can move (`p++`) or be assigned. An array name cannot: `a++` and `a = p` do not compile. The array is storage, not a variable holding an address, so it is not a modifiable **lvalue**.',
     ],
     terms: [
       { term: 'Decay', meaning: 'The automatic conversion of an array expression to a pointer to its first element.' },
@@ -36,9 +36,9 @@ int main(void) {
 }
 `, note: 'int *p = a; needs no &: a decays to the address of a[0], and the comparison prints 1. The three ways of reading element 2 all give 15. sizeof is the exception: sizeof a is the whole array (16 bytes), sizeof p is one pointer (8 bytes on x86-64). Then p moves to a[1]; a itself never moves.' },
     internals: [
-      'An array name is not stored anywhere: the compiler knows where the array is (an offset from the frame for a local, a symbol for a global) and uses that address directly. A pointer variable has to be loaded from memory first. That is why p = a is fine and a = p is impossible.',
-      'The subscript a[i] is defined as *(a + i). Since addition can be written either way round, i[a] also compiles and means the same thing; nobody writes it, but it shows that indexing is pointer arithmetic.',
-      'A 2-D array int m[3][4] is an array of 3 rows, each an array of 4 ints, stored row after row. m decays to int (*)[4], a pointer to its first row, so m + 1 moves one whole row (16 bytes).',
+      '**Address.** An array name is not stored anywhere. The compiler knows where the array is (an offset from the frame for a local, a symbol for a global) and uses that address directly. A pointer variable has to be loaded from memory first. That is why p = a is fine and a = p is impossible.',
+      '**Index.** The subscript a[i] is defined as *(a + i). Addition works either way round, so i[a] also compiles and means the same thing. Nobody writes it, but it shows that indexing is pointer arithmetic.',
+      '**Rows.** A 2-D array int m[3][4] is an array of 3 rows, each an array of 4 ints, stored row after row. m decays to int (*)[4], a pointer to its first row, so m + 1 moves one whole row (16 bytes).',
     ],
     experiments: [
       'Example 1: `int a[4] = {1, 2, 3, 4}; int *p = a + 1;` then `printf("%d %d\\n", p[1], *(a + 3));` prints `3 4`. p[1] is one element after a[1].',
@@ -72,9 +72,9 @@ int main(void) {
     summary: 'A parameter written as an array is really a pointer, so the length must be passed separately.',
     prerequisites: ['m5-arrays.1'],
     intro: [
-      'When you pass an array to a function, it decays like anywhere else: the function receives a pointer to the first element. The array is **not copied**.',
-      'Writing the parameter as an array does not change that. The compiler adjusts it: `long sum(int a[], int n)` is exactly `long sum(int *a, int n)`, and even `int a[10]` in a parameter list means `int *a`. Inside the function, a is an 8-byte pointer and the array\'s length is gone.',
-      'So C functions take the length as a separate argument. Work out the count where the real array is visible, with `sizeof a / sizeof a[0]`, and pass it in. Because no copy is made, a function that writes `a[i] = ...` changes the caller\'s array.',
+      'Pass an array to a function and it decays like anywhere else: the function receives a pointer to the first element. **The array is not copied.**',
+      'Writing the parameter as an array does not change that. The compiler adjusts every **array parameter**: `long sum(int a[], int n)` is exactly `long sum(int *a, int n)`, and even `int a[10]` in a parameter list means `int *a`. Inside the function, a is an 8-byte pointer and the array\'s length is gone.',
+      'So C functions take the length as a separate argument. Work out the count where the real array is visible, with the **element count idiom** `sizeof a / sizeof a[0]`, and pass it in. Because no copy is made, a function that writes `a[i] = ...` changes the caller\'s array.',
     ],
     terms: [
       { term: 'Array parameter', meaning: 'A parameter written as T a[]: the compiler adjusts it to T *a.' },
@@ -109,13 +109,13 @@ int main(void) {
 }
 `, note: 'main counts the elements (4) where a is still a real array, and passes that count. Step into sum: a there is a pointer to main\'s a[0], not a copy. scale writes through the same kind of pointer, so main\'s array doubles. Passing 2 as n makes sum look at only the first two elements: the function trusts the count it is given.' },
     internals: [
-      'The adjustment happens in the declaration: for a parameter, int a[], int a[10] and int *a are the same type. The 10 is ignored, so gcc cannot check it, and sizeof a inside the function is 8 on x86-64. gcc warns about that with -Wsizeof-array-argument (on by default).',
-      'Passing a pointer is cheap: 8 bytes in a register (RDI, RSI, ... in the System V ABI), however big the array is.',
-      'Details (optional): C99 allows int a[static 4] in a parameter: a promise that the caller passes at least 4 elements, which gcc can check at call sites. To keep a fixed size in the type, pass a pointer to the whole array: void f(int (*arr)[4]), called as f(&a).',
+      '**Adjust.** The adjustment happens in the declaration: for a parameter, int a[], int a[10] and int *a are the same type. The 10 is ignored, so gcc cannot check it, and sizeof a inside the function is 8 on x86-64. gcc warns about that with -Wsizeof-array-argument (on by default).',
+      '**Pass.** Passing a pointer is cheap: 8 bytes in a register (RDI, RSI, ... in the System V ABI), however big the array is.',
+      '**Keep the size.** Details (optional): C99 allows int a[static 4] in a parameter, a promise that the caller passes at least 4 elements, which gcc can check at call sites. To keep a fixed size in the type, pass a pointer to the whole array: void f(int (*arr)[4]), called as f(&a).',
     ],
     experiments: [
       'Example 1: change `long sum(int a[], int n)` to `long sum(int *a, int n)`. Nothing else changes: the two declarations mean the same thing.',
-      'Example 2: in `void f(int a[10])`, `sizeof a` is 8 on x86-64 Linux with gcc, not 40: the parameter is a pointer, and gcc warns that sizeof "will return size of \'int *\'".',
+      'Example 2: in `void f(int a[10])`, `sizeof a` is 8 on x86-64 Linux with gcc, not 40. The parameter is a pointer, and gcc warns that sizeof "will return size of \'int *\'".',
       'Example 3: `void zero_first(int a[]) { a[0] = 0; }` called as `zero_first(v);` changes v[0] in the caller, because the function received the address of v[0], not a copy.',
     ],
     debug: { brief: 'The average should be over 6 readings (25), but the program says 2 readings with an average of 21.', code: `#include <stdio.h>

@@ -12,9 +12,9 @@ export const parts: Lesson[] = [
     summary: 'A memory leak is a block that is never freed, usually because its last pointer was lost.',
     prerequisites: ['m5-malloc'],
     intro: [
-      'A **memory leak** is a heap block that the program no longer needs but never frees. Most often the last pointer to it is lost: overwritten, or a local that goes out of scope. Then nothing can free it any more.',
+      'A **memory leak** is a heap block that the program no longer needs but never frees. Most often the last pointer to it is lost: overwritten, or held by a local that went out of scope. The block is now an **unreachable block**: nothing can free it any more.',
       'A leak is not undefined behaviour, and the operating system takes all of a process\'s memory back when it exits. It matters for programs that run for a long time: a daemon, or a switch\'s control-plane process, that leaks a few bytes per request eventually runs out of memory.',
-      'The cure is ownership: for every successful malloc there is exactly one free, on every path, including error paths.',
+      'The cure is ownership: **for every successful malloc there is exactly one free, on every path**, including error paths. To find leaks, run with **LeakSanitizer**, which lists the blocks still allocated at exit.',
     ],
     terms: [
       { term: 'Memory leak', meaning: 'Allocated memory that is never freed although the program no longer needs it.' },
@@ -37,13 +37,13 @@ int main(void) {
 }
 `, note: 'Each pass creates a block and frees it before msg goes out of scope at the closing brace. Watch the heap view: the blocks never pile up. Without the free, each pass would leave one more unreachable block, and the simulator would report a leak at the end.' },
     internals: [
-      'Losing a pointer does not free the block. The allocator only knows that the block is in use; it has no idea whether any pointer still refers to it, because C has no garbage collector.',
-      'LeakSanitizer (on by default with -fsanitize=address on x86-64 Linux) scans memory at exit for pointers to each block still allocated, and reports the ones no pointer refers to as "Direct leak of N byte(s)", with the call stack of the malloc. Valgrind\'s memcheck does a similar check.',
-      'A program that exits soon after may skip freeing on purpose, because the OS reclaims everything. Long-running code cannot, so the habit of freeing everything is worth keeping everywhere.',
+      '**Lose.** Losing a pointer does not free the block. The allocator only knows that the block is in use; it has no idea whether any pointer still refers to it, because C has no garbage collector.',
+      '**Detect.** LeakSanitizer (on by default with -fsanitize=address on x86-64 Linux) scans memory at exit for pointers to each block still allocated, and reports the ones no pointer refers to as "Direct leak of N byte(s)", with the call stack of the malloc. Valgrind\'s memcheck does a similar check.',
+      '**Reclaim.** A program that exits soon may skip freeing on purpose, because the OS reclaims everything. Long-running code cannot, so the habit of freeing everything is worth keeping everywhere.',
     ],
     experiments: [
-      'Example 1: `char *p = malloc(16); p = malloc(16);` leaks the first block: its only address was overwritten by the second malloc.',
-      'Example 2: `void f(void) { char *buf = malloc(64); /* ... */ }` leaks 64 bytes per call: buf is automatic and dies at the closing brace, but the block it pointed to does not.',
+      'Example 1: `char *p = malloc(16); p = malloc(16);` leaks the first block: the second malloc overwrote its only address.',
+      'Example 2: `void f(void) { char *buf = malloc(64); /* ... */ }` leaks 64 bytes per call. buf is automatic and dies at the closing brace, but the block it pointed to does not.',
       'Example 3: `if (error) return -1;` placed between a malloc and its free leaks the block on the error path only. The fix is to free before that return too.',
     ],
     debug: {
@@ -84,8 +84,8 @@ int main(void) {
     prerequisites: ['m5-heapbugs.1'],
     intro: [
       'A **dangling pointer** holds the address of a block (or a local) whose lifetime has ended. free(p) ends the block\'s lifetime, but it cannot change p, and it knows nothing about other copies of the address. All of them now dangle.',
-      'A copy of an address is an **alias**: `char *alias = a;` gives two pointers to one block. Setting a to NULL after free protects a, but alias still holds the old address.',
-      'A dangling pointer looks exactly like a valid one: `if (p != NULL)` cannot tell them apart. The only defence is discipline: clear every pointer to a block when it is freed, or make sure only one pointer to it exists.',
+      'A copy of an address is an **alias**: `char *alias = a;` gives two pointers to one block. Setting a to NULL after free protects a, but alias still holds the old address. To let a function clear the caller\'s pointer, pass a **pointer-to-pointer** (`char **`), as free_and_null does.',
+      'A dangling pointer looks exactly like a valid one. **A NULL check cannot tell them apart**: `if (p != NULL)` passes for both. The only defence is discipline: clear every pointer to a block when it is freed, or make sure only one pointer to it exists.',
     ],
     terms: [
       { term: 'Dangling pointer', meaning: 'A pointer to an object whose lifetime has ended.' },
@@ -116,9 +116,9 @@ int main(void) {
 }
 `, note: 'Step past free_and_null: a becomes NULL, but alias still shows the old address, marked as dangling in the pointer view. Only the next line clears it. The program never reads through alias while it dangles.' },
     internals: [
-      'free receives a copy of the pointer\'s value, like any C function argument, so it cannot change the caller\'s variable. free_and_null takes the ADDRESS of the caller\'s pointer (char **) and writes NULL through it.',
-      'The allocator reuses freed blocks quickly. With glibc, a new malloc of the same size often gets exactly the address just freed, so a dangling pointer soon points at someone else\'s data.',
-      'C17 6.2.4p2 makes the dangling pointer\'s value indeterminate: even comparing it (`alias == a`) or printing it is undefined, not only reading the block through it.',
+      '**Copy.** free receives a copy of the pointer\'s value, like any C function argument, so it cannot change the caller\'s variable. free_and_null takes the ADDRESS of the caller\'s pointer (char **) and writes NULL through it.',
+      '**Reuse.** The allocator reuses freed blocks quickly. With glibc, a new malloc of the same size often gets exactly the address just freed, so a dangling pointer soon points at someone else\'s data.',
+      '**Indeterminate.** C17 6.2.4p2 makes the dangling pointer\'s value indeterminate: even comparing it (`alias == a`) or printing it is undefined, not only reading the block through it.',
     ],
     experiments: [
       'Example 1: `char *p = malloc(8); free(p);` leaves p holding the old address. `if (p != NULL)` is still true, so the check does not detect the dangling pointer.',
@@ -158,9 +158,9 @@ int main(void) {
     summary: 'Freeing the same block twice is undefined behaviour; glibc usually detects it and aborts.',
     prerequisites: ['m5-heapbugs.2'],
     intro: [
-      'A **double free** passes the same block to free twice. The first call returned the block to the allocator; the second call hands it back again, although it may already belong to someone else.',
-      'It is undefined behaviour. The allocator may put the block on its free list twice, after which two later mallocs return the same memory to two different owners. glibc detects the common cases and kills the program with SIGABRT, printing for example "free(): double free detected in tcache 2".',
-      'Double frees usually come from unclear ownership: two pieces of code each think they must free the block, or an error path frees something the normal path frees again. Setting the pointer to NULL after free turns the second free into the harmless free(NULL).',
+      'A **double free** passes the same block to free twice. The first call gave the block back to the allocator; the second hands it back again, although it may already belong to someone else.',
+      'It is undefined behaviour. The allocator may put the block on its free list twice, and then two later mallocs return the same memory to two different owners. glibc keeps recently freed small blocks in its **tcache** and detects the common cases there: it kills the program with **SIGABRT**, printing for example "free(): double free detected in tcache 2".',
+      'Double frees usually come from unclear ownership: two pieces of code each think they must free the block, or an error path frees something the normal path frees again. **Set the pointer to NULL after free**: the second free becomes the harmless free(NULL).',
     ],
     terms: [
       { term: 'Double free', meaning: 'Calling free twice on the same block.' },
@@ -195,14 +195,14 @@ int main(void) {
 }
 `, note: 'The first port_clear frees both blocks and clears both fields. The second call passes NULL to free twice, which does nothing. The same function also serves the error path: if one malloc failed, it frees the other block and ignores the NULL.' },
     internals: [
-      'glibc keeps freed small blocks in per-thread tcache lists, stored as a linked list INSIDE the freed blocks. Since glibc 2.29 each tcache entry also holds a "key" marking it as free; free checks the key and aborts with "free(): double free detected in tcache 2". Other free lists have other checks, for example "double free or corruption (fasttop)".',
-      'None of these checks catches every case. If another free or malloc happens between the two frees, the block may no longer look free, and the corruption can go unnoticed until much later.',
-      'AddressSanitizer catches double frees reliably: it reports "attempting double-free" with the call stacks of both frees and of the malloc.',
+      '**Check.** glibc keeps freed small blocks in per-thread tcache lists, stored as a linked list INSIDE the freed blocks. Since glibc 2.29 each tcache entry also holds a "key" marking it as free; free checks the key and aborts with "free(): double free detected in tcache 2". Other free lists have other checks, for example "double free or corruption (fasttop)".',
+      '**Miss.** None of these checks catches every case. If another free or malloc happens between the two frees, the block may no longer look free, and the corruption can go unnoticed until much later.',
+      '**Detect.** AddressSanitizer catches double frees reliably: it reports "attempting double-free" with the call stacks of both frees and of the malloc.',
     ],
     experiments: [
       'Example 1: `free(p); free(p);` with glibc 2.39 on x86-64 Linux aborts at the second call with "free(): double free detected in tcache 2" (SIGABRT, exit status 134 in the shell).',
       'Example 2: `free(p); p = NULL; free(p);` is fine: the second call receives NULL and does nothing.',
-      'Example 3: `char *q = p; free(p); p = NULL; free(q);` is still a double free: q is an alias that holds the old address. Clearing one pointer does not clear its copies.',
+      'Example 3: `char *q = p; free(p); p = NULL; free(q);` is still a double free. q is an alias that holds the old address, and clearing one pointer does not clear its copies.',
     ],
     debug: {
       brief: 'An error path frees name a second time. The simulator stops at the second free, and a real run aborts. When stdout goes to a file, even the "port Ethernet0" line is missing. Why?',
@@ -240,8 +240,8 @@ int main(void) {
     prerequisites: ['m5-heapbugs.3'],
     intro: [
       'A **use-after-free** (UAF) reads or writes a block through a pointer after the block was freed. It is undefined behaviour: nothing is promised, not even a crash.',
-      'Because the allocator reuses freed blocks quickly, the memory usually already belongs to someone else. A read returns their data; a write corrupts it, or corrupts the allocator\'s own list, which it stores inside freed blocks. UAF is one of the most exploited bug classes in C and C++ programs.',
-      'The safe pattern: take what you need from the block (copy values out) before freeing it, and after free use only the copies.',
+      'The allocator reuses freed blocks quickly, so the memory usually already belongs to someone else. A read returns their data; a write corrupts it, or corrupts the allocator\'s own list, which lives inside freed blocks. UAF is one of the most exploited bug classes in C and C++ programs. **AddressSanitizer** (ASan) catches it: it keeps freed blocks in **quarantine**, unused for a while, so a late access hits poisoned memory and is reported.',
+      'The safe pattern: **copy what you need out of the block before freeing it**, and after free use only the copies.',
     ],
     terms: [
       { term: 'Use-after-free (UAF)', meaning: 'Reading or writing a block after it was freed.' },
@@ -265,9 +265,9 @@ int main(void) {
 }
 `, note: 'best is an ordinary local that receives a copy of 90 before free. After free the block is gone and scores is NULL, but best still holds 90 in main\'s frame, so the printf reads nothing from the heap.' },
     internals: [
-      'glibc\'s tcache hands out the most recently freed block of the same size class first. So in `free(a); b = malloc(same size);` b very often gets a\'s old address, and a dangling pointer to a now reads b\'s data.',
-      'A UAF write into a block that is still free overwrites the allocator\'s list link stored there. Later mallocs may then return an address chosen by whoever wrote the data, giving an attacker a write anywhere in memory. Since glibc 2.32 these links are mangled ("safe-linking") to make that harder.',
-      'ASan replaces malloc and free, delays reuse of freed memory (quarantine) and checks every load and store against a shadow map, so it reports "heap-use-after-free" at the faulty line with the stacks of the malloc and the free. It slows the program about 2×, so it is a testing tool, not a production setting.',
+      '**Reuse.** glibc\'s tcache hands out the most recently freed block of the same size class first. So in `free(a); b = malloc(same size);` b very often gets a\'s old address, and a dangling pointer to a now reads b\'s data.',
+      '**Corrupt.** A UAF write into a block that is still free overwrites the allocator\'s list link stored there. Later mallocs may then return an address chosen by whoever wrote the data, giving an attacker a write anywhere in memory. Since glibc 2.32 these links are mangled ("safe-linking") to make that harder.',
+      '**Detect.** ASan replaces malloc and free, delays reuse of freed memory (quarantine) and checks every load and store against a shadow map. It reports "heap-use-after-free" at the faulty line with the stacks of the malloc and the free. It slows the program about 2×, so it is a testing tool, not a production setting.',
     ],
     experiments: [
       'Example 1: `int *p = malloc(sizeof *p); *p = 5; int v = *p; free(p);` then `printf("%d\\n", v);` is correct: v is a copy made before the free.',

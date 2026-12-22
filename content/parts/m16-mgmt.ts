@@ -12,19 +12,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm16-mgmt.1', title: 'CLI: KLISH commands and actioner scripts',
-    summary: 'A SONiC management CLI command is declared in KLISH XML, and its ACTION runs a Python actioner script that sends a REST request instead of writing the database.',
+    summary: 'A SONiC management CLI command is declared in KLISH XML. Its ACTION runs a Python actioner script that sends a REST request instead of writing the database.',
     prerequisites: ['m16-arch', 'm3-strings'],
     intro: [
-      "Operators configure a switch through a **northbound interface**: a command line, a REST API, or gNMI. SONiC's **management framework** (the repositories sonic-mgmt-framework and sonic-mgmt-common) provides all three on top of one Go library, **translib**. This part covers the first one, the CLI.",
-      "The CLI runs on **KLISH**, an open-source command-line engine. Commands are not written in C or Python but declared in XML files (`CLI/clitree/cli-xml/` in sonic-mgmt-framework). A `<COMMAND>` has a name and help text, its `<PARAM>`s each have a type (a **ptype**), and an `<ACTION>` holds the shell command to run when the operator presses Enter. Commands belong to a **view**, the mode shown in the prompt; `configure-if-view` has the prompt `(conf-if-Ethernet0)#`.",
-      "An example from upstream `interface.xml`: in `configure-if-view`, the command `mtu` has one PARAM named `mtu` of ptype `RANGE_MTU`, and its ACTION is `python3 $SONIC_CLI_ROOT/sonic-cli-if.py patch_openconfig_interfaces_interfaces_interface_config_mtu ${iface} ${mtu}`. KLISH replaces `${mtu}` with the typed value and `${iface}` with the interface chosen when the view was entered.",
-      "The Python script is an **actioner**. It does not write to Redis. It turns the parameters into a REST request and sends it to the REST server on the same switch, using the helper `cli_client.py` (`ApiClient`, which connects to `https://localhost` by default). The next part looks at that request.",
+      "Operators configure a switch through a **northbound interface**: a command line, a REST API, or gNMI. SONiC's **management framework** (the repositories sonic-mgmt-framework and sonic-mgmt-common) provides all three on top of one Go library, **translib**. This part covers the CLI.",
+      "The CLI runs on **KLISH**, an open-source command-line engine. Commands are not written in C or Python. They are declared in XML files (`CLI/clitree/cli-xml/` in sonic-mgmt-framework). A `<COMMAND>` has a name and help text. Each of its `<PARAM>`s has a type, a **ptype**. An `<ACTION>` holds the shell command to run when the operator presses Enter. Commands belong to a **view**, the mode shown in the prompt: `configure-if-view` has the prompt `(conf-if-Ethernet0)#`.",
+      "An example from upstream `interface.xml`. In `configure-if-view`, the command `mtu` has one PARAM named `mtu` of ptype `RANGE_MTU`, and its ACTION is `python3 $SONIC_CLI_ROOT/sonic-cli-if.py patch_openconfig_interfaces_interfaces_interface_config_mtu ${iface} ${mtu}`. KLISH replaces `${mtu}` with the typed value and `${iface}` with the interface chosen when the view was entered.",
+      "The Python script is an **actioner**. **An actioner does not write to Redis: it sends a REST request.** It turns the parameters into a request for the REST server on the same switch, using the helper `cli_client.py` (`ApiClient`, which connects to `https://localhost` by default). The next part looks at that request.",
     ],
     terms: [
       { term: 'Northbound interface', meaning: 'An interface operators and management systems use to configure a device: CLI, REST, gNMI.' },
       { term: 'KLISH', meaning: 'An open-source CLI engine whose commands are declared in XML.' },
-      { term: 'View', meaning: 'A KLISH command mode, such as configure-if-view, with its own prompt and its own commands.' },
-      { term: 'ptype', meaning: 'A KLISH parameter type: which values a PARAM accepts, checked before the ACTION runs.' },
+      { term: 'View', meaning: 'A KLISH command mode, such as configure-if-view, with its own prompt and commands.' },
+      { term: 'ptype', meaning: 'A KLISH parameter type: the values a PARAM accepts, checked before the ACTION runs.' },
       { term: 'Actioner', meaning: 'A Python script run by a KLISH ACTION. It turns the parameters into a REST request.' },
       { term: 'translib', meaning: 'The Go library in sonic-mgmt-common that serves every northbound request.' },
     ],
@@ -55,15 +55,15 @@ int main(void) {
 }
 `, note: 'view[] stands for two COMMAND elements of interface.xml: shutdown, whose ACTION always passes False, and mtu, which passes the typed value. enter() finds the command whose name starts the line, takes the PARAM value from the rest of the line, and prints the actioner call. Step the "mtu 9000" call and watch arg point into the typed line just after "mtu ".' },
     internals: [
-      "KLISH checks parameters before it runs anything. `RANGE_MTU` is declared in `sonic_types.xml` as an integer ptype with the pattern `1312..&MAX_MTU;`, and the default platform file sets `MAX_MTU` to 9216. So `mtu 9300` is refused by KLISH itself; the actioner never starts and no request is sent.",
-      "The ACTION is a shell command line. The actioner is a separate Python process started for each command: `sonic-cli-if.py` reads the function name from its first argument and calls the method of that name with the other arguments. The names follow the request they send: `patch_openconfig_interfaces_interfaces_interface_config_mtu` sends a PATCH to the `mtu` leaf under `interfaces/interface/config` of the YANG module `openconfig-interfaces`.",
-      "`show` commands work the same way in the other direction. `show interface status` runs `sonic-cli-if.py get_openconfig_interfaces_interfaces show_interface_status.j2`: the actioner sends a GET and passes the JSON reply to a Jinja2 template that prints the table.",
-      "Details (optional): upstream sonic-mgmt-framework builds KLISH 2.1.4 from `CLI/klish/klish-2.1.4.tgz` plus a set of patches. Because every configuration command goes through the REST server, the CLI gets the same validation as a remote REST client.",
+      "**Parse.** KLISH checks parameters before it runs anything. `RANGE_MTU` is declared in `sonic_types.xml` as an integer ptype with the pattern `1312..&MAX_MTU;`, and the default platform file sets `MAX_MTU` to 9216. So KLISH itself refuses `mtu 9300`: the actioner never starts and no request is sent.",
+      "**Run the actioner.** The ACTION is a shell command line. The actioner is a separate Python process started for each command. `sonic-cli-if.py` reads the function name from its first argument and calls the method of that name with the other arguments. The names follow the request they send: `patch_openconfig_interfaces_interfaces_interface_config_mtu` sends a PATCH to the `mtu` leaf under `interfaces/interface/config` of the YANG module `openconfig-interfaces`.",
+      "**Show.** `show` commands work the same way in the other direction. `show interface status` runs `sonic-cli-if.py get_openconfig_interfaces_interfaces show_interface_status.j2`: the actioner sends a GET and passes the JSON reply to a Jinja2 template that prints the table.",
+      "**Build (optional).** Upstream sonic-mgmt-framework builds KLISH 2.1.4 from `CLI/klish/klish-2.1.4.tgz` plus a set of patches. Because every configuration command goes through the REST server, the CLI gets the same validation as a remote REST client.",
     ],
     experiments: [
       'Example 1: in `(conf-if-Ethernet0)#` the operator types `shutdown`. KLISH matches the COMMAND `shutdown`, whose ACTION is `python3 $SONIC_CLI_ROOT/sonic-cli-if.py patch_openconfig_interfaces_interfaces_interface_config_enabled ${iface} False`. With iface = Ethernet0 the actioner receives Ethernet0 and False: shut down means "enabled = false".',
-      'Example 2: `mtu 9000` matches `mtu`, and 9000 is inside RANGE_MTU (1312..9216), so KLISH runs `sonic-cli-if.py patch_openconfig_interfaces_interfaces_interface_config_mtu Ethernet0 9000`. The program prints the same call.',
-      'Example 3: `mtu 1000` is below 1312, the lower limit of RANGE_MTU, so KLISH rejects the line during parsing. No actioner runs, and the REST server never hears about it.',
+      'Example 2: `mtu 9000` matches `mtu`, and 9000 is inside RANGE_MTU (1312..9216). KLISH runs `sonic-cli-if.py patch_openconfig_interfaces_interfaces_interface_config_mtu Ethernet0 9000`, and the program prints the same call.',
+      'Example 3: `mtu 1000` is below 1312, the lower limit of RANGE_MTU, so KLISH rejects the line while parsing. No actioner runs, and the REST server never hears about it.',
       'In the program, add a third command `{"no shutdown", "patch_openconfig_interfaces_interfaces_interface_config_enabled", "True"}` (raise the array size and loop bound to 3) and call enter("Ethernet0", "no shutdown").',
       'In the program, call enter("Ethernet0", "mtu") with no value. Which test makes the loop skip the mtu command, and why does that protect line + n + 1?',
     ],
@@ -94,19 +94,19 @@ int main(void) {
 
   L({
     id: 'm16-mgmt.2', title: 'RESTCONF: URLs, methods and the REST server',
-    summary: 'A RESTCONF request names a YANG data node in its URL; the HTTP method says what to do, and SONiC\'s REST server hands it to the matching translib function.',
+    summary: 'A RESTCONF URL names one node of the YANG data tree, and the HTTP method says what to do with it. SONiC\'s REST server maps each method to one translib call.',
     prerequisites: ['m16-mgmt.1'],
     intro: [
-      "**RESTCONF** (RFC 8040) is a way to read and change YANG-modelled data over HTTP. The URL names a node in the data tree. It starts with `/restconf/data/`, then the first node with its YANG module name in front (`openconfig-interfaces:interfaces`), then one path segment per node, separated by `/`.",
-      "A **list entry** is chosen with `=` and its key value: `interface=Ethernet0`. If the list has several keys, their values are separated by commas in the order the YANG list declares them. The OpenConfig ACL list `acl-set` has the key \"name type\", so `acl-set=EDGE,ACL_IPV4` is the set named EDGE of type ACL_IPV4.",
-      "The method says what to do: **GET** reads, **POST** creates, **PUT** replaces, **PATCH** merges into what is there, **DELETE** removes. The actioner of the previous part sends `PATCH /restconf/data/openconfig-interfaces:interfaces/interface=Ethernet0/config/mtu` with the JSON body `{\"mtu\": 9000}`.",
+      "**RESTCONF** (RFC 8040) reads and changes YANG-modelled data over HTTP. **The URL names a node; the method says what to do with it.** Each **data node** of the tree (a container, a list entry or a leaf) has its own URL. It starts with `/restconf/data/`, then the first node with its YANG module name in front (`openconfig-interfaces:interfaces`), then one path segment per node, separated by `/`.",
+      "A **list entry** is chosen with `=` and its **list key** value: `interface=Ethernet0`. If the list has several keys, their values are separated by commas, in the order the YANG list declares them. The OpenConfig ACL list `acl-set` has the key \"name type\", so `acl-set=EDGE,ACL_IPV4` is the set named EDGE of type ACL_IPV4. A comma inside a value needs **percent-encoding**: %2C.",
+      "The methods: **GET** reads, **POST** creates, **PUT** replaces, **PATCH** merges into what is there, **DELETE** removes. The pair **PATCH / PUT** is the one to keep apart. The actioner of the previous part sends `PATCH /restconf/data/openconfig-interfaces:interfaces/interface=Ethernet0/config/mtu` with the JSON body `{\"mtu\": 9000}`.",
       "SONiC's REST server (`rest/server/handler.go` in sonic-mgmt-framework, port 443 by default) maps each method to one translib function: GET to `translib.Get`, POST to `translib.Create`, PUT to `translib.Replace`, PATCH to `translib.Update`, DELETE to `translib.Delete`.",
     ],
     terms: [
       { term: 'RESTCONF', meaning: 'An HTTP protocol (RFC 8040) for reading and writing data defined by YANG models.' },
       { term: 'Data node', meaning: 'One node of the YANG data tree: a container, a list entry or a leaf.' },
-      { term: 'List key', meaning: 'The leaf or leaves that identify one entry of a YANG list, such as name for interface.' },
-      { term: 'PATCH / PUT', meaning: 'PATCH merges the body into the existing data; PUT replaces the target node with the body.' },
+      { term: 'List key', meaning: 'The leaf or leaves that pick one entry of a YANG list, such as name for interface.' },
+      { term: 'PATCH / PUT', meaning: 'PATCH merges the body into the existing data. PUT replaces the target node with the body.' },
       { term: 'Percent-encoding', meaning: 'Writing a reserved character as % and two hex digits, for example a comma as %2C.' },
     ],
     program: { code: `#include <stdio.h>
@@ -136,15 +136,15 @@ int main(void) {
 }
 `, note: 'parse() reads the URL one word at a time. The character after a word tells what it was (a ":" ends the module name); the character before it tells whether it is a node (after "/" or ":") or a key value (after "=" or ","). Step the second call and watch before change from "=" to "," for the two keys of acl-set.' },
     internals: [
-      "The REST server does not accept any URL: it matches the URL against path templates built from the YANG models. A comment in handler.go shows one: `/openconfig-acl:acl/acl-sets/acl-set={name},{type}`. The template tells the server that the first value after `=` is the key leaf `name` and the second is `type`.",
-      "Key values are positional, so a value that itself contains a reserved character must be percent-encoded (RFC 8040, section 3.5.3). A comma inside a key value is written %2C, otherwise it would split the value into two keys. The actioner helper `cli_client.Path` does this encoding when it fills a template.",
-      "PATCH and PUT differ when the target already holds data. PATCH on `.../interface=Ethernet0/config` with `{\"mtu\": 9000}` changes only mtu. PUT on the same URL with the same body replaces the whole `config` container, so leaves not in the body are removed or go back to their defaults. Actioners therefore usually PATCH the single leaf they change.",
-      "translib applies one request as one transaction: either every database change of the request is written, or none is. A single PATCH whose body lists several entries is therefore all-or-nothing.",
+      "**Match.** The REST server does not accept any URL. It matches the URL against path templates built from the YANG models. A comment in handler.go shows one: `/openconfig-acl:acl/acl-sets/acl-set={name},{type}`. The template tells the server that the first value after `=` is the key leaf `name` and the second is `type`.",
+      "**Encode.** Key values are positional, so a value that itself contains a reserved character must be percent-encoded (RFC 8040, section 3.5.3). A comma inside a key value is written %2C; otherwise it would split the value into two keys. The actioner helper `cli_client.Path` does this encoding when it fills a template.",
+      "**Merge or replace.** PATCH and PUT differ when the target already holds data. PATCH on `.../interface=Ethernet0/config` with `{\"mtu\": 9000}` changes only mtu. PUT on the same URL with the same body replaces the whole `config` container, so leaves not in the body are removed or go back to their defaults. Actioners therefore usually PATCH the single leaf they change.",
+      "**Commit.** translib applies one request as one transaction: either every database change of the request is written, or none is. A single PATCH whose body lists several entries is all-or-nothing.",
     ],
     experiments: [
       'Example 1: `GET /restconf/data/openconfig-interfaces:interfaces` reads every interface. The handler calls translib.Get, and the reply is JSON. This is the request `show interface status` sends.',
-      'Example 2: `PATCH /restconf/data/openconfig-interfaces:interfaces/interface=Ethernet0/config/enabled` with `{"enabled": false}` is what the CLI command `shutdown` sends; handler.go turns it into translib.Update.',
-      'Example 3: `DELETE /restconf/data/openconfig-acl:acl/acl-sets/acl-set=EDGE,ACL_IPV4` removes one ACL set: the two values after = are the keys name and type, in that order. handler.go turns it into translib.Delete.',
+      'Example 2: `PATCH /restconf/data/openconfig-interfaces:interfaces/interface=Ethernet0/config/enabled` with `{"enabled": false}` is what the CLI command `shutdown` sends. handler.go turns it into translib.Update.',
+      'Example 3: `DELETE /restconf/data/openconfig-acl:acl/acl-sets/acl-set=EDGE,ACL_IPV4` removes one ACL set. The two values after = are the keys name and type, in that order. handler.go turns it into translib.Delete.',
       'In the program, parse "/restconf/data/openconfig-interfaces:interfaces/interface=Ethernet0/subinterfaces/subinterface=0/openconfig-if-ip:ipv4". How many lines say module? (A node from another module carries its own module prefix.)',
       'Write by hand the URL of the description leaf of Ethernet4, then run it through parse() to check it.',
     ],
@@ -175,12 +175,12 @@ int main(void) {
 
   L({
     id: 'm16-mgmt.3', title: 'gNMI: the same YANG paths over gRPC',
-    summary: 'gNMI reads, writes and streams the same YANG data over gRPC with named keys in its paths, and SONiC\'s gNMI server hands YANG paths to the same translib as the REST server.',
+    summary: 'gNMI reads, writes and streams the same YANG data over gRPC, with named keys in its paths. SONiC\'s gNMI server hands YANG paths to the same translib as the REST server.',
     prerequisites: ['m16-mgmt.2'],
     intro: [
-      "**gNMI** (gRPC Network Management Interface, an OpenConfig specification) carries YANG data over **gRPC**, a remote procedure call protocol that runs over HTTP/2. It has three main calls: **Get** reads, **Set** applies a list of deletes, replaces and updates in one request, and **Subscribe** streams changes to the client as they happen.",
-      "A gNMI path names each key instead of listing the values in order: `/openconfig-interfaces:interfaces/interface[name=Ethernet0]/config/mtu`. An entry of a list with two keys has two brackets: `acl-set[name=EDGE][type=ACL_IPV4]`. Because the keys are named, their order does not matter.",
-      "In SONiC the server comes from the sonic-gnmi repository and runs in the `gnmi` container. Its start script `gnmi-native.sh` (in sonic-buildimage) uses port 8080 when CONFIG_DB sets no port. For a YANG path, the server converts the gNMI path (`ConvertToURI` in `transl_utils.go`) and calls translib: a Get calls `translib.Get`, and Set operations call `translib.Delete`, `translib.Replace` and `translib.Update`.",
+      "**gNMI** (gRPC Network Management Interface, an OpenConfig specification) carries YANG data over **gRPC**, a remote procedure call protocol that runs over HTTP/2. It has three main calls. **Get** reads. **Set** applies a list of deletes, replaces and updates in one request. **Subscribe** streams changes to the client as they happen.",
+      "A gNMI path writes each key as a **named key** instead of listing the values in order: `/openconfig-interfaces:interfaces/interface[name=Ethernet0]/config/mtu`. An entry of a list with two keys has two brackets: `acl-set[name=EDGE][type=ACL_IPV4]`. **Because the keys are named, their order does not matter.**",
+      "In SONiC the server comes from the sonic-gnmi repository and runs in the `gnmi` container. Its start script `gnmi-native.sh` (in sonic-buildimage) uses port 8080 when CONFIG_DB sets no port. Each request carries a **target** field that picks the data source. For a YANG path, the server converts the gNMI path (`ConvertToURI` in `transl_utils.go`) and calls translib: a Get calls `translib.Get`, and Set operations call `translib.Delete`, `translib.Replace` and `translib.Update`.",
       "So the REST server and the gNMI server end in the same library. The REST server even converts its URLs into the gNMI form before calling translib: `acl-set=TEST,ACL_IPV4` becomes `acl-set[name=TEST][type=ACL_IPV4]` (the example is from a comment in rest/server/handler.go).",
     ],
     terms: [
@@ -188,7 +188,7 @@ int main(void) {
       { term: 'gRPC', meaning: 'A remote procedure call protocol that runs over HTTP/2 and encodes messages with protocol buffers.' },
       { term: 'Subscribe', meaning: 'The gNMI call that keeps a stream open and sends updates when data changes or at a fixed interval.' },
       { term: 'Named key', meaning: 'A key written with its leaf name in a gNMI path element: interface[name=Ethernet0].' },
-      { term: 'Target', meaning: 'A field of a gNMI request that says which data source to use. In SONiC it can name a Redis database.' },
+      { term: 'Target', meaning: 'A field of a gNMI request that picks the data source. In SONiC it can name a Redis database.' },
     ],
     program: { code: `#include <stdio.h>
 #include <string.h>
@@ -217,15 +217,15 @@ int main(void) {
 }
 `, note: 'to_gnmi() copies the RESTCONF path character by character. It remembers the current list name in list[] so that, at "=", it can look up the name of the first key; each "," starts the next named key; a "/" closes the bracket. Step the second call and watch k count the keys of acl-set.' },
     internals: [
-      "In SONiC's gNMI server (`gnmi_server/server.go`), a request is routed by its prefix **target**. If the target names a Redis database such as COUNTERS_DB, the server reads Redis tables directly. Otherwise the path is a YANG path and goes to the translib client. Only the translib route applies YANG models; the database route returns raw table contents.",
-      "A Set request with one operation calls translib.Delete, Replace or Update. A Set with several operations is handed to translib as one bulk request (`TranslProcessBulk` calls `translib.Bulk`), so the deletes, replaces and updates of one Set are applied together.",
-      "Subscribe goes through translib too (`translib.Subscribe` in sonic-gnmi's transl_subscriber.go). Each app module translates the subscribed path into the database tables and keys that hold its data (the `translateSubscribe` method); those entries are watched, and the client gets a notification when one changes, so it does not have to poll.",
-      "Details (optional): gNMI encodes values as JSON (JSON_IETF uses the same JSON rules as RESTCONF, RFC 7951) or as typed protocol buffer values. SONiC's own tests write paths with the module name on the first element, for example `openconfig-interfaces:interfaces/interface[name=Ethernet4]/config`.",
+      "**Route.** In SONiC's gNMI server (`gnmi_server/server.go`), a request is routed by its prefix **target**. If the target names a Redis database such as COUNTERS_DB, the server reads Redis tables directly. Otherwise the path is a YANG path and goes to the translib client. Only the translib route applies YANG models; the database route returns raw table contents.",
+      "**Set.** A Set request with one operation calls translib.Delete, Replace or Update. A Set with several operations is handed to translib as one bulk request (`TranslProcessBulk` calls `translib.Bulk`), so the deletes, replaces and updates of one Set are applied together.",
+      "**Subscribe.** Subscribe goes through translib too (`translib.Subscribe` in sonic-gnmi's transl_subscriber.go). Each app module translates the subscribed path into the database tables and keys that hold its data (the `translateSubscribe` method). Those entries are watched, and the client gets a notification when one changes, so it does not have to poll.",
+      "**Encode (optional).** gNMI encodes values as JSON (JSON_IETF uses the same JSON rules as RESTCONF, RFC 7951) or as typed protocol buffer values. SONiC's own tests write paths with the module name on the first element, for example `openconfig-interfaces:interfaces/interface[name=Ethernet4]/config`.",
     ],
     experiments: [
-      'Example 1: RESTCONF `interface=Ethernet0` becomes gNMI `interface[name=Ethernet0]`. The name of the key, name, comes from the YANG list, not from the RESTCONF URL. The program prints the full path.',
+      'Example 1: RESTCONF `interface=Ethernet0` becomes gNMI `interface[name=Ethernet0]`. The key\'s name, name, comes from the YANG list, not from the RESTCONF URL. The program prints the full path.',
       'Example 2: `acl-set=EDGE,ACL_IPV4` becomes `acl-set[name=EDGE][type=ACL_IPV4]`. In gNMI, `acl-set[type=ACL_IPV4][name=EDGE]` names the same entry, because each key is named.',
-      'Example 3: the CLI command `mtu 9000` and a gNMI Set update of `/openconfig-interfaces:interfaces/interface[name=Ethernet0]/config/mtu` with the value 9000 end in the same translib.Update call, so both get the same validation and produce the same database change.',
+      'Example 3: the CLI command `mtu 9000` and a gNMI Set update of `/openconfig-interfaces:interfaces/interface[name=Ethernet0]/config/mtu` with the value 9000 end in the same translib.Update call. Both get the same validation and produce the same database change.',
       'In the program, convert "/openconfig-interfaces:interfaces/interface=Ethernet0/subinterfaces/subinterface=0/config". The list subinterface has the key index in openconfig-interfaces: what does the model print, and what would you change in key_name()?',
       'Which part of the program would break if a key value contained "/"? How does RESTCONF avoid that (previous part)?',
     ],

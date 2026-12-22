@@ -12,16 +12,16 @@ export const parts: Lesson[] = [
     summary: 'Choose, explore, un-choose: list every subset by deciding "in or out" for one item per level.',
     prerequisites: ['m7-rec-tree', 'm3-strings'],
     intro: [
-      '**Backtracking** builds answers one decision at a time. For each possible choice: **choose** it (record it in a shared **partial answer**), **explore** (recurse to make the remaining decisions), then **un-choose** it (undo the record) so the next choice starts from a clean state. When every decision has been made you are at a **leaf**: print or count the answer.',
-      'The recursion walks a **decision tree**: each level is one decision, each edge one choice, each root-to-leaf path one complete candidate. At any moment the call stack holds exactly one path, the decisions made so far.',
-      'For the **subsets** of {1, 2, 3}, decision i is "is items[i] in or out?". Two choices per level and three levels give 2³ = 8 leaves. The program puts items[i] into `chosen[]` and explores, takes it out again (`count--`), and explores without it. Trying "in" first prints {1,2,3} first and {} last.',
+      '**Backtracking** builds answers one decision at a time. For each possible choice: **choose** it (record it in a shared **partial answer**), **explore** (recurse to make the remaining decisions), then **un-choose** it (undo the record) so the next choice starts clean. The rule: **every choose is undone after its explore**. When every decision has been made you are at a **leaf**: print or count the answer.',
+      'The recursion walks a **decision tree**. Each level is one decision, each edge one choice, each root-to-leaf path one complete candidate. At any moment the call stack holds exactly one path: the decisions made so far.',
+      'A **subset** of {1, 2, 3} is any selection of its items. Decision i is "is items[i] in or out?". Two choices per level and three levels give 2³ = 8 leaves. The program puts items[i] into `chosen[]` and explores, takes it out again (`count--`), and explores without it. Trying "in" first prints {1,2,3} first and {} last.',
     ],
     terms: [
-      { term: 'Backtracking', meaning: 'Building a solution step by step and undoing the last step when a branch is finished.' },
-      { term: 'Choose / explore / un-choose', meaning: 'The three moves of every backtracking step: make a choice, recurse, then undo the choice.' },
+      { term: 'Backtracking', meaning: 'Build a solution step by step, and undo the last step when a branch is finished.' },
+      { term: 'Choose / explore / un-choose', meaning: 'The three moves of every backtracking step: make a choice, recurse, undo the choice.' },
       { term: 'Decision tree', meaning: 'The tree of all partial answers: each level is one decision, each leaf a complete candidate.' },
       { term: 'Partial answer', meaning: 'The shared state (an array, a string) that holds the decisions on the current path.' },
-      { term: 'Subset', meaning: 'Any selection of the items, from none of them to all of them; n items have 2ⁿ subsets.' },
+      { term: 'Subset', meaning: 'Any selection of the items, from none of them to all of them. n items have 2ⁿ subsets.' },
     ],
     program: {
       code: c`#include <stdio.h>
@@ -53,14 +53,14 @@ int main(void) {
       note: 'The printing in the leaf is the output shell: it prints chosen[0..count-1] between braces, with a comma before every element except the first. Step through subsets and watch chosen[] and count in the Globals panel: count goes up on "choose" and back down on "un-choose". The 8 subsets print in the order {1,2,3} {1,2} {1,3} {1} {2,3} {2} {3} {}.',
     },
     internals: [
-      'The partial answer (chosen[] and count) is **shared**: every frame reads and writes the same globals. That is why un-choosing is required. Values that belong to one frame, such as i, are restored automatically when a call returns; shared state is restored only if your code restores it.',
-      'chosen[count] is not cleared on un-choose. It does not need to be: only chosen[0..count-1] is ever read, and the next choose overwrites the stale entry.',
-      'Subsets of n items produce 2ⁿ leaves and 2ⁿ⁺¹ - 1 calls in total, but the recursion depth is only n + 1. Like Fibonacci, the cost is in the number of calls, not in stack space.',
+      '**Share.** The partial answer (chosen[] and count) is **shared**: every frame reads and writes the same globals. That is why un-choosing is required. Values that belong to one frame, such as i, are restored automatically when a call returns; shared state is restored only if your code restores it.',
+      '**Overwrite.** chosen[count] is not cleared on un-choose. It does not need to be: only chosen[0..count-1] is ever read, and the next choose overwrites the stale entry.',
+      '**Cost.** Subsets of n items produce 2ⁿ leaves and 2ⁿ⁺¹ - 1 calls in total, but the recursion depth is only n + 1. Like Fibonacci, the cost is in the number of calls, not in stack space.',
     ],
     experiments: [
-      'Example 1: the first leaf. subsets(0) chooses 1, subsets(1) chooses 2, subsets(2) chooses 3, and subsets(3) is a leaf with count 3: it prints {1,2,3}. Back in subsets(2), count-- removes 3 and subsets(3) prints {1,2}.',
+      'Example 1: the first leaf. subsets(0) chooses 1, subsets(1) chooses 2, subsets(2) chooses 3, and subsets(3) is a leaf with count 3: it prints {1,2,3}. Back in subsets(2), count-- removes 3, and subsets(3) prints {1,2}.',
       'Example 2: the path to {2}. At level 0 take the "out" branch for 1 (count back to 0), at level 1 the "in" branch for 2 (chosen[0] = 2, count 1), at level 2 the "out" branch for 3. The leaf prints {2}, the 6th subset.',
-      'Example 3: count the calls for 3 items. Level 0 has 1 call, level 1 has 2, level 2 has 4 and level 3 has 8 leaves: 15 calls in total, of which 8 print.',
+      'Example 3: count the calls for 3 items. Level 0 has 1 call, level 1 has 2, level 2 has 4, and level 3 has 8 leaves: 15 calls in total, of which 8 print.',
       'In the program, swap the two explore halves so the "out" branch runs first (call subsets(i + 1), then choose, explore, un-choose). Predict which subset prints first now.',
     ],
     debug: {
@@ -104,17 +104,17 @@ int main(void) {
 
   L({
     id: 'm7-rec-backtrack.2', title: 'Permutations',
-    summary: 'Fix one position at a time by swapping each remaining character into it, and swap back after exploring.',
+    summary: 'Fix one position at a time by swapping each remaining character into it, and swap it back after exploring.',
     prerequisites: ['m7-rec-backtrack.1'],
     intro: [
-      'A **permutation** is an ordering of all the items. For "ABC", decision i is "which character goes in position i?". Position 0 has 3 choices, position 1 has 2, position 2 has 1, so there are 3 × 2 × 1 = 6 leaves; n distinct items have n! permutations.',
-      'The **swap trick** keeps the partial answer inside the string itself. Characters s[0..i-1] are already fixed; s[i..] are still free. For each k from i to the end: swap s[i] and s[k] (choose s[k] for position i), permute the rest from i + 1 (explore), then swap them back (un-choose).',
-      'The swap back is the backtracking step. Without it the string is left in a different order when the loop moves on to the next k, and the next choice picks the wrong character.',
+      'A **permutation** is an ordering of all the items. For "ABC", decision i is "which character goes in position i?". Position 0 has 3 choices, position 1 has 2, position 2 has 1, so there are 3 × 2 × 1 = 6 leaves. n distinct items have **n! (n factorial)** permutations.',
+      'The **swap** trick keeps the partial answer inside the string itself. Characters s[0..i-1] are already fixed; s[i..] are still free. For each k from i to the end: swap s[i] and s[k] (choose s[k] for position i), permute the rest from i + 1 (explore), then swap them back (un-choose).',
+      '**The swap back is the backtracking step.** Without it the string is left in a different order when the loop moves on to the next k, and the next choice picks the wrong character.',
     ],
     terms: [
-      { term: 'Permutation', meaning: 'An ordering of all the items; n distinct items have n! permutations.' },
+      { term: 'Permutation', meaning: 'An ordering of all the items. n distinct items have n! permutations.' },
       { term: 'n! (n factorial)', meaning: 'n × (n - 1) × ... × 1: 3! = 6, 4! = 24.' },
-      { term: 'Swap', meaning: 'Exchange two elements using a temporary variable: t = x; x = y; y = t;' },
+      { term: 'Swap', meaning: 'Exchange two elements through a temporary variable: t = x; x = y; y = t;' },
     ],
     program: {
       code: c`#include <stdio.h>
@@ -145,15 +145,15 @@ int main(void) {
       note: 'Watch s in the Variables panel. It changes after each "choose" swap and returns to its earlier order after the matching swap back, so when perms(s, 0) returns, s is "ABC" again. The 6 permutations print as ABC ACB BAC BCA CBA CAB.',
     },
     internals: [
-      'The swap method does not produce dictionary order: CBA comes before CAB. When position 0 gets C (swapping s[0] and s[2]), the string becomes "CBA", and the rest is permuted from that order.',
-      'The recursion depth is n + 1 (perms(s, 0) down to perms(s, n), which sees the terminating \'\\0\'), but the number of leaves is n!: 24 for 4 characters, 3,628,800 for 10. The cost is in the number of calls, not in stack space.',
-      'Each frame has its own k and t, restored automatically on return. The string is shared by every frame, so every swap made before exploring must be undone after exploring.',
+      '**Order.** The swap method does not produce dictionary order: CBA comes before CAB. When position 0 gets C (swapping s[0] and s[2]), the string becomes "CBA", and the rest is permuted from that order.',
+      '**Cost.** The recursion depth is n + 1 (perms(s, 0) down to perms(s, n), which sees the terminating \'\\0\'), but the number of leaves is n!: 24 for 4 characters, 3,628,800 for 10. The cost is in the number of calls, not in stack space.',
+      '**Restore.** Each frame has its own k and t, restored automatically on return. The string is shared by every frame, so every swap made before exploring must be undone after exploring.',
     ],
     experiments: [
       'Example 1: the first two leaves. perms(s, 0) with k = 0 swaps s[0] with itself ("ABC"), perms(s, 1) with k = 1 also swaps with itself, and perms(s, 2) and perms(s, 3) print ABC. Back in perms(s, 1), k = 2 swaps B and C: "ACB" is printed, then swapped back to "ABC".',
-      'Example 2: the third leaf. perms(s, 0) with k = 1 swaps A and B, giving "BAC"; its first leaf is BAC. After that subtree, the swap back restores "ABC" before k = 2 is tried.',
+      'Example 2: the third leaf. perms(s, 0) with k = 1 swaps A and B, giving "BAC", and its first leaf is BAC. After that subtree, the swap back restores "ABC" before k = 2 is tried.',
       'Example 3: count for "ABCD". 4 choices for position 0, then 3, 2 and 1: 4 × 3 × 2 × 1 = 24 permutations, and the program would print 24 on its last line.',
-      'In the program, change the string to "ABCD" and predict the 7th permutation before running.',
+      'In the program, change the string to "ABCD" and predict the 7th permutation before you run it.',
     ],
     debug: {
       brief: 'This permutation generator should print the 6 permutations of ABC, but it prints ABC and ACB twice and never prints BAC or BCA. Step through it and watch s after each recursive call returns.',
@@ -192,12 +192,12 @@ int main(void) {
 
   L({
     id: 'm7-rec-backtrack.3', title: 'N-Queens',
-    summary: 'Place one queen per row and abandon a branch as soon as a queen clashes: pruning makes backtracking practical.',
+    summary: 'Place one queen per row and abandon a branch as soon as a queen clashes. Pruning is what makes backtracking practical.',
     prerequisites: ['m7-rec-backtrack.2'],
     intro: [
       'The **N-Queens** puzzle: place N queens on an N × N chessboard so that no two share a row, a column or a diagonal. Backtracking places one queen per row, from row 0 down. Decision r is "which column for the queen in row r?", recorded in `col[r]`.',
-      '**Pruning** is what makes this practical. Before placing a queen at (r, c), check it against the queens in rows 0..r-1. If it clashes, skip that column: no leaf below it could be valid, so the whole branch is never built. On a 4 × 4 board there are 4⁴ = 256 ways to put one queen in each row, but only 2 are valid, and the search tests just 60 squares to find both.',
-      'Two squares are on the same diagonal exactly when their row distance equals their column distance. Rows never clash, because exactly one queen is placed per row.',
+      '**Pruning** makes this practical. Before placing a queen at (r, c), check it against the queens in rows 0..r-1. If it clashes, skip that column: no leaf below it could be valid, so the whole branch is never built. **Prune a branch the moment it breaks a rule.** A row in which every column clashes is a **dead end**, and the search backs up to the previous row. On a 4 × 4 board there are 4⁴ = 256 ways to put one queen in each row, but only 2 are valid, and the search tests just 60 squares to find both.',
+      'The **diagonal test**: two squares are on the same diagonal exactly when their row distance equals their column distance. Rows never clash, because exactly one queen is placed per row.',
     ],
     terms: [
       { term: 'Pruning', meaning: 'Abandoning a branch as soon as it breaks a rule, without exploring anything below it.' },
@@ -234,12 +234,12 @@ int main(void) {
       note: 'tested counts calls to safe, the squares the search actually looks at. A solution line lists the queen\'s column for rows 0 to 3. Step through place and watch col[] in the Globals panel: when every column of a row fails, place returns and the row above tries its next column. There is no explicit un-choose: col[r] is simply overwritten by the next column tried.',
     },
     internals: [
-      'The diagonal test is written as two comparisons, `col[p] - c == r - p` and `c - col[p] == r - p`, one for each diagonal direction. Since r > p, r - p is positive, so this is |col[p] - c| == r - p.',
-      'Un-choose does not always need its own line. col[r] is overwritten by the next column tried, and rows below r are never read before they are rewritten. Check that this is really true before you skip the undo step.',
-      'Pruning changes the size of the tree, not the answer. Without the safe check, every one of the 4 + 16 + 64 + 256 = 340 squares in the full tree would be visited; with it, 60. For 8-Queens, 8⁸ = 16,777,216 full placements shrink to 15,720 squares tested, which finds all 92 solutions. With N = 5 the same program finds 10 solutions after 220 tests; with N = 6, 4 solutions after 894.',
+      '**Test.** The diagonal test is written as two comparisons, `col[p] - c == r - p` and `c - col[p] == r - p`, one for each diagonal direction. Since r > p, r - p is positive, so this is |col[p] - c| == r - p.',
+      '**Un-choose.** Un-choose does not always need its own line. col[r] is overwritten by the next column tried, and rows below r are never read before they are rewritten. Check that this is really true before you skip the undo step.',
+      '**Prune.** Pruning changes the size of the tree, not the answer. Without the safe check, every one of the 4 + 16 + 64 + 256 = 340 squares in the full tree would be visited; with it, 60. For 8-Queens, 8⁸ = 16,777,216 full placements shrink to 15,720 squares tested, which finds all 92 solutions. With N = 5 the same program finds 10 solutions after 220 tests; with N = 6, 4 solutions after 894.',
     ],
     experiments: [
-      'Example 1: the first dead end. Row 0 takes column 0. Row 1: column 0 shares the column, column 1 is on a diagonal (row gap 1, column gap 1), so column 2 is placed. Row 2: columns 0 and 2 share a column, columns 1 and 3 are on a diagonal with a queen above. Every column fails, so place(2) returns without placing anything, and row 1 tries column 3.',
+      'Example 1: the first dead end. Row 0 takes column 0. Row 1: column 0 shares the column and column 1 is on a diagonal (row gap 1, column gap 1), so column 2 is placed. Row 2: columns 0 and 2 share a column, and columns 1 and 3 are on a diagonal with a queen above. Every column fails, so place(2) returns without placing anything, and row 1 tries column 3.',
       'Example 2: check the solution 1 3 0 2. Rows 0 and 2: columns 1 and 0, row gap 2, column gap 1, no clash. Rows 1 and 3: columns 3 and 2, row gap 2, column gap 1. Rows 0 and 3: columns 1 and 2, row gap 3, column gap 1. No pair shares a column or has equal gaps.',
       'Example 3: the second solution 2 0 3 1 is the mirror image of 1 3 0 2: every column c becomes 3 - c. Mirroring a board never creates or removes a clash.',
       'In the program, remove only the two diagonal tests and predict how many "solutions" appear before you run it.',

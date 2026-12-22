@@ -7,18 +7,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-unionfind.1', title: 'Union by rank',
-    summary: 'Union-find keeps each group as a tree in a parent array, and union by rank hangs the shorter tree under the taller one so trees stay flat.',
+    summary: 'Union-find keeps each group as a tree in a parent array. Union by rank hangs the shorter tree under the taller one, so trees stay flat.',
     prerequisites: ['m3-arrays', 'm3-recursion', 'm7-complexity'],
     intro: [
-      'Some problems only ask: **are these two things in the same group?** Are two hosts connected by some chain of links? Groups merge over time but never split. The **union-find** structure (also called **disjoint-set union**) answers this with two operations: `find(x)` names the group x is in, and `union(a, b)` merges the groups of a and b. (`union` is a C keyword, so the code calls it `unite`.)',
-      'Each group is stored as a tree in one array, `parent[x]`. The **root** of the tree names the group, and a root points to itself. `find(x)` follows parent links up to the root, so a and b are in the same group exactly when find(a) == find(b). `unite(a, b)` finds both roots and, if they differ, makes one root the child of the other: one array entry changes, and every member of both trees now reaches the same root.',
-      'Which root goes under which? Linking carelessly can build a long chain, and then find costs O(n). **Union by rank** keeps a **rank** for each root, an upper bound on its tree\'s height, and always hangs the root with the smaller rank under the one with the larger rank. Only when the two ranks are equal does the new root\'s rank go up by one.',
+      'Some problems only ask: **are these two things in the same group?** Are two hosts connected by some chain of links? Groups merge over time but never split, and no element is in two groups: they are **disjoint sets**. The **union-find** structure (also called **disjoint-set union**) answers with two operations. find(x) names the group x is in; union(a, b) merges the groups of a and b. (`union` is a C keyword, so the code calls it `unite`.)',
+      'Each group is a tree stored in one array: parent[x] is the element above x. The **root (representative)** of the tree names the group, and a root points to itself. `find(x)` follows parent links up to the root, so **a and b are in the same group exactly when find(a) == find(b)**. `unite(a, b)` finds both roots and, if they differ, makes one root the child of the other. One array entry changes, and every member of both trees now reaches the same root.',
+      'Which root goes under which? Careless linking can build a long chain, and then find costs O(n). **Union by rank** keeps a **rank** for each root, an upper bound on its tree\'s height, and always hangs the root with the smaller rank under the one with the larger rank. Only when the two ranks are equal does the new root\'s rank go up by one.',
     ],
     terms: [
       { term: 'Disjoint sets', meaning: 'Groups that share no elements: every element is in exactly one group.' },
       { term: 'parent[x]', meaning: 'The element above x in its tree; parent[x] == x for a root.' },
       { term: 'Root (representative)', meaning: 'The element that names its group: what find returns.' },
-      { term: 'find(x)', meaning: 'Follow parents from x to the root and return it.' },
+      { term: 'find(x)', meaning: 'Follow parents from x up to the root and return it.' },
       { term: 'union(a, b)', meaning: 'Merge the groups of a and b by linking one ROOT under the other.' },
       { term: 'Rank', meaning: 'An upper bound on a tree\'s height, used to decide which root goes under which.' },
     ],
@@ -52,14 +52,14 @@ int main(void) {
 }
 `, note: 'Watch parent[] and rnk[] in the Variables panel at each unite. unite(1, 3) joins two rank-1 trees, so root 0 becomes rank 2. unite(4, 0) names 4 first, but 4 is a rank-0 singleton, so the swap puts 4 under 0 instead of hanging the big tree under 4. Element 3 still points at 2: find(3) climbs 3 -> 2 -> 0.' },
     internals: [
-      'The whole structure is two int arrays of n entries. No pointers and no malloc: it fits naturally in C and in the cache. A count of groups is simply the number of x with parent[x] == x.',
-      'Traced: unite(0,1) puts 1 under 0 (equal ranks, so 0 becomes rank 1); unite(2,3) puts 3 under 2. unite(1,3) finds roots 0 and 2, both rank 1: 2 goes under 0, which becomes rank 2. unite(4,0) finds roots 4 (rank 0) and 0 (rank 2), so 4 goes under 0. Result: parent 0 0 0 2 0 5 6 7. The ranks left on non-roots (rnk[2] is 1) are no longer used.',
-      '**Why height stays small.** Linking roots of different rank leaves the taller tree\'s height unchanged. A tree gets one level taller only when two trees of EQUAL rank are linked, which at least doubles its size. So a tree of rank r has at least 2^r elements, and its height is at most log₂ n: find is O(log n).',
+      '**Store.** The whole structure is two int arrays of n entries. No pointers and no malloc: it fits naturally in C and in the cache. The number of groups is simply the number of x with parent[x] == x.',
+      '**Trace.** unite(0,1) puts 1 under 0 (equal ranks, so 0 becomes rank 1); unite(2,3) puts 3 under 2. unite(1,3) finds roots 0 and 2, both rank 1: 2 goes under 0, which becomes rank 2. unite(4,0) finds roots 4 (rank 0) and 0 (rank 2), so 4 goes under 0. Result: parent 0 0 0 2 0 5 6 7. The ranks left on non-roots (rnk[2] is 1) are no longer used.',
+      '**Height.** Linking roots of different rank leaves the taller tree\'s height unchanged. A tree gets one level taller only when two trees of EQUAL rank are linked, which at least doubles its size. So a tree of rank r has at least 2^r elements, its height is at most log₂ n, and find is O(log n).',
     ],
     experiments: [
       'Example 1: from 8 singletons, unite(0,1) sets parent[1] = 0 and rnk[0] = 1. Both were rank 0, so the second root goes under the first and the winner\'s rank goes up.',
-      'Example 2: then unite(5, 0): root 5 has rank 0 and root 0 has rank 1, so 5 goes under 0 and rnk[0] stays 1. The height of the tree did not grow.',
-      'Example 3: every successful unite reduces the number of groups by one. After unite(0,1), unite(2,3) and unite(1,3) on 8 singletons, 8 - 3 = 5 groups remain: {0,1,2,3}, {4}, {5}, {6}, {7}.',
+      'Example 2: then unite(5, 0). Root 5 has rank 0 and root 0 has rank 1, so 5 goes under 0 and rnk[0] stays 1. The tree did not grow taller.',
+      'Example 3: every successful unite cuts the number of groups by one. After unite(0,1), unite(2,3) and unite(1,3) on 8 singletons, 8 - 3 = 5 groups remain: {0,1,2,3}, {4}, {5}, {6}, {7}.',
       'In the program, add unite(2, 0); at the end of the unite calls. Predict the parent line: find(2) and find(0) are both 0, so nothing changes.',
     ],
     debug: {
@@ -102,12 +102,12 @@ int main(void) {
 
   L({
     id: 'm7-unionfind.2', title: 'Path compression',
-    summary: 'Path compression makes every element that find passes point straight at the root, so later finds take one step.',
+    summary: 'Path compression points every element that find passes straight at the root. Later finds from them take one step.',
     prerequisites: ['m7-unionfind.1'],
     intro: [
-      'Union by rank keeps trees at most log₂ n tall, but find still climbs the whole path every time it is called. **Path compression** adds one idea: once find has reached the root, it re-points every element it passed on the way straight at the root. The next find from any of them takes one step.',
-      'Recursion writes this in one line: `parent[x] = find(parent[x]);`. The recursive call climbs to the root and returns it, and on the way back every element on the path is overwritten with that root. Elements that were not on the path keep their old parent.',
-      'With both tricks, any sequence of m operations on n elements takes O(m α(n)) time, where α is the **inverse Ackermann function**. α(n) is at most 4 for any n you could ever store, so each operation is **effectively constant time** on average (an **amortised** cost).',
+      'Union by rank keeps trees at most log₂ n tall, but find still climbs the whole path every time it is called. **Path compression** adds one idea: once find has reached the root, it re-points every element it passed straight at the root. The next find from any of them takes one step.',
+      'Recursion writes this in one line: `parent[x] = find(parent[x]);`. The recursive call climbs to the root and returns it. On the way back, every element on the path is overwritten with that root. Elements that were not on the path keep their old parent.',
+      'With both tricks, any sequence of m operations on n elements takes O(m α(n)) time, where α is the **inverse Ackermann function**. α(n) is at most 4 for any n you could ever store. So each operation is **effectively constant time** on average: an **amortised cost**, spread over the whole sequence even if a single call is slower.',
     ],
     terms: [
       { term: 'Path compression', meaning: 'During find, point every visited element directly at the root.' },
@@ -147,14 +147,14 @@ int main(void) {
 }
 `, note: 'Compare the three parent lines. Between the first two, unite(3, 7) calls find(3) and find(7), which re-point 3 at 0 and 7 at 4, before 4 is linked under 0. find(6) then walks 6 -> 4 -> 0 and re-points only 6: elements 5 and 7 were not on its path, so they still point at 4.' },
     internals: [
-      'In the recursive find, the call chain for find(6) is find(6) -> find(4) -> find(0). find(0) returns 0; find(4) stores parent[4] = 0 (already true) and returns 0; find(6) stores parent[6] = 0. The recursion depth equals the path length, which union by rank keeps at most log₂ n.',
-      'An iterative version uses two passes: the first walks up to find the root, the second walks the same path again and re-points each element. It must save the next element before overwriting parent[x].',
-      '**Ranks after compression.** Compression lowers trees but never updates rnk[]. That is why rank is only an upper bound on height: it stays correct as a bound, and the O(m α(n)) analysis (proved by Tarjan) relies on exactly that.',
-      'Uses: network connectivity as links come up, grouping duplicate records, labelling the regions of an image, and Kruskal\'s minimum spanning tree, which uses a failed union (equal roots) to recognise an edge that would close a cycle.',
+      '**Recurse.** In the recursive find, the call chain for find(6) is find(6) -> find(4) -> find(0). find(0) returns 0; find(4) stores parent[4] = 0 (already true) and returns 0; find(6) stores parent[6] = 0. The recursion depth equals the path length, which union by rank keeps at most log₂ n.',
+      '**Iterate.** An iterative version uses two passes. The first walks up to find the root; the second walks the same path again and re-points each element. It must save the next element before overwriting parent[x].',
+      '**Ranks.** Compression lowers trees but never updates rnk[]. That is why rank is only an upper bound on height: it stays correct as a bound, and the O(m α(n)) analysis (proved by Tarjan) relies on exactly that.',
+      '**Uses.** Network connectivity as links come up, grouping duplicate records, labelling the regions of an image, and Kruskal\'s minimum spanning tree, which uses a failed union (equal roots) to recognise an edge that would close a cycle.',
     ],
     experiments: [
       'Example 1: a chain 3 -> 2 -> 1 -> 0. find(3) returns 0 and leaves parent[3], parent[2] and parent[1] all equal to 0. A second find(3) takes one step.',
-      'Example 2: in the program\'s final state, find(5) walks 5 -> 4 -> 0 and sets parent[5] = 0. Then the parent line becomes 0 0 0 0 0 0 0 4: only 7 still goes through 4.',
+      'Example 2: in the program\'s final state, find(5) walks 5 -> 4 -> 0 and sets parent[5] = 0. The parent line then becomes 0 0 0 0 0 0 0 4: only 7 still goes through 4.',
       'Example 3: remove the assignment and write `return parent[x] == x ? x : find(parent[x]);`. find still returns the right root, but nothing is re-pointed: 3 keeps pointing at 2, 7 at 6, and the last two parent lines are both 0 0 0 2 0 4 4 6. Compression is about speed, not correctness.',
       'In the lab, run find twice on the same deep element and compare the number of steps.',
     ],

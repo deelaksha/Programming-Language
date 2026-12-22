@@ -12,9 +12,9 @@ export const parts: Lesson[] = [
     prerequisites: ['m5-addresses'],
     intro: [
       'The addresses a program uses are **virtual addresses**. They are not positions in the RAM chips. Each running program, a **process**, gets its own **virtual address space**: its own private row of numbered bytes, from 0 up to about 0x7fffffffffff for user programs on x86-64 Linux.',
-      'Because every process has its own space, an address only means something inside one process. Process A cannot even name process B\'s memory: the same number in B refers to B\'s own bytes, or to nothing at all.',
-      'The program below shows it. `fork()` makes a second process that is a copy of the first. After the fork both processes have a variable `value` at the very same virtual address. The child stores 2 in it, yet the parent still reads 1 there.',
-      'Most of the space is empty. Only some ranges are **mapped**: the program\'s code, its globals, the heap, the stack and the libraries. Using an address in a gap is not allowed, and on Linux the program is stopped with a segmentation fault (SIGSEGV).',
+      '**An address means something only inside one process.** Process A cannot even name process B\'s memory: the same number in B refers to B\'s own bytes, or to nothing at all.',
+      'The program below shows it. fork() makes a second process that is a copy of the first. After the fork, both processes have a variable `value` at the very same virtual address. The child stores 2 in it, yet the parent still reads 1 there.',
+      'Most of the space is empty. Only some ranges are mapped. Each **mapping** is a range the process may use: the program\'s code, its globals, the heap, the stack, the libraries. Using an address in a gap is not allowed. On Linux the program is stopped with a segmentation fault, the signal **SIGSEGV**.',
     ],
     terms: [
       { term: 'Process', meaning: 'A running program, with its own memory and its own state.' },
@@ -48,15 +48,15 @@ int main(void) {
 }
 `, note: 'Real mode only: fork is a system call the simulator does not run. Both lines say "same address as before fork: 1", so child and parent use one and the same virtual address for value, yet the child prints 2 and the parent 1. Two processes, two different bytes behind one address. The program compares addresses with == instead of printing them, because the numbers change from run to run; the Memory view shows them.' },
     internals: [
-      'The kernel keeps a separate description of the address space for every process. When the CPU switches from one process to another, the kernel switches that description too, so the same virtual address now leads somewhere else. The next part shows how the CPU turns a virtual address into a place in RAM.',
-      'Linux places the stack, the heap, the libraries and (for position-independent executables, the default on Ubuntu) the program itself at random addresses on every run. This is **ASLR** (address space layout randomization): it makes attacks that need a known address harder, and it is why the lessons compare addresses instead of printing them.',
-      'Details (optional): on x86-64 with 4-level paging a virtual address uses 48 bits, and bits 48 to 63 must be copies of bit 47 (a **canonical** address). User space is the lower half, ending at 0x7fffffffffff; the kernel uses the upper half.',
+      '**Load.** Linux places the stack, the heap, the libraries and (for position-independent executables, the default on Ubuntu) the program itself at random addresses on every run. This is **ASLR** (address space layout randomization). It makes attacks that need a known address harder, and it is why the lessons compare addresses instead of printing them.',
+      '**Switch.** The kernel keeps a separate description of the address space for every process. When the CPU switches from one process to another, the kernel switches that description too, so the same virtual address now leads somewhere else. The next part shows how the CPU turns a virtual address into a place in RAM.',
+      '**Address format.** Details (optional): on x86-64 with 4-level paging a virtual address uses 48 bits, and bits 48 to 63 must be copies of bit 47 (a **canonical** address). User space is the lower half, ending at 0x7fffffffffff; the kernel uses the upper half.',
     ],
     experiments: [
-      'Example 1: `int x;` in a program run twice: with ASLR on, the Memory view (or gdb\'s `print &x`) shows a different address for x on each run. The program still works, because it never depends on the exact number.',
+      'Example 1: `int x;` in a program run twice. With ASLR on, the Memory view (or gdb\'s `print &x`) shows a different address for x on each run. The program still works, because it never depends on the exact number.',
       'Example 2: in the program, the child stores 2 into value, and the parent then reads 1 at the same address. `&value == before` is 1 in both processes: one virtual address, two separate values.',
       'Example 3: in the lab, a stack line such as `7ffd5c381000-7ffd5c3a2000 rw-p ... [stack]` is a mapped range that may be read and written. An address in the gap above or below it belongs to nothing, and using it ends the program with SIGSEGV.',
-      'Remove `value = 2;` from the child and predict both lines before running.',
+      'Remove `value = 2;` from the child, and predict both lines before running.',
     ],
     debug: {
       brief: 'A program forks. The child sets a global `done = 1;` to tell the parent it finished, then returns. The parent waits for the child with waitpid and then prints done, which is always 0, so it reports "the child never finished". Explain the output.',
@@ -75,13 +75,13 @@ int main(void) {
 
   L({
     id: 'm5-virtual.2', title: 'Physical backing',
-    summary: 'The MMU maps each 4 KiB virtual page onto a physical frame of RAM using the kernel\'s page tables, and a page gets a frame only when it is first used.',
+    summary: 'The MMU maps each 4 KiB virtual page onto a physical frame of RAM through the kernel\'s page tables. A page gets a frame only when it is first used.',
     prerequisites: ['m5-virtual.1'],
     intro: [
       'Behind every virtual address there must be real memory. Its location in RAM is a **physical address**. The **MMU** (memory management unit, part of the CPU) translates each virtual address into a physical one while the instruction runs.',
-      'Translation works in fixed-size **pages**: 4096 bytes (4 KiB) on x86-64 by default. The kernel keeps a **page table** for every process that says, for each virtual page, which physical **frame** of RAM holds it and what is allowed (read, write, execute). The low 12 bits of an address, the **page offset**, are not translated; only the page number is.',
-      'Frames are given out lazily. A global array of 1 MiB uses almost no RAM until the program writes to it. The first access to a page without a frame causes a **page fault**: the kernel finds a free frame, fills it with zeros, records it in the page table, and the instruction runs again.',
-      'This also explains the previous part. After `fork()`, parent and child share frames until one of them writes; the write faults, and the kernel gives the writer its own copy of that one page. That is **copy-on-write**.',
+      'Translation works in fixed-size units, the **page / frame**: a page is 4096 bytes (4 KiB) of virtual memory on x86-64 by default, and a frame is 4 KiB of RAM. The kernel keeps a **page table** for every process. For each virtual page it says which frame holds it and what is allowed (read, write, execute). The low 12 bits of an address, the **page offset**, are not translated; only the page number is.',
+      '**Frames are given out lazily.** A global array of 1 MiB uses almost no RAM until the program writes to it. The first access to a page without a frame causes a **page fault**. The kernel finds a free frame, fills it with zeros, records it in the page table, and the instruction runs again.',
+      'This also explains the previous part. After `fork()`, parent and child share frames until one of them writes. The write faults, and the kernel gives the writer its own copy of that one page. That is **copy-on-write**.',
     ],
     terms: [
       { term: 'Physical address', meaning: 'A location in RAM, as seen on the memory bus.' },
@@ -120,15 +120,16 @@ int main(void) {
 }
 `, note: 'Real mode only: it reads /proc/self/pagemap, a Linux file the simulator does not have. You do not need to follow in_ram yet: it asks the kernel whether the page holding an address is in RAM. Watch the two lines: the page in the middle of big has no frame before the first write (0) and has one right after it (1). The System calls tab shows the pagemap reads.' },
     internals: [
-      'On x86-64 with 4-level paging, the 48-bit virtual address is split into four 9-bit indexes, one per table level, and the 12-bit offset. The CR3 register points to the top table of the running process; the kernel changes CR3 when it switches processes. That is how the same virtual address leads to different frames in different processes.',
-      'Walking four tables for every access would be slow, so the CPU keeps recent translations in the **TLB** (translation lookaside buffer), a small cache inside the CPU. Translation is done by hardware; the kernel only fills in the tables and handles page faults.',
-      'Details (optional): each pagemap entry is 64 bits: bit 63 = present in RAM, bit 62 = swapped out, bits 0–54 = frame number. Since Linux 4.2 the frame number reads as 0 unless the reader has the CAP_SYS_ADMIN capability, because real frame numbers helped Rowhammer-style attacks. Ordinary programs never see physical addresses.',
+      '**Split.** On x86-64 with 4-level paging, the 48-bit virtual address is split into four 9-bit indexes, one per table level, and the 12-bit offset.',
+      '**Walk.** The CR3 register points to the top table of the running process, and the kernel changes CR3 when it switches processes. That is how the same virtual address leads to different frames in different processes.',
+      '**Cache.** Walking four tables for every access would be slow, so the CPU keeps recent translations in the **TLB** (translation lookaside buffer), a small cache inside the CPU. Translation is done by hardware; the kernel only fills in the tables and handles page faults.',
+      '**Peek from user space.** Details (optional): each pagemap entry is 64 bits: bit 63 = present in RAM, bit 62 = swapped out, bits 0–54 = frame number. Since Linux 4.2 the frame number reads as 0 unless the reader has the CAP_SYS_ADMIN capability, because real frame numbers helped Rowhammer-style attacks. Ordinary programs never see physical addresses.',
     ],
     experiments: [
-      'Example 1: with 4 KiB pages, the address 0x55d4a12f3a7c has page offset 0xa7c (the low 12 bits, the last three hex digits) and virtual page number 0x55d4a12f3. Only the page number is translated; the offset is copied into the physical address unchanged.',
-      'Example 2: `static char big[1 << 20];` reserves 256 pages of addresses, but the program above shows a page in the middle is not in RAM until `*mid = \'x\';` runs. The write faults in that one 4 KiB page, not the whole MiB.',
-      'Example 3: after fork, the child writes `value = 2`. The write faults because the shared page is read-only for both; the kernel copies just that 4 KiB page for the child and retries the write. The parent keeps the original frame, so it still reads 1.',
-      'Change the program to read *mid (for example print it) before writing it. Is the page in RAM after only a read? (It is: for a read, Linux maps one shared, read-only page of zeros there; the first write then replaces it with a private frame.)',
+      'Example 1: with 4 KiB pages, the address 0x55d4a12f3a7c has page offset 0xa7c (the low 12 bits, the last three hex digits) and virtual page number 0x55d4a12f3. Only the page number is translated. The offset is copied into the physical address unchanged.',
+      'Example 2: `static char big[1 << 20];` reserves 256 pages of addresses. Yet the program above shows a page in the middle is not in RAM until `*mid = \'x\';` runs. The write faults in that one 4 KiB page, not the whole MiB.',
+      'Example 3: after fork, the child writes `value = 2`. The write faults because the shared page is read-only for both. The kernel copies just that 4 KiB page for the child and retries the write. The parent keeps the original frame, so it still reads 1.',
+      'Change the program to read *mid (for example, print it) before writing it. Is the page in RAM after only a read? (It is: for a read, Linux maps one shared, read-only page of zeros there. The first write then replaces it with a private frame.)',
     ],
     debug: {
       brief: 'The program should print the page offset of an example address with 4 KiB pages, 0xa7c, but it prints 0x7c.',

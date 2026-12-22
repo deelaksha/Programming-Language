@@ -7,14 +7,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const module7c: Lesson[] = [
   L({
     id: 'm7-graph-rep', title: 'Graphs and how to store them: adjacency matrix and adjacency lists',
-    summary: 'Vertices, edges, degree, paths, cycles and components, and the two standard ways to keep a graph in memory.',
+    summary: 'A graph is vertices joined by edges. Store it as an adjacency matrix (V² cells, O(1) edge test) or as adjacency lists (V + E entries, fast walk over neighbours).',
     prerequisites: ['m3-arrays', 'm7-complexity'],
     intro: [
-      "A **graph** is a set of **vertices** (also called nodes) joined by **edges**. Lists and trees are special graphs; a general graph allows any vertex to connect to any other, so it can contain loops back to where you started. Graphs model anything made of things and connections: routers and links, web pages and hyperlinks, tasks and their prerequisites.",
-      "An edge can be **undirected** (A-B can be travelled both ways, like an Ethernet cable) or **directed** (A->B only, like \"A must finish before B\"). It can also carry a **weight**: a cost, a distance or a delay. The **degree** of a vertex is the number of edges that touch it; in a directed graph we separate the **out-degree** (edges leaving) from the **in-degree** (edges arriving).",
-      "A **path** is a sequence of vertices where each consecutive pair is joined by an edge. A **cycle** is a path that returns to its start without reusing an edge. An undirected graph is **connected** when every vertex can reach every other; otherwise it splits into **connected components**, islands that have no edge between them.",
-      "To program with a graph you must store it. Number the vertices 0..V-1 (A=0, B=1, ...). An **adjacency matrix** is a V x V array where `mat[u][v]` is 1 (or the weight) when the edge u-v exists. **Adjacency lists** keep, for each vertex, only the list of its neighbours.",
-      "The choice matters. The matrix always uses **V² cells**, even when there are very few edges, but answers \"is there an edge u-v?\" in **O(1)**. Lists use memory proportional to **V + E** and let you visit the neighbours of u in O(degree(u)), but checking one particular edge means scanning u's list. Most real graphs are **sparse** (E is much smaller than V²): a network of 10,000 routers with 4 links each has 20,000 edges, while a matrix would need 100,000,000 cells.",
+      "A **graph** is a set of vertices joined by **edges**. Each **vertex** (also called a **node**) is one object; think of towns on a map, with roads as edges. Lists and trees are special graphs. A general graph lets any vertex connect to any other, so it can loop back to where you started: routers and links, web pages and hyperlinks, tasks and their prerequisites.",
+      "An edge is **undirected** (A-B works both ways, like an Ethernet cable) or **directed** (A->B only, like \"A must finish before B\"). In a **weighted graph** every edge carries a number: a cost, a distance or a delay. The **degree** of a vertex is the number of edges touching it; a directed graph separates the **out-degree** (edges leaving) from the **in-degree** (edges arriving).",
+      "A **path** is a chain of vertices, each joined to the next by an edge. A **cycle** is a path that returns to its start without reusing an edge. An undirected graph is **connected** when every vertex can reach every other. Otherwise it splits into islands with no edge between them; each island is a **connected component**.",
+      "To store a graph, number the vertices 0..V-1 (A=0, B=1, ...). An **adjacency matrix** is a V x V array: `mat[u][v]` is 1 (or the weight) when edge u-v exists. An **adjacency list** keeps, for each vertex, only its neighbours. **Matrix: V² cells, O(1) edge test. Lists: V + E entries, O(degree(u)) to visit u's neighbours**, but testing one edge means scanning u's list. Most real graphs are **sparse**, with E far below V²; a **dense** graph comes close to V². A network of 10,000 routers with 4 links each has 20,000 edges; a matrix would need 100,000,000 cells.",
     ],
     terms: [
       { term: 'Vertex (node)', meaning: 'One object in the graph, numbered 0..V-1 in code. V is the number of vertices.' },
@@ -65,12 +64,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "A C 2-D array `int mat[V][V]` is one block of V*V ints laid out row by row, so `mat[u][v]` is at offset (u*V + v)*4 bytes. Reading one cell is a single address calculation and a load: that is why edge lookup is O(1).",
-      "For V = 10,000 an int matrix needs 10,000 * 10,000 * 4 = 400,000,000 bytes (about 400 MB), whatever the number of edges. A bit matrix (one bit per cell, see the bitset lesson) cuts that by 32, but it is still O(V²).",
-      "Real adjacency lists are usually linked lists of small structs (`struct edge { int to; int weight; struct edge *next; }`) allocated with malloc, or one growable array per vertex. Total size is V list heads plus one entry per directed edge: 2E entries for an undirected graph. The program here imitates lists with a fixed `adj[V][V]` array plus `deg[]` so the simulator can step it; the idea, \"store only the neighbours\", is the same.",
-      "**Handshake rule**: in an undirected graph every edge adds 1 to the degree of each of its two ends, so the sum of all degrees is exactly 2E. In the program: 2 + 3 + 2 + 2 + 1 = 10 = 2 * 5.",
-      "Iterating over all edges costs O(V²) with a matrix (every cell must be read) but O(V + E) with lists. Since BFS, DFS and most graph algorithms walk every neighbour of every vertex, lists give them O(V + E) time; with a matrix they become O(V²).",
-      "Network software uses both: a link-state routing protocol keeps a database of links per router (a list structure), and a small switch fabric or a VLAN-to-port table can be a dense matrix or bitmap. Choose by size and by the question you ask most often.",
+      "**Matrix in memory.** `int mat[V][V]` is one block of V*V ints laid out row by row, so `mat[u][v]` sits at byte offset (u*V + v)*4. One address calculation and one load: that is why the edge test is O(1).",
+      "**Matrix cost.** For V = 10,000 an int matrix takes 10,000 * 10,000 * 4 = 400,000,000 bytes (about 400 MB), whatever the number of edges. A bit matrix (one bit per cell, see the bitset lesson) is 32 times smaller, but still O(V²).",
+      "**Lists in memory.** Real adjacency lists are linked lists of small structs (`struct edge { int to; int weight; struct edge *next; }`) allocated with malloc, or one growable array per vertex. Total size: V list heads plus one entry per directed edge, so 2E entries for an undirected graph. The program imitates lists with a fixed `adj[V][V]` array plus `deg[]` so the simulator can step it; the idea, \"store only the neighbours\", is the same.",
+      "**Handshake rule.** In an undirected graph every edge adds 1 to the degree of each of its two ends, so the degrees sum to exactly 2E. In the program: 2 + 3 + 2 + 2 + 1 = 10 = 2 * 5.",
+      "**Walking every edge.** A matrix costs O(V²): every cell must be read. Lists cost O(V + E). BFS, DFS and most graph algorithms visit every neighbour of every vertex, so lists give them O(V + E) time and a matrix O(V²).",
+      "**In network software.** Both appear. A link-state routing protocol keeps a database of links per router (a list structure); a small switch fabric or a VLAN-to-port table can be a dense matrix or bitmap. Choose by size and by the question you ask most often.",
     ],
     experiments: [
       "In the lab, add the edge C-D. Exactly which two matrix cells change, and which two lists grow?",
@@ -138,14 +137,13 @@ int main(void) {
 
   L({
     id: 'm7-bfs', title: 'Breadth-first search (BFS) and shortest paths in edges',
-    summary: 'Explore a graph level by level with a queue, and rebuild the shortest path from a parent array.',
+    summary: 'BFS explores a graph level by level with a FIFO queue. In an unweighted graph, its parent array gives a shortest path.',
     prerequisites: ['m7-graph-rep', 'm7-queue'],
     intro: [
-      "**Breadth-first search** explores a graph in rings around a start vertex: first the start, then all its neighbours (distance 1), then all their unvisited neighbours (distance 2), and so on. It is the graph version of \"spreading outwards\".",
-      "The tool that keeps the rings in order is a **FIFO queue**. Put the start in the queue. Repeatedly take the vertex at the front, and add each of its not-yet-seen neighbours at the back. Because vertices at distance d are all queued before any vertex at distance d + 1, the queue processes the graph level by level.",
-      "A **visited** array prevents work from being repeated: a vertex is marked the moment it is put into the queue, so it is queued at most once. Without it, a graph with cycles would be explored forever.",
-      "While exploring, BFS records two more arrays. `dist[v]` is the number of edges from the start, which equals dist of the vertex that discovered v, plus 1. `parent[v]` is the vertex that discovered v. Following parent[] back from any vertex to the start gives a **shortest path** in number of edges. Together the parent edges form the **BFS tree**.",
-      "BFS finds shortest paths only when every edge counts the same (an **unweighted** graph), for example hop counts in a network, or the minimum number of moves in a puzzle. When edges have different costs you need Dijkstra's algorithm (two lessons later).",
+      "**Breadth-first search** (**BFS**) explores a graph in rings, like ripples on a pond: first the start vertex, then all its neighbours (distance 1), then their unvisited neighbours (distance 2), and so on.",
+      "A **FIFO queue** keeps the rings in order. Put the start in the queue. Then repeat: take the vertex at the front and add each not-yet-seen neighbour at the back. All vertices at distance d are queued before any at distance d + 1, so the graph is processed level by level. A **visited array** stops repeated work: **mark a vertex visited when it enters the queue**, so it is queued at most once. Without the marks, a graph with cycles would be explored forever.",
+      "BFS also fills two arrays. **dist[v]** is the number of edges from the start: the dist of the vertex that discovered v, plus 1. **parent[v]** is the vertex that discovered v. Follow parent[] from any vertex back to the start and you have a **shortest path** in number of edges. Together the parent edges form the **BFS tree**.",
+      "BFS finds shortest paths only when every edge counts the same (an **unweighted** graph): the **hop count** of a packet across a network, or the fewest moves in a puzzle. When edges have different costs, use Dijkstra's algorithm (two lessons later).",
     ],
     terms: [
       { term: 'BFS', meaning: 'Breadth-first search: visit vertices in order of their distance from the start.' },
@@ -207,12 +205,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "The queue here is a plain array with two indexes: `head` (next to dequeue) and `tail` (next free slot). Because every vertex is enqueued at most once, an array of V slots is enough and no wrap-around is needed. A general circular queue is in the queue lesson.",
-      "**Why mark visited at enqueue time?** If you mark only when a vertex is dequeued, two different vertices can both see it unmarked and both enqueue it. It is then processed twice, its neighbours are enqueued twice, and the queue can grow far beyond V entries.",
-      "**Cost.** Every vertex is enqueued and dequeued once: O(V). With adjacency lists, each list is scanned once when its vertex is dequeued, and the lists hold 2E entries in total: O(E). Total O(V + E). With the matrix used here, scanning a row costs V for every dequeued vertex: O(V²).",
-      "**Why the distances are shortest.** The queue holds vertices in non-decreasing order of dist. When v is first discovered from u, every vertex closer to the start has already been dequeued, so no shorter route to v can appear later. This is the invariant that Dijkstra's algorithm generalises to weighted edges.",
-      "The path is rebuilt backwards: from the target, follow parent[] until -1. The vertices come out in reverse order, so the program stores them in path[] and prints that array from the end. Recursion (print the parent's path first, then the vertex) is the other common way.",
-      "Unreached vertices keep dist = -1 and parent = -1. Running BFS from every unvisited vertex in turn finds all connected components, just as DFS does in the next lesson.",
+      "**Queue.** The queue is a plain array with two indexes: `head` (next to dequeue) and `tail` (next free slot). Every vertex is enqueued at most once, so V slots are enough and no wrap-around is needed. The general circular queue is in the queue lesson.",
+      "**Mark at enqueue.** If you mark a vertex only when it is dequeued, two different vertices can both see it unmarked and both enqueue it. It is then processed twice, its neighbours are enqueued twice, and the queue can grow far beyond V entries.",
+      "**Why the distances are shortest.** The queue holds vertices in non-decreasing order of dist. When v is first discovered from u, every vertex closer to the start has already been dequeued, so no shorter route to v can appear later. Dijkstra's algorithm generalises this invariant to weighted edges.",
+      "**Cost.** Every vertex is enqueued and dequeued once: O(V). With adjacency lists, each list is scanned once when its vertex is dequeued, and the lists hold 2E entries in total: O(E). Total O(V + E). With the matrix used here, each dequeued vertex scans a row of V cells: O(V²).",
+      "**Rebuilding the path.** From the target, follow parent[] until -1. The vertices come out in reverse order, so the program stores them in path[] and prints that array from the end. Recursion (print the parent's path first, then the vertex) is the other common way.",
+      "**Unreached vertices.** They keep dist = -1 and parent = -1. Running BFS from each still-unvisited vertex in turn finds all connected components, as DFS does in the next lesson.",
     ],
     experiments: [
       "In the lab, start BFS from a vertex in the middle of the graph and then from one at the edge. How does the number of distinct distances (levels) change?",
@@ -292,14 +290,13 @@ int main(void) {
 
   L({
     id: 'm7-dfs', title: 'Depth-first search (DFS): recursion, explicit stacks, cycles and components',
-    summary: 'Go as deep as possible before backing up; use it to find components and detect cycles.',
+    summary: 'DFS goes as deep as it can, then backs up. Use it to count components and to detect cycles.',
     prerequisites: ['m7-graph-rep', 'm3-recursion', 'm7-stack'],
     intro: [
-      "**Depth-first search** follows one path as far as it can go, and only when it reaches a vertex with no unvisited neighbours does it **backtrack** to the most recent vertex that still has an unexplored neighbour. It is how you would explore a maze while keeping one hand on the wall.",
-      "The \"most recent first\" rule is exactly a **stack** (LIFO). The simplest way to write DFS is recursion, where the call stack is that stack: `dfs(u)` marks u, then calls `dfs(v)` for each unvisited neighbour v. Each call returns only after everything reachable through v has been explored.",
-      "The same search can use an **explicit stack** array: push the start; repeatedly pop a vertex, skip it if already visited, otherwise mark it and push its unvisited neighbours. This avoids deep recursion on very large graphs, where thousands of nested calls could overflow the thread stack (typically 8 MiB on Linux).",
-      "Two moments matter for every vertex: its **discovery** (when DFS first arrives) and its **finish** (when every vertex reachable from it is done and the call returns). Discovery order is the order the program prints. Finish order is the basis of topological sorting in a later lesson.",
-      "DFS answers structural questions cheaply. Calling it from every still-unvisited vertex counts **connected components**: each new call explores exactly one component. In an undirected graph, meeting an already-visited vertex that is not the one you just came from means a **cycle** exists.",
+      "**Depth-first search** (**DFS**) follows one path as far as it can. When it reaches a vertex with no unvisited neighbours, it backs up to the most recent vertex that still has one. This **backtracking** is how you explore a maze with one hand on the wall.",
+      "\"Most recent first\" is a **stack** (LIFO). The simplest DFS is recursive, and the call stack is that stack: `dfs(u)` marks u, then calls `dfs(v)` for each unvisited neighbour v. Each call returns only after everything reachable through v has been explored. The edges along which DFS reaches new vertices form the **DFS tree**. An **explicit stack** array does the same job: push the start; repeatedly pop a vertex, skip it if already visited, otherwise mark it and push its unvisited neighbours. That avoids deep recursion on very large graphs, where thousands of nested calls could overflow the thread stack (typically 8 MiB on Linux).",
+      "Each vertex has two moments: its **discovery** (when DFS first arrives) and its **finish** (when everything reachable from it is done and the call returns). The program prints discovery order. Finish order is the basis of topological sorting in a later lesson.",
+      "DFS answers structural questions cheaply. Start it from every still-unvisited vertex to count **connected components**: each new start explores exactly one connected component. In an undirected graph, **meeting an already-visited vertex that is not the one you just came from means a cycle**. In a directed graph the proof is a **back edge**: an edge to a vertex that is still being explored.",
     ],
     terms: [
       { term: 'DFS', meaning: 'Depth-first search: follow one path deep, backtrack when stuck.' },
@@ -369,12 +366,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "Recursive DFS keeps its state in stack frames: each frame of dfs(u) holds u and the loop variable v, which says which neighbour to try next. Backtracking is simply a function return. The recursion depth can reach V (a long chain), which is why the explicit stack exists.",
-      "The explicit-stack version here marks a vertex when it is POPPED, so a vertex can sit on the stack more than once (pushed by two different neighbours); the `if (seen[u]) continue;` skips the extra copies. That is why its array has V*V slots. Pushing neighbours in reverse order makes it pop the lowest letter first, so for this graph it prints the same order as the recursive version: A B D C E.",
-      "**Cost.** Like BFS, every vertex is discovered once and every adjacency list is scanned once: O(V + E) with lists, O(V²) with a matrix.",
-      "**Cycle detection, undirected graph.** Pass the parent into the call: dfs(u, parent). If u has a visited neighbour v with v != parent, the edge u-v closes a cycle. In the program's graph, DFS goes A -> B -> D -> C and then finds A visited from C: the cycle A-B-D-C-A.",
-      "**Cycle detection, directed graph.** Use three colours: white (not seen), grey (on the current recursion path), black (finished). An edge to a GREY vertex is a back edge and proves a cycle. An edge to a black vertex is harmless: that part was already finished and leads no further back.",
-      "BFS and DFS visit the same set of vertices; only the order and the tree differ. BFS trees give shortest hop counts; DFS trees are deep and narrow and expose structure such as cycles and finish times.",
+      "**Recursion.** Recursive DFS keeps its state in stack frames: each frame of dfs(u) holds u and the loop variable v, which says which neighbour to try next. Backtracking is simply a function return. The recursion depth can reach V (a long chain), which is why the explicit stack exists.",
+      "**Explicit stack.** The version here marks a vertex when it is POPPED, so a vertex can sit on the stack more than once (pushed by two different neighbours); `if (seen[u]) continue;` skips the extra copies. That is why its array has V*V slots. Pushing neighbours in reverse order makes the lowest letter pop first, so for this graph it prints the same order as the recursive version: A B D C E.",
+      "**Cost.** As in BFS, every vertex is discovered once and every adjacency list is scanned once: O(V + E) with lists, O(V²) with a matrix.",
+      "**Cycles, undirected graph.** Pass the parent into the call: dfs(u, parent). If u has a visited neighbour v with v != parent, the edge u-v closes a cycle. In the program's graph, DFS goes A -> B -> D -> C and then finds A visited from C: the cycle A-B-D-C-A.",
+      "**Cycles, directed graph.** Use three colours: white (not seen), grey (on the current recursion path), black (finished). An edge to a GREY vertex is a back edge and proves a cycle. An edge to a black vertex is harmless: that part is already finished and leads no further back.",
+      "**BFS vs DFS.** Both visit the same set of vertices; only the order and the tree differ. A BFS tree gives shortest hop counts. A DFS tree is deep and narrow and exposes structure such as cycles and finish times.",
     ],
     experiments: [
       "In the lab, run DFS and BFS from the same start vertex on the same preset. Write down both visit orders and both trees. Which tree is deeper?",
@@ -469,13 +466,12 @@ int main(void) {
 
   L({
     id: 'm7-dijkstra', title: "Dijkstra's algorithm: shortest paths with weights",
-    summary: 'Relaxation, finalising the closest vertex, the O(V²) and heap versions, and why negative weights break it.',
+    summary: 'Dijkstra finds the cheapest path from one source by repeatedly finalising the closest unfinished vertex and relaxing its edges. O(V²) with an array, O((V + E) log V) with a heap; negative weights break it.',
     prerequisites: ['m7-bfs', 'm7-heap'], level: 'advanced',
     intro: [
-      "When edges have different costs, the path with the fewest edges is not necessarily the cheapest. **Dijkstra's algorithm** finds the cheapest path from one **source** to every vertex, provided **no edge weight is negative**.",
-      "It keeps `dist[v]`, the cost of the best path to v found so far (INF at the start, 0 for the source), and `prev[v]`, the vertex before v on that path. The basic move is **relaxation**: for an edge u-v with weight w, if `dist[u] + w < dist[v]`, going through u is better, so set dist[v] = dist[u] + w and prev[v] = u.",
-      "The algorithm repeats one step: among the vertices not yet finished, pick the one with the **smallest dist**, declare its dist **final**, and relax every edge leaving it. With non-negative weights that choice is safe: any other route to that vertex would have to pass through a vertex that is already at least as far away, and adding non-negative weights can only make it longer.",
-      "Picking the minimum by scanning an array costs O(V) per step, O(V²) in total, which is fine for small or dense graphs. With a **min-heap** (priority queue) of (dist, vertex) pairs, each step pops the minimum in O(log V) and each successful relaxation pushes a new pair: O((V + E) log V) in total, much better for large sparse graphs.",
+      "When edges have different costs, the path with the fewest edges is not always the cheapest. **Dijkstra's algorithm** finds the cheapest path from one **source** to every vertex. **It requires that no edge weight is negative.**",
+      "It keeps **dist[v]**, the cost of the best path to v found so far (**INF** at the start, 0 for the source), and **prev[v]**, the vertex before v on that path. The basic move is **relaxation**: for an edge u-v with weight w, if `dist[u] + w < dist[v]`, going through u is better, so set dist[v] = dist[u] + w and prev[v] = u. The prev[] edges form the **shortest-path tree**.",
+      "One step repeats. Among the unfinished vertices, pick the one with the **smallest dist**, declare its dist final (the vertex is now **finalised**), and relax every edge leaving it. With non-negative weights that choice is safe: any other route to that vertex passes through a vertex that is already at least as far away, and adding non-negative weights can only make it longer. Scanning an array for the minimum costs O(V) per step, O(V²) in total: fine for small or dense graphs. A **min-heap** (priority queue) of (dist, vertex) pairs pops the minimum in O(log V) and pushes a pair per successful relaxation: O((V + E) log V), much better for large sparse graphs. For negative weights there is **Bellman-Ford**, which is slower.",
       "This is the computation a link-state router does. In **OSPF** (Module 11) every router holds a map of all links and their costs, runs the **SPF (shortest path first)** calculation, which is Dijkstra's algorithm with itself as the source, and installs the first hop of each shortest path in its routing table. OSPF costs are positive, so Dijkstra applies.",
     ],
     terms: [
@@ -535,12 +531,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "Trace of the program: A is finalised at 0 and sets B = 4, C = 1. C (1) is the closest, so it is finalised next and improves B to 1 + 2 = 3: the direct edge A-B (4) was not the cheapest route. B (3) improves D to 4, D (4) sets E to 7. The path to E is A C B D E, cost 1 + 2 + 1 + 3 = 7, although it has four edges and A-B-D-E has only three.",
-      "**INF must be safe.** The program uses INF = 1000000 and never adds a weight to an unreachable vertex's dist (it stops when the closest remaining dist is INF). If you choose INF = INT_MAX, then dist[u] + w overflows a signed int, which is undefined behaviour; in practice it wraps to a negative number that looks like a wonderful shortcut. If INF is too SMALL, real paths longer than INF can never be accepted (see the debugging challenge).",
-      "**Heap version.** Push (0, source). Repeatedly pop the smallest (d, u); if u is already done, skip it (a stale entry left from an earlier, worse dist); otherwise finalise u and push (dist[v], v) for every improved neighbour. The heap can hold up to E entries, and E log E is O(E log V), so the total is O((V + E) log V).",
-      "**Negative weights break the proof.** With directed edges A->B 2, A->C 3, C->B -2, Dijkstra finalises B at 2 before it looks at C; the true cost through C is 3 - 2 = 1, but B is already final. **Bellman-Ford** instead relaxes every edge V - 1 times (O(V * E)) and so tolerates negative weights; one more round that still improves something reveals a **negative cycle**, around which paths get cheaper forever.",
-      "Dijkstra on a graph where every weight is 1 behaves like BFS: vertices are finalised in order of hop count. BFS is simply the special case where a plain FIFO queue already keeps the vertices sorted by distance.",
-      "OSPF routers rerun SPF when the link-state database changes, for example when a link goes down. Because every router runs the same algorithm on the same database, their routing tables agree and packets do not loop.",
+      "**Trace.** A is finalised at 0 and sets B = 4, C = 1. C (1) is the closest, so it is finalised next and improves B to 1 + 2 = 3: the direct edge A-B (4) was not the cheapest route. B (3) improves D to 4; D (4) sets E to 7. The path to E is A C B D E, cost 1 + 2 + 1 + 3 = 7, although it has four edges and A-B-D-E has only three.",
+      "**INF must be safe.** The program uses INF = 1000000 and never adds a weight to an unreachable vertex's dist: it stops when the closest remaining dist is INF. With INF = INT_MAX, dist[u] + w overflows a signed int, which is undefined behaviour; in practice it wraps to a negative number that looks like a wonderful shortcut. If INF is too SMALL, real paths longer than INF can never be accepted (see the debugging challenge).",
+      "**Heap version.** Push (0, source). Repeatedly pop the smallest (d, u). If u is already done, skip it: a stale entry left from an earlier, worse dist. Otherwise finalise u and push (dist[v], v) for every improved neighbour. The heap can hold up to E entries, and E log E is O(E log V), so the total is O((V + E) log V).",
+      "**Negative weights break the proof.** With directed edges A->B 2, A->C 3, C->B -2, Dijkstra finalises B at 2 before it looks at C; the true cost through C is 3 - 2 = 1, but B is already final. **Bellman-Ford** relaxes every edge V - 1 times (O(V * E)) and so tolerates negative weights. One more round that still improves something reveals a **negative cycle**, around which paths get cheaper forever.",
+      "**BFS as a special case.** With every weight 1, Dijkstra finalises vertices in order of hop count, just like BFS. BFS is the special case where a plain FIFO queue already keeps the vertices sorted by distance.",
+      "**In OSPF.** Routers rerun SPF when the link-state database changes, for example when a link goes down. Every router runs the same algorithm on the same database, so their routing tables agree and packets do not loop.",
     ],
     experiments: [
       "In the lab, choose a source and, before stepping, predict which vertex is finalised second. Then step and check.",
@@ -601,14 +597,13 @@ int main(void) {
 
   L({
     id: 'm7-topo', title: "Topological sort: Kahn's algorithm and DFS finish order",
-    summary: 'Order the tasks of a dependency graph so that every task comes after its prerequisites, or prove that a cycle makes it impossible.',
+    summary: 'A topological sort orders tasks so every task comes after its prerequisites. When a cycle makes that impossible, the sort detects it.',
     prerequisites: ['m7-bfs', 'm7-dfs'],
     intro: [
-      "Many problems are about dependencies: compile before linking, install a library before the package that needs it, pass the prerequisite course first. Draw each task as a vertex and each \"u must happen before v\" as a directed edge u->v. A **topological order** lists all vertices so that every edge points forwards.",
-      "Such an order exists only if the graph has **no directed cycle**: if A needs B and B needs A, neither can go first. A directed graph without cycles is a **DAG** (directed acyclic graph).",
-      "**Kahn's algorithm** follows the obvious plan. A task's **in-degree** is the number of prerequisites it still waits for. Put every task with in-degree 0 in a queue: they can run now. Repeatedly take one from the queue, output it, and decrement the in-degree of each task that depended on it; any task whose in-degree reaches 0 joins the queue.",
-      "If the queue empties before all V tasks have been output, the remaining tasks all still wait for each other: the graph contains a **cycle**. Kahn's algorithm therefore sorts and detects cycles in one pass, in O(V + E) time with adjacency lists.",
-      "The second classic method uses DFS: when a vertex **finishes** (all its descendants are done), push it on a list. The **reverse of the finish order** is a topological order, because a vertex always finishes after everything that depends on it.",
+      "Many problems are about dependencies: compile before linking, install a library before the package that needs it, pass the prerequisite course first. Draw each task as a vertex and each \"u must happen before v\" as a directed edge u->v: a **dependency graph**. A **topological order** lists all vertices so that **every edge points forwards**. It exists only if the graph has no directed cycle: if A needs B and B needs A, neither can go first. A directed graph without cycles is a **DAG** (directed acyclic graph).",
+      "**Kahn's algorithm** works like a to-do list. A task's **in-degree** is the number of prerequisites it still waits for. Put every task with in-degree 0 in a queue: they can run now. Repeatedly take one from the queue, output it, and decrement the in-degree of each task that depended on it. Any task whose in-degree reaches 0 joins the queue.",
+      "If the queue empties before all V tasks have been output, the remaining tasks all wait for each other: the graph contains a **cycle**. So Kahn's algorithm sorts and detects cycles in one pass, in O(V + E) time with adjacency lists.",
+      "The second method uses DFS. When a vertex **finishes** (all its descendants are done), add it to a list. The reverse of this **finish order** is a topological order, because a vertex always finishes after everything that depends on it.",
     ],
     terms: [
       { term: 'DAG', meaning: 'Directed acyclic graph: directed edges and no directed cycle.' },
@@ -664,12 +659,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "First run, traced: in-degrees are fetch 0, configure 1, docs 1, compile 1, package 2. Only fetch is ready. Outputting fetch frees configure and docs. configure frees compile; docs lowers package to 1; compile lowers package to 0. Order: fetch configure docs compile package.",
+      "**Trace.** In-degrees: fetch 0, configure 1, docs 1, compile 1, package 2. Only fetch is ready. Outputting fetch frees configure and docs. configure frees compile; docs lowers package to 1; compile lowers it to 0. Order: fetch configure docs compile package.",
       "**Cycle detection.** After package -> configure is added, configure has in-degree 2. Removing fetch lowers it only to 1, so configure, compile and package never reach 0. The output stops at fetch docs: 2 of 5. The vertices left with in-degree > 0 contain the cycle (and anything that depends on it).",
-      "**Cost.** Computing in-degrees reads every edge once, and every vertex is dequeued once while scanning its outgoing edges once: O(V + E) with lists. The matrix used here makes both parts O(V²).",
-      "**Not unique.** When the queue holds several ready vertices (configure and docs here), any of them may go next. A FIFO queue gives one valid order; a min-heap would give the alphabetically smallest; a stack another. All are correct.",
+      "**Cost.** Computing in-degrees reads every edge once, and every vertex is dequeued once while its outgoing edges are scanned once: O(V + E) with lists. The matrix used here makes both parts O(V²).",
+      "**Not unique.** When the queue holds several ready vertices (configure and docs here), any of them may go next. A FIFO queue gives one valid order, a min-heap the alphabetically smallest, a stack another. All are correct.",
       "**DFS method.** Run DFS from every unvisited vertex; when dfs(u) returns, prepend u to the result. For this graph, DFS from fetch finishes package, compile, configure, docs, fetch in that order, so the reverse gives fetch docs configure compile package: a different, equally valid order. A grey-to-grey back edge during the same DFS reveals a cycle.",
-      "**Where it is used.** `make` builds targets after their prerequisites (and reports a circular dependency if there is one). Package managers order installation so dependencies come first. A university planner lists courses after their prerequisites. Spreadsheets recompute a cell after the cells it references, and report a circular reference otherwise.",
+      "**Where it is used.** `make` builds targets after their prerequisites and reports a circular dependency if there is one. Package managers install dependencies first. A university planner lists courses after their prerequisites. Spreadsheets recompute a cell after the cells it references, and report a circular reference otherwise.",
     ],
     experiments: [
       "In the lab, before stepping, write down which vertices start in the queue (in-degree 0). Then check.",
@@ -728,14 +723,13 @@ int main(void) {
 
   L({
     id: 'm7-unionfind', title: 'Union-find (disjoint-set union)',
-    summary: 'Group elements into sets and answer "same group?" almost instantly, with a parent array, path compression and union by rank.',
+    summary: 'Union-find keeps elements in disjoint groups and answers "same group?" almost instantly, with a parent array, union by rank and path compression.',
     prerequisites: ['m3-arrays', 'm3-recursion', 'm7-complexity'],
     intro: [
-      "Some problems only ask: **are these two things in the same group?** Are two hosts connected by some chain of links? Do two pixels belong to the same region? Groups merge over time (a link comes up, two regions touch) but never split. The **union-find** structure (also called **disjoint-set union**, DSU) answers this with two operations: `find(x)` names x's group, and `union(a, b)` merges the groups of a and b.",
-      "The idea: each group is a tree, and the **root** is the group's name. All that is stored is one array, `parent[x]`. A root points to itself. `find(x)` follows parent links up to the root; a and b are in the same group exactly when find(a) == find(b).",
-      "`union(a, b)` finds both roots and, if they differ, makes one root the child of the other. One link changes, and every member of both trees now reaches the same root.",
-      "Done naively, the trees can become long chains, and find costs O(n). Two simple tricks fix this. **Union by rank** (or by size) always hangs the shorter tree under the taller one, so heights stay at most log₂ n. **Path compression** makes every vertex visited during find point straight at the root, so the next find from any of them is one step.",
-      "With both tricks, any sequence of m operations on n elements takes O(m α(n)) time, where α is the inverse Ackermann function. α(n) is at most 4 for any n you could store in a computer, so each operation is **effectively constant time** on average (amortised).",
+      "Some problems only ask: **are these two things in the same group?** Are two hosts connected by some chain of links? Do two pixels belong to one region? Groups merge over time (a link comes up, two regions touch) but never split. **Union-find** (also called disjoint-set union, DSU) keeps such **disjoint sets** with two operations: **find(x)** names x's group, and **union(a, b)** merges the groups of a and b.",
+      "Each group is a tree, and its **root** (the representative) is the group's name. The only storage is one array, **parent[x]**; a root points to itself. find(x) follows parent links up to the root. **a and b are in the same group exactly when find(a) == find(b).** union(a, b) finds both roots and, if they differ, makes one root the child of the other. One link changes, and every member of both trees now reaches the same root.",
+      "Done naively, the trees can become long chains, and find costs O(n). Two simple tricks fix this. **Union by rank** (or by size) always hangs the shorter tree under the taller one; a tree's **rank** is an upper bound on its height, and heights stay at most log₂ n. **Path compression** makes every element visited during find point straight at the root, so the next find from any of them takes one step.",
+      "With both tricks, any sequence of m operations on n elements takes O(m α(n)) time, where α is the inverse Ackermann function. α(n) is at most 4 for any n you could store in a computer, so the **amortised cost** of each operation is effectively constant.",
     ],
     terms: [
       { term: 'Disjoint sets', meaning: 'Groups that share no elements: every element is in exactly one group.' },
@@ -792,12 +786,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "The whole structure is two int arrays of n entries (parent and rank). No pointers, no malloc: it fits naturally in C and in cache.",
-      "find with path compression is the recursive line `parent[x] = find(parent[x])`. The recursion reaches the root, and on the way back every element on the path is overwritten with the root. An iterative version first finds the root and then walks the path a second time to re-point it.",
-      "Union by rank: a single element has rank 0. Linking two roots of different rank leaves the larger rank unchanged and hangs the smaller tree under it, so the height does not grow. Only linking two roots of EQUAL rank makes the tree one level taller, so a tree of rank r has at least 2^r elements: height is at most log₂ n even without compression.",
-      "In the program, unite(0,1), unite(2,3), unite(4,5), unite(6,7) build four rank-1 pairs. unite(1,3) links root 2 under root 0 (both rank 1, so 0 becomes rank 2), and unite(5,7) links 6 under 4. unite(3,7) first calls find(3) and find(7), which compress 3 -> 0 and 7 -> 4, then links 4 under 0, giving parent: 0 0 0 0 0 4 4 4.",
-      "Each successful union reduces the number of groups by one, so after k successful unions on n singletons there are n - k groups. A union whose roots are equal changes nothing: that is exactly how Kruskal's algorithm (next lesson) recognises an edge that would close a cycle.",
-      "Union-find cannot split a group. If links can also go down, you need other structures (or rebuild from scratch). Typical uses: network connectivity as links come up, grouping duplicate records, image region labelling, and Kruskal's minimum spanning tree.",
+      "**Storage.** The whole structure is two int arrays of n entries (parent and rank). No pointers, no malloc: it fits naturally in C and in cache.",
+      "**Find with compression.** It is the recursive line `parent[x] = find(parent[x])`. The recursion reaches the root, and on the way back every element on the path is overwritten with the root. An iterative version first finds the root, then walks the path a second time to re-point it.",
+      "**Union by rank.** A single element has rank 0. Linking roots of different rank hangs the smaller tree under the larger one and leaves the larger rank unchanged, so the height does not grow. Only linking two roots of EQUAL rank makes the tree one level taller. So a tree of rank r has at least 2^r elements, and the height is at most log₂ n even without compression.",
+      "**Trace.** In the program, unite(0,1), unite(2,3), unite(4,5), unite(6,7) build four rank-1 pairs. unite(1,3) links root 2 under root 0 (both rank 1, so 0 becomes rank 2), and unite(5,7) links 6 under 4. unite(3,7) first calls find(3) and find(7), which compress 3 -> 0 and 7 -> 4, then links 4 under 0, giving parent: 0 0 0 0 0 4 4 4.",
+      "**Counting groups.** Each successful union reduces the number of groups by one, so k successful unions on n singletons leave n - k groups. A union whose roots are equal changes nothing: that is exactly how Kruskal's algorithm (next lesson) recognises an edge that would close a cycle.",
+      "**Limits and uses.** Union-find cannot split a group. If links can also go down, you need other structures (or a rebuild from scratch). Typical uses: network connectivity as links come up, grouping duplicate records, image region labelling, and Kruskal's minimum spanning tree.",
     ],
     experiments: [
       "In the lab, do union(0,1), union(2,3), union(1,3). Predict the parent array before each step, then check.",
@@ -869,14 +863,13 @@ int main(void) {
 
   L({
     id: 'm7-mst', title: "Minimum spanning trees with Kruskal's algorithm",
-    summary: 'Connect every vertex with the cheapest set of edges and no cycle, using sorting plus union-find.',
+    summary: 'Kruskal connects every vertex with the cheapest set of edges and no cycle: sort the edges, then accept each one that joins two different components, checked with union-find.',
     prerequisites: ['m7-unionfind', 'm7-graph-rep'],
     intro: [
-      "A **spanning tree** of a connected, undirected graph is a subset of its edges that connects all V vertices without any cycle. It always has exactly **V - 1 edges**: one fewer and some vertex is cut off, one more and a cycle appears.",
-      "In a weighted graph, a **minimum spanning tree (MST)** is a spanning tree whose total weight is as small as possible. Think of laying cable between buildings: every building must be connected, and you pay for every metre.",
-      "**Kruskal's algorithm** is greedy: sort all edges by weight, then go through them from cheapest to most expensive. Accept an edge if it joins two vertices that are not yet connected; **reject** it if they already are, because it would only close a cycle. Stop after V - 1 accepted edges.",
+      "A **spanning tree** of a connected, undirected graph is a set of its edges that connects all V vertices with no cycle. **It always has exactly V - 1 edges**: one fewer and some vertex is cut off, one more and a cycle appears. In a weighted graph, a **minimum spanning tree (MST)** is a spanning tree with the smallest possible total weight. Think of laying cable between buildings: every building must be connected, and you pay for every metre.",
+      "**Kruskal's algorithm** is a **greedy algorithm**: it takes the locally best choice at each step and never reconsiders it. Sort all edges by weight, then go through them from cheapest to most expensive. Accept an edge if it joins two vertices that are not yet connected; **reject** it if they already are, because it would only close a cycle. Stop after V - 1 accepted edges.",
       "\"Are u and v already connected?\" is exactly the union-find question. Before accepting edge u-v, compare find(u) and find(v); if they differ, accept it and union them. Sorting costs O(E log E) and the union-find work is nearly O(E), so Kruskal runs in **O(E log E)** time.",
-      "**Prim's algorithm** builds the same kind of tree differently: it grows one tree from a start vertex and repeatedly adds the cheapest edge leaving the tree, using a min-heap much like Dijkstra. Both give a minimum spanning tree; if all weights are distinct, the MST is unique and both find the same one.",
+      "**Prim's algorithm** builds the same kind of tree differently: it grows one tree from a start vertex and keeps adding the cheapest edge leaving the tree, using a min-heap much like Dijkstra. Both give a minimum spanning tree; if all weights are distinct, the MST is unique and both find the same one. Ethernet's **Spanning Tree Protocol (STP)** also builds a spanning tree, but not a minimum one (see the internals).",
     ],
     terms: [
       { term: 'Spanning tree', meaning: 'V - 1 edges that connect all vertices with no cycle.' },
@@ -930,12 +923,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "Trace: sorted edges are A-C 1, B-D 2, B-C 3, A-B 4, C-D 5, D-E 6, C-E 7. A-C, B-D and B-C are accepted (after B-C, {A,B,C,D} is one set). A-B and C-D are rejected because find gives the same root for both ends. D-E brings in E; that is the 4th edge (V - 1 = 4), so the loop stops without even looking at C-E. Total 1 + 2 + 3 + 6 = 12.",
+      "**Trace.** Sorted edges: A-C 1, B-D 2, B-C 3, A-B 4, C-D 5, D-E 6, C-E 7. A-C, B-D and B-C are accepted; after B-C, {A,B,C,D} is one set. A-B and C-D are rejected because find gives the same root for both ends. D-E brings in E. That is the 4th edge (V - 1 = 4), so the loop stops without even looking at C-E. Total 1 + 2 + 3 + 6 = 12.",
       "**Why greedy works (cut property).** Split the vertices into any two sides. The cheapest edge crossing between the sides belongs to some MST: if a tree used a more expensive crossing edge instead, swapping it for the cheap one would keep the tree connected and lower its weight. Every edge Kruskal accepts is the cheapest edge between its two components at that moment.",
-      "The program keeps edges in three parallel arrays (eu, ev, ew) because the simulator has no structs. Real code uses `struct edge { int u, v, w; }` and the library's qsort with a comparison function, O(E log E).",
-      "This program's find() has no path compression or rank, which is fine for 5 vertices. For millions of edges, use the full union-find from the previous lesson; then the sort dominates the running time.",
-      "**Spanning trees in Ethernet.** Switches forward broadcast frames out of every port, so a physical loop would make frames circulate forever (a broadcast storm). **STP** prevents this by building a spanning tree of the switched network and blocking the ports that are not in it. Be careful with the name: STP does NOT compute a minimum-total-weight tree. It elects a **root bridge** (lowest bridge ID) and then every other switch keeps its least-cost path TO THAT ROOT, so the result is a shortest-path tree from the root, closer to Dijkstra than to Kruskal. Both are spanning trees and both remove loops.",
-      "An MST also gives clustering for free: remove its k - 1 most expensive edges and the vertices fall into k groups whose members are joined by cheap links.",
+      "**Edges in C.** The program keeps edges in three parallel arrays (eu, ev, ew) because the simulator has no structs. Real code uses `struct edge { int u, v, w; }` and the library's qsort with a comparison function, O(E log E).",
+      "**Union-find at scale.** This program's find() has no path compression or rank, which is fine for 5 vertices. For millions of edges, use the full union-find from the previous lesson; then the sort dominates the running time.",
+      "**Spanning trees in Ethernet.** Switches forward broadcast frames out of every port, so a physical loop would make frames circulate forever (a broadcast storm). **STP** prevents this by building a spanning tree of the switched network and blocking the ports that are not in it. Careful with the name: STP does NOT compute a minimum-total-weight tree. It elects a **root bridge** (lowest bridge ID), and every other switch keeps its least-cost path TO THAT ROOT. The result is a shortest-path tree from the root, closer to Dijkstra than to Kruskal. Both are spanning trees and both remove loops.",
+      "**Clustering.** An MST also gives clustering for free: remove its k - 1 most expensive edges and the vertices fall into k groups whose members are joined by cheap links.",
     ],
     experiments: [
       "In the lab, before each step, predict accept or reject from the current trees, then check against the find results.",
@@ -993,14 +986,13 @@ int main(void) {
 
   L({
     id: 'm7-bitset', title: 'Bitsets and bitmaps: a set in one bit per element',
-    summary: 'Store a set of small integers as bits: word = x >> 6, bit = x & 63, and whole-set operations with | and &.',
+    summary: 'A bitset stores a set of small integers as bits: word = x >> 6, bit = x & 63. Union and intersection handle 64 elements per | or &.',
     prerequisites: ['m3-bitwise', 'm1-bitmask'],
     intro: [
-      "If the elements of a set are small non-negative integers (port numbers 0..63, VLAN IDs 0..4095, block numbers on a disk), you can store the set as a row of bits: bit x is 1 when x is in the set. This is a **bitset** (or **bitmap**). It uses **one bit per possible element**, 32 times less than an int array of flags.",
-      "C has no bit array type, so the bits live in an array of 64-bit words, `uint64_t s[WORDS]`. Element x is in word **x / 64**, at bit **x % 64**. Because 64 is a power of two, these are computed with a shift and a mask: `x >> 6` and `x & 63`.",
-      "The three element operations are the bit-mask patterns from Module 1. **Set**: `s[x >> 6] |= 1ULL << (x & 63)`. **Clear**: `s[x >> 6] &= ~(1ULL << (x & 63))`. **Test**: `(s[x >> 6] >> (x & 63)) & 1`. The `ULL` suffix matters: `1` alone is a 32-bit int, and shifting it by 32 or more is undefined behaviour.",
+      "If a set's elements are small non-negative integers (port numbers 0..63, VLAN IDs 0..4095, block numbers on a disk), store the set as a row of bits: **bit x is 1 when x is in the set**. This is a **bitset** (or **bitmap**). It uses one bit per possible element, 32 times less than an int array of flags.",
+      "C has no bit array type, so the bits live in an array of 64-bit words, `uint64_t s[WORDS]`; each **word** holds 64 elements. Element x is in word **x / 64**, at bit **x % 64**. Because 64 is a power of two, these are a shift and a mask: `x >> 6` and `x & 63`. The element operations are the bit-mask patterns from Module 1. **Set**: `s[x >> 6] |= 1ULL << (x & 63)`. **Clear**: `s[x >> 6] &= ~(1ULL << (x & 63))`. **Test**: `(s[x >> 6] >> (x & 63)) & 1`. The `ULL` suffix matters: a plain `1` is a 32-bit int, and shifting it by 32 or more is undefined behaviour.",
       "The big win is whole-set operations. **Union** is `a[i] | b[i]` and **intersection** is `a[i] & b[i]`, word by word, so one instruction handles 64 elements. The number of elements is the number of 1 bits, the **popcount**, which x86-64 can compute with one POPCNT instruction per word.",
-      "Bitmaps are everywhere in systems code: file systems track free blocks and inodes with them, the kernel describes which CPUs a thread may run on with a CPU mask (`cpu_set_t` and `sched_setaffinity` in glibc), and a switch can record which of the 4096 VLAN IDs a port belongs to in a 4096-bit (512-byte) membership bitmap (Module 15).",
+      "Systems code is full of bitmaps. File systems track free blocks and inodes with them (a **free-block bitmap** has one bit per disk block). The kernel describes which CPUs a thread may run on with a **CPU mask** (`cpu_set_t` and `sched_setaffinity` in glibc). A switch can record which of the 4096 VLAN IDs a port belongs to in a 4096-bit (512-byte) membership bitmap (Module 15).",
     ],
     terms: [
       { term: 'Bitset / bitmap', meaning: 'A set of small integers stored as bits: bit x is 1 when x is a member.' },
@@ -1055,12 +1047,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "Memory: a set over 0..N-1 needs N / 8 bytes. All 4096 VLAN IDs fit in 512 bytes; 65,536 port numbers in 8 KiB. An `int` flag array for the same 65,536 values would take 256 KiB.",
-      "Reading the output: word 0 is 0x408 = bits 3 and 10 (0x8 = 1 << 3, 0x400 = 1 << 10). Word 1 of a is 0x40 = bit 6, which is element 64 + 6 = 70. Element 100 (word 1, bit 36) was added and then cleared. In a | b, word 1 is 0x8000000000000040: bit 63 is element 127.",
+      "**Memory.** A set over 0..N-1 needs N / 8 bytes. All 4096 VLAN IDs fit in 512 bytes; 65,536 port numbers in 8 KiB. An `int` flag array for the same 65,536 values would take 256 KiB.",
+      "**Reading the output.** Word 0 is 0x408 = bits 3 and 10 (0x8 = 1 << 3, 0x400 = 1 << 10). Word 1 of a is 0x40 = bit 6, which is element 64 + 6 = 70. Element 100 (word 1, bit 36) was added and then cleared. In a | b, word 1 is 0x8000000000000040: bit 63 is element 127.",
       "**Popcount.** The loop `w &= w - 1` clears the lowest 1 bit each time (subtracting 1 flips the lowest 1 and the zeros below it), so it runs once per member. gcc's `__builtin_popcountll` becomes a single POPCNT instruction when the target CPU is known to support it (for example with -mpopcnt or -march=native); otherwise gcc uses a short bit-trick sequence or a library helper.",
       "**Why 1ULL?** `1 << x` is computed in 32-bit int. For x >= 32 the C standard says the behaviour is undefined, and on x86-64 the shift instruction uses only the low 5 bits of the count, so `1 << 40` at run time usually behaves like `1 << 8`. 1ULL is unsigned long long (64 bits), so shifts up to 63 are well defined.",
       "**Finding members fast.** Instead of testing all 64 positions, skip zero words entirely and use `__builtin_ctzll(w)` (count trailing zeros) to jump straight to the lowest 1 bit, then clear it with `w &= w - 1`. Linux has the same idea in find_first_bit() and for_each_set_bit().",
-      "Bitsets are only for small, dense universes. To store a few arbitrary 64-bit numbers you would need 2^64 bits; use a hash table instead (Module 7 hash lesson). A Bloom filter (next lesson) is a bitset indexed by hashes when you can accept some wrong \"yes\" answers.",
+      "**When not to use one.** Bitsets suit only small, dense universes. Storing a few arbitrary 64-bit numbers would need 2^64 bits; use a hash table instead (Module 7 hash lesson). A Bloom filter (next lesson) is a bitset indexed by hashes, for when you can accept some wrong \"yes\" answers.",
     ],
     experiments: [
       "In the lab, set 0, 7, 8 and 63. Which byte group does each land in, and what mask is shown for each?",
@@ -1117,14 +1109,13 @@ int main(void) {
 
   L({
     id: 'm7-bloom', title: 'Bloom filters: fast "definitely not" answers',
-    summary: 'A bitset written by k hash functions: no false negatives, a controllable rate of false positives, and no deletion.',
+    summary: 'A Bloom filter is a bitset written through k hash functions. It never says "no" to an inserted key, sometimes says "maybe" to others, and cannot delete.',
     prerequisites: ['m7-bitset', 'm7-hash'], level: 'advanced',
     intro: [
-      "A **Bloom filter** answers \"have I seen this key?\" using far less memory than storing the keys. It is an array of **m bits**, all 0 at first, plus **k hash functions** that each map a key to one of the m positions.",
-      "To **insert** a key, compute its k positions and set those k bits to 1. To **query** a key, compute the same k positions and check them. If any of them is 0, the key was **definitely not** inserted: inserting it would have set that bit. If all k are 1, the key is **possibly present**: either it was inserted, or other keys happened to set all of those bits.",
-      "So a Bloom filter never gives a **false negative** (saying \"no\" for an inserted key), but it can give a **false positive**. Its value lies in the fast \"no\": a database can skip a disk read when the filter says a key is definitely not in a file (LevelDB and RocksDB can keep a Bloom filter per data file for exactly this), and only the rare \"maybe\" pays for the real lookup.",
-      "The false-positive rate depends on how full the bit array is. After n insertions, the probability that a given bit is still 0 is about e^(-kn/m), so a random query finds all k bits set with probability about **(1 - e^(-kn/m))^k**. More bits per key means fewer false positives; about 10 bits per key with k = 7 gives roughly 1%.",
-      "A plain Bloom filter **cannot delete**: clearing a key's bits may clear bits that other keys also use, and those keys would then be reported \"definitely not present\", a false negative. A **counting Bloom filter** replaces each bit by a small counter: insert increments, delete decrements, and a position counts as set while its counter is above zero.",
+      "A **Bloom filter** answers \"have I seen this key?\" in far less memory than storing the keys. It is an array of **m** bits, all 0 at first, plus **k** hash functions that each map a key to one of the m positions; **n** is the number of keys inserted. The k positions often come from just two hashes, by **double hashing**.",
+      "To **insert** a key, compute its k positions and set those bits to 1. To **query** a key, compute the same k positions and check them. **Any bit 0: definitely not inserted. All k bits 1: possibly present.** A 0 is proof, because inserting the key would have set that bit. All 1s may come from the key itself or from other keys that happened to set the same bits. So a Bloom filter never gives a **false negative** (\"no\" for an inserted key), but it can give a **false positive**.",
+      "Its value is the fast \"no\". A database can skip a disk read when the filter says a key is definitely not in a file (LevelDB and RocksDB can keep a Bloom filter per data file for exactly this); only the rare \"maybe\" pays for the real lookup. The false-positive rate depends on how full the array is. After n insertions a given bit is still 0 with probability about e^(-kn/m), so a random query finds all k bits set with probability about **(1 - e^(-kn/m))^k**. More bits per key means fewer false positives: about 10 bits per key with k = 7 gives roughly 1%.",
+      "A plain Bloom filter **cannot delete**. Clearing a key's bits may clear bits other keys also use, and those keys would then be reported \"definitely not present\": a false negative. A **counting Bloom filter** replaces each bit with a small counter: insert increments, delete decrements, and a position counts as set while its counter is above zero.",
     ],
     terms: [
       { term: 'Bloom filter', meaning: 'A bit array of m bits written and read through k hash functions.' },
@@ -1184,12 +1175,12 @@ int main(void) {
 }
 ` },
     internals: [
-      "The program builds its k = 3 positions from two string hashes (the classic \"multiply by 33\" and \"multiply by 31\" hashes) with double hashing: p[i] = (h1 + i * h2) % 32. Forcing h2 odd (`h2 |= 1`) makes the three positions different, because an odd step can only repeat a position after 32 steps when m is a power of two.",
-      "The four inserted keys set the bits {22, 13, 4}, {23, 16, 9}, {23, 26, 29} and {10, 25, 8}: 11 distinct bits of 32 (eth1 and vlan10 share bit 23). The filter value is 0x26c12710. eth2 maps to {24, 17, 10}; bit 24 is 0, so the answer is \"definitely not present\" after looking at a single bit.",
-      "vlan121 maps to {10, 23, 4}: bit 10 came from mgmt0, bit 23 from eth1 and vlan10, bit 4 from eth0. All three are 1, so it is reported \"possibly present\" though it was never inserted. With 11 of 32 bits set, a random key is a false positive with probability about (11/32)^3, about 4%.",
-      "Choosing parameters: for a target of n keys and m bits, the k that minimises false positives is about (m / n) ln 2. Here m / n = 32 / 4 = 8, so k = 5 or 6 would be slightly better than 3. Too many hash functions fill the array faster; too few check too few bits.",
-      "Costs: insert and query are O(k), independent of n, and the memory is m bits whatever the size of the keys. The filter cannot list its keys and cannot tell you how many were inserted exactly; it only answers membership questions.",
-      "A counting Bloom filter with 4-bit counters uses 4 times the memory. A counter must never overflow (it would then stay wrong) and deleting a key that was never inserted corrupts the counts, so deletes are allowed only for keys known to be present.",
+      "**Positions.** The program builds its k = 3 positions from two string hashes (the classic \"multiply by 33\" and \"multiply by 31\" hashes) with double hashing: p[i] = (h1 + i * h2) % 32. Forcing h2 odd (`h2 |= 1`) makes the three positions different, because an odd step can only repeat a position after 32 steps when m is a power of two.",
+      "**Inserting.** The four inserted keys set the bits {22, 13, 4}, {23, 16, 9}, {23, 26, 29} and {10, 25, 8}: 11 distinct bits of 32 (eth1 and vlan10 share bit 23). The filter value is 0x26c12710. eth2 maps to {24, 17, 10}; bit 24 is 0, so the answer is \"definitely not present\" after looking at a single bit.",
+      "**A false positive.** vlan121 maps to {10, 23, 4}: bit 10 came from mgmt0, bit 23 from eth1 and vlan10, bit 4 from eth0. All three are 1, so it is reported \"possibly present\" though it was never inserted. With 11 of 32 bits set, a random key is a false positive with probability about (11/32)^3, about 4%.",
+      "**Choosing k.** For a target of n keys and m bits, the k that minimises false positives is about (m / n) ln 2. Here m / n = 32 / 4 = 8, so k = 5 or 6 would be slightly better than 3. Too many hash functions fill the array faster; too few check too few bits.",
+      "**Costs.** Insert and query are O(k), independent of n, and the memory is m bits whatever the size of the keys. The filter cannot list its keys or say exactly how many were inserted; it only answers membership questions.",
+      "**Counting variant.** A counting Bloom filter with 4-bit counters uses 4 times the memory. A counter must never overflow (it would then stay wrong), and deleting a key that was never inserted corrupts the counts, so deletes are allowed only for keys known to be present.",
     ],
     experiments: [
       "In the lab, insert two words and query one of them. How many bits does the query check, and why must they all be 1?",

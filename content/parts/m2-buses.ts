@@ -11,12 +11,12 @@ const DEC = { mode: 'dec' };
 export const parts: Lesson[] = [
   L({
     id: 'm2-buses.1', title: 'Addressing',
-    summary: 'Every byte of memory has a number, its address; n address bits name 2ⁿ bytes, and a memory map says which chip owns which addresses.',
+    summary: 'Every byte of memory has a number, its address. n address bits name 2ⁿ bytes, and a memory map says which chip owns which addresses.',
     prerequisites: ['m2-muxdec', 'm2-memory'],
     intro: [
-      'Memory is a long row of bytes, and each byte has a number: its **address**. To read or write a byte, the processor names it by its address.',
-      'An address is a binary number, so its width limits how many bytes can be named. With n address bits there are 2ⁿ different addresses: 16 bits → 65 536 bytes (64 KiB), 20 bits → 1 MiB, 32 bits → 4 GiB. The whole range of addresses is the **address space**.',
-      'A computer’s memory is usually built from several chips, and the address space is shared out between them. The table of which address range belongs to which chip is the **memory map**. With aligned, power-of-two blocks, the split is simple: the **high** bits of an address choose the block (the chip), and the **low** bits choose the byte inside it, its **offset**.',
+      'Memory is a long row of bytes, and each byte has a number: its **address**. To read or write a byte, the processor names it by that number.',
+      'An address is a binary number, so its width limits how many bytes can be named. **n address bits name 2ⁿ bytes**: 16 bits → 65 536 bytes (64 KiB), 20 bits → 1 MiB, 32 bits → 4 GiB. The whole range is the **address space**.',
+      'Memory is usually several chips, and the address space is shared out between them. The table of which range belongs to which chip is the **memory map**. With aligned, power-of-two blocks the split is simple, like a street address: the **high** bits choose the block (the chip), and the **low** bits choose the byte inside it, its **offset**.',
     ],
     terms: [
       { term: 'Address', meaning: 'A number that identifies one byte of memory.' },
@@ -54,12 +54,12 @@ int main(void) {
       note: 'You do not need to read the C yet: the comments at the top are the memory map, and the output is what matters. Each line shows an address, the chip that owns it (chosen from the high bits) and the offset inside that chip (the low 14 bits). 0x4000 is offset 0 of the RAM; 0xC000 is not in the map at all.',
     },
     internals: [
-      'Why powers of two? A 16 KiB block has 2¹⁴ = 16 384 bytes, so it needs exactly 14 bits for the offset. In a 16-bit address that leaves the top 2 bits, which take four values: four 16 KiB blocks fill the 64 KiB space exactly. Each block starts at a multiple of 0x4000 (it is **aligned**), so no arithmetic is needed to split an address: the wires are just divided into two groups.',
-      'In hexadecimal the split is easy to see: 0x4000–0x7FFF all start with the bits 01, and the last 14 bits run from all-zeros to all-ones.',
-      'Details (optional): x86-64 programs use 64-bit addresses, but processors implement fewer bits. This machine’s `lscpu` reports “46 bits physical, 48 bits virtual”: up to 2⁴⁶ bytes = 64 TiB of memory can be named directly. (Virtual addresses come in a later lesson.)',
+      '**Split.** A 16 KiB block has 2¹⁴ = 16 384 bytes, so it needs exactly 14 bits for the offset. In a 16-bit address that leaves the top 2 bits, with four values: four 16 KiB blocks fill the 64 KiB space exactly. Each block starts at a multiple of 0x4000 (it is **aligned**), so splitting an address needs no arithmetic: the wires are just divided into two groups.',
+      '**Read in hex.** 0x4000–0x7FFF all start with the bits 01, and the last 14 bits run from all-zeros to all-ones.',
+      '**Real widths (optional).** x86-64 programs use 64-bit addresses, but processors implement fewer bits. This machine’s `lscpu` reports “46 bits physical, 48 bits virtual”: up to 2⁴⁶ bytes = 64 TiB of memory can be named directly. (Virtual addresses come in a later lesson.)',
     ],
     experiments: [
-      'Example 1: address 0x7FFF in binary is 0111 1111 1111 1111. The top two bits are 01, so it is in the RAM block; the low 14 bits are all 1, so it is the last byte of the RAM, offset 0x3FFF.',
+      'Example 1: address 0x7FFF in binary is 0111 1111 1111 1111. The top two bits are 01, so it is in the RAM block. The low 14 bits are all 1, so it is the last byte of the RAM, offset 0x3FFF.',
       'Example 2: a 1 MiB memory needs 20 address bits, because 2²⁰ = 1 048 576. With 19 bits only half of it (512 KiB) could be named.',
       'Example 3: address 0xC000 has top bits 11. The memory map has nothing there, so the program reports “nothing (bus error)”. Not every address in the address space must have memory behind it.',
     ],
@@ -80,12 +80,13 @@ int main(void) {
 
   L({
     id: 'm2-buses.2', title: 'Address bus',
-    summary: 'The address bus is the set of wires on which the CPU sends the address it wants; a decoder on the high wires selects one chip, and the low wires go to every chip.',
+    summary: 'The address bus is the set of wires that carries the address the CPU wants. A decoder on the high wires selects one chip; the low wires go to every chip.',
     prerequisites: ['m2-buses.1'],
     intro: [
-      'The processor and the memory chips are connected by groups of wires called **buses**. A bus is shared: one set of wires connects many components.',
-      'The **address bus** carries the address. It has one wire per address bit, so a 16-bit address bus has 16 wires, A15 down to A0, and its width sets the size of the address space. The processor drives these wires; the memory chips only listen.',
-      'The address is split the way the previous part described. The **low** address wires go to every chip and choose the byte inside it. The **high** wires go to an **address decoder** — the decoder from the earlier lesson — which turns them into exactly one active output. Each output is wired to one chip’s **chip select** input, which enables that chip to respond. All other chips stay silent.',
+      'The processor and the memory chips are connected by groups of wires. Each group is a **bus**: like a city bus line, one shared route serves many stops.',
+      'The **address bus** carries the address. It has one wire per address bit, so a 16-bit address bus has 16 wires, A15 down to A0. Its width sets the size of the address space. The processor drives these wires; the memory chips only listen.',
+      'The address splits as the previous part described. The **low** wires go to every chip and choose the byte inside it. The **high** wires go to an **address decoder** (the decoder from the earlier lesson), which turns them into exactly one active output. Each output is wired to one chip’s **chip select** input. **Only the selected chip responds; all others stay silent.**',
+      'If the decoder ignores some high bits, a chip answers at more than one address range. Each extra copy is an **alias**.',
     ],
     terms: [
       { term: 'Bus', meaning: 'A shared group of wires carrying related signals between components.' },
@@ -96,14 +97,14 @@ int main(void) {
     ],
     lab: { id: LAB, props: DEC, caption: 'This decoder is wired to address lines A15 and A14 (the lab calls them A1 and A0). Try all four combinations: exactly one output, one chip select, is 1 each time. Address 0x8004 starts with bits 10, so it selects Y2.' },
     internals: [
-      'A 16 KiB chip has 14 address pins (A13–A0), all connected to the same 14 wires of the bus. If four such chips share the bus, all four see the same low bits on every access; only the one whose chip select is active uses them.',
-      'Decoding only some of the high bits (**partial decoding**) needs less logic, but the undecoded bits are ignored, so the chip answers at several address ranges: it is **aliased**. Small systems sometimes accept this to save gates.',
-      'Details (optional): modern PCs have no single shared address bus. The CPU reaches main memory over dedicated memory channels through a memory controller built into the processor, and devices over PCI Express links. The address still travels with every request, but as part of a message on fewer wires.',
+      '**Low bits.** A 16 KiB chip has 14 address pins (A13–A0), all connected to the same 14 bus wires. If four such chips share the bus, all four see the same low bits on every access. Only the one whose chip select is active uses them.',
+      '**High bits.** Decoding only some of the high bits (**partial decoding**) needs less logic, but the undecoded bits are ignored, so the chip answers at several address ranges: it is **aliased**. Small systems sometimes accept this to save gates.',
+      '**Modern PCs (optional).** There is no single shared address bus. The CPU reaches main memory over dedicated memory channels through a memory controller built into the processor, and devices over PCI Express links. The address still travels with every request, but as part of a message on fewer wires.',
     ],
     experiments: [
       'Example 1: the CPU reads address 0x4003 (0100 0000 0000 0011). Wires A15 A14 carry 01, so the decoder activates Y1, the RAM chip’s select. Wires A13–A0 carry 0x0003, so the RAM delivers its byte 3.',
-      'Example 2: a 20-bit address bus has 20 wires, A19–A0, and can name 2²⁰ = 1 MiB. Adding one more wire doubles the address space.',
-      'Example 3: if the RAM decoder looked only at A14 and ignored A15, then 0x4003 (01…) and 0xC003 (11…) would both select the RAM: the RAM would appear twice, at 0x4000–0x7FFF and again at 0xC000–0xFFFF.',
+      'Example 2: a 20-bit address bus has 20 wires, A19–A0, and names 2²⁰ = 1 MiB. One more wire doubles the address space.',
+      'Example 3: if the RAM decoder looked only at A14 and ignored A15, then 0x4003 (01…) and 0xC003 (11…) would both select the RAM. The RAM would appear twice, at 0x4000–0x7FFF and again at 0xC000–0xFFFF.',
     ],
     debug: {
       brief: 'A tiny system writes 11 to RAM address 0x4003, then 99 to the empty address 0xC003. Reading RAM address 0x4003 now gives 99. The RAM decoder checks only address bit 14.',
@@ -121,12 +122,13 @@ int main(void) {
 
   L({
     id: 'm2-buses.3', title: 'Data bus',
-    summary: 'The data bus carries the value being read or written, several bits at once, in either direction — but only one component may drive it at a time.',
+    summary: 'The data bus carries the value being read or written, several bits at once, in either direction. Only one component may drive it at a time.',
     prerequisites: ['m2-buses.2'],
     intro: [
-      'The address says **where**. The **data bus** carries **what**: the value being read or written. Its width is how many bits move in one transfer: 8, 16, 32 or 64 wires, D7–D0 on an 8-bit bus.',
-      'Unlike the address bus, the data bus works in both directions. On a **read**, the selected memory chip drives the data wires and the CPU takes the value. On a **write**, the CPU drives them and the selected chip stores the value.',
-      'Because every chip is connected to the same data wires, only one of them may drive the bus at a time. The chip select from the previous part ensures this: a chip that is not selected disconnects its outputs. If two components drove the same wires at once, one pushing a 1 and the other a 0, the result would be garbage and a short circuit: **bus contention**.',
+      'The address says **where**. The **data bus** carries **what**: the value being read or written. The **bus width** is how many bits move in one transfer: 8, 16, 32 or 64 wires, D7–D0 on an 8-bit bus.',
+      'Unlike the address bus, the data bus works in both directions. On a **read**, the selected memory chip drives the data wires and the CPU takes the value. On a **write**, the CPU drives them and the selected chip stores the value. To **drive** a wire is to put a 0 or 1 onto it.',
+      'Every chip sits on the same data wires, so **only one component may drive the bus at a time**. The chip select from the previous part ensures this: a chip that is not selected disconnects its outputs. If two drove the same wires at once, one pushing 1 and the other 0, the result would be garbage and a short circuit: **bus contention**.',
+      'Values also sit best at addresses that fit the bus. **Alignment** means a value of n bytes starts at a multiple of n.',
     ],
     terms: [
       { term: 'Data bus', meaning: 'The wires that carry the value being read or written.' },
@@ -137,14 +139,14 @@ int main(void) {
     ],
     lab: { id: LAB, props: DEC, caption: 'The decoder decides which chip may drive the data bus. With EN = 1 exactly one output is 1, so exactly one chip puts its byte on the data wires. Turn EN off: no output is 1, and no chip drives the bus.' },
     internals: [
-      'Chip outputs that connect to a shared bus can be switched to a third state, besides 0 and 1: **disconnected** (high impedance, often written Z). A chip whose select is off puts its data outputs in this state, so it neither pushes the wires up nor pulls them down.',
-      'Width decides how many transfers a value needs. Moving 8 bytes takes 8 transfers on an 8-bit bus but 1 transfer on a 64-bit bus. A DDR4 memory module has a 64-bit data bus (72 bits on modules with error-correcting code); a DDR5 module splits it into two independent 32-bit halves.',
-      'Because the bus moves several bytes at once, memory is organised in aligned chunks. A 4-byte value whose address is a multiple of 4 fits in one chunk; one that crosses a chunk boundary needs two accesses. x86-64 accepts such misaligned accesses (sometimes more slowly); some other processors refuse some of them. Compilers place data at aligned addresses to avoid the problem.',
+      '**Let go.** Chip outputs on a shared bus can switch to a third state besides 0 and 1: **disconnected** (high impedance, often written Z). A chip whose select is off puts its data outputs in this state, so it neither pushes the wires up nor pulls them down.',
+      '**Transfer.** Width decides how many transfers a value needs. 8 bytes take 8 transfers on an 8-bit bus but 1 on a 64-bit bus. A DDR4 memory module has a 64-bit data bus (72 bits on modules with error-correcting code); a DDR5 module splits it into two independent 32-bit halves.',
+      '**Align.** The bus moves several bytes at once, so memory is organised in aligned chunks. A 4-byte value whose address is a multiple of 4 fits in one chunk; one that crosses a chunk boundary needs two accesses. x86-64 accepts such misaligned accesses (sometimes more slowly); some other processors refuse some of them. Compilers place data at aligned addresses to avoid the problem.',
     ],
     experiments: [
       'Example 1: the CPU reads address 0x4003, where the RAM holds 0x2A. The RAM drives D7–D0 with 0010 1010 and the CPU copies those 8 bits into a register.',
       'Example 2: moving a 4-byte value takes 4 transfers on an 8-bit data bus, 2 on a 16-bit bus, and 1 on a 32-bit bus.',
-      'Example 3: a 4-byte value at address 0x1000 is aligned (0x1000 is a multiple of 4). The same value at 0x1002 is not: on a 32-bit bus it spans two aligned chunks, 0x1000–0x1003 and 0x1004–0x1007.',
+      'Example 3: a 4-byte value at address 0x1000 is aligned (0x1000 is a multiple of 4). At 0x1002 it is not: on a 32-bit bus it spans two aligned chunks, 0x1000–0x1003 and 0x1004–0x1007.',
     ],
     debug: {
       brief: 'A hobby computer reads garbage whenever it reads the RAM. The ROM’s chip select is wired permanently to “on”, so the ROM never has to wait for the decoder.',
@@ -162,12 +164,12 @@ int main(void) {
 
   L({
     id: 'm2-buses.4', title: 'Control bus',
-    summary: 'The control bus carries the signals that say what is happening and when: read or write, chip select, and the clock — completing a read or write cycle.',
+    summary: 'The control bus carries the signals that say what happens and when: read or write, chip select, and the clock. With the other two buses they complete a read or write cycle.',
     prerequisites: ['m2-buses.3'],
     intro: [
-      'An address and a value are not enough: memory must also know **what** to do and **when**. Those signals travel on the **control bus**.',
-      'Typical control signals are **READ** (the CPU wants a value), **WRITE** (the CPU is storing a value), the chip selects from the address decoder, and the **clock** that times each step. Some systems also have a signal saying that the address on the bus is valid.',
-      'Together the three buses make a **bus cycle**. A **read**: the CPU puts the address on the address bus and activates READ; the decoder selects one chip; that chip drives the data bus; the CPU takes the value. A **write**: the CPU puts the address on the address bus and the value on the data bus, then activates WRITE; the selected chip stores the value.',
+      'An address and a value are not enough. Memory must also know **what** to do and **when**. Those signals travel on the **control bus**.',
+      'Typical control signals are **READ** (the CPU wants a value), **WRITE** (the CPU is storing a value), the chip selects from the address decoder, and the **clock** that times each step. Some systems also have a signal saying the address on the bus is valid. The decoder itself has an **enable** input: with EN = 0 it selects no chip.',
+      'The three buses together make a **bus cycle**. A **read**: the CPU puts the address on the address bus and activates READ; the decoder selects one chip; that chip drives the data bus; the CPU takes the value. A **write**: the CPU puts the address on the address bus and the value on the data bus, then activates WRITE; the selected chip stores the value. **Address and data first, command last.**',
     ],
     terms: [
       { term: 'Control bus', meaning: 'The wires for signals like READ, WRITE, chip select and the clock.' },
@@ -177,13 +179,13 @@ int main(void) {
     ],
     lab: { id: LAB, props: DEC, caption: 'EN works like the control signal “a memory access is in progress”. With EN = 0 no chip is selected, whatever the address; set EN = 1 and the chip for A1 A0 is selected. Gating the decoder this way stops chips from responding to an address that is still changing.' },
     internals: [
-      'The order of a write matters: the address and the value must be stable on their wires before WRITE is activated, and stay stable until it ends. If WRITE came first, the chip could store the value into the wrong address while the address wires were still changing.',
-      'Timing is tied to the clock: each step of a bus cycle happens on a clock edge, so the CPU and the memory agree on when the wires hold valid values. A slower chip can make the CPU wait extra clock cycles.',
-      'Details (optional): modern PCs replace the shared bus with point-to-point links (DDR memory channels, PCI Express, and on-chip networks between cores). They send packets instead of setting wires, but each request still carries the same three kinds of information: an address, data, and a command saying what to do.',
+      '**Set up.** The address and the value must be stable on their wires before WRITE is activated, and stay stable until it ends. If WRITE came first, the chip could store the value into the wrong address while the address wires were still changing.',
+      '**Clock.** Each step of a bus cycle happens on a clock edge, so the CPU and the memory agree on when the wires hold valid values. A slower chip can make the CPU wait extra clock cycles.',
+      '**Modern links (optional).** Modern PCs replace the shared bus with point-to-point links (DDR memory channels, PCI Express, and on-chip networks between cores). They send packets instead of setting wires, but each request still carries the same three kinds of information: an address, data, and a command saying what to do.',
     ],
     experiments: [
       'Example 1: a read of 0x4003. Address bus: 0x4003. Control: READ active, decoder output for RAM active. Data bus: the RAM drives the byte stored at offset 3, and the CPU latches it.',
-      'Example 2: a write of 0x2A to 0x4003. Address bus: 0x4003. Data bus: 0x2A, driven by the CPU. Control: WRITE active, RAM selected. The RAM stores 0x2A at offset 3; nothing comes back.',
+      'Example 2: a write of 0x2A to 0x4003. Address bus: 0x4003. Data bus: 0x2A, driven by the CPU. Control: WRITE active, RAM selected. The RAM stores 0x2A at offset 3. Nothing comes back.',
       'Example 3: the CPU is doing internal work and activates neither READ nor WRITE. With the decoder disabled (EN = 0), no chip is selected and none drives the data bus, whatever the address wires happen to show.',
     ],
     debug: {

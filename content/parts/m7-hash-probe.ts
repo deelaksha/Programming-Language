@@ -9,17 +9,17 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-hash-probe.1', title: 'Linear probing',
-    summary: 'With open addressing each slot holds one key; on a collision insert tries the next slot, and search follows the same path.',
+    summary: 'With open addressing each slot holds one key. On a collision, insert tries the next slot, and search follows the same path.',
     prerequisites: ['m7-hash', 'm3-arrays'],
     intro: [
-      'Chaining spends a pointer and a heap allocation on every entry. **Open addressing** stores the keys directly in the array: each slot holds at most one key. When a key\'s **home slot** `h % m` is taken, the table tries other slots in a fixed order, its **probe sequence**, until it finds a free one.',
-      'The simplest order is **linear probing**: try i, then i + 1, i + 2, … and wrap around to 0 after the last slot. Search follows exactly the same sequence. It stops when it finds the key, or when it reaches an EMPTY slot. An empty slot proves the key is absent: had the key been inserted, insert would have stopped at that empty slot and used it.',
-      'Linear probing suffers from **primary clustering**: runs of occupied slots grow, and any key whose home is anywhere inside a run ends up at its end, making it longer still. Probes get expensive quickly as the table fills, so open-addressing tables resize at a lower load factor than chained tables, for example when α would exceed 0.5.',
+      'Chaining spends a pointer and a heap allocation on every entry. **Open addressing** stores the keys in the array itself: each slot holds at most one key. When a key\'s **home slot** `h % m` is taken, the table tries other slots in a fixed order, its **probe sequence**, until it finds a free one.',
+      'The simplest order is **linear probing**: try i, then i + 1, i + 2, …, wrapping round to 0 after the last slot. Search follows exactly the same sequence. It stops when it finds the key, or when it reaches an EMPTY slot. **An EMPTY slot proves the key is absent**: had the key been inserted, insert would have stopped at that slot and used it.',
+      'Linear probing suffers from **primary clustering**. Runs of occupied slots grow, and any key whose home is anywhere inside a run ends up at its end, making it longer still. Probes get expensive fast as the table fills, so open-addressing tables resize at a lower load factor than chained tables, for example when α would exceed 0.5.',
     ],
     terms: [
       { term: 'Open addressing', meaning: 'Collision handling in which all entries live in the table\'s array itself, one per slot.' },
       { term: 'Home slot', meaning: 'The slot a key\'s hash points at: h % m.' },
-      { term: 'Probe sequence', meaning: 'The fixed order of slots tried for a key: home slot, then the next candidates.' },
+      { term: 'Probe sequence', meaning: 'The fixed order of slots tried for a key: the home slot, then the next candidates.' },
       { term: 'Linear probing', meaning: 'Probe sequence i, i+1, i+2, … (mod m).' },
       { term: 'Primary clustering', meaning: 'Occupied runs that grow and merge under linear probing, making probes longer.' },
     ],
@@ -66,14 +66,14 @@ int main(void) {
 `,
     },
     internals: [
-      'The `for (n = 0; n < M; n++)` bound in search matters: if every slot were USED, a search for a missing key would otherwise loop forever. Keeping the load factor below the limit (and resizing) prevents a full table in practice.',
-      'Knuth\'s analysis gives about ½(1 + 1/(1 − α)²) probes for an unsuccessful search under linear probing: 2.5 at α = 0.5, but 50.5 at α = 0.9. Linear probing is still fast on real hardware because it reads neighboring slots of one array, often within the same 64-byte cache line; a chained table follows pointers to scattered heap nodes instead.',
-      'Details (optional): two other probe sequences reduce clustering. **Quadratic probing** tries offsets 1, 4, 9, … (k²) from the home slot, so 10, 18, 26 land in slots 2, 3 and 6 instead of 2, 3, 4. **Double hashing** uses a second hash of the key as the step size, so keys with the same home slot follow different paths.',
+      '**Bound the search.** The `for (n = 0; n < M; n++)` bound in search matters: if every slot were USED, a search for a missing key would otherwise loop forever. Keeping the load factor below the limit (and resizing) prevents a full table in practice.',
+      '**Count the probes.** Knuth\'s analysis gives about ½(1 + 1/(1 − α)²) probes for an unsuccessful search under linear probing: 2.5 at α = 0.5, but 50.5 at α = 0.9. Linear probing is still fast on real hardware because it reads neighboring slots of one array, often within the same 64-byte cache line; a chained table follows pointers to scattered heap nodes instead.',
+      '**Other sequences.** Details (optional): two other probe sequences reduce clustering. **Quadratic probing** tries offsets 1, 4, 9, … (k²) from the home slot, so 10, 18, 26 land in slots 2, 3 and 6 instead of 2, 3, 4. **Double hashing** uses a second hash of the key as the step size, so keys with the same home slot follow different paths.',
     ],
     experiments: [
-      'Example 1: insert 3, 11, 19 into an empty 8-slot table. All three have home slot 3, so they take slots 3, 4 and 5. Then insert 4: its home slot 4 is taken by 11, slot 5 by 19, so 4 goes to slot 6. 4 never collided with a key of its own home, yet it probed twice: that is clustering.',
-      'Example 2: insert 7 and then 15 (both home 7). 15 tries slot 7, then (7 + 1) % 8 = 0: the probe wraps around to the start of the array and 15 lands in slot 0.',
-      'Example 3: with 10, 18, 26, 5 in slots 2 to 5, search(42) (home 2) compares with 10, 18, 26 and 5 and stops at the EMPTY slot 6: 5 slots examined to learn that 42 is absent. An unsuccessful search pays for the whole cluster.',
+      'Example 1: insert 3, 11, 19 into an empty 8-slot table. All three have home slot 3, so they take slots 3, 4 and 5. Then insert 4: its home slot 4 is taken by 11, and slot 5 by 19, so 4 goes to slot 6. 4 never collided with a key of its own home, yet it probed twice: that is clustering.',
+      'Example 2: insert 7 and then 15 (both home 7). 15 tries slot 7, then (7 + 1) % 8 = 0. The probe wraps round to the start of the array, and 15 lands in slot 0.',
+      'Example 3: with 10, 18, 26, 5 in slots 2 to 5, search(42) (home 2) compares with 10, 18, 26 and 5 and stops at the EMPTY slot 6. That is 5 slots examined to learn that 42 is absent: an unsuccessful search pays for the whole cluster.',
       'In the program, add insert(2); after insert(5). Predict the slot first: slots 2, 3, 4 and 5 are taken, so 2 goes to slot 6 after 4 extra probes.',
     ],
     debug: {
@@ -118,14 +118,14 @@ int main(void) {
     summary: 'Delete marks the slot DELETED instead of EMPTY, so searches keep probing past it and inserts can reuse it.',
     prerequisites: ['m7-hash-probe.1'],
     intro: [
-      'Deleting from a linearly probed table is tricky. If delete simply marks a slot EMPTY, every key placed after it on the same probe path becomes unreachable: a later search stops at the new hole and wrongly reports "absent".',
-      'The fix is a **tombstone**: a third slot state, DELETED. Search treats a tombstone like an occupied slot ("keep going") but never compares its key. Insert treats it like a free slot and may reuse it.',
-      'Tombstones lengthen searches, so they count toward the load factor. A resize rebuilds the table by inserting only the live (USED) keys, which removes every tombstone at once.',
+      'Deleting from a linearly probed table is tricky. If delete simply marks a slot EMPTY, every key placed after it on the same probe path becomes unreachable. A later search stops at the new hole and wrongly reports "absent".',
+      'The fix is a **tombstone**: a third **slot state**, DELETED, next to EMPTY and USED. The rule: **search walks past a tombstone, insert may reuse it**. Search never compares a tombstone\'s key.',
+      'Tombstones lengthen searches, so they count toward the load factor. A resize performs a **rehash**: it rebuilds the table by inserting only the live (USED) keys, which removes every tombstone at once.',
     ],
     terms: [
       { term: 'Tombstone', meaning: 'A DELETED marker: the slot is free for insert, but search must continue past it.' },
       { term: 'Slot state', meaning: 'EMPTY (never used), USED (holds a key) or DELETED (a tombstone).' },
-      { term: 'Rehash', meaning: 'Rebuilding the table from its live keys only, which drops all tombstones.' },
+      { term: 'Rehash', meaning: 'Rebuild the table from its live keys only, which drops all tombstones.' },
     ],
     program: {
       note: '10, 18 and 26 all have home slot 2 and sit in slots 2, 3, 4. delete(18) turns slot 3 into a tombstone X. Step through search(26): it passes the X in slot 3 and finds 26 in slot 4. Then insert(34), home slot 2 again, reuses the tombstone in slot 3.',
@@ -182,15 +182,15 @@ int main(void) {
 `,
     },
     internals: [
-      'The three states give three rules: search stops only at EMPTY; insert may write into EMPTY or DELETED; keys are compared only in USED slots (a tombstone still holds the old key\'s bytes, which must be ignored).',
-      'This insert reuses the first non-USED slot it meets, which is safe only because the program never inserts a key that is already present. A complete insert first searches to the end of the probe path (the key may sit beyond a tombstone), and only if it is absent writes into the first tombstone or empty slot it passed.',
-      'Without resizing, tombstones can accumulate until no slot is EMPTY; then every unsuccessful search walks all M slots, and only the n < M bound stops it. Counting tombstones in the load factor triggers the rebuild before that happens.',
+      '**Three rules.** Search stops only at EMPTY. Insert may write into EMPTY or DELETED. Keys are compared only in USED slots: a tombstone still holds the old key\'s bytes, which must be ignored.',
+      '**Insert safely.** This insert reuses the first non-USED slot it meets, which is safe only because the program never inserts a key that is already present. A complete insert first searches to the end of the probe path (the key may sit beyond a tombstone), and only if it is absent writes into the first tombstone or empty slot it passed.',
+      '**Rebuild in time.** Without resizing, tombstones can pile up until no slot is EMPTY. Then every unsuccessful search walks all M slots, and only the n < M bound stops it. Counting tombstones in the load factor triggers the rebuild before that happens.',
     ],
     experiments: [
       'Example 1: slots 3, 4, 5 hold 3, 11, 19 (all home 3). delete(11) with a tombstone leaves 3 X 19. search(19) checks slot 3 (key 3), skips the X in slot 4, and finds 19 in slot 5.',
-      'Example 2: the same table, but delete marks slot 4 EMPTY: 3 . 19. search(19) checks slot 3, reaches EMPTY slot 4 and returns -1, although 19 is still in slot 5.',
-      'Example 3: the table 10 X 26 (slots 2, 3, 4). insert(34), home 2: slot 2 is USED, slot 3 is DELETED, so 34 is written there and the table becomes 10 34 26. The tombstone is gone, and search(34) finds it on its second probe.',
-      'In the program, add printf("search 18 -> slot %d\\n", search(18)); after the search 26 line. Predict: the search passes 10, the X and 26, then stops at EMPTY slot 5 and prints -1.',
+      'Example 2: the same table, but delete marks slot 4 EMPTY: 3 . 19. search(19) checks slot 3, reaches the EMPTY slot 4 and returns -1, although 19 is still in slot 5.',
+      'Example 3: the table 10 X 26 (slots 2, 3, 4). insert(34), home 2: slot 2 is USED and slot 3 is DELETED, so 34 is written there and the table becomes 10 34 26. The tombstone is gone, and search(34) finds 34 on its second probe.',
+      'In the program, add printf("search 18 -> slot %d\\n", search(18)); after the search 26 line. Predict: the search passes 10, the X and 26, then stops at the EMPTY slot 5 and prints -1.',
     ],
     debug: {
       brief: 'After deleting 11, the program can no longer find 19, although 19 was never deleted. Step through the second search(19).',

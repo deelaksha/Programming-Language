@@ -8,13 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-topo.1', title: "Kahn ordering",
-    summary: "Kahn's algorithm outputs a task only when all its prerequisites are done, and stops early if a cycle makes that impossible.",
+    summary: "Kahn's algorithm outputs a task only when all its prerequisites are done. If a cycle makes that impossible, it stops early.",
     prerequisites: ['m7-bfs', 'm7-dfs'],
     intro: [
-      'Many problems are about dependencies: compile before linking, install a library before the package that needs it. Draw each task as a vertex and each "u must happen before v" as a directed edge u->v. A **topological order** lists all the vertices so that every edge points forwards: u appears before v.',
-      "**Kahn's algorithm** follows the obvious plan. A vertex's **in-degree** is the number of edges coming into it: how many prerequisites it still waits for. Put every vertex with in-degree 0 in a queue; those can run now. Then repeat: take the vertex at the front, output it, and lower the in-degree of each vertex it points to. A vertex whose in-degree reaches 0 joins the back of the queue.",
+      'Many problems are about dependencies: compile before linking, install a library before the package that needs it. Draw each task as a vertex and each "u must happen before v" as a directed edge u->v: that is a **dependency graph**. A **topological order** lists all the vertices so that **every edge points forwards**: u appears before v.',
+      "**Kahn's algorithm** works like a to-do list. A vertex's **in-degree** is the number of edges coming into it: how many prerequisites it still waits for. Put every vertex with in-degree 0 in a queue; those can run now. Then repeat: take the vertex at the front, output it, and lower the in-degree of each vertex it points to. A vertex whose in-degree reaches 0 joins the back of the queue.",
       'Often several vertices are ready at once, so a graph can have many valid orders. To make the output predictable, this lesson fixes the **tie-break rule**: the vertices that start ready enter the queue in increasing vertex number, later ones enter in the order they become ready, and the queue is first in, first out.',
-      'If the queue empties before every vertex has been output, the vertices left over all still wait for one another: the graph contains a **directed cycle**, and no topological order exists. A directed graph with no cycle is called a **DAG**.',
+      'If the queue empties before every vertex is output, the leftover vertices all still wait for one another. The graph contains a **directed cycle**, and no topological order exists. A directed graph with no cycle is a **DAG**.',
     ],
     terms: [
       { term: 'Topological order', meaning: 'An ordering of the vertices in which every edge u->v has u before v.' },
@@ -51,9 +51,9 @@ int main(void) {
 }
 `, note: 'Watch indeg[] and queue[] in the Variables panel. At the start only fetch has in-degree 0. Taking fetch lowers configure and docs to 0, and they join the queue in that order (the scan goes 0 to 4). The last line compares how many vertices were output with V: 5 of 5 means there was no cycle.' },
     internals: [
-      'Traced: the in-degrees start as fetch 0, configure 1, docs 1, compile 1, package 2. fetch frees configure and docs. configure frees compile. docs lowers package to 1, and compile lowers it to 0. Order: fetch configure docs compile package.',
+      '**Trace.** The in-degrees start as fetch 0, configure 1, docs 1, compile 1, package 2. fetch frees configure and docs. configure frees compile. docs lowers package to 1, and compile lowers it to 0. Order: fetch configure docs compile package.',
       '**Cost.** Computing in-degrees reads every edge once, and every vertex is dequeued once and has its outgoing edges scanned once: O(V + E) with adjacency lists. With the adjacency matrix used here, both parts scan whole rows, so the cost is O(V²).',
-      '**Why a cycle stops it.** Every vertex on a cycle has an edge coming in from another vertex on the same cycle. None of them can be output first, so none of their in-degrees ever reach 0, and the queue runs dry. Kahn\'s algorithm therefore sorts and detects cycles in the same pass. Tools such as `make` report a "circular dependency" in this situation.',
+      '**Cycle.** Every vertex on a cycle has an edge coming in from another vertex on the same cycle. None of them can be output first, so none of their in-degrees ever reaches 0, and the queue runs dry. So Kahn\'s algorithm sorts and detects cycles in the same pass. Tools such as `make` report a "circular dependency" in this situation.',
     ],
     experiments: [
       'Example 1: edges A->B, A->C, B->D, C->D (A=0 … D=3). Only A starts with in-degree 0. Taking A frees B and C, which join the queue as B, C. B lowers D to 1, C lowers it to 0. Output: A B C D.',
@@ -104,14 +104,15 @@ int main(void) {
     summary: 'Depth-first search gives a topological order too: list the vertices in reverse of the order in which they finish.',
     prerequisites: ['m7-topo.1'],
     intro: [
-      'Depth-first search gives a second way to find a topological order. A vertex **finishes** when DFS has explored everything reachable from it and the call dfs(u) returns. Record each vertex at that moment: the list you get is the **finish order**.',
-      'Reverse the finish order and you have a topological order. The reason: for an edge u->v in a DAG, dfs(u) cannot return until v has been visited and has finished, so v always finishes before u. Reversed, u comes before v, which is exactly what the edge asks for.',
+      'Depth-first search gives a second route to a topological order. A vertex **finishes** when DFS has explored everything reachable from it and the call dfs(u) returns. Record each vertex at that moment: the list you get is the **finish order**.',
+      '**Reverse the finish order and you have a topological order.** The reason: for an edge u->v in a DAG, dfs(u) cannot return until v has been visited and has finished. So v always finishes before u. Reversed, u comes before v, which is exactly what the edge asks for.',
+      'Do not confuse it with the **discovery order**, the order in which DFS first visits the vertices. That one is not a topological order in general.',
       'As with Kahn, the result depends on choices, so this lesson fixes the tie-break rule: DFS starts from the unvisited vertices in increasing number, and each vertex visits its neighbours in increasing number.',
     ],
     terms: [
       { term: 'Finish', meaning: 'The moment dfs(u) returns, after everything reachable from u has been explored.' },
-      { term: 'Finish order', meaning: 'The order in which DFS finishes the vertices; reversed, it is a topological order of a DAG.' },
-      { term: 'Discovery order', meaning: 'The order in which DFS first visits the vertices. It is NOT a topological order in general.' },
+      { term: 'Finish order', meaning: 'The order in which DFS finishes the vertices. Reversed, it is a topological order of a DAG.' },
+      { term: 'Discovery order', meaning: 'The order in which DFS first visits the vertices. In general it is NOT a topological order.' },
     ],
     lab: { id: 'graph', props: { algo: 'dfs', preset: 'directed' }, caption: 'DFS on a directed graph with no cycle. Step it and watch the finish order grow: a vertex is added only when all its outgoing edges have been explored. Write the finish order backwards and check that every edge in the drawing points forwards in it.' },
     program: { code: `#include <stdio.h>
@@ -141,12 +142,12 @@ int main(void) {
 }
 `, note: 'Same build graph as the previous part. Step into dfs and watch the call stack: fetch calls configure, which calls compile, which calls package. package has no outgoing edges, so it is the first to finish. The second loop prints finish[] backwards. The order differs from Kahn\'s (docs before configure), and both are valid.' },
     internals: [
-      'Traced: dfs(fetch) visits configure, then compile, then package. package finishes, then compile, then configure. Back in fetch, docs is visited; its only edge leads to package, already visited, so docs finishes, then fetch. Finish order: package compile configure docs fetch. Reversed: fetch docs configure compile package.',
+      '**Trace.** dfs(fetch) visits configure, then compile, then package. package finishes, then compile, then configure. Back in fetch, docs is visited; its only edge leads to package, already visited, so docs finishes, then fetch. Finish order: package compile configure docs fetch. Reversed: fetch docs configure compile package.',
       '**Cost.** Each vertex is visited once and each edge is examined once: O(V + E) with adjacency lists, O(V²) with the matrix used here. Recording the finish takes O(1), so the topological order comes at no extra cost.',
-      '**Cycles need extra care.** This plain version never notices a cycle: it prints some order even when none is valid. To detect one, give each vertex three states: unvisited, in progress (dfs(u) is on the call stack) and finished. Meeting an in-progress vertex along an edge means following edges led back to a vertex on the current path: a cycle.',
+      '**Cycles.** This plain version never notices a cycle: it prints some order even when none is valid. To detect one, give each vertex three states: unvisited, in progress (dfs(u) is on the call stack) and finished. Meeting an in-progress vertex along an edge means the edges led back to a vertex on the current path: a cycle.',
     ],
     experiments: [
-      'Example 1: edges A->B, A->C, B->D, C->D. dfs(A) visits B, then D. D finishes, then B. Then C: D is already visited, so C finishes, then A. Finish order D B C A; reversed: A C B D, a valid order.',
+      'Example 1: edges A->B, A->C, B->D, C->D. dfs(A) visits B, then D. D finishes, then B. Then C: D is already visited, so C finishes, then A. Finish order D B C A; reversed, A C B D, a valid order.',
       'Example 2: in the program, make the neighbour loop count down (`for (int v = V - 1; v >= 0; v--)`). fetch now visits docs first, and the run prints `order: fetch configure compile docs package`: different, and still valid.',
       'Example 3: add `adj[4][1] = 1;` (package -> configure, a cycle) as the first line of main. The program still prints `order: fetch docs configure compile package`, but the edge package -> configure points backwards in it. Plain finish-order DFS does not detect cycles.',
       'In the lab, compare the discovery order with the finish order. Which one, reversed, gives a valid order?',

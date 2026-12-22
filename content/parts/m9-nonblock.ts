@@ -7,18 +7,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-nonblock.1', title: 'Blocking mode',
-    summary: 'By default read waits until there is data or end of file, and write waits until there is room: the waiting thread sleeps and uses no CPU.',
+    summary: 'By default read waits until there is data or end of file, and write waits until there is room. The waiting thread sleeps and uses no CPU.',
     prerequisites: ['m9-pipes', 'm9-ioctl-fcntl'],
     intro: [
-      'Most fds start in **blocking** mode. `read` on an empty pipe or socket puts the calling thread to sleep until data arrives; `write` to a full pipe sleeps until a reader makes room. The sleeping thread uses no CPU. For a program that does one thing at a time this is simple and efficient.',
-      'A blocking read does not wait for the whole buffer. It returns as soon as **some** data is there, with the number of bytes it got: asking for 16 bytes when 4 are waiting returns 4. It returns **0**, end of file, only when the pipe is empty and every write end is closed. So the reader keeps waiting as long as any process, including itself, still holds a write end.',
+      'Most fds start in **blocking** mode. A **blocking call** sleeps until it can make progress, like waiting at a closed shop door. `read` on an empty pipe or socket puts the calling thread to sleep until data arrives. `write` to a full pipe sleeps until a reader makes room. The sleeping thread waits on a kernel **wait queue** and uses no CPU. For a program that does one thing at a time, this is simple and efficient.',
+      'A blocking read does not wait for the whole buffer. It returns as soon as **some** data is there, with the number of bytes it got: asking for 16 bytes when 4 are waiting returns 4, a **short read**. It returns **0**, **end of file (EOF)**, only when the pipe is empty and every write end is closed. So the reader keeps waiting as long as any process, including itself, still holds a write end.',
       'The problem appears when one thread must serve several fds. If it sleeps in `read` on client A, it cannot notice that client B has sent a request. The next part shows the other mode, where such a call returns at once instead.',
     ],
     terms: [
       { term: 'Blocking call', meaning: 'A call that sleeps until it can make progress: data to read, room to write, a connection to accept.' },
       { term: 'Short read', meaning: 'A read that returns fewer bytes than asked for, because only that many were available.' },
       { term: 'End of file (EOF)', meaning: 'For a pipe: read returns 0 because it is empty and no write end is open any more.' },
-      { term: 'Wait queue', meaning: 'The kernel\'s list of tasks sleeping until something (such as data in a pipe) happens.' },
+      { term: 'Wait queue', meaning: 'The kernel\'s list of tasks sleeping until something happens, such as data arriving in a pipe.' },
     ],
     lab: { id: 'm9-fds', props: { preset: 'pipeleak' }, caption: 'The "Pipe: forgotten write end" example: a reader waits for end of file, but a write end is still open somewhere, so its last read blocks forever. Close the forgotten end and step again.' },
     program: { realOnly: true, note: 'The parent\'s first read sleeps until the child writes "late" about 200 ms later, then returns 4 bytes, not the 16 it asked for. The second read sleeps again until the child exits and no write end is left (the parent closed its own), then returns 0: end of file. The output does not depend on the timing: the reads simply wait. In the System calls tab the reads take visibly long.', code: String.raw`#define _GNU_SOURCE
@@ -48,14 +48,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'In the kernel, a blocking read on an empty pipe adds the task to the pipe\'s **wait queue** and calls the scheduler; the task is not runnable and uses no CPU. When a writer adds data, or the last write end is closed, the kernel wakes the tasks on the wait queue, and the read continues.',
-      'A blocking write to a pipe sleeps while the pipe is full (65536 bytes by default on Linux). If no read end is open at all, write does not sleep: it fails with EPIPE and the process gets SIGPIPE.',
-      'Details (optional): a signal arriving during a blocking read interrupts it. With a handler installed without SA_RESTART, the read fails with EINTR and the caller retries; with SA_RESTART the kernel restarts it automatically.',
+      '**Sleep.** A blocking read on an empty pipe adds the task to the pipe\'s **wait queue** and calls the scheduler. The task is not runnable and uses no CPU.',
+      '**Wake.** When a writer adds data, or the last write end is closed, the kernel wakes the tasks on the wait queue, and the read continues.',
+      '**Write side.** A blocking write to a pipe sleeps while the pipe is full (65536 bytes by default on Linux). If no read end is open at all, write does not sleep: it fails with EPIPE and the process gets SIGPIPE.',
+      '**Signals (optional).** A signal arriving during a blocking read interrupts it. With a handler installed without SA_RESTART, the read fails with EINTR and the caller retries. With SA_RESTART the kernel restarts it automatically.',
     ],
     experiments: [
       'Example 1: `read(p[0], buf, 16)` on a pipe holding "hi" returns 2 at once. A blocking read waits only when there is nothing at all to read.',
-      'Example 2: in the program, delete `close(p[1]);` in the parent. The first read still returns "late", but the second read never returns: the parent itself still holds a write end, so end of file never comes. (The sandbox stops it after a few seconds.)',
-      'Example 3: a program writes 100000 bytes to a pipe in one blocking write while nobody reads. The write sleeps once the pipe holds 65536 bytes and continues only when a reader takes data out.',
+      'Example 2: in the program, delete `close(p[1]);` in the parent. The first read still returns "late", but the second read never returns. The parent itself still holds a write end, so end of file never comes. (The sandbox stops it after a few seconds.)',
+      'Example 3: a program writes 100000 bytes to a pipe in one blocking write while nobody reads. The write sleeps once the pipe holds 65536 bytes, and continues only when a reader takes data out.',
       'Change the child to write "late" twice, with a short sleep between. How many reads return data before the read that returns 0?',
     ],
     debug: {
@@ -74,18 +75,18 @@ int main(void) {
 
   L({
     id: 'm9-nonblock.2', title: 'Non-blocking mode',
-    summary: 'With O_NONBLOCK a call that would have to wait fails at once with EAGAIN, so the program can do other work and try again later.',
+    summary: 'With O_NONBLOCK, a call that would have to wait fails at once with EAGAIN. The program can do other work and try again later.',
     prerequisites: ['m9-nonblock.1'],
     intro: [
-      'With the status flag **`O_NONBLOCK`** set, a call that would have to sleep fails at once instead: it returns -1 with errno **`EAGAIN`** (also spelled `EWOULDBLOCK`; on Linux they are the same value). That is not an error: it means "nothing to do right now, try later". Set the flag with fcntl\'s read-modify-write, or when creating the fd: `pipe2(p, O_NONBLOCK)`, `open(path, flags | O_NONBLOCK)`.',
-      'A non-blocking read on an empty pipe gives EAGAIN while a writer still exists; when every write end is closed it still returns 0, end of file. A non-blocking write to a full pipe gives EAGAIN, and a write that only partly fits may be **partial**: it returns how many bytes were accepted, and the caller must keep the rest and write it later.',
-      'Calling a non-blocking read over and over until it stops saying EAGAIN is **busy-waiting**: it burns a whole CPU doing nothing. Real programs combine non-blocking fds with a call that sleeps until some fd is ready, which is the topic of the next lesson.',
+      'With the status flag **O_NONBLOCK** set, a call that would have to sleep fails at once instead. It returns -1 with errno **EAGAIN / EWOULDBLOCK** (two spellings, the same value on Linux). **EAGAIN is not an error: it means "nothing to do right now, try later".** Set the flag with fcntl\'s read-modify-write, or when creating the fd: `pipe2(p, O_NONBLOCK)`, `open(path, flags | O_NONBLOCK)`.',
+      'A non-blocking read on an empty pipe gives EAGAIN while a writer still exists. When every write end is closed it still returns 0, end of file. A non-blocking write to a full pipe gives EAGAIN. A write that only partly fits may be a **partial write**: it returns how many bytes were accepted, and the caller must keep the rest and write it later.',
+      'Calling a non-blocking read over and over until it stops saying EAGAIN is **busy-waiting**: it burns a whole CPU doing nothing. Real programs combine non-blocking fds with a call that sleeps until some fd is ready, the topic of the next lesson.',
     ],
     terms: [
       { term: 'O_NONBLOCK', meaning: 'Status flag: calls that would sleep fail with EAGAIN instead.' },
       { term: 'EAGAIN / EWOULDBLOCK', meaning: '"Resource temporarily unavailable": the operation would block. The same value on Linux.' },
       { term: 'Partial write', meaning: 'A non-blocking write that accepted only part of the data; the return value says how much.' },
-      { term: 'Busy-waiting', meaning: 'Retrying a non-blocking call in a loop; wastes CPU.' },
+      { term: 'Busy-waiting', meaning: 'Retrying a non-blocking call in a loop; it wastes CPU.' },
     ],
     lab: { id: 'm9-fds', props: { preset: 'nonblock' }, caption: 'The "Pipe full, non-blocking" example: the model pipe holds 16 bytes. Watch a full write, a partial write, EAGAIN on a full pipe, EAGAIN on an empty pipe, and finally EPIPE + SIGPIPE when the reader is gone.' },
     program: { realOnly: true, note: 'pipe2 creates both ends with O_NONBLOCK. The read on the empty pipe returns -1 with EAGAIN at once. The write loop then fills the pipe 4096 bytes at a time until write fails with EAGAIN: 65536 bytes, the default pipe capacity on Linux. Reading 4096 bytes makes room, and the next write succeeds. In the System calls tab: read(3, ...) = -1 EAGAIN, 16 writes of 4096 and a 17th = -1 EAGAIN.', code: String.raw`#define _GNU_SOURCE
@@ -114,13 +115,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'In the kernel, the only difference is one check: where a blocking read would add the task to the wait queue and sleep, a read on an O_NONBLOCK file returns -EAGAIN at once, which glibc turns into -1 with errno = EAGAIN.',
-      'O_NONBLOCK lives in the open file description, so it is shared with every dup\'d or inherited copy of the fd. Making stdin non-blocking in your program also makes it non-blocking for the shell that shares that terminal, which can confuse the shell after your program exits.',
-      'For regular files on disk O_NONBLOCK has no effect: a read of a file is always considered ready, even if the data must come from a slow disk.',
+      '**Check.** In the kernel the only difference is one check. Where a blocking read would add the task to the wait queue and sleep, a read on an O_NONBLOCK file returns -EAGAIN at once.',
+      '**Return.** glibc turns -EAGAIN into -1 with errno = EAGAIN.',
+      '**Shared flag.** O_NONBLOCK lives in the open file description, so every dup\'d or inherited copy of the fd shares it. Making stdin non-blocking in your program also makes it non-blocking for the shell that shares that terminal, which can confuse the shell after your program exits.',
+      '**Regular files.** O_NONBLOCK has no effect on regular files on disk. A read of a file is always considered ready, even if the data must come from a slow disk.',
     ],
     experiments: [
       'Example 1: `n = read(fd, buf, sizeof buf);` on a non-blocking empty pipe gives n = -1 and errno == EAGAIN. Code must test errno: `if (n < 0 && errno == EAGAIN) { /* no data yet */ }`.',
-      'Example 2: a non-blocking pipe whose write end is closed and which is empty: read returns 0, not EAGAIN. End of file is still end of file. Checked with gcc on x86-64 Linux.',
+      'Example 2: a non-blocking pipe that is empty and whose write end is closed: read returns 0, not EAGAIN. End of file is still end of file. Checked with gcc on x86-64 Linux.',
       'Example 3: a non-blocking pipe holding "hi": `read(fd, buf, 4)` returns 2 at once, as a blocking read would. O_NONBLOCK changes only what happens when the call would have to wait.',
       'In the program, add fcntl(p[1], F_SETPIPE_SZ, 4096) after pipe2. How many bytes does the pipe accept now?',
     ],

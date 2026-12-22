@@ -8,20 +8,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-vxlan-sflow.1', title: 'VXLAN: layer 2 over UDP',
-    summary: 'A VTEP wraps a tenant\'s Ethernet frame in an 8-byte VXLAN header carrying a 24-bit VNI, then UDP to port 4789, IPv4 and Ethernet: 50 bytes more on the wire.',
+    summary: 'A VTEP wraps a tenant\'s Ethernet frame in an 8-byte VXLAN header with a 24-bit VNI, then UDP to port 4789, IPv4 and Ethernet: 50 bytes more on the wire.',
     prerequisites: ['m11-l2switch', 'm11-layers'],
     intro: [
-      'Data-centre networks are usually built as a routed IP network between racks, the **underlay**. But virtual machines of one tenant often need to share one layer-2 segment across racks, and 12-bit VLAN IDs give only 4094 segments, too few for a cloud. **VXLAN** (Virtual eXtensible LAN, RFC 7348) builds an **overlay**: Ethernet frames are wrapped in UDP/IP and routed across the underlay.',
-      'The device that wraps and unwraps is a **VTEP** (VXLAN tunnel endpoint), in a hypervisor or a top-of-rack switch. It takes the tenant\'s frame and puts in front of it an 8-byte **VXLAN header**, an outer UDP header (destination port **4789**), an outer IPv4 header from its own IP address to the remote VTEP\'s, and an outer Ethernet header for the next underlay hop. The remote VTEP removes all of it and delivers the original frame.',
-      'The VXLAN header has a flags byte whose **I flag** (0x08) says "the VNI is valid", three reserved bytes, the 24-bit **VNI** (VXLAN network identifier, the segment number, most significant byte first), and one more reserved byte. 24 bits give 16 777 216 values, about 16 million segments.',
-      'The added headers cost **50 bytes** with IPv4 and no VLAN tag: outer Ethernet 14, IPv4 20, UDP 8, VXLAN 8. The program builds the header for VNI 5000 in a byte array, decodes it again, and does the size arithmetic.',
+      'Data-centre networks are usually built as a routed IP network between racks: the **underlay**. But one tenant\'s virtual machines often need to share one layer-2 segment across racks, and 12-bit VLAN IDs give only 4094 segments, too few for a cloud. **VXLAN** (Virtual eXtensible LAN, RFC 7348) builds an **overlay**: Ethernet frames are wrapped in UDP/IP and routed across the underlay, like a parcel inside a shipping crate.',
+      'The device that wraps and unwraps is a **VTEP** (VXLAN tunnel endpoint), in a hypervisor or a top-of-rack switch. In front of the tenant\'s frame it puts an 8-byte **VXLAN header**, an outer UDP header (destination port **4789**), an outer IPv4 header from its own IP address to the remote VTEP\'s, and an outer Ethernet header for the next underlay hop. The remote VTEP removes all of it and delivers the original frame.',
+      'The VXLAN header has a flags byte whose **I flag** (0x08) says "the VNI is valid", three reserved bytes, the 24-bit **VNI** (VXLAN network identifier: the segment number, most significant byte first), and one more reserved byte. 24 bits give 16 777 216 values, about 16 million segments.',
+      '**The added headers cost 50 bytes** with IPv4 and no VLAN tag: outer Ethernet 14, IPv4 20, UDP 8, VXLAN 8. Those bytes must fit inside the underlay\'s **MTU**. The program builds the header for VNI 5000 in a byte array, decodes it again, and does the size arithmetic.',
     ],
     terms: [
       { term: 'Underlay / overlay', meaning: 'The physical routed network / the virtual network built on top of it with tunnels.' },
       { term: 'VXLAN', meaning: 'Virtual eXtensible LAN: an overlay that carries Ethernet frames in UDP to port 4789 (RFC 7348).' },
       { term: 'VTEP', meaning: 'VXLAN tunnel endpoint: the device that adds (encapsulates) and removes (decapsulates) the outer headers.' },
       { term: 'VNI', meaning: 'VXLAN network identifier: 24 bits naming the virtual layer-2 segment.' },
-      { term: 'I flag', meaning: 'Bit 0x08 of the VXLAN flags byte; it must be 1 for the VNI to be valid.' },
+      { term: 'I flag', meaning: 'Bit 0x08 of the VXLAN flags byte. It must be 1 for the VNI to be valid.' },
       { term: 'MTU', meaning: 'Maximum transmission unit: the largest IP packet a link carries without fragmenting it.' },
     ],
     lab: { id: 'm11-encap', props: { mode: 'vxlan' }, caption: 'Step a tenant frame through a VTEP: the VXLAN header with your VNI, outer UDP, outer IPv4 and outer Ethernet. Lower the data size until the outer packet fits a 1500-byte underlay MTU. What is the largest tenant IP packet that fits?' },
@@ -54,14 +54,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'MTU arithmetic: a 1500-byte tenant IP packet becomes a 1550-byte outer IPv4 packet (14 inner Ethernet + 8 VXLAN + 8 UDP + 20 IPv4 added). RFC 7348 says VTEPs must not fragment VXLAN packets, so either the underlay MTU is at least 1550 (data centres often use 9000-byte jumbo frames) or the tenant MTU is lowered to 1450.',
-      'The outer UDP **source** port is not fixed: the VTEP computes it from a hash of the inner frame\'s headers. Underlay routers spread traffic over equal-cost paths by hashing the outer addresses and ports, so different inner flows take different paths while one flow stays on one path. Over IPv4 the outer UDP checksum is normally sent as 0, which RFC 7348 allows.',
-      'Details (optional): a VTEP must learn which remote VTEP has a given MAC address. Plain VXLAN floods unknown frames to all VTEPs of the VNI and learns inner source MAC → outer source IP, like a switch learning MAC → port. Modern fabrics use **BGP EVPN** instead: VTEPs announce their MACs and IPs as BGP routes. On Linux, `ip link add vxlan100 type vxlan id 100 dstport 4789 local 192.0.2.1 remote 198.51.100.7` creates a VTEP; without `dstport`, the kernel uses its older default port 8472 and iproute2 warns about it.',
+      '**MTU.** A 1500-byte tenant IP packet becomes a 1550-byte outer IPv4 packet (14 inner Ethernet + 8 VXLAN + 8 UDP + 20 IPv4 added). RFC 7348 says VTEPs must not fragment VXLAN packets. So either the underlay MTU is at least 1550 (data centres often use 9000-byte jumbo frames), or the tenant MTU is lowered to 1450.',
+      '**Hash.** The outer UDP **source** port is not fixed: the VTEP computes it from a hash of the inner frame\'s headers. Underlay routers spread traffic over equal-cost paths by hashing the outer addresses and ports, so different inner flows take different paths while one flow stays on one path. Over IPv4 the outer UDP checksum is normally sent as 0, which RFC 7348 allows.',
+      '**Learn.** A VTEP must learn which remote VTEP has a given MAC address. Plain VXLAN floods unknown frames to all VTEPs of the VNI and learns inner source MAC → outer source IP, like a switch learning MAC → port. Modern fabrics use **BGP EVPN** instead: VTEPs announce their MACs and IPs as BGP routes.',
+      '**Linux.** `ip link add vxlan100 type vxlan id 100 dstport 4789 local 192.0.2.1 remote 198.51.100.7` creates a VTEP. Without `dstport`, the kernel uses its older default port 8472 and iproute2 warns about it.',
     ],
     experiments: [
       'Example 1: VNI 5000 = 0x001388. The header is `08 00 00 00 00 13 88 00`: 08 is the I flag, bytes 4–6 hold the VNI most significant byte first, and the reserved bytes are 0.',
       'Example 2: VNI 16777215 (0xFFFFFF, the largest) gives bytes 4–6 = `ff ff ff`. VNI 16777216 (0x1000000) does not fit: the casts keep only the low 24 bits, so it is written as VNI 0.',
-      'Example 3: a 1500-byte tenant IP packet: +14 inner Ethernet +8 VXLAN +8 UDP +20 IPv4 = a 1550-byte outer IP packet, and with the 14-byte outer Ethernet header 1564 bytes on the wire (without the frame checksum). On a 1500-byte underlay the tenant MTU must be 1500 − 50 = 1450.',
+      'Example 3: a 1500-byte tenant IP packet, +14 inner Ethernet +8 VXLAN +8 UDP +20 IPv4, is a 1550-byte outer IP packet. With the 14-byte outer Ethernet header that is 1564 bytes on the wire (without the frame checksum). On a 1500-byte underlay the tenant MTU must be 1500 − 50 = 1450.',
       'Compute the overhead if the outer Ethernet header carries a 4-byte VLAN tag and the underlay is IPv6 (40-byte header).',
     ],
     debug: {
@@ -100,19 +101,19 @@ int main(void) {
 
   L({
     id: 'm11-vxlan-sflow.2', title: 'sFlow: 1-in-N packet sampling',
-    summary: 'sFlow picks on average one packet in N at random and multiplies the sample counts by N to estimate the traffic.',
+    summary: 'sFlow picks on average one packet in N at random. Multiplying the sample counts by N estimates the traffic.',
     prerequisites: ['m11-vxlan-sflow.1'],
     intro: [
-      'A switch that forwards millions of packets per second cannot copy every packet to a monitoring server. **sFlow** (version 5 is current) **samples** instead: the switch picks on average **1 in N** packets at random, copies the first bytes of each sampled packet (typically 128) with its input and output ports, and sends these samples in UDP datagrams to a **collector**, by default on UDP port 6343.',
-      'The collector **estimates** the totals by multiplying: if a host appears in 30 samples at a **sampling rate** of 1 in 16, it sent about 30 × 16 = 480 packets. The estimate is close to the truth, not exact, and it gets better as the number of samples grows.',
-      'The sampling must be **random**: each packet has the same 1/N chance. The program models this with a **pseudo-random number generator** (PRNG): a formula that produces numbers that look random but come from a fixed starting value, the **seed**. With the same seed, it picks the same packets on every run, which makes the output repeatable.',
+      'A switch that forwards millions of packets per second cannot copy every packet to a monitoring server. **sFlow** (version 5 is current) **samples** instead, like an opinion poll. The switch picks on average **1 in N** packets at random, copies the first bytes of each sampled packet (typically 128) with its input and output ports, and sends these samples in UDP datagrams to a **collector**, by default on UDP port 6343.',
+      'The collector **estimates** the totals by multiplying. A host seen in 30 samples at a **sampling rate** of 1 in 16 sent about 30 × 16 = 480 packets. The estimate is close to the truth, not exact, and **more samples give a better estimate**.',
+      'The sampling must be **random**: each packet has the same 1/N chance. The program models this with a **pseudo-random number generator** (PRNG): a formula that produces numbers that look random but come from a fixed starting value, the **seed**. With the same seed it picks the same packets on every run, so the output is repeatable. Its formula is an **LCG** (linear congruential generator), the example rand() given in the C standard.',
     ],
     terms: [
       { term: 'sFlow', meaning: 'A monitoring protocol based on random 1-in-N packet samples plus interface counters, sent to a collector over UDP (port 6343 by default).' },
       { term: 'Sampling rate', meaning: 'N in "1 in N": on average one sample per N packets.' },
       { term: 'Collector', meaning: 'The server that receives sFlow datagrams and computes traffic estimates.' },
       { term: 'PRNG', meaning: 'Pseudo-random number generator: a formula that produces a repeatable sequence of random-looking numbers.' },
-      { term: 'Seed', meaning: 'The PRNG\'s starting value; the same seed gives the same sequence.' },
+      { term: 'Seed', meaning: 'The PRNG\'s starting value. The same seed gives the same sequence.' },
       { term: 'LCG', meaning: 'Linear congruential generator: a PRNG of the form next = next × a + c (here modulo 2^32).' },
     ],
     program: { note: 'The PRNG is the example rand() given in the C standard: next = next × 1103515245 + 12345 (uint32_t arithmetic wraps modulo 2^32), returning bits 16–30, a number 0–32767. Seed 12345. The traffic is fixed: 320 packets, every 4th one DNS (80) and the rest web (240). A packet is sampled when the random number is divisible by N, a 1-in-8 chance. Compare each estimate with the true count printed beside it.', code: String.raw`#include <stdio.h>
@@ -140,13 +141,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'How close is an estimate? The sFlow documentation gives a rule of thumb: with c samples, the error is within about ±196 × √(1/c) percent at 95% confidence. The program\'s 11 DNS samples give about ±59%, and its 28 web samples about ±37%, so 88 for 80 and 224 for 240 are normal. Thousands of samples bring the error down to a few percent.',
-      'Sampling must be random, not every Nth packet: traffic is often periodic, and a fixed step can line up with the pattern and see only one kind of packet (the debug exercise shows this). In a switch, the ASIC picks the packets with a hardware random generator and copies them to the CPU, where an agent (in SONiC, **hsflowd**) builds the sFlow datagrams.',
-      'Details (optional): along with packet samples, an sFlow agent sends periodic interface **counter samples** (bytes, packets, errors), which are exact rather than estimated. NetFlow and IPFIX are the flow-based alternative: the device keeps a counter per flow and exports flow records.',
+      '**Error.** How close is an estimate? The sFlow documentation gives a rule of thumb: with c samples, the error is within about ±196 × √(1/c) percent at 95% confidence. The program\'s 11 DNS samples give about ±59% and its 28 web samples about ±37%, so 88 for 80 and 224 for 240 are normal. Thousands of samples bring the error down to a few percent.',
+      '**Random, not every Nth.** Traffic is often periodic, and a fixed step can line up with the pattern and see only one kind of packet (the debug exercise shows this).',
+      '**Sample.** In a switch, the ASIC picks the packets with a hardware random generator and copies them to the CPU. There an agent (in SONiC, **hsflowd**) builds the sFlow datagrams.',
+      '**Count.** Along with packet samples, an sFlow agent sends periodic interface **counter samples** (bytes, packets, errors), which are exact rather than estimated. NetFlow and IPFIX are the flow-based alternative: the device keeps a counter per flow and exports flow records.',
     ],
     experiments: [
       'Example 1: at 1 in 8, 28 web samples estimate 28 × 8 = 224 web packets; the true count is 240. 11 DNS samples estimate 88; the true count is 80.',
-      'Example 2: change N to 4 (same seed). Now 61 web and 27 DNS samples are taken, estimating 244 and 108. The web estimate is very close; the DNS one is 35% high, which is still inside the ±38% expected from 27 samples. More samples narrow the range, but any single estimate can land anywhere in it.',
+      'Example 2: change N to 4 (same seed). Now 61 web and 27 DNS samples are taken, estimating 244 and 108. The web estimate is very close. The DNS one is 35% high, still inside the ±38% expected from 27 samples. More samples narrow the range, but any single estimate can land anywhere in it.',
       'Example 3: change N to 16. Only 10 web and 5 DNS samples remain, estimating 160 and 80. The web estimate is a third too low. The DNS estimate is exactly right, but only by luck: with 5 samples the expected error is about ±88%.',
       'Change the seed from 12345 to another number. The sample counts change, but stay in the same range. Why does the output still stay the same from one run to the next?',
     ],

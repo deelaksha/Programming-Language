@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm15-parser.1', title: 'Parse fields',
-    summary: 'A switch parser is a state machine that walks the headers one by one and copies their fields into a header vector.',
+    summary: 'A switch parser is a state machine. It walks the headers one by one and copies their fields into a header vector.',
     prerequisites: ['m15-arch', 'm1-ethertype'],
     intro: [
-      "A packet arrives as plain bytes. Before any table can use it, the switch must find the headers in it, one after another: Ethernet first, then maybe an 802.1Q VLAN tag, then IPv4 or IPv6, then TCP or UDP. Each header says what comes next: the **EtherType** after the MAC addresses, the **protocol** field in IPv4, the **Next Header** field in IPv6. So the parser is a **state machine**: in each state it reads one header, extracts some fields, and uses one of them to choose the next state.",
-      "The output is the **header vector**: a fixed set of slots such as VLAN ID, EtherType, IP version, protocol, TTL and the L4 ports, plus valid bits that say which headers were found. Later stages never look at the raw bytes again; they read the slots. In the program the header vector is a struct, and each state is one pass of a loop that also moves an offset past the header it just read.",
-      "Lengths can depend on the packet. The Ethernet header is 14 bytes, a VLAN tag adds 4, the IPv6 fixed header is always 40 bytes (RFC 8200), but the IPv4 header is **IHL** × 4 bytes (RFC 791), so the parser must read IHL before it knows where TCP or UDP starts.",
+      "A packet arrives as plain bytes. Before any table can use it, the **parser** must find the headers in it, one after another: Ethernet first, then maybe an 802.1Q VLAN tag, then IPv4 or IPv6, then TCP or UDP. **Each header says what comes next**: the **EtherType** after the MAC addresses, the **protocol** field in IPv4, the **Next Header** field in IPv6.",
+      "So the parser is a **state machine**, and its states and transitions form the **parse graph**. In each state it reads one header, copies out some fields (to **extract** them), and uses one field to choose the next state. In the program each state is one pass of a loop that also moves an offset past the header it just read.",
+      "The output is the **header vector**: a fixed set of slots such as VLAN ID, EtherType, IP version, protocol, TTL and the L4 ports. A **valid bit** per header says whether that header was found. Later stages never look at the raw bytes again; they read the slots. In the program the header vector is a struct.",
+      "Lengths can depend on the packet. The Ethernet header is 14 bytes and a VLAN tag adds 4. The IPv6 fixed header is always 40 bytes (RFC 8200). The IPv4 header is **IHL** × 4 bytes (RFC 791), so the parser must read IHL before it knows where TCP or UDP starts.",
     ],
     terms: [
       { term: 'Parser', meaning: 'The first stage of a switch pipeline: it finds the headers in the packet bytes and extracts their fields.' },
@@ -62,15 +63,16 @@ int main(void) {
 }
 `, note: 'A user-space model of a hardware parser. Each pass of the while loop is one parser state: it prints the state and the offset where that header starts, extracts fields into the struct h, and picks the next state from a field (by_etype after Ethernet and the VLAN tag, by_proto after IPv4 or IPv6). Watch off jump 0 → 14 → 18 → 38: 14 bytes of Ethernet, 4 of tag, and IHL × 4 = 20 bytes of IPv4. The -1 values in h mean "not found".' },
     internals: [
-      "Hardware parsers are usually built as a **TCAM-driven state machine**: the current state and a few bytes at the current offset form a lookup key, and the matching entry says which fields to extract, how far to advance and which state is next. Several bytes are processed per clock. A parser has limits: a maximum depth (how far into the packet it can look), a maximum number of headers, and only the header types it was built or programmed for. A packet it cannot fully understand is still forwarded using what was parsed, or sent to the CPU, or dropped; which one depends on the chip and its configuration.",
-      "Tunnels (VXLAN, GRE, MPLS) add more headers to walk, and IPv6 can chain **extension headers** between the fixed header and TCP/UDP, each with its own Next Header field. The model stops (state DONE) when the IPv4 protocol or IPv6 Next Header is not 6 (TCP) or 17 (UDP), so an IPv6 packet with an extension header would leave the ports unparsed.",
-      "Details (optional): P4 is a language that describes exactly this: parser states and transitions, then tables. A P4-16 parser state looks like this (not runnable here):\n```\nstate parse_ethernet {\n    packet.extract(hdr.ethernet);\n    transition select(hdr.ethernet.etherType) {\n        0x8100: parse_vlan;\n        0x0800: parse_ipv4;\n        default: accept;\n    }\n}\n```\nAt the end of the pipeline a **deparser** does the reverse: it writes the valid headers from the header vector back in order in front of the unchanged payload.",
+      "**Lookup.** Hardware parsers are usually a **TCAM-driven state machine**. The current state and a few bytes at the current offset form a lookup key. The matching entry says which fields to extract, how far to advance and which state is next. Several bytes are processed per clock.",
+      "**Limits.** A parser has a maximum depth (how far into the packet it can look), a maximum number of headers, and only the header types it was built or programmed for. A packet it cannot fully understand is still forwarded using what was parsed, or sent to the CPU, or dropped. Which one depends on the chip and its configuration.",
+      "**Deeper headers.** Tunnels (VXLAN, GRE, MPLS) add more headers to walk, and IPv6 can chain **extension headers** between the fixed header and TCP/UDP, each with its own Next Header field. The model stops (state DONE) when the IPv4 protocol or IPv6 Next Header is not 6 (TCP) or 17 (UDP). So an IPv6 packet with an extension header would leave the ports unparsed.",
+      "**P4.** Details (optional): P4 is a language that describes exactly this: parser states and transitions, then tables. A P4-16 parser state looks like this (not runnable here):\n```\nstate parse_ethernet {\n    packet.extract(hdr.ethernet);\n    transition select(hdr.ethernet.etherType) {\n        0x8100: parse_vlan;\n        0x0800: parse_ipv4;\n        default: accept;\n    }\n}\n```\nAt the end of the pipeline a **deparser** does the reverse: it writes the valid headers from the header vector back in order in front of the unchanged payload.",
     ],
     experiments: [
-      'Example 1: frame bytes 12–13 are `0x81,0x00`, so parse_ethernet chooses parse_vlan. The tag\'s 2-byte TCI is `0x60,0x14`; `0x6014 & 0x0fff` = 0x014 = 20, so vid = 20 (the top 3 bits, 3, are the PCP priority). The real EtherType, 0x0800, follows at bytes 16–17.',
-      'Example 2: change bytes 12–13 to `0x08,0x06` (ARP). by_etype returns DONE, so only parse_ethernet runs and the program prints vid=-1 etype=0x0806 ipv0 proto=-1 ttl=-1 ports -1 -> -1: the model has no ARP state, so nothing more is extracted.',
-      'Example 3: change the first IPv4 byte from 0x45 to 0x46 (IHL 6, a 24-byte header). parse_l4 now starts at offset 42 instead of 38, and since the frame has no option bytes, the ports read as 0 -> 0. The parser follows IHL, so the TCP header must really be 4 bytes later.',
-      'For an untagged IPv6 frame (EtherType 0x86DD at bytes 12–13), parse_ipv6 starts at offset 14, reads Next Header at byte 6 and Hop Limit at byte 7 of its header, and parse_l4 starts at 14 + 40 = 54.',
+      'Example 1: frame bytes 12–13 are `0x81,0x00`, so parse_ethernet chooses parse_vlan. The tag\'s 2-byte TCI is `0x60,0x14`, and `0x6014 & 0x0fff` = 0x014 = 20, so vid = 20 (the top 3 bits, 3, are the PCP priority). The real EtherType, 0x0800, follows at bytes 16–17.',
+      'Example 2: change bytes 12–13 to `0x08,0x06` (ARP). by_etype returns DONE, so only parse_ethernet runs, and the program prints vid=-1 etype=0x0806 ipv0 proto=-1 ttl=-1 ports -1 -> -1. The model has no ARP state, so nothing more is extracted.',
+      'Example 3: change the first IPv4 byte from 0x45 to 0x46 (IHL 6, a 24-byte header). parse_l4 now starts at offset 42 instead of 38. The frame has no option bytes, so the ports read as 0 -> 0. The parser follows IHL, so the TCP header must really be 4 bytes later.',
+      'For an untagged IPv6 frame (EtherType 0x86DD at bytes 12–13), parse_ipv6 starts at offset 14. It reads Next Header at byte 6 and Hop Limit at byte 7 of its header, and parse_l4 starts at 14 + 40 = 54.',
     ],
     debug: {
       brief: 'A trap rule for BGP (TCP port 179) works for most packets but misses packets that carry the IPv4 Router Alert option (RFC 2113). Step it.',
@@ -108,12 +110,12 @@ int main(void) {
 
   L({
     id: 'm15-parser.2', title: 'Match action',
-    summary: 'A match-action table looks up a key built from header-vector fields and runs the matching entry\'s action, or the default action on a miss.',
+    summary: 'A match-action table looks up a key built from header-vector fields and runs the matching entry\'s action. On a miss it runs the default action.',
     prerequisites: ['m15-parser.1'],
     intro: [
-      "After the parser, the pipeline is a series of **match-action tables**. Each table has a **key** (some header-vector fields), a **match kind** (how the key is compared), a set of **actions** (forward to a port, drop, send to the CPU, set a field, count) and a **default action** for when nothing matches.",
-      "A table entry reads \"if the key equals this, run that action with these parameters\". The parameters, such as the output port, are the entry's **action data**. In the program each entry is a struct (protocol, destination port, action, port), and the key is the (protocol, destination port) pair taken from the header vector of part 1.",
-      "Three match kinds are common. **Exact**: every key bit must be equal. **Longest prefix match (LPM)**: the entry with the longest matching prefix wins, as in IP routing. **Ternary**: each entry has a value and a mask, so some bits are \"don't care\", and a priority decides between several matches. The program uses exact match; the next lesson shows how each kind is stored in hardware.",
+      "After the parser, the pipeline is a row of tables. Each **match-action table** is a lookup followed by an action. It has a **key** (some header-vector fields), a **match kind** (how the key is compared), a set of actions and a **default action** for when nothing matches. An **action** is forward to a port, drop, send to the CPU, set a field, or count.",
+      "A table entry reads \"if the key equals this, run that action with these parameters\". The parameters, such as the output port, are the entry's **action data**. In the program each entry is a struct (protocol, destination port, action, port), and the key is the (protocol, destination port) pair from the header vector of part 1. **No match is not an error: the default action runs.**",
+      "Three match kinds are common. **Exact**: every key bit must be equal. **Longest prefix match (LPM)**: the entry with the longest matching prefix wins, as in IP routing. **Ternary**: each entry has a value and a mask, so some bits are \"don't care\", and a priority decides between several matches. The program uses exact match. The next lesson shows how each kind is stored in hardware.",
     ],
     terms: [
       { term: 'Match-action table', meaning: 'A pipeline stage that looks up a key and runs the action of the matching entry.' },
@@ -156,13 +158,15 @@ int main(void) {
 }
 `, note: 'A user-space model of one exact-match table. apply compares both key fields of every entry and returns the entry that matches, or the separate miss entry holding the default action. Watch the last key, (17, 179): port 179 is in the table, but only for protocol 6, so UDP 179 is a miss.' },
     internals: [
-      "In hardware the key is assembled from header-vector slots by the stage's crossbar, looked up in one memory access (not a loop), and the result is the **index** of the matching entry. That index addresses the action data, stored in SRAM next to the match memory. The action itself is a small set of operations the stage's action unit applies to the header vector and to the packet's **metadata** (output port, drop flag, queue).",
-      "Tables are applied in a fixed order (the control flow), and a later table can use what an earlier one decided. In P4-16 a table is declared with `key = { hdr.ipv4.protocol : exact; }`, a list of `actions` and a `default_action`.",
+      "**Build the key.** In hardware the stage's crossbar assembles the key from header-vector slots.",
+      "**Lookup.** The key is looked up in one memory access, not a loop. The result is the **index** of the matching entry, and that index addresses the action data, stored in SRAM next to the match memory.",
+      "**Act.** The action is a small set of operations that the stage's action unit applies to the header vector and to the packet's **metadata** (output port, drop flag, queue).",
+      "**Next table.** Tables are applied in a fixed order (the control flow), and a later table can use what an earlier one decided. In P4-16 a table is declared with `key = { hdr.ipv4.protocol : exact; }`, a list of `actions` and a `default_action`.",
     ],
     experiments: [
-      'Example 1: key (6, 179) equals entry 0 in both fields, so apply returns &table[0] and the program prints "trap to CPU". No port is printed because a trap uses no output port.',
-      'Example 2: key (6, 80) equals no entry, so apply returns &miss and the program prints "forward port 1 (miss, default action)". A miss is not an error: it is the most common result for many tables.',
-      'Example 3: add an entry {6, 80, DROP, 0} to the table (and make it 4 entries, with the loop bound 4). Key (6, 80) now prints "drop" without "(miss, default action)": the same packet gets a different action only because an entry exists.',
+      'Example 1: key (6, 179) equals entry 0 in both fields, so apply returns &table[0] and the program prints "trap to CPU". No port is printed, because a trap uses no output port.',
+      'Example 2: key (6, 80) equals no entry, so apply returns &miss and the program prints "forward port 1 (miss, default action)". A miss is not an error. For many tables it is the most common result.',
+      'Example 3: add an entry {6, 80, DROP, 0} to the table (and make it 4 entries, with the loop bound 4). Key (6, 80) now prints "drop" without "(miss, default action)". The packet is the same; only the new entry changed its action.',
     ],
     debug: {
       brief: 'TCP port 80 is not in this table, so it should get the default action (forward), but it is trapped to the CPU like BGP. Step it.',

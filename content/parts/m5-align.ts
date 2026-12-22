@@ -12,9 +12,9 @@ export const parts: Lesson[] = [
     summary: 'Every type has an alignment: the number its address must be a multiple of, reported by _Alignof.',
     prerequisites: ['m5-strstruct', 'm3-struct'],
     intro: [
-      'Every type has an **alignment**: an object of that type must start at an address that is a multiple of this number. On x86-64 Linux, `char` has alignment 1, `short` 2, `int` and `float` 4, `long`, `double` and pointers 8. The C11 operator `_Alignof(type)` reports it, as a size_t.',
-      'The reason is hardware. Memory is moved in aligned chunks, and an aligned 8-byte value never straddles two cache lines or two pages, so one access is enough. x86-64 tolerates misaligned ordinary loads and stores (sometimes more slowly), but some instructions and many other CPUs refuse them.',
-      'Alignment and size are different numbers. An array has the alignment of its element type: `int[4]` is 16 bytes but needs only 4-byte alignment. A struct has the alignment of its most demanding member.',
+      'Every type has an **alignment**: an object of that type must start at an address that is a multiple of this number. On x86-64 Linux, `char` has alignment 1, `short` 2, `int` and `float` 4, `long`, `double` and pointers 8. For these basic types that is **natural alignment**: alignment equals size. The C11 operator **_Alignof**(type) reports it, as a size_t. The platform\'s **ABI** fixes these numbers.',
+      'Hardware is the reason. Memory moves in aligned chunks, and an aligned 8-byte value never straddles two cache lines or two pages, so one access is enough. x86-64 tolerates **misaligned** ordinary loads and stores (sometimes more slowly), but some instructions and many other CPUs refuse them.',
+      '**Alignment and size are different numbers.** An array has the alignment of its element type: `int[4]` is 16 bytes but needs only 4-byte alignment. A struct has the alignment of its most demanding member.',
     ],
     terms: [
       { term: 'Alignment', meaning: 'The number an object\'s address must be a multiple of; _Alignof(T).' },
@@ -43,13 +43,13 @@ int main(void) {
 }
 `, note: 'Each line prints a type\'s size and its alignment. For the basic types they are equal. int[4] is 16 bytes but only 4-aligned (its elements are ints). struct reading takes the alignment of its double, 8.' },
     internals: [
-      'The compiler places every object it creates at a suitably aligned address: globals, locals and struct members. The System V ABI keeps RSP a multiple of 16 at every call, and glibc\'s malloc returns blocks aligned to 16 bytes on x86-64, enough for any basic type.',
-      'On x86-64, an ordinary misaligned load such as `mov eax, [rdi]` works, but aligned SSE loads such as `movaps` fault when the address is not a multiple of 16, and a misaligned access is not guaranteed to be atomic. In C, accessing an object through a misaligned pointer is undefined behaviour, and gcc may generate instructions that assume alignment.',
-      'Details (optional): `_Alignas(64)` (C11) asks for a stricter alignment, for example to give each thread\'s counter its own 64-byte cache line, and `aligned_alloc(64, size)` does the same for heap blocks. long double is 16 bytes with alignment 16 on x86-64. On the old 32-bit i386 ABI, a double inside a struct was only 4-aligned.',
+      '**Place.** The compiler puts every object it creates at a suitably aligned address: globals, locals and struct members. The System V ABI keeps RSP a multiple of 16 at every call, and glibc\'s malloc returns blocks aligned to 16 bytes on x86-64, enough for any basic type.',
+      '**Access.** On x86-64 an ordinary misaligned load such as `mov eax, [rdi]` works, but aligned SSE loads such as `movaps` fault when the address is not a multiple of 16, and a misaligned access is not guaranteed to be atomic. In C, accessing an object through a misaligned pointer is undefined behaviour, and gcc may emit instructions that assume alignment.',
+      '**Request more.** Details (optional): `_Alignas(64)` (C11) asks for a stricter alignment, for example to give each thread\'s counter its own 64-byte cache line, and `aligned_alloc(64, size)` does the same for heap blocks. long double is 16 bytes with alignment 16 on x86-64. On the old 32-bit i386 ABI, a double inside a struct was only 4-aligned.',
     ],
     experiments: [
       'Example 1: `_Alignof(double)` is 8, so a double may start at address 0x1000, 0x1008 or 0x1010, but never at 0x100c.',
-      'Example 2: `sizeof(int[4])` is 16 but `_Alignof(int[4])` is 4. An array only needs to be aligned for its first element; the others then follow at multiples of 4.',
+      'Example 2: `sizeof(int[4])` is 16 but `_Alignof(int[4])` is 4. An array only needs its first element aligned; the others follow at multiples of 4.',
       'Example 3: `struct reading { char unit; double value; };` has alignment 8, the largest of its members (1 and 8). Every struct reading therefore starts at a multiple of 8, which keeps value aligned too.',
     ],
     debug: { brief: 'The program should print the alignment an int[4] needs, which is 4, but it prints 16.', code: `#include <stdio.h>
@@ -74,9 +74,9 @@ int main(void) {
     summary: 'To keep every member aligned, the compiler inserts unused padding bytes inside and at the end of structs.',
     prerequisites: ['m5-align.1'],
     intro: [
-      'To keep every struct member aligned, the compiler inserts **padding**: unused bytes between members. The rule: place each member at the next offset that is a multiple of its alignment; the struct\'s alignment is its largest member\'s; then round the size up to a multiple of that alignment.',
+      'To keep every struct member aligned, the compiler inserts **padding**: unused bytes between members. The rule: **place each member at the next offset that is a multiple of its alignment, then round the size up to the struct\'s alignment** (its largest member\'s). A member\'s **offset** is its distance in bytes from the start of the struct, and **offsetof**(type, member) from <stddef.h> reports it.',
       'In `struct { char flag; double value; short id; }`, flag is at offset 0, then 7 padding bytes so value starts at 8, then id at 16. The size is then rounded up from 18 to 24 with 6 bytes of **tail padding**. Only 11 of the 24 bytes hold data.',
-      'Tail padding exists for arrays: in an array of structs, element 1 starts sizeof bytes after element 0, and it must be aligned too. Ordering members from the largest alignment to the smallest usually removes most padding: the same three fields as double, short, char take 16 bytes.',
+      'Tail padding exists for arrays: in an array of structs, element 1 starts sizeof bytes after element 0, and it must be aligned too. Ordering members from the largest alignment to the smallest usually removes most padding: the same three fields as double, short, char take 16 bytes. gcc\'s **packed** attribute removes padding altogether, at the cost of misaligned members.',
     ],
     terms: [
       { term: 'Padding', meaning: 'Unused bytes the compiler inserts between struct members to keep each one aligned.' },
@@ -105,14 +105,14 @@ int main(void) {
 }
 `, note: 'A member\'s offset is computed as its address minus the struct\'s address, counted in bytes through char *. loose wastes 13 bytes on padding and is 24 bytes; tight holds the same fields in 16. arr[1] starts 24 bytes after arr[0]: the tail padding is part of every element.' },
     internals: [
-      'The layout rule comes from the System V x86-64 ABI, which gcc follows, so every compiler on the platform agrees on it. C itself only promises that members are in declaration order, that the first is at offset 0, and that there is no padding before it.',
-      'Padding bytes have unspecified values. Copying a struct may or may not copy them, so memcmp of two structs with equal members can report a difference, and writing a struct to a file or a socket also writes whatever was in its padding: the Linux kernel has had to fix many such information leaks.',
-      'Details (optional): `__attribute__((packed))` removes all padding (the loose struct becomes 11 bytes). gcc then generates code that copes with misaligned members, but a pointer taken to such a member is assumed to be aligned; gcc warns with -Waddress-of-packed-member. gcc\'s -Wpadded warns wherever padding is inserted.',
+      '**Rule.** The layout rule comes from the System V x86-64 ABI, which gcc follows, so every compiler on the platform agrees on it. C itself only promises that members are in declaration order, that the first is at offset 0, and that there is no padding before it.',
+      '**Copy.** Padding bytes have unspecified values. Copying a struct may or may not copy them, so memcmp of two structs with equal members can report a difference. Writing a struct to a file or a socket also writes whatever was in its padding: the Linux kernel has had to fix many such information leaks.',
+      '**Pack.** Details (optional): `__attribute__((packed))` removes all padding (the loose struct becomes 11 bytes). gcc then generates code that copes with misaligned members, but a pointer taken to such a member is assumed to be aligned; gcc warns with -Waddress-of-packed-member. gcc\'s -Wpadded warns wherever padding is inserted.',
     ],
     experiments: [
       'Example 1: `struct { char a; int b; char c; }` is 12 bytes: a at 0, 3 padding bytes, b at 4, c at 8, 3 bytes of tail padding. Reordered as `{ int b; char a; char c; }` it is 8 bytes: b at 0, a at 4, c at 5, 2 bytes of tail padding.',
-      'Example 2: in `struct loose arr[2];`, arr[1] starts 24 bytes after arr[0], so arr[1].value is at 24 + 8 = 32, a multiple of 8. Without the 6 tail bytes it would be at 18 + 8 = 26, misaligned.',
-      'Example 3: adding `char tag;` at the end of struct tight leaves sizeof at 16: tag fits into the tail padding at offset 11, and 12 rounds up to 16 just as 11 did.',
+      'Example 2: in `struct loose arr[2];`, arr[1] starts 24 bytes after arr[0], so arr[1].value is at 24 + 8 = 32, a multiple of 8. Without the 6 tail bytes it would be at 18 + 8 = 26: misaligned.',
+      'Example 3: adding `char tag;` at the end of struct tight leaves sizeof at 16. tag fits into the tail padding at offset 11, and 12 rounds up to 16 just as 11 did.',
     ],
     debug: { brief: 'A 7-byte header arrives from the network: type 1, length 64, id 42. The program copies it into struct hdr and reads length = 10752 and id = 0.', code: `#include <stdio.h>
 #include <string.h>

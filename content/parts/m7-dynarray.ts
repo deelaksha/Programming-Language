@@ -8,20 +8,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-dynarray.1', title: 'Capacity',
-    summary: 'A dynamic array keeps a heap block plus two counts: size (elements in use) and capacity (elements that fit).',
+    summary: 'A dynamic array is a heap block plus two counts: size, the elements in use, and capacity, the elements that fit.',
     prerequisites: ['m7-complexity', 'm3-struct'],
     intro: [
-      'A plain C array has a fixed length chosen when it is created. Real programs often do not know in advance how many items will arrive: lines read from a file, routes learned from neighbours, packets in a capture. A **dynamic array** (C++ calls it `std::vector`) keeps its elements in a block on the **heap** and can grow that block when it fills up.',
-      'It is a small struct with three fields: a pointer to the heap block, the **size** (how many elements are in use) and the **capacity** (how many elements the block can hold). Elements 0 to size − 1 hold data; slots from size to capacity − 1 are reserved but not yet used.',
-      'Appending one value, a **push**, is `data[size++] = value` as long as size < capacity: one write, O(1). When size == capacity the block is **full**: writing data[size] would go past its end. This lesson refuses the push in that case; the next one grows the block.',
+      'A plain C array has a fixed length, chosen when it is created. Real programs often cannot know how many items will arrive: lines read from a file, routes learned from neighbours, packets in a capture. A **dynamic array** (C++ calls it `std::vector`) keeps its elements in a block on the **heap**, and can swap that block for a bigger one when it fills up.',
+      'It is a small struct with three fields: a pointer to the heap block, the **size** (elements in use) and the **capacity** (elements the block can hold). Both counts have type **size_t**, the unsigned type C uses for sizes. Elements 0 to size − 1 hold data. Slots size to capacity − 1 are reserved but unused.',
+      'Appending one value is a **push**: `data[size++] = value`, one write, O(1). The rule is **push only while size < capacity**. When size == capacity the block is full, and writing data[size] would go past its end. This lesson refuses the push in that case; the next one grows the block.',
     ],
     terms: [
-      { term: 'Dynamic array', meaning: 'An array kept in a heap block that can be replaced by a bigger one when it fills up.' },
+      { term: 'Dynamic array', meaning: 'An array kept in a heap block that is replaced by a bigger one when it fills up.' },
       { term: 'Heap', meaning: 'Memory obtained at run time with malloc and released with free. It lives until freed, not until a function returns.' },
       { term: 'Size', meaning: 'The number of elements currently stored.' },
       { term: 'Capacity', meaning: 'The number of elements the current block can hold.' },
       { term: 'Push', meaning: 'Append one value after the last element in use.' },
-      { term: 'size_t', meaning: 'The unsigned type used for sizes and counts (64 bits on x86-64). Printed with %zu.' },
+      { term: 'size_t', meaning: 'The unsigned type for sizes and counts (64 bits on x86-64). Printed with %zu.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -51,14 +51,14 @@ int main(void) {
 }
 `, note: 'The block has room for 4 ints. Watch v.size climb 1, 2, 3, 4 while v.cap stays 4; the fifth push finds size == cap and is refused. Only the first size slots of the block are ever read. One free releases the whole block.' },
     internals: [
-      'The struct (data, size, cap) is small and can live on the stack; only the elements live on the heap. Passing `&v` lets vec_push change the caller\'s size.',
-      '`v->data[v->size++] = value` stores into the slot at index size, then adds one to size. Because the elements are contiguous, data[i] is at data + i × sizeof(int): indexing stays O(1), as for any array.',
-      'The check `size == cap` is what keeps every write inside the block. Without it the fifth push would write 4 bytes past the end of a 16-byte block: a heap buffer overflow, which is undefined behaviour.',
+      '**Layout.** The struct (data, size, cap) is small and can live on the stack; only the elements live on the heap. Passing `&v` lets vec_push change the caller\'s size.',
+      '**Store.** `v->data[v->size++] = value` stores into the slot at index size, then adds one to size. The elements are contiguous, so data[i] is at data + i × sizeof(int): indexing stays O(1), as for any array.',
+      '**Guard.** The check `size == cap` keeps every write inside the block. Without it the fifth push would write 4 bytes past the end of a 16-byte block: a heap buffer overflow, which is undefined behaviour.',
     ],
     experiments: [
       'Example 1: with cap = 4, pushes of 10, 20 and 30 leave size = 3 and cap = 4. Slot 3 is reserved but unused: reading it would read an indeterminate value.',
       'Example 2: a fourth push fills the block: size = cap = 4. The next push finds size == cap and returns -1 without writing anything.',
-      'Example 3: `struct vec v = { malloc(8 * sizeof(int)), 0, 8 };` gives capacity 8, so all five pushes in the program print ok and the last line shows size=5 cap=8.',
+      'Example 3: `struct vec v = { malloc(8 * sizeof(int)), 0, 8 };` gives capacity 8. All five pushes in the program print ok, and the last line shows size=5 cap=8.',
     ],
     debug: {
       brief: 'The fifth push should be refused, but it prints `ok`, and the simulator warns about a write outside every live object. Step the fifth call of vec_push.',
@@ -105,19 +105,19 @@ free(v.data);`, options: ['0 0 -1 2', '0 0 0 3', '0 -1 -1 1', '-1 -1 -1 0'], ans
 
   L({
     id: 'm7-dynarray.2', title: 'Resize',
-    summary: 'When the block is full, grow it with realloc into a temporary pointer, check the result, and only then update data and capacity.',
+    summary: 'When the block is full, grow it with realloc into a temporary pointer. Check the result, and only then update data and capacity.',
     prerequisites: ['m7-dynarray.1'],
     intro: [
-      'When size == capacity, a push must first **grow** the block. `realloc(ptr, new_size)` returns a pointer to a block of the new size that starts with the old contents. It may grow the block **in place**, or allocate a new block, copy the old bytes and free the old block. `realloc(NULL, n)` behaves like `malloc(n)`, so an empty array (data == NULL, capacity 0) can use the same code for its first push.',
-      'How much bigger? A common choice is to **double** the capacity: 0 → 1 → 2 → 4 → 8 → 16. The next lesson shows why doubling, and not adding one slot, keeps pushes cheap.',
-      'realloc can **fail** and return NULL. Then the old block is NOT freed and still holds your data. So never write `v->data = realloc(v->data, n)`: on failure it overwrites the only pointer to the old block with NULL, leaking it and losing the data. Store the result in a **temporary** first, check it, and only then update data and capacity.',
+      'When size == capacity, a push must first **grow** the block. **realloc** does it: `realloc(ptr, new_size)` returns a block of the new size that starts with the old contents. It may grow the block **in place**, or allocate a new block, copy the old bytes and free the old one. `realloc(NULL, n)` behaves like `malloc(n)`, so an empty array (data == NULL, capacity 0) uses the same code for its first push.',
+      'How much bigger? A common **growth factor** is 2: **double** the capacity, 0 → 1 → 2 → 4 → 8 → 16. The next lesson shows why doubling, not adding one slot, keeps pushes cheap.',
+      'realloc can **fail** and return NULL. Then the old block is NOT freed and still holds your data. So never write `v->data = realloc(v->data, n)`: on failure it overwrites the only pointer to the old block with NULL. That is a **memory leak**, and the data is lost. The rule: **realloc into a temporary pointer, check it, then update data and capacity**.',
     ],
     terms: [
-      { term: 'realloc', meaning: 'Resize a heap block, possibly moving it; returns the (possibly new) address, or NULL with the old block left unchanged.' },
+      { term: 'realloc', meaning: 'Resize a heap block, possibly moving it. Returns the (possibly new) address, or NULL with the old block unchanged.' },
       { term: 'Grow', meaning: 'Replace the block with a bigger one that keeps the old elements.' },
       { term: 'Growth factor', meaning: 'What capacity is multiplied by when the array grows: 2 here.' },
-      { term: 'Temporary pointer', meaning: 'A second variable (tmp) that receives realloc\'s result until it is known to be non-NULL.' },
-      { term: 'Memory leak', meaning: 'A heap block that is still allocated but no pointer refers to it any more, so it can never be freed.' },
+      { term: 'Temporary pointer', meaning: 'A second variable (tmp) that holds realloc\'s result until it is known to be non-NULL.' },
+      { term: 'Memory leak', meaning: 'A heap block still allocated that no pointer refers to any more, so it can never be freed.' },
     ],
     program: { code: `#include <stdio.h>
 #include <stdlib.h>
@@ -150,15 +150,15 @@ int main(void) {
 }
 `, note: 'Step the realloc line on the first push: data is NULL, so realloc acts like malloc. On later growths the simulator copies the old elements into a new block and frees the old one (real glibc sometimes grows in place instead). Growth happens at pushes 1, 2, 3, 5 and 9, giving capacities 1, 2, 4, 8, 16. data and cap change only after tmp was checked.' },
     internals: [
-      'When the block cannot grow in place, realloc does three things: allocate a new block, copy the old bytes (memcpy), free the old block. glibc rounds small blocks up (a 4-byte request gets a 24-byte usable chunk on x86-64), so the first few doublings often fit in the chunk already owned and come back at the same address.',
-      'Any pointer into the old block becomes invalid after a growth that moves the data. Code that keeps `int *p = &v.data[0]` and then pushes may be left holding a dangling pointer; reading through it is a use-after-free. Keep an index instead, or recompute the pointer after the push.',
-      'Details (optional): `new_cap * sizeof *tmp` can overflow for absurd capacities. Production code checks `new_cap > SIZE_MAX / sizeof *tmp` before multiplying, so a huge request fails instead of silently allocating a tiny block.',
+      '**Move.** When the block cannot grow in place, realloc does three things: allocate a new block, copy the old bytes (memcpy), free the old block. glibc rounds small blocks up (a 4-byte request gets a 24-byte usable chunk on x86-64), so the first few doublings often fit in the chunk already owned and come back at the same address.',
+      '**Invalidate.** Any pointer into the old block is invalid after a growth that moves the data. Code that keeps `int *p = &v.data[0]` and then pushes may be left holding a dangling pointer; reading through it is a use-after-free. Keep an index instead, or recompute the pointer after the push.',
+      '**Overflow check.** Details (optional): `new_cap * sizeof *tmp` can overflow for absurd capacities. Production code checks `new_cap > SIZE_MAX / sizeof *tmp` before multiplying, so a huge request fails instead of silently allocating a tiny block.',
     ],
     experiments: [
-      'Example 1: the first push on `{ NULL, 0, 0 }` calls `realloc(NULL, 1 * sizeof(int))`, which is the same as malloc: the array gets its first block, with capacity 1.',
-      'Example 2: the fifth push finds size = cap = 4. realloc returns a block for 8 ints whose first 4 are the old 10, 20, 30, 40; then 50 is stored at index 4.',
-      'Example 3: if realloc returned NULL, `if (tmp == NULL) return -1;` leaves v untouched: data still points to the old block with its 4 elements, and the caller can still print and free them.',
-      'Change the loop to push 17 values and predict the grow lines and the final capacity (32) before running.',
+      'Example 1: the first push on `{ NULL, 0, 0 }` calls `realloc(NULL, 1 * sizeof(int))`, which is the same as malloc. The array gets its first block, with capacity 1.',
+      'Example 2: the fifth push finds size = cap = 4. realloc returns a block for 8 ints whose first 4 are the old 10, 20, 30, 40. Then 50 is stored at index 4.',
+      'Example 3: if realloc returned NULL, `if (tmp == NULL) return -1;` leaves v untouched. data still points to the old block with its 4 elements, and the caller can still print and free them.',
+      'Change the loop to push 17 values. Predict the grow lines and the final capacity (32) before you run it.',
     ],
     debug: {
       brief: 'Code review: vec_reserve is supposed to leave the array untouched when memory runs out. Its key line is `v->data = realloc(v->data, n * sizeof *v->data); if (v->data == NULL) return -1;`. When a corrupted length asks for 2⁶⁰ ints, the program crashes with a segmentation fault at the next `v.data[0]` instead of keeping the old contents. Why?',
@@ -177,15 +177,15 @@ int main(void) {
 
   L({
     id: 'm7-dynarray.3', title: 'Amortized cost',
-    summary: 'Doubling the capacity keeps the total copying under 2n for n pushes, so push costs O(1) on average: amortized O(1).',
+    summary: 'Doubling the capacity keeps the total copying under 2n for n pushes. So a push costs O(1) on average: amortized O(1).',
     prerequisites: ['m7-dynarray.2'],
     intro: [
-      'Most pushes are one write. A push that grows the block may also copy every element already stored: O(n) for that single push. Is push cheap or expensive? We answer by counting the copies over a whole sequence of pushes.',
-      'Grow by **one slot** each time, and every push copies everything so far: 0 + 1 + 2 + … + (n − 1), about n²/2 copies for n pushes, which is O(n²) in total. **Double** the capacity instead, and growth happens only when size reaches 1, 2, 4, 8, 16 …. The copies add up to 1 + 2 + 4 + … which is always less than 2n.',
-      'Spread over n pushes, less than 2n copies is fewer than 2 copies per push, however large n gets. We say push is **amortized O(1)**: a single push can be slow, but the average over any long sequence of pushes is a constant.',
+      'Most pushes are one write. A push that grows the block may also copy every element already stored: O(n) for that one push. So is push cheap or expensive? Count the copies over a whole sequence of pushes and see. The count assumes every growth moves the block: the **worst-case copies**.',
+      'Grow by **one slot** each time and every push copies everything so far: 0 + 1 + 2 + … + (n − 1), about n²/2 copies for n pushes. That is O(n²) in total. **Double** the capacity instead, a **geometric growth**, and growth happens only when size reaches 1, 2, 4, 8, 16 …. The copies add up to 1 + 2 + 4 + …, which is always less than 2n.',
+      'Less than 2n copies over n pushes is fewer than 2 copies per push, however large n gets. This average is the **amortized cost**: **with doubling, push is amortized O(1)**. A single push can be slow, but the average over any long sequence is a constant.',
     ],
     terms: [
-      { term: 'Amortized cost', meaning: 'The average cost per operation over a long sequence, even if a few individual operations are expensive.' },
+      { term: 'Amortized cost', meaning: 'The average cost per operation over a long sequence, even when a few single operations are expensive.' },
       { term: 'Worst-case copies', meaning: 'The copies counted as if every growth moved the block. realloc sometimes grows in place and copies nothing.' },
       { term: 'Geometric growth', meaning: 'Multiplying the capacity by a constant factor (here 2) at each growth.' },
     ],
@@ -218,16 +218,16 @@ int main(void) {
 }
 `, note: 'copies grows only on the pushes that trigger a growth: by 0, 1, 2, 4, 8 and 16. After 17 pushes it is 31, under 2n = 34. Most pushes leave it unchanged, so the average is under 2 copies per push.' },
     internals: [
-      'Why doubling gives amortized O(1): with n pushes the copies are at most 1 + 2 + 4 + … + n/2 + … < 2n. Add the n ordinary writes and the total work is under 3n, so the average is under 3 steps per push no matter how large n gets.',
-      'Any constant growth factor above 1 gives amortized O(1); only the constant changes. Adding a constant number of slots (+1, +10, +100) does not: the copies still grow like n², just more slowly.',
-      '**Shrinking**: after many pops the array may use far less than its capacity. Implementations halve the capacity only when size drops to a quarter of it. Shrinking at half would let a push/pop sequence at the boundary grow and shrink on every operation, giving O(n) per operation.',
-      'Details (optional): this counter is the worst case. glibc can grow a block in place, and very large blocks (128 KiB and up by default) are mmap-ed and grown with mremap, which remaps pages instead of copying bytes.',
+      '**Count.** With n pushes the copies are at most 1 + 2 + 4 + … + n/2 + … < 2n. Add the n ordinary writes and the total work is under 3n: under 3 steps per push on average, no matter how large n gets.',
+      '**Choose the factor.** Any constant growth factor above 1 gives amortized O(1); only the constant changes. Adding a constant number of slots (+1, +10, +100) does not: the copies still grow like n², just more slowly.',
+      '**Shrink.** After many pops the array may use far less than its capacity. Implementations halve the capacity only when size drops to a quarter of it. Shrinking at half would let a push/pop sequence at the boundary grow and shrink on every operation, giving O(n) per operation.',
+      '**Real allocator.** Details (optional): this counter is the worst case. glibc can grow a block in place, and very large blocks (128 KiB and up by default) are mmap-ed and grown with mremap, which remaps pages instead of copying bytes.',
     ],
     experiments: [
-      'Example 1: 9 pushes with doubling grow at sizes 0, 1, 2, 4 and 8, so copies = 0 + 1 + 2 + 4 + 8 = 15, under 2 × 9 = 18.',
+      'Example 1: 9 pushes with doubling grow at sizes 0, 1, 2, 4 and 8. Copies = 0 + 1 + 2 + 4 + 8 = 15, under 2 × 9 = 18.',
       'Example 2: 9 pushes growing by one slot copy 0 + 1 + 2 + … + 8 = 36. For 17 pushes it is 136, and the gap keeps widening: O(n²) in total.',
-      'Example 3: the 17th push in the program is the expensive one: it grows 16 → 32 and copies 16 elements. The 18th to 32nd pushes copy nothing.',
-      'In the program, change `v->cap * 2` to `v->cap + 1` and run: the counter reports 136 instead of 31.',
+      'Example 3: the 17th push in the program is the expensive one. It grows 16 → 32 and copies 16 elements. The 18th to 32nd pushes copy nothing.',
+      'In the program, change `v->cap * 2` to `v->cap + 1` and run. The counter reports 136 instead of 31.',
     ],
     debug: {
       brief: 'This vector is supposed to have amortized O(1) push, but the copy counter reports 36 for 9 pushes, more than 2n = 18, and it roughly quadruples when n doubles. Find the line responsible.',

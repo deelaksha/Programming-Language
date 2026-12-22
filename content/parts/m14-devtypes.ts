@@ -10,18 +10,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm14-devtypes.1', title: 'Character device: file_operations and a read handler',
-    summary: "A character device is a byte stream in /dev whose open, read, write, ioctl and release calls go straight to the driver's file_operations callbacks.",
+    summary: "A character device is a byte stream in /dev. Its open, read, write, ioctl and release calls go straight to the driver's file_operations callbacks.",
     prerequisites: ['m14-model'],
     intro: [
-      "A **character device** is a device that programs use as a stream of bytes: they `open()` a file in `/dev`, then `read()`, `write()`, and `close()` it. Serial ports, terminals, `/dev/null` and `/dev/zero` are character devices. In `ls -l` their line starts with `c`.",
-      "The driver supplies a table of functions, `struct file_operations`. Its fields `open`, `read`, `write`, `unlocked_ioctl` and `release` are function pointers, and the kernel calls the matching one for each system call: read() on the file calls the driver's read, ioctl() calls unlocked_ioctl, and the last close() calls release.",
-      "A read handler gets a pointer to the program's buffer, a byte count and a **file position** (offset). It copies up to count bytes starting at the offset, advances the offset, and returns how many bytes it copied; returning 0 means **end of file**. The copy must go through `copy_to_user()`, because the buffer is a user-space address that may be invalid. copy_to_user returns the number of bytes it could **not** copy, so 0 means success.",
+      "A **character device** is a stream of bytes. Programs `open()` a file in `/dev`, then `read()`, `write()` and `close()` it. Serial ports, terminals, `/dev/null` and `/dev/zero` are character devices. In `ls -l` their line starts with `c`, and where a file shows its size, a device file shows its **major / minor number** pair: the major picks the driver, the minor the device instance.",
+      "The driver hands the kernel a switchboard: **file_operations**, a table of function pointers with fields `open`, `read`, `write`, `unlocked_ioctl` and `release`. Each system call on the file is routed to one entry. read() calls the driver's read, ioctl() calls unlocked_ioctl, and the last close() calls release.",
+      "A read handler gets a pointer to the program's buffer, a byte count and the **file position (offset)**. It copies up to count bytes starting at the offset, advances the offset and returns how many bytes it copied. **Returning 0 means end of file.**",
+      "The buffer is a user-space address that may be invalid, so the copy must go through **copy_to_user()**. It returns the number of bytes it could **not** copy, so 0 means success. If it is not 0, the handler returns -EFAULT.",
     ],
     terms: [
-      { term: 'Character device', meaning: 'A device accessed as a stream of bytes through its driver\'s read/write/ioctl callbacks.' },
+      { term: 'Character device', meaning: 'A device used as a stream of bytes through its driver\'s read/write/ioctl callbacks.' },
       { term: 'file_operations', meaning: 'The table of callbacks (open, read, write, unlocked_ioctl, release…) a character driver provides.' },
-      { term: 'File position (offset)', meaning: 'How far into the data the next read or write starts; the kernel keeps it per open file and passes it to the handler.' },
-      { term: 'copy_to_user()', meaning: 'Copies kernel data into a user buffer; returns the number of bytes NOT copied (0 = all copied).' },
+      { term: 'File position (offset)', meaning: 'Where the next read or write starts. The kernel keeps it per open file and passes it to the handler.' },
+      { term: 'copy_to_user()', meaning: 'Copies kernel data into a user buffer. Returns the number of bytes NOT copied (0 = all copied).' },
       { term: '-EFAULT', meaning: 'The error (value -14) a handler returns when the user buffer is a bad address.' },
       { term: 'Major / minor number', meaning: 'The pair that identifies a device file: major selects the driver, minor the device instance.' },
     ],
@@ -61,14 +62,15 @@ int main(void) {
 }
 `, note: 'A MODEL of a read handler. dev_read() clamps count to what is left, copies with a copy_to_user stand-in, advances *pos and returns the byte count. Watch pos grow 4, 8, 11 and the fourth call return 0 (end of file). The last call passes a buffer with only 2 valid bytes: the stand-in reports 2 bytes not copied, so the handler returns -14 (-EFAULT).' },
     internals: [
-      "The real prototypes (include/linux/fs.h): `ssize_t (*read)(struct file *, char __user *, size_t, loff_t *);` and `long (*unlocked_ioctl)(struct file *, unsigned int, unsigned long);`. A driver fills a table and registers it (listing, Linux 6.x API):\n`static const struct file_operations mydev_fops = { .owner = THIS_MODULE, .open = mydev_open, .read = mydev_read, .write = mydev_write, .unlocked_ioctl = mydev_ioctl, .release = mydev_release };`\n`alloc_chrdev_region(&devt, 0, 1, \"mydev\");  cdev_init(&cdev, &mydev_fops);  cdev_add(&cdev, devt, 1);`\nWhen a program opens the device file, the kernel finds the cdev from the file's major:minor pair and routes the file's calls to these functions.",
-      "`copy_to_user(to, from, n)` checks that the destination range is user memory and copies; if a page is missing it stops at the fault and returns how many of the n bytes were left uncopied. The common handler pattern is `if (copy_to_user(buf, data + *pos, count)) return -EFAULT;`, as in the model. The kernel's helper `simple_read_from_buffer()` (fs/libfs.c) does the whole clamp-copy-advance sequence, and is slightly kinder: it returns -EFAULT only if nothing was copied, otherwise the number of bytes that were.",
-      "Details (optional): `/dev/null`, `/dev/zero` and `/dev/full` are implemented in drivers/char/mem.c. On the course VM, `ls -l /dev/null /dev/zero` showed `crw-rw-rw- 1 root root 1, 3` and `1, 5`: c for character device, major 1 (the mem driver), minors 3 and 5. The file name does not matter; `mknod` can create a file with any name for the same major:minor pair.",
+      "**Register.** The real prototypes (include/linux/fs.h) are `ssize_t (*read)(struct file *, char __user *, size_t, loff_t *);` and `long (*unlocked_ioctl)(struct file *, unsigned int, unsigned long);`. A driver fills a table and registers it (listing, Linux 6.x API):\n`static const struct file_operations mydev_fops = { .owner = THIS_MODULE, .open = mydev_open, .read = mydev_read, .write = mydev_write, .unlocked_ioctl = mydev_ioctl, .release = mydev_release };`\n`alloc_chrdev_region(&devt, 0, 1, \"mydev\");  cdev_init(&cdev, &mydev_fops);  cdev_add(&cdev, devt, 1);`",
+      "**Route.** When a program opens the device file, the kernel finds the cdev from the file's major:minor pair. From then on it routes the file's calls to these functions.",
+      "**Copy.** `copy_to_user(to, from, n)` checks that the destination range is user memory, then copies. If a page is missing it stops at the fault and returns how many of the n bytes were left uncopied. The common handler pattern is `if (copy_to_user(buf, data + *pos, count)) return -EFAULT;`, as in the model. The kernel's helper `simple_read_from_buffer()` (fs/libfs.c) does the whole clamp-copy-advance sequence. It is slightly kinder: it returns -EFAULT only if nothing was copied, otherwise the number of bytes that were.",
+      "**Real devices.** `/dev/null`, `/dev/zero` and `/dev/full` are implemented in drivers/char/mem.c. On the course VM, `ls -l /dev/null /dev/zero` showed `crw-rw-rw- 1 root root 1, 3` and `1, 5`: c for character device, major 1 (the mem driver), minors 3 and 5. The file name does not matter. `mknod` can create a file with any name for the same major:minor pair.",
     ],
     experiments: [
-      "Example 1: the first call asks for 4 bytes at pos 0 and gets \"hell\"; pos becomes 4. The third call asks for 4 at pos 8, but only 3 bytes are left, so count is clamped to 3 and it returns \"rld\".",
+      "Example 1: the first call asks for 4 bytes at pos 0 and gets \"hell\". pos becomes 4. The third call asks for 4 at pos 8, but only 3 bytes are left, so count is clamped to 3 and it returns \"rld\".",
       "Example 2: at pos 11 the handler returns 0. A program like cat reads until read() returns 0, so 0 is how a driver says end of file. A negative value is an error, never a byte count.",
-      "Example 3: `copy_to_user_model(buf, 2, data, 4)` copies 2 bytes and returns 2, the number NOT copied. Because the result is not 0, dev_read returns -14 (-EFAULT) and does not advance pos.",
+      "Example 3: `copy_to_user_model(buf, 2, data, 4)` copies 2 bytes and returns 2, the number NOT copied. The result is not 0, so dev_read returns -14 (-EFAULT) and does not advance pos.",
       "Change the reads to ask for 5 bytes at a time. Predict every line of output, then run it.",
     ],
     debug: {
@@ -114,19 +116,20 @@ int main(void) {                       // like cat: read until read() returns 0
 
   L({
     id: 'm14-devtypes.2', title: 'Block device: sectors and requests',
-    summary: "A block device stores fixed-size blocks addressed by 512-byte sector numbers; its driver receives requests from the block layer instead of individual read() calls.",
+    summary: "A block device stores fixed-size blocks addressed by 512-byte sector numbers. Its driver receives requests from the block layer, not individual read() calls.",
     prerequisites: ['m14-devtypes.1'],
     intro: [
-      "A **block device** stores data in fixed-size blocks that can be read and written in any order: disks, SSDs, their partitions, the virtio disk `/dev/vda` on a virtual machine. In `ls -l` its line starts with `b`.",
-      "The kernel addresses block devices in **sectors** of 512 bytes, always, even when the hardware itself uses 4096-byte blocks. Sector n starts at byte n × 512. A sector number and a count describe any range on the disk.",
-      "Unlike a character device, a block driver does not see each read() call. Programs and filesystems go through the **page cache** and the **block layer**, which collect, merge and order the I/O. The driver receives **requests** such as \"read 8 sectors starting at sector 2048\", carries them out, and reports each one complete with a status.",
+      "A **block device** is a shelf of numbered boxes: fixed-size blocks that can be read and written in any order. Disks, SSDs, their partitions and the virtio disk `/dev/vda` on a virtual machine are block devices. In `ls -l` their line starts with `b`.",
+      "The kernel numbers the boxes in units of one **sector**: **512 bytes, always**, even when the hardware itself uses 4096-byte blocks. Sector n starts at byte n × 512. A sector number and a count describe any range on the disk.",
+      "A block driver does not see each read() call. Programs and filesystems go through the **page cache** and the **block layer**, which collect, merge and order the I/O. The driver receives one **request** at a time, such as \"read 8 sectors starting at sector 2048\". It carries it out and reports it complete with a status.",
+      "The block layer that hands requests to drivers is **blk-mq**, the multi-queue block layer. It calls the driver's `queue_rq()` callback for each request.",
     ],
     terms: [
       { term: 'Block device', meaning: 'A device of fixed-size blocks with random access, used through the page cache and the block layer.' },
       { term: 'Sector', meaning: 'The block layer\'s unit of addressing: 512 bytes (SECTOR_SIZE in the kernel).' },
       { term: 'Request', meaning: 'One I/O operation handed to a block driver: direction, starting sector, length and memory.' },
       { term: 'Page cache', meaning: 'RAM the kernel uses to cache file and block-device data.' },
-      { term: 'blk-mq', meaning: 'The multi-queue block layer: it hands requests to a driver\'s queue_rq() callback.' },
+      { term: 'blk-mq', meaning: 'The multi-queue block layer. It hands requests to a driver\'s queue_rq() callback.' },
     ],
     program: { code: `#include <stdio.h>
 #include <string.h>
@@ -160,13 +163,14 @@ int main(void) {
 }
 `, note: 'A MODEL of a RAM disk: an 8-sector byte array and a queue_rq()-like function that turns a sector number into a byte offset (sector × 512) and copies. Watch sector 3 start at byte 1536, and the request for sectors 7-8 fail with BLK_STS_IOERR because the disk has only sectors 0-7.' },
     internals: [
-      "include/linux/blk_types.h defines `SECTOR_SHIFT` as 9 and `SECTOR_SIZE` as 1 << 9 = 512, so converting a sector to bytes is a shift: `pos = (loff_t)sector << SECTOR_SHIFT`. `/sys/block/<disk>/size` reports the size in these 512-byte sectors on every disk, whatever its physical block size.",
-      "A blk-mq driver registers a `struct blk_mq_ops` whose `queue_rq()` receives each request. It calls `blk_mq_start_request()`, programs the hardware (or, for a RAM disk, copies), and when the I/O is done, often later from an interrupt, calls `blk_mq_end_request(rq, status)` with a `blk_status_t` such as `BLK_STS_OK` or `BLK_STS_IOERR`. The block layer can run several hardware queues in parallel, for example one per CPU on an NVMe SSD.",
-      "Because the block layer merges adjacent requests and the page cache absorbs repeated reads, a driver sees far fewer and larger operations than the read() and write() calls programs make. A write() to a file usually just changes the page cache; the request to the driver comes later, when the kernel writes the dirty pages back.",
+      "**Address.** include/linux/blk_types.h defines `SECTOR_SHIFT` as 9 and `SECTOR_SIZE` as 1 << 9 = 512, so converting a sector to bytes is a shift: `pos = (loff_t)sector << SECTOR_SHIFT`. `/sys/block/<disk>/size` reports the size in these 512-byte sectors on every disk, whatever its physical block size.",
+      "**Queue.** A blk-mq driver registers a `struct blk_mq_ops` whose `queue_rq()` receives each request. It calls `blk_mq_start_request()`, then programs the hardware (or, for a RAM disk, copies).",
+      "**Complete.** When the I/O is done, often later from an interrupt, the driver calls `blk_mq_end_request(rq, status)` with a `blk_status_t` such as `BLK_STS_OK` or `BLK_STS_IOERR`. The block layer can run several hardware queues in parallel, for example one per CPU on an NVMe SSD.",
+      "**Merge and cache.** The block layer merges adjacent requests and the page cache absorbs repeated reads. So a driver sees far fewer and larger operations than the read() and write() calls programs make. A write() to a file usually just changes the page cache; the request to the driver comes later, when the kernel writes the dirty pages back.",
     ],
     experiments: [
       "Example 1: sector 3 starts at byte 3 × 512 = 1536, so `disk + rq->sector * SECTOR_SIZE` points 1536 bytes into the array. The program prints `sector 3 starts at byte 1536`.",
-      "Example 2: a request for sectors 7-8 has sector 7 and nr_sectors 2. 7 + 2 = 9 > 8 sectors, so it would run past the end of the disk and the handler returns BLK_STS_IOERR without copying.",
+      "Example 2: a request for sectors 7-8 has sector 7 and nr_sectors 2. 7 + 2 = 9 > 8 sectors, so it would run past the end of the disk. The handler returns BLK_STS_IOERR without copying.",
       "Example 3: the write puts 'A' at the start of sector 3 and 'B' at the start of sector 4 (byte 512 of the buffer). Reading sectors 3-4 back gives the same bytes: `first bytes A B`.",
       "Change the read request to start at sector 4 with nr_sectors 1. What is the first byte now, and why?",
     ],
@@ -214,15 +218,16 @@ int main(void) {
 
   L({
     id: 'm14-devtypes.3', title: 'Network device: net_device and transmit',
-    summary: "A network interface has no /dev file: the stack calls the driver's net_device_ops, handing each outgoing packet to ndo_start_xmit, which returns NETDEV_TX_OK.",
+    summary: "A network interface has no /dev file. The stack calls the driver's net_device_ops and hands each outgoing packet to ndo_start_xmit, which returns NETDEV_TX_OK.",
     prerequisites: ['m14-devtypes.2'],
     intro: [
-      "A **network device** (`eth0`, `enp1s0`, `lo`) is the third shape. It has no file in `/dev`: programs use sockets, the network stack decides which interface a packet leaves through, and you find interfaces by name or index with `ip link` or `if_nameindex()`.",
-      "The driver allocates a `struct net_device` and fills in a table of callbacks, `struct net_device_ops`. `ndo_open` runs when the interface is brought up (`ip link set eth0 up`), `ndo_stop` when it goes down, and `ndo_start_xmit` each time the stack has a packet, held in an **sk_buff**, to send.",
-      "ndo_start_xmit normally returns **NETDEV_TX_OK** (0x00): \"I took the packet\". From then on the driver owns it and must free it after the hardware sends it. When the transmit **ring** (the slots the hardware sends from) is full, the driver calls `netif_stop_queue()` so the stack stops sending, and `netif_wake_queue()` when the hardware has freed slots. **NETDEV_TX_BUSY** (0x10) means \"I did not take it, try again\"; drivers should stop the queue in time so they never need it.",
+      "A **network device** (`eth0`, `enp1s0`, `lo`) is the third family, and **it has no file in /dev**. Programs use sockets, the network stack decides which interface a packet leaves through, and you find interfaces by name or index with `ip link` or `if_nameindex()`.",
+      "The driver describes the interface with two structures, **net_device / net_device_ops**: the interface itself and its table of callbacks. `ndo_open` runs when the interface is brought up (`ip link set eth0 up`), `ndo_stop` when it goes down, and `ndo_start_xmit` each time the stack has a packet to send. The packet travels in an **sk_buff**.",
+      "ndo_start_xmit answers with **NETDEV_TX_OK / NETDEV_TX_BUSY**. NETDEV_TX_OK (0x00) means \"I took the packet\": from then on the driver owns it and must free it after the hardware sends it. NETDEV_TX_BUSY (0x10) means \"I did not take it, try again\".",
+      "The hardware sends from a **transmit ring**, a fixed number of slots in memory. When the ring is full, the driver calls `netif_stop_queue()` so the stack stops sending, and `netif_wake_queue()` when the hardware has freed slots. That is **queue stop / wake**. **A driver that stops the queue in time never needs NETDEV_TX_BUSY.**",
     ],
     terms: [
-      { term: 'Network device', meaning: 'An interface that sends and receives packets for the network stack; it has no /dev node.' },
+      { term: 'Network device', meaning: 'An interface that sends and receives packets for the network stack. It has no /dev node.' },
       { term: 'net_device / net_device_ops', meaning: 'The kernel structure for an interface, and its table of driver callbacks (ndo_open, ndo_stop, ndo_start_xmit…).' },
       { term: 'sk_buff', meaning: 'The kernel structure that holds one network packet and its metadata.' },
       { term: 'Transmit ring', meaning: 'A fixed number of slots in memory from which the NIC sends packets.' },
@@ -258,9 +263,9 @@ int main(void) {
 }
 `, note: 'A MODEL of the transmit path with a 2-slot ring. Packets 1 and 2 fill the ring; the driver stops the queue right after the second, so the stack holds packet 3 until the tx-done interrupt wakes the queue. Every call returns 0, NETDEV_TX_OK: the BUSY branch never runs.' },
     internals: [
-      "From include/linux/netdevice.h: `enum netdev_tx { NETDEV_TX_OK = 0x00, NETDEV_TX_BUSY = 0x10 };`, and the callbacks `int (*ndo_open)(struct net_device *dev);`, `int (*ndo_stop)(struct net_device *dev);`, `netdev_tx_t (*ndo_start_xmit)(struct sk_buff *skb, struct net_device *dev);`. The header's own comment says ndo_start_xmit returns NETDEV_TX_OK, may return NETDEV_TX_BUSY but should stop the queue before that can happen, and that ndo_start_xmit is required.",
-      "Setup (listing, Linux 6.x API): `netdev = alloc_etherdev(sizeof(struct mynic));` then `netdev->netdev_ops = &mynic_netdev_ops;` then `register_netdev(netdev);`. After registration the interface appears in `ip link`. In ndo_open a driver typically allocates its rings, requests its interrupt and calls `netif_start_queue()`.",
-      "Receive goes the other way and is driven by the hardware: an interrupt, then NAPI polling, then `napi_gro_receive()` or `netif_receive_skb()` hands each packet up to the stack. Lessons m14-irq and m14-rings follow both paths in detail.",
+      "**Declare.** From include/linux/netdevice.h: `enum netdev_tx { NETDEV_TX_OK = 0x00, NETDEV_TX_BUSY = 0x10 };`, and the callbacks `int (*ndo_open)(struct net_device *dev);`, `int (*ndo_stop)(struct net_device *dev);`, `netdev_tx_t (*ndo_start_xmit)(struct sk_buff *skb, struct net_device *dev);`. The header's own comment says ndo_start_xmit is required, returns NETDEV_TX_OK, and may return NETDEV_TX_BUSY but should stop the queue before that can happen.",
+      "**Register.** Setup (listing, Linux 6.x API): `netdev = alloc_etherdev(sizeof(struct mynic));` then `netdev->netdev_ops = &mynic_netdev_ops;` then `register_netdev(netdev);`. After registration the interface appears in `ip link`. In ndo_open a driver typically allocates its rings, requests its interrupt and calls `netif_start_queue()`.",
+      "**Receive.** Receive goes the other way and is driven by the hardware: an interrupt, then NAPI polling, then `napi_gro_receive()` or `netif_receive_skb()` hands each packet up to the stack. Lessons m14-irq and m14-rings follow both paths in detail.",
     ],
     experiments: [
       "Example 1: packet 2 makes ring_used equal RING (2), so the driver calls netif_stop_queue and prints `ring full`. It still returns NETDEV_TX_OK, because it did take packet 2.",

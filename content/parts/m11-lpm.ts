@@ -10,17 +10,17 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-lpm.1', title: 'Match a prefix',
-    summary: 'A destination address matches a route prefix/len when its top len bits equal the prefix: (dst & mask(len)) == prefix.',
+    summary: 'A destination matches a route prefix/len when its top len bits equal the prefix: (dst & mask(len)) == prefix.',
     prerequisites: ['m11-ip'],
     intro: [
-      'A **router** forwards IP packets between networks. For each packet it looks up the destination address in its **routing table**, a list of **routes**. Each route is a prefix such as 10.1.0.0/16 and what to do with matching packets: usually "send to **next hop** 10.0.0.2", or "deliver directly on eth1" for a network the router is attached to.',
-      'A route prefix/len **matches** a destination when the destination\'s first len bits are the same as the prefix\'s. In C that is the subnet AND: build a mask with the top len bits set, AND it with the destination, and compare: `(dst & mask(len)) == prefix`. 10.1.2.3 matches 10.1.0.0/16 because 10.1.2.3 & 255.255.0.0 = 10.1.0.0.',
-      'Two lengths are special. A **/32** route matches exactly one address (a host route). A **/0** route has a mask of 0, so every address matches: 0.0.0.0/0 is the **default route**. Building the /0 mask needs care in C, as the program shows.',
+      'A **router** forwards IP packets between networks. For each packet it looks up the destination address in its **routing table**, a list of **routes**. Each route is a prefix such as 10.1.0.0/16 plus what to do with matching packets: usually "send to **next hop** 10.0.0.2", or "deliver directly on eth1" for a network the router is attached to.',
+      '**A route prefix/len matches when the destination\'s first len bits equal the prefix\'s.** In C that is the subnet AND: build a mask with the top len bits set, AND it with the destination, and compare: `(dst & mask(len)) == prefix`. 10.1.2.3 matches 10.1.0.0/16 because 10.1.2.3 & 255.255.0.0 = 10.1.0.0.',
+      'Two lengths are special. A /32 route matches exactly one address: a **host route**. A /0 route has a mask of 0, so every address matches: 0.0.0.0/0 is the **default route**. Building the /0 mask needs care in C, as the program shows.',
     ],
     terms: [
       { term: 'Router', meaning: 'A layer-3 device that forwards packets between networks based on the destination IP address.' },
       { term: 'Routing table', meaning: 'The list of routes a router uses to forward packets.' },
-      { term: 'Route', meaning: 'A prefix plus a next hop and/or outgoing interface.' },
+      { term: 'Route', meaning: 'A prefix plus a next hop, an outgoing interface, or both.' },
       { term: 'Next hop', meaning: 'The neighbouring router a packet is handed to.' },
       { term: 'Default route', meaning: '0.0.0.0/0: a mask of 0 bits, so it matches every destination.' },
       { term: 'Host route', meaning: 'A /32 route: it matches one address only.' },
@@ -49,14 +49,15 @@ int main(void) {
 }
 `, note: 'ip() packs four address bytes into one uint32_t, first byte highest. mask(len) shifts an all-ones value left by 32 - len, which leaves len one-bits at the top; for len 0 it returns 0 directly instead of shifting by 32. 10.1.2.3 matches the /24, the /16 and the /0, but not 10.2.0.0/16: its second byte is 1, not 2.' },
     internals: [
-      'In C, shifting a value by a count greater than or equal to its width is undefined behaviour (C17 6.5.7). `0xFFFFFFFFu << 32` is therefore not 0: it may give anything. On x86-64 the shift instruction uses only the low 5 bits of the count, so a shift by 32 at run time shifts by 0 and leaves 0xFFFFFFFF, but an optimizing compiler may compute something else. Testing len == 0 first (or shifting a 64-bit value) avoids the problem.',
-      'A route whose prefix has bits set below its length (10.1.2.3/16) never matches anything with this test, because dst & mask clears those bits. Routers normalize or reject such routes when they are added; the lab clears the extra bits and marks the route.',
-      'Details (optional): IPv6 uses the same idea with 128-bit addresses. C has no standard 128-bit integer, so IPv6 code compares the address byte by byte, or as two 64-bit halves.',
+      '**Shift.** In C, shifting a value by a count greater than or equal to its width is undefined behaviour (C17 6.5.7). So `0xFFFFFFFFu << 32` is not 0: it may give anything.',
+      '**CPU.** On x86-64 the shift instruction uses only the low 5 bits of the count. A shift by 32 at run time shifts by 0 and leaves 0xFFFFFFFF, but an optimizing compiler may compute something else. Testing len == 0 first (or shifting a 64-bit value) avoids the problem.',
+      '**Normalize.** A route whose prefix has bits set below its length (10.1.2.3/16) never matches anything with this test, because dst & mask clears those bits. Routers normalize or reject such routes when they are added. The lab clears the extra bits and marks the route.',
+      '**IPv6.** IPv6 uses the same idea with 128-bit addresses. C has no standard 128-bit integer, so IPv6 code compares the address byte by byte, or as two 64-bit halves.',
     ],
     experiments: [
       'Example 1: mask(24) = 0xFFFFFFFF << 8 = 0xFFFFFF00 (255.255.255.0). 10.1.2.3 & 0xFFFFFF00 = 10.1.2.0, so 10.1.2.3 matches 10.1.2.0/24 and does not match 10.1.3.0/24.',
-      'Example 2: 10.0.0.0/8 and 10.64.0.0/10. 10.100.1.1 matches both: its first byte is 10, and the second byte 100 = 0110 0100 starts with the bits 01, like 64 = 0100 0000. 10.200.0.1 matches only the /8: 200 = 1100 1000 starts with 11.',
-      'Example 3: the default route. mask(0) = 0, so dst & 0 = 0 = 0.0.0.0 for every dst: every address matches 0.0.0.0/0.',
+      'Example 2: 10.0.0.0/8 and 10.64.0.0/10. 10.100.1.1 matches both. Its first byte is 10, and its second byte 100 = 0110 0100 starts with the bits 01, like 64 = 0100 0000. 10.200.0.1 matches only the /8: 200 = 1100 1000 starts with 11.',
+      'Example 3: the default route. mask(0) = 0, so dst & 0 = 0 = 0.0.0.0 for every dst. Every address matches 0.0.0.0/0.',
       'In the program, add a line that checks 10.1.2.3 against the host route 10.1.2.3/32, and one against 10.1.2.4/32. Predict both answers, then run.',
     ],
     debug: {
@@ -90,16 +91,17 @@ int main(void) {
 
   L({
     id: 'm11-lpm.2', title: 'Choose the longest match',
-    summary: 'When several routes match a destination, the router uses the one with the longest prefix, the most specific; the default route wins only when nothing else matches.',
+    summary: 'When several routes match, the router uses the one with the longest prefix: the most specific. The default route wins only when nothing else matches.',
     prerequisites: ['m11-lpm.1'],
     intro: [
-      'Part 1 tested one route. A routing table usually has several routes that match the same destination: 10.1.2.3 matches 10.1.2.0/24, 10.1.0.0/16, 10.0.0.0/8 and the default route 0.0.0.0/0.',
-      'The rule is **longest prefix match** (LPM): among the matching routes, the one with the most prefix bits wins, because it describes the destination most precisely. The default route has 0 bits, so it is used only when nothing else matches. If no route matches at all, the packet is dropped.',
-      'The simplest correct implementation is a **linear scan**: check every route, and remember the best match found so far, replacing it whenever a longer one matches. The order of the table does not change the answer.',
+      'Part 1 tested one route. A routing table usually holds several routes that match the same destination. 10.1.2.3 matches 10.1.2.0/24, 10.1.0.0/16, 10.0.0.0/8 and the default route 0.0.0.0/0.',
+      'The rule is **longest prefix match** (LPM): **among the matching routes, the one with the most prefix bits wins**. It describes the destination most precisely, like a street address beating a city name. The default route has 0 bits, so it is used only when nothing else matches. If no route matches at all, the packet is dropped.',
+      'The simplest correct implementation is a **linear scan**: check every route and remember the best match so far, replacing it whenever a longer one matches. The order of the table does not change the answer.',
+      'Routes come from three places: a **connected** route covers an interface\'s own subnet, a **static** route is configured by hand, and a **dynamic route** is learned by a routing protocol. The table the router actually forwards with is the **FIB**.',
     ],
     terms: [
-      { term: 'Longest prefix match (LPM)', meaning: 'Choosing, among all matching routes, the one with the longest prefix length.' },
-      { term: 'Linear scan', meaning: 'Checking every entry of a table one after another.' },
+      { term: 'Longest prefix match (LPM)', meaning: 'Among all matching routes, choose the one with the longest prefix length.' },
+      { term: 'Linear scan', meaning: 'Check every entry of a table, one after another.' },
       { term: 'FIB', meaning: 'Forwarding information base: the routing table a router actually uses to forward packets.' },
       { term: 'Connected / static / dynamic route', meaning: 'From an interface\'s own subnet / configured by hand / learned by a routing protocol.' },
     ],
@@ -135,14 +137,15 @@ int main(void) {
 }
 `, note: 'The same four routes as the lab: 0.0.0.0/0, 10.0.0.0/8, 10.1.0.0/16 and 10.1.2.0/24. Step one lookup and watch best: it starts at -1 (nothing yet), becomes the /0, then the /8, and so on, and changes only when a longer prefix matches. 10.1.2.3 ends at the /24, 10.1.9.9 at the /16, 10.200.0.1 at the /8 and 203.0.113.5 at the default.' },
     internals: [
-      'A linear scan costs time proportional to the number of routes for every packet, far too slow for an Internet routing table with around a million IPv4 routes. Software routers use tries instead: walk the destination bit by bit and remember the last node that held a route. The Linux kernel uses a level-compressed trie for IPv4 (net/ipv4/fib_trie.c); m7-trie builds the basic structure.',
-      'Switch ASICs often use TCAM (ternary content-addressable memory): every entry has a value and a mask, and all entries are compared in parallel in one step. The entries are sorted with longer prefixes first, so the first hit is the longest match.',
-      'LPM compares different prefix lengths only. If two sources offer the same prefix (a static route and one from a routing protocol, say), the router chooses between them before the route enters the FIB. On Linux, `ip route` lists the table and `ip route get 10.1.2.3` shows the route a lookup picks.',
+      '**Scan.** A linear scan costs time proportional to the number of routes, for every packet. That is far too slow for an Internet routing table with around a million IPv4 routes.',
+      '**Trie.** Software routers use tries instead: walk the destination bit by bit and remember the last node that held a route. The Linux kernel uses a level-compressed trie for IPv4 (net/ipv4/fib_trie.c); m7-trie builds the basic structure.',
+      '**TCAM.** Switch ASICs often use TCAM (ternary content-addressable memory). Every entry has a value and a mask, and all entries are compared in parallel in one step. The entries are sorted with longer prefixes first, so the first hit is the longest match.',
+      '**Select.** LPM only compares different prefix lengths. If two sources offer the same prefix (a static route and one from a routing protocol, say), the router chooses between them before the route enters the FIB. On Linux, `ip route` lists the table and `ip route get 10.1.2.3` shows the route a lookup picks.',
     ],
     experiments: [
       'Example 1: 10.1.9.9 matches 0.0.0.0/0, 10.0.0.0/8 and 10.1.0.0/16, but not 10.1.2.0/24 (its third byte is 9, not 2). The longest match is the /16, so it goes via 10.0.0.2.',
       'Example 2: add a host route 10.1.2.3/32. Now 10.1.2.3 matches five routes and the /32 wins. 10.1.2.4 does not match the /32, so it still uses the /24.',
-      'Example 3: delete the default route. 203.0.113.5 now matches nothing, so the lookup returns no route and the packet is dropped (a router usually sends back an ICMP "destination unreachable").',
+      'Example 3: delete the default route. 203.0.113.5 now matches nothing, so the lookup finds no route and the packet is dropped. A router usually sends back an ICMP "destination unreachable".',
       'In the program, add a fifth route 10.1.2.128/25 (prefix 0x0a010280, length 25) and look up 10.1.2.200 and 10.1.2.3. Which one uses the /25?',
     ],
     debug: {

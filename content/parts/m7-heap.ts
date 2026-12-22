@@ -7,12 +7,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const m7HeapParts: Lesson[] = [
   L({
     id: 'm7-heap.1', title: 'Heap property',
-    summary: 'A min-heap is a complete binary tree where every parent is ≤ its children, stored level by level in a plain array.',
+    summary: 'A min-heap is a complete binary tree in which every parent is ≤ its children, stored level by level in a plain array.',
     prerequisites: ['m7-bintree', 'm3-arrays'],
     intro: [
-      'A **min-heap** is a binary tree with two rules. **Shape**: it is **complete**, meaning every level is full except possibly the last, which is filled from the left. **Order**: every node is ≤ its children, so the root holds the minimum. Unlike a BST there is no left/right rule: the two children can be in either order. A **max-heap** reverses the comparison.',
-      'Because the tree is complete, it fits in an array with no pointers: store the levels one after another, left to right. These lessons use **0-based indexing**: the root is a[0], and for the node at index i the left child is at `2 * i + 1`, the right child at `2 * i + 2`, and the parent at `(i - 1) / 2` (integer division).',
-      'So the array 1 3 9 7 5 is the tree with root 1, children 3 (index 1) and 9 (index 2), and 7 and 5 (indexes 3 and 4) below 3. A child index that is ≥ n, the number of elements, means "no child there".',
+      'A **min-heap** is a binary tree with two rules. **Shape**: it is a **complete binary tree**, so every level is full except possibly the last, which fills from the left. **Order**: **every parent is ≤ its children**, so the root holds the minimum. That order rule is the **heap property**. Unlike a BST there is no left/right rule: the two children can come in either order. A **max-heap** reverses the comparison.',
+      'Because the tree is complete, it fits in an array with no pointers: store the levels one after another, left to right. These lessons use **0-based heap indexing**: the root is a[0], and for the node at index i the left child is at `2 * i + 1`, the right child at `2 * i + 2`, and the parent at `(i - 1) / 2` (integer division).',
+      'So the array 1 3 9 7 5 is the tree with root 1, children 3 (index 1) and 9 (index 2), and 7 and 5 (indexes 3 and 4) below 3. A child index ≥ n, the number of elements, means "no child there".',
     ],
     terms: [
       { term: 'Min-heap / max-heap', meaning: 'A complete binary tree where every parent is ≤ (min-heap) or ≥ (max-heap) its children.' },
@@ -43,14 +43,14 @@ int main(void) {
 }
 `, note: 'is_min_heap visits every index and compares it with its children at 2*i + 1 and 2*i + 2, skipping indexes ≥ n. For good[] every check passes. For bad[], the check at i = 1 finds a[4] = 0 smaller than its parent a[1] = 3 and stops. The first line shows the index arithmetic on its own.' },
     internals: [
-      'The formulas come from the level layout: level k holds 2ᵏ nodes at indexes 2ᵏ − 1 … 2ᵏ⁺¹ − 2, so the children of the j-th node of one level are the 2j-th and (2j + 1)-th nodes of the next. Some books use 1-based arrays instead, where the children of i are 2i and 2i + 1 and the parent is i / 2.',
-      'A heap of n elements has height ⌊log₂ n⌋ + 1 (in nodes), because each level is full before the next one starts. That is what makes heap operations O(log n) in the next part.',
-      'Only parent-child pairs are compared. Siblings, and nodes on different branches, can be in any order: 1 3 2 and 1 2 3 are both valid min-heaps.',
+      '**Lay out.** The formulas come from the level layout: level k holds 2ᵏ nodes at indexes 2ᵏ − 1 … 2ᵏ⁺¹ − 2, so the children of the j-th node of one level are the 2j-th and (2j + 1)-th nodes of the next. Some books use 1-based arrays instead, where the children of i are 2i and 2i + 1 and the parent is i / 2.',
+      '**Measure.** A heap of n elements has height ⌊log₂ n⌋ + 1 (in nodes), because each level is full before the next one starts. That is what makes heap operations O(log n) in the next part.',
+      '**Compare.** Only parent-child pairs are compared. Siblings, and nodes on different branches, can be in any order: 1 3 2 and 1 2 3 are both valid min-heaps.',
     ],
     experiments: [
-      'Example 1: In 1 3 9 7 5, index 4 holds 5. Its parent is (4 − 1) / 2 = 1, which holds 3 ≤ 5: fine. Index 1\'s children are 3 and 4 (7 and 5), both ≥ 3.',
-      'Example 2: 2 3 1 is NOT a min-heap: the root 2 is larger than its right child 1 at index 2.',
-      'Example 3: 1 1 1 is a valid min-heap: the order rule is ≤, so equal keys are allowed.',
+      'Example 1: in 1 3 9 7 5, index 4 holds 5. Its parent is (4 − 1) / 2 = 1, which holds 3 ≤ 5: fine. Index 1\'s children are at 3 and 4 (7 and 5), both ≥ 3.',
+      'Example 2: 2 3 1 is NOT a min-heap. The root 2 is larger than its right child 1 at index 2.',
+      'Example 3: 1 1 1 is a valid min-heap. The order rule is ≤, so equal keys are allowed.',
       'In the program, change bad[] to { 1, 3, 2, 7, 5 } and predict the result before you run it.',
       'Change is_min_heap into is_max_heap by reversing the two comparisons, and test it on 9 7 5 1 3.',
     ],
@@ -82,12 +82,12 @@ int main(void) {
 
   L({
     id: 'm7-heap.2', title: 'Priority queue',
-    summary: 'A binary heap gives a priority queue with O(log n) insert (sift-up) and extract-min (sift-down).',
+    summary: 'A binary heap makes a priority queue with O(log n) insert (sift-up) and O(log n) extract-min (sift-down).',
     prerequisites: ['m7-heap.1'],
     intro: [
-      'A **priority queue** always hands out the smallest (or largest) item first, whatever order the items arrived in: the timer that expires next, the most urgent task. A sorted array makes removing the minimum cheap but inserting O(n); an unsorted array is the reverse. A min-heap makes both O(log n).',
-      '**Insert** places the new value at the end of the array, which keeps the tree complete, and then **sifts it up**: while it is smaller than its parent, swap the two. **Extract-min** takes a[0], moves the last element into the root, shrinks the heap by one, and **sifts the root down**: while a child is smaller, swap with the smaller child.',
-      'Each operation walks one path between the root and a leaf, so both are O(log n). Reading the minimum without removing it is just a[0]: O(1). The program uses the 0-based indexing from m7-heap.1.',
+      'A **priority queue** always hands out the smallest (or largest) item first, whatever order the items arrived in: the timer that expires next, the most urgent task. A sorted array makes removing the minimum cheap but inserting O(n). An unsorted array is the reverse. A min-heap makes both O(log n).',
+      '**Insert** places the new value at the end of the array, which keeps the tree complete, then runs **sift-up**: while the value is smaller than its parent, swap the two. **Extract-min** takes a[0], moves the last element into the root, shrinks the heap by one, then runs **sift-down**: while a child is smaller, swap with the **smaller** child.',
+      'Each operation walks one path between the root and a leaf, so **both are O(log n)**. Reading the minimum without removing it is just a[0]: O(1). The program uses the 0-based indexing from m7-heap.1.',
     ],
     terms: [
       { term: 'Priority queue', meaning: 'An abstract type: insert items, remove the one with the smallest (or largest) key.' },
@@ -138,14 +138,14 @@ int main(void) {
 }
 `, note: 'Watch heap[] in the Variables panel. Before insert(1) the array is 3 7 9. insert(1) lands at index 3 and sifts up twice: it swaps with 7 at index 1, then with 3 at the root, giving 1 3 9 7. insert(5) then lands at index 4 below 3 and stays. Then the while loop extracts until the heap is empty: the values come out sorted, 1 3 5 7 9.' },
     internals: [
-      'Sift-down must swap with the SMALLER child. Swapping with the larger one would put it above its smaller sibling and break the order rule.',
-      'A heap of n elements has height ⌊log₂ n⌋ + 1, so sift-up and sift-down each make at most that many swaps.',
-      'Details (optional): build-heap turns any array into a heap in O(n) by sifting down every non-leaf, from index n/2 − 1 back to 0. Heapsort then repeatedly swaps the root with the last element of the heap and sifts down: O(n log n), in place, not stable. Changing an item\'s priority needs its array index, so real implementations store it in the item; many Dijkstra implementations instead insert a second copy and skip stale ones when they are extracted.',
+      '**Sift down.** Sift-down must swap with the SMALLER child. Swapping with the larger one would put it above its smaller sibling and break the order rule.',
+      '**Bound the work.** A heap of n elements has height ⌊log₂ n⌋ + 1, so sift-up and sift-down each make at most that many swaps.',
+      '**Build and sort.** Details (optional): build-heap turns any array into a heap in O(n) by sifting down every non-leaf, from index n/2 − 1 back to 0. Heapsort then repeatedly swaps the root with the last element of the heap and sifts down: O(n log n), in place, not stable. Changing an item\'s priority needs its array index, so real implementations store it in the item; many Dijkstra implementations instead insert a second copy and skip stale ones when they are extracted.',
     ],
     experiments: [
-      'Example 1: Inserting 2 into 1 3 9 7 5: 2 goes to index 5, whose parent (index 2) holds 9, so they swap; the new parent is the root 1, which is smaller, so sift-up stops. Result: 1 3 2 7 5 9.',
-      'Example 2: Extract-min on 1 3 9 7 5 returns 1. The last element 5 moves to the root: 5 3 9 7. The smaller child is 3, so swap: 3 5 9 7. At index 1 the only child is 7, which is not smaller: done.',
-      'Example 3: Extracting until the heap is empty returns the values in increasing order. For 7, 3, 9, 1, 5 that is 1 3 5 7 9: five extract-mins of O(log n) each sort the data.',
+      'Example 1: insert 2 into 1 3 9 7 5. 2 goes to index 5, whose parent (index 2) holds 9, so they swap. The new parent is the root 1, which is smaller, so sift-up stops. Result: 1 3 2 7 5 9.',
+      'Example 2: extract-min on 1 3 9 7 5 returns 1. The last element 5 moves to the root: 5 3 9 7. The smaller child is 3, so swap: 3 5 9 7. At index 1 the only child is 7, which is not smaller: done.',
+      'Example 3: extracting until the heap is empty returns the values in increasing order. For 7, 3, 9, 1, 5 that is 1 3 5 7 9: five extract-mins of O(log n) each sort the data.',
       'In the program, add insert(2); after the five inserts and predict both output lines before you run it.',
       'Turn the program into a max-heap by reversing the comparisons in insert and extract_min, and check that the values now come out in decreasing order.',
     ],

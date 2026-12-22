@@ -9,13 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-sockets.1', title: 'Port',
-    summary: 'A 16-bit port number in the TCP or UDP header selects which program on a host gets the data.',
+    summary: 'An IP address picks the machine; a 16-bit port number in the TCP or UDP header picks the program on it.',
     prerequisites: ['m11-l4'],
     intro: [
-      'An IP address gets a packet to a machine; a **port** gets it to a program. Ports are 16-bit numbers (0–65535) in the first four bytes of every TCP and UDP header: source port, then destination port.',
-      'A server **listens** on a fixed, agreed port so clients know where to find it: SSH 22, DNS 53, HTTP 80, HTTPS 443, BGP 179. A client normally does not choose its own port: the kernel picks a temporary **ephemeral port** for the client\'s side of the conversation.',
-      'When a segment arrives, the kernel reads the destination port and hands the data to the program using that port. This sorting by port is called **demultiplexing**. If no program uses the port, a TCP segment is answered with RST, and UDP gets an ICMP "port unreachable" back (lesson m11-l4.1).',
-      'IANA divides the range into **well-known** ports (0–1023), **registered** ports (1024–49151) and **dynamic** ports (49152–65535). TCP port 80 and UDP port 80 are different ports: the protocol is part of the address.',
+      '**An IP address gets a packet to a machine; a port gets it to a program.** Think of a building address and a flat number. A **port** is a 16-bit number (0–65535). The first four bytes of every TCP and UDP header are the source port, then the destination port.',
+      'A server must **listen** on a fixed, agreed port so clients know where to find it: SSH 22, DNS 53, HTTP 80, HTTPS 443, BGP 179. A client normally does not choose its own port. The kernel picks a temporary **ephemeral port** for the client\'s side of the conversation.',
+      'When a segment arrives, the kernel reads the destination port and hands the data to the program using that port: **demultiplexing**. If no program uses the port, a TCP segment is answered with RST, and UDP gets an ICMP "port unreachable" back (lesson m11-l4.1).',
+      'IANA divides the range in three. A **well-known port** is 0–1023, a **registered** port 1024–49151, a **dynamic** port 49152–65535. TCP port 80 and UDP port 80 are different ports: the protocol is part of the address.',
     ],
     terms: [
       { term: 'Port', meaning: 'A 16-bit number in the TCP/UDP header that selects the program on a host.' },
@@ -47,14 +47,14 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'The kernel keeps a table of sockets bound to ports and looks up each arriving segment\'s destination port (and address) in it. For UDP that lookup is the whole story: one UDP socket on port 53 receives datagrams from any number of senders.',
-      'On Linux, binding to a port below 1024 needs a privilege (CAP_NET_BIND_SERVICE) by default. The ephemeral range comes from `net.ipv4.ip_local_port_range`, 32768–60999 by default (on this Ubuntu 24.04 machine too), which is not the same as IANA\'s dynamic range.',
-      'A port number says nothing about the program\'s identity: any program allowed to bind 8080 can serve there. The list of well-known assignments is IANA\'s registry; on Linux `/etc/services` holds a copy that tools use to print names instead of numbers.',
+      '**Lookup.** The kernel keeps a table of sockets bound to ports and looks up each arriving segment\'s destination port (and address) in it. For UDP that lookup is the whole story: one UDP socket on port 53 receives datagrams from any number of senders.',
+      '**Privilege.** On Linux, binding to a port below 1024 needs a privilege (CAP_NET_BIND_SERVICE) by default. The ephemeral range comes from `net.ipv4.ip_local_port_range`: 32768–60999 by default (on this Ubuntu 24.04 machine too). That is not the same as IANA\'s dynamic range.',
+      '**Names.** A port number says nothing about the program\'s identity: any program allowed to bind 8080 can serve there. The well-known assignments are IANA\'s registry. On Linux `/etc/services` holds a copy that tools use to print names instead of numbers.',
     ],
     experiments: [
       'Example 1: the destination port bytes `00 16` are 0x0016 = 22: the segment goes to sshd. `1f 90` is 0x1f90 = 8080, a registered port, and goes to the web app.',
-      'Example 2: `00 50` is port 80. No program in the table uses it, so the kernel refuses the segment: an RST for TCP, ICMP port unreachable for UDP.',
-      'Example 3: a browser opens two tabs to the same server port 443. Each connection gets a different ephemeral source port, say 51000 and 51001, so the answers come back to the right tab.',
+      'Example 2: `00 50` is port 80. No program in the table uses it, so the kernel refuses the segment: an RST for TCP, an ICMP port unreachable for UDP.',
+      'Example 3: a browser opens two tabs to the same server port 443. Each connection gets its own ephemeral source port, say 51000 and 51001, so the answers come back to the right tab.',
     ],
     debug: {
       brief: 'A packet filter should deliver segments for ports 53 and 8080. Port 53 works, but the 8080 segment is refused as "port 144".',
@@ -85,13 +85,13 @@ int main(void) {
 
   L({
     id: 'm11-sockets.2', title: 'Socket',
-    summary: 'A socket is a file descriptor for one network endpoint; a server binds, listens and accepts, a client connects, and each connection is told apart by its 4-tuple.',
+    summary: 'A socket is a file descriptor for one network endpoint. A server binds, listens and accepts; a client connects. Each connection is told apart by its 4-tuple.',
     prerequisites: ['m11-sockets.1'],
     intro: [
       'A **socket** is a program\'s handle to one network endpoint. In C, `socket()` returns an ordinary **file descriptor** (fd), so `read`, `write` and `close` work on it as on a file.',
-      'A TCP server calls `socket()`, then `bind()` to choose its local address and port, `listen()` to accept connections, and `accept()` to take one. A client calls `socket()` and `connect()`; the kernel picks the client\'s ephemeral port and performs the three-way handshake.',
-      'Each `accept()` returns a **new** socket for one connection; the listening socket keeps waiting for more. The kernel tells connections apart by their **4-tuple**: local IP, local port, remote IP, remote port (with the protocol, the 5-tuple). Many connections can share the server\'s port because their remote ports differ.',
-      'The program opens a connection to itself on 127.0.0.1, the **loopback** address that never leaves the machine. It binds port 0, which asks the kernel for any free port, and reads the chosen one back with `getsockname()`. The line `htonl(INADDR_LOOPBACK)` puts the address into the order the socket API expects; lesson m11-byteorder explains it.',
+      'A TCP server makes four calls: socket, then **bind** to choose its local address and port, **listen** to start accepting connections, and **accept** to take one. A client calls socket and **connect**. The kernel picks the client\'s ephemeral port and performs the three-way handshake.',
+      'Each `accept()` returns a **new** socket for one connection; the listening socket keeps waiting for more. **The kernel tells connections apart by their 4-tuple**: local IP, local port, remote IP, remote port. Add the protocol and it is the **5-tuple**. Many connections can share the server\'s port because their remote ports differ.',
+      'The program opens a connection to itself on 127.0.0.1, the **loopback** address that never leaves the machine. It binds port 0, which asks the kernel for any free port, and reads the chosen port back with **getsockname** (its partner **getpeername** reads the remote end). The line `htonl(INADDR_LOOPBACK)` puts the address into the order the socket API expects; lesson m11-byteorder explains it.',
     ],
     terms: [
       { term: 'Socket', meaning: 'A kernel object for one network endpoint, used through a file descriptor.' },
@@ -130,13 +130,13 @@ int main(void) {
     return 0;
 }` },
     internals: [
-      'The kernel completes handshakes by itself. `listen(fd, backlog)` creates a queue: SYNs are answered and finished connections wait in the **accept queue** until the program calls `accept()`. That is why `connect()` in the program succeeds before `accept()` runs. If the queue is full, new SYNs are dropped and clients retry.',
-      'For an arriving TCP segment the kernel first looks for an established socket with the same 4-tuple; if there is none, it looks for a listening socket on the destination port and address. UDP has no connections, so normally only the local address and port are used.',
-      'The side that closes first stays in **TIME_WAIT** for 60 s on Linux, so that old segments cannot confuse a new connection with the same 4-tuple. A restarted server whose old connections are in TIME_WAIT sets `SO_REUSEADDR` before `bind()` so it can reuse its port at once. `ss -tan` lists every TCP socket with its state.',
+      '**Handshake.** The kernel completes handshakes by itself. `listen(fd, backlog)` creates a queue: SYNs are answered, and finished connections wait in the **accept queue** until the program calls `accept()`. That is why `connect()` in the program succeeds before `accept()` runs. If the queue is full, new SYNs are dropped and clients retry.',
+      '**Lookup.** For an arriving TCP segment the kernel first looks for an established socket with the same 4-tuple. If there is none, it looks for a listening socket on the destination port and address. UDP has no connections, so normally only the local address and port are used.',
+      '**Close.** The side that closes first stays in **TIME_WAIT** for 60 s on Linux, so old segments cannot confuse a new connection with the same 4-tuple. A restarted server whose old connections are in TIME_WAIT sets `SO_REUSEADDR` before `bind()`, so it can reuse its port at once. `ss -tan` lists every TCP socket with its state.',
     ],
     experiments: [
-      'Example 1: `int ls = socket(AF_INET, SOCK_STREAM, 0);` in a fresh program returns 3: the lowest free fd. AF_INET means IPv4, SOCK_STREAM means TCP; SOCK_DGRAM would give a UDP socket.',
-      'Example 2: two clients connect to the same server 127.0.0.1:8080. The two accepted sockets both have local port 8080 and remote IP 127.0.0.1; only their remote (ephemeral) ports differ, and that is enough to make the 4-tuples different.',
+      'Example 1: `int ls = socket(AF_INET, SOCK_STREAM, 0);` in a fresh program returns 3, the lowest free fd. AF_INET means IPv4 and SOCK_STREAM means TCP; SOCK_DGRAM would give a UDP socket.',
+      'Example 2: two clients connect to the same server 127.0.0.1:8080. Both accepted sockets have local port 8080 and remote IP 127.0.0.1. Only their remote (ephemeral) ports differ, and that is enough to make the 4-tuples different.',
       'Example 3: `connect()` to a loopback port where nothing listens fails at once with errno ECONNREFUSED: the kernel answered the SYN with RST.',
     ],
     debug: {

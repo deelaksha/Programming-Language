@@ -9,12 +9,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm12-arch.1', title: 'Kernel layout: user mode, kernel mode and system calls',
-    summary: 'The kernel runs in a privileged CPU mode, and a program reaches it only through numbered system calls.',
+    summary: 'The kernel runs in a privileged CPU mode. A program reaches it only through numbered system calls.',
     prerequisites: ['m3-functions', 'm3-callstack'],
     intro: [
-      'The **kernel** is the one program that runs with full control of the hardware. It decides which program gets the CPU next, which memory each program may touch, and it is the only code that talks to disks, network cards and timers. Every other program, your shell included, runs in **user mode** with limited rights.',
-      'A program in user mode must ask the kernel for anything that touches the outside world: opening a file, sending a packet, even finding out its own process ID. That request is a **system call**. The C library wraps each one in an ordinary function (`read`, `write`, `getpid`). Underneath, the wrapper puts the system call\'s number in a register and executes the CPU\'s `syscall` instruction. The CPU switches to **kernel mode** and jumps to a fixed entry point in the kernel, which uses the number to pick the kernel function to run.',
-      'Linux is a **monolithic kernel**: the scheduler, memory manager, filesystems, network stack and device drivers are all compiled into one program and share one address space. A driver calls a memory-manager function with a plain C function call, which is fast. The price is that a bug in any driver can corrupt any part of the kernel. Extra code can be linked into the running kernel as **loadable modules** (`.ko` files); later lessons in this module build and load them.',
+      'The **kernel** is the one program with full control of the hardware. It decides which program gets the CPU next and which memory each program may touch. It is the only code that talks to disks, network cards and timers. Every other program, your shell included, runs in **user mode** with limited rights. The CPU keeps the two levels apart: **user mode / kernel mode**.',
+      'So a user program must ask the kernel for anything that touches the outside world: opening a file, sending a packet, even reading its own process ID. That request is a **system call (syscall)**, and it is a locked door with a numbered bell. **A program enters the kernel only through a system call.** The C library wraps each one in an ordinary function (`read`, `write`, `getpid`). Underneath, the wrapper puts the system call\'s number in a register and executes the CPU\'s `syscall` instruction. The CPU switches to **kernel mode** and jumps to a fixed entry point, which uses the number to pick the kernel function to run.',
+      'When the kernel refuses a call, it returns a negative error number. The C library turns that into the return value -1 and stores the positive number in **errno**.',
+      'Linux is a **monolithic kernel**. The scheduler, memory manager, filesystems, network stack and device drivers are compiled into one program and share one address space. A driver calls a memory-manager function with a plain C call, which is fast. The price: a bug in any driver can corrupt any part of the kernel. Extra code can be linked into the running kernel: each piece is a **loadable module (.ko)** file, and later lessons build and load them.',
     ],
     terms: [
       { term: 'Kernel', meaning: 'The privileged core of the operating system: schedules CPUs, manages memory, drives devices, and serves system calls.' },
@@ -51,14 +52,16 @@ int main(void) {
       note: 'Runs real system calls. getpid() and syscall(SYS_getpid) reach the same kernel function, so they agree (the program prints only "yes", not the PID itself). The write to fd 1 returns 35, the number of bytes in msg. The write to fd 99 is rejected by the kernel: the C library turns its -EBADF into -1 and errno 9, "Bad file descriptor". Open the System calls tab to see each call.',
     },
     internals: [
-      'On x86-64 the `syscall` instruction saves the user instruction pointer, switches to kernel mode and jumps to `entry_SYSCALL_64` (arch/x86/entry/entry_64.S in Linux 6.6). That code switches to the task\'s kernel stack, saves the user registers and calls `do_syscall_64` (arch/x86/entry/common.c), which uses the number from the rax register to choose the handler: 0 is read, 1 is write, 39 is getpid. The result goes back in rax and the CPU returns to user mode.',
-      'Kernel and user memory are separated by address range. On x86-64 with 4-level paging, user space ends at 0x00007ffffffff000 and kernel addresses start with 0xffff…. Every process has its own user mappings, while the kernel part is the same in all of them. The page tables mark kernel pages as supervisor-only, so user code that touches them faults.',
-      'Details (optional): Linux keeps the **system call interface** stable, so a program built years ago still runs. The kernel\'s **internal** functions and structures, which modules use, change between releases. That is why a module is rebuilt for each kernel release, and why the kernel checks which release a module was built for before loading it.',
+      '**Enter.** On x86-64 the `syscall` instruction saves the user instruction pointer, switches to kernel mode and jumps to `entry_SYSCALL_64` (arch/x86/entry/entry_64.S in Linux 6.6). That code switches to the task\'s kernel stack and saves the user registers.',
+      '**Dispatch.** It then calls `do_syscall_64` (arch/x86/entry/common.c). The number in the rax register picks the handler: 0 is read, 1 is write, 39 is getpid.',
+      '**Return.** The result goes back in rax, and the CPU returns to user mode.',
+      '**Memory split.** Kernel and user memory are separated by address range. On x86-64 with 4-level paging, user space ends at 0x00007ffffffff000 and kernel addresses start with 0xffff…. Every process has its own user mappings; the kernel part is the same in all of them. The page tables mark kernel pages as supervisor-only, so user code that touches them faults.',
+      '**Stability.** Details (optional): Linux keeps the **system call interface** stable, so a program built years ago still runs. The kernel\'s **internal** functions and structures, which modules use, change between releases. So a module is rebuilt for each kernel release, and the kernel checks which release a module was built for before loading it.',
     ],
     experiments: [
-      'Example 1: `syscall(SYS_getpid)` and `getpid()` give the same number. Both execute the `syscall` instruction with 39 in rax; the wrapper is only a convenience.',
+      'Example 1: `syscall(SYS_getpid)` and `getpid()` give the same number. Both execute the `syscall` instruction with 39 in rax. The wrapper is only a convenience.',
       'Example 2: `syscall(SYS_write, 1, msg, strlen(msg))` returns 35. msg holds 35 characters including the newline, and write returns how many bytes the kernel accepted.',
-      'Example 3: `syscall(SYS_write, 99, msg, strlen(msg))` returns -1 with errno 9. The kernel checked that fd 99 is not open before touching the data and returned -EBADF; the C library converted that to -1 and errno = EBADF.',
+      'Example 3: `syscall(SYS_write, 99, msg, strlen(msg))` returns -1 with errno 9. The kernel saw that fd 99 is not open, before touching the data, and returned -EBADF. The C library converted that to -1 and errno = EBADF.',
       'Change the 99 to 2 (stderr) and predict the return value before running.',
     ],
     debug: {
@@ -77,12 +80,13 @@ int main(void) {
 
   L({
     id: 'm12-arch.2', title: 'Source tour: where each subsystem lives',
-    summary: 'The kernel source is organized by subsystem, and a file\'s top-level directory tells you which part of the kernel it belongs to.',
+    summary: 'The kernel source is organized by subsystem. A file\'s top-level directory tells you which part of the kernel it belongs to.',
     prerequisites: ['m12-arch.1'],
     intro: [
-      'The kernel source code is organized by **subsystem**: a major part of the kernel with its own directory and maintainers. Once you know the top-level directories, a path such as `kernel/sched/fair.c` tells you at a glance what the file is about.',
-      'The top level of mainline Linux 6.6 holds these directories: `arch/` (everything CPU-specific: boot code, system-call entry, page tables; `arch/x86/` for PCs), `kernel/` (core code: the scheduler in `kernel/sched/`, signals, timers, the module loader in `kernel/module/`), `mm/` (memory management), `fs/` (the virtual filesystem layer and every filesystem), `net/` (network protocols), `drivers/` (one subdirectory per device class), `include/` (headers), `init/` (start-up code), plus `block/`, `certs/`, `crypto/`, `io_uring/`, `ipc/`, `lib/`, `rust/`, `samples/`, `scripts/` (build tools), `security/`, `sound/`, `tools/`, `usr/`, `virt/`, `Documentation/` and `LICENSES/`.',
-      'Kernel code is C (and since 6.1 partly Rust) but it is not linked with the C library: there is no `printf`, `malloc` or `fopen`. The kernel has its own helpers in `lib/` and its own logging in `kernel/printk/`. When you need something, look for the kernel\'s version of it.',
+      'The kernel source is organized by **subsystem**: a major part of the kernel with its own directory and maintainers. Think of the tree as a building with one floor per subsystem. **The first directory in a path names the subsystem.** So `kernel/sched/fair.c` is core kernel code, and inside it, the scheduler.',
+      'The top level of **mainline** Linux 6.6 holds these directories: `arch/` (everything CPU-specific: boot code, system-call entry, page tables; `arch/x86/` for PCs), `kernel/` (core code: the scheduler in `kernel/sched/`, signals, timers, the module loader in `kernel/module/`), `mm/` (memory management), `fs/` (the **VFS (virtual filesystem)** layer and every filesystem), `net/` (network protocols), `drivers/` (one subdirectory per device class), `include/` (headers), `init/` (start-up code), plus `block/`, `certs/`, `crypto/`, `io_uring/`, `ipc/`, `lib/`, `rust/`, `samples/`, `scripts/` (build tools), `security/`, `sound/`, `tools/`, `usr/`, `virt/`, `Documentation/` and `LICENSES/`.',
+      'A distribution\'s **headers package** has the same layout but mostly no .c files. It is for building modules, not for reading the kernel.',
+      'Kernel code is C (and since 6.1 partly Rust), but it is not linked with the C library. There is no `printf`, `malloc` or `fopen`. The kernel has its own helpers in `lib/` and its own logging in `kernel/printk/`. When you need something, look for the kernel\'s version of it.',
     ],
     terms: [
       { term: 'Subsystem', meaning: 'A major part of the kernel with its own directory and maintainers: memory management, networking, a filesystem, a driver class.' },
@@ -118,14 +122,14 @@ int main(void) {
       note: 'Six real file paths from Linux 6.6. For each one the program copies the characters before the first "/" into top, then looks top up in the dir table and prints the matching subsystem. Step the while loop on the first path and watch top fill with k, e, r, n, e, l.',
     },
     internals: [
-      'A few landmarks, all present in Linux 6.6: `init/main.c` defines `start_kernel()`, the first C function of the kernel proper. `kernel/sched/core.c` is the scheduler core, and `kernel/sched/fair.c`, `rt.c` and `deadline.c` are its policies. `mm/page_alloc.c` hands out physical pages and `mm/slub.c` is the small-object allocator. `fs/read_write.c` holds the read and write system calls. `net/core/` is protocol-independent networking, `net/ipv4/tcp.c` is TCP, `net/8021q/` is VLAN support. `drivers/char/mem.c` implements /dev/null and /dev/zero.',
-      'The headers package for the running kernel, `/lib/modules/$(uname -r)/build`, has the same top-level layout (on the course machine: arch, block, certs, crypto, Documentation, drivers, fs, include, init, io_uring, ipc, kernel, lib, mm, net, rust, samples, scripts, security, sound, tools, usr, virt) but contains mostly headers, Kconfig files and Makefiles. That is enough to build modules, not to read the kernel\'s .c files; for those, read the mainline tree for a named release.',
-      'Details (optional): `drivers/` is by far the largest directory. Its subdirectories follow the device class (`drivers/net/`, `drivers/pci/`, `drivers/usb/`, `drivers/char/`), and inside them, the vendor or the bus. Network switch hardware support, for example, lives under `drivers/net/ethernet/<vendor>/`.',
+      '**Landmarks.** All present in Linux 6.6: `init/main.c` defines `start_kernel()`, the first C function of the kernel proper. `kernel/sched/core.c` is the scheduler core, and `kernel/sched/fair.c`, `rt.c` and `deadline.c` are its policies. `mm/page_alloc.c` hands out physical pages; `mm/slub.c` is the small-object allocator. `fs/read_write.c` holds the read and write system calls. `net/core/` is protocol-independent networking, `net/ipv4/tcp.c` is TCP, `net/8021q/` is VLAN support. `drivers/char/mem.c` implements /dev/null and /dev/zero.',
+      '**Headers package.** The one for the running kernel, `/lib/modules/$(uname -r)/build`, has the same top-level layout (on the course machine: arch, block, certs, crypto, Documentation, drivers, fs, include, init, io_uring, ipc, kernel, lib, mm, net, rust, samples, scripts, security, sound, tools, usr, virt). It holds mostly headers, Kconfig files and Makefiles. That is enough to build modules, not to read the kernel\'s .c files. For those, read the mainline tree for a named release.',
+      '**Drivers.** Details (optional): `drivers/` is by far the largest directory. Its subdirectories follow the device class (`drivers/net/`, `drivers/pci/`, `drivers/usb/`, `drivers/char/`), and inside them, the vendor or the bus. Network switch hardware support, for example, lives under `drivers/net/ethernet/<vendor>/`.',
     ],
     experiments: [
-      'Example 1: `kernel/sched/fair.c` starts with `kernel/`, so it is core kernel code; `sched/` narrows it to the scheduler. The program prints `kernel   core kernel` for it.',
-      'Example 2: `arch/x86/entry/entry_64.S` is under `arch/` because system-call entry depends on the CPU\'s registers and instructions. An ARM64 kernel uses `arch/arm64/` instead; the rest of the tree is shared.',
-      'Example 3: `drivers/char/mem.c` is where a read of /dev/zero ends up. In the lab, step through that read and note the three directories it passes through: arch/, fs/ and drivers/.',
+      'Example 1: `kernel/sched/fair.c` starts with `kernel/`, so it is core kernel code. `sched/` narrows it to the scheduler. The program prints `kernel   core kernel` for it.',
+      'Example 2: `arch/x86/entry/entry_64.S` is under `arch/` because system-call entry depends on the CPU\'s registers and instructions. An ARM64 kernel uses `arch/arm64/` instead. The rest of the tree is shared.',
+      'Example 3: `drivers/char/mem.c` is where a read of /dev/zero ends up. In the lab, step through that read and note the three directories it passes: arch/, fs/ and drivers/.',
       'Add "fs/read_write.c" as a seventh path (change the loop bound to 7) and predict the line it prints.',
     ],
     debug: {

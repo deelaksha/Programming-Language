@@ -11,13 +11,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm8-perms.1', title: 'Permissions',
-    summary: 'Every file has an owner, a group and nine rwx bits, and the kernel checks exactly one class of those bits when a process opens it.',
+    summary: 'Every file has an owner, a group and nine rwx bits. When a process opens it, the kernel checks exactly one class of those bits.',
     prerequisites: ['m8-vfs', 'm1-octal-hex'],
     intro: [
-      'Every process runs as a user and a group, identified by numbers: the **UID** and **GID**. Names like "root" are looked up in /etc/passwd only for display. UID 0 is **root**. Every file has an owner UID, a group GID and a **mode**: nine permission bits, read (r), write (w) and execute (x), for three classes: the **owner**, the **group**, and everyone else (**other**).',
-      'Modes are written in **octal**, one digit per class, because three bits make one octal digit: r = 4, w = 2, x = 1. 0644 is rw-r--r-- (owner reads and writes, others read), 0600 is rw------- (private), 0755 is rwxr-xr-x (a typical program). In C, the leading 0 is what makes the constant octal.',
-      'The kernel checks permissions when a file is opened. The rule picks ONE class: if your UID is the file\'s owner, only the owner bits count; otherwise, if you are in the file\'s group, only the group bits; otherwise the other bits. So a file with mode 0044 is unreadable to its own owner, even though everyone else may read it. A refused check makes the call fail with **EACCES**, "Permission denied".',
-      'The program creates a file it owns, then changes its mode with chmod() twice and tries to open it after each change.',
+      'Every process runs as a user and a group, identified by numbers: the **UID** and **GID**. Names like "root" are looked up in /etc/passwd only for display. UID 0 is **root**. Every file has an owner UID, a group GID and a **mode**. The mode bits are nine permission bits: read (r), write (w) and execute (x), for three classes. The classes are the **owner**, the **group**, and everyone else (**other**).',
+      'An **octal mode** writes one digit per class, because three bits make one octal digit: r = 4, w = 2, x = 1. 0644 is rw-r--r-- (owner reads and writes, others read), 0600 is rw------- (private), 0755 is rwxr-xr-x (a typical program). In C, the leading 0 is what makes the constant octal. A fourth leading digit holds special bits such as **setuid** and the **sticky bit**, and a new file loses the bits in the process\'s **umask**.',
+      'The kernel checks permissions when a file is opened. **The rule picks ONE class: owner if your UID owns the file, else group if you are in its group, else other.** Only that class\'s bits count. So a file with mode 0044 is unreadable to its own owner, even though everyone else may read it. A refused check makes the call fail with **EACCES**, "Permission denied".',
+      'The program creates a file it owns. It then changes the mode with **chmod()** twice and tries to open the file after each change.',
     ],
     terms: [
       { term: 'UID / GID', meaning: 'Numeric user and group identity of a process or a file owner. 0 = root.' },
@@ -59,17 +59,17 @@ int main(void) {
 }
 ` },
     internals: [
-      'Real output: `mode 0600, owner opens for read  -> ok`, `mode 0400, owner opens for write -> Permission denied`, `mode 0044, owner opens for read  -> Permission denied`.',
-      'The kernel function is generic_permission(): if the caller\'s filesystem UID equals the inode\'s owner, use the owner bits; else if the caller belongs to the inode\'s group, use the group bits; else the other bits. (POSIX ACLs, if a file has them, extend this with named users and groups.) The check happens at open(); a file descriptor that is already open keeps working after a chmod.',
-      'Directory bits mean something different: r lists the names, w creates, deletes and renames entries, x lets you use names inside it (search). Deleting a file needs write permission on the DIRECTORY, not on the file. The sticky bit on /tmp (mode 1777, shown as drwxrwxrwt) stops users from deleting each other\'s files there.',
-      'Details (optional): the umask is applied only when a file is created, and the program asks for 0600, which the usual umasks (0002 on the course machine, 0022 in the sandbox) do not change. chmod() is not affected by the umask at all.',
+      '**Run.** Real output: `mode 0600, owner opens for read  -> ok`, `mode 0400, owner opens for write -> Permission denied`, `mode 0044, owner opens for read  -> Permission denied`.',
+      '**Pick a class, test a bit.** The kernel function is generic_permission(). If the caller\'s filesystem UID equals the inode\'s owner, it uses the owner bits; else if the caller belongs to the inode\'s group, the group bits; else the other bits. (POSIX ACLs, if a file has them, extend this with named users and groups.) The check happens at open(): a file descriptor that is already open keeps working after a chmod.',
+      '**Directories.** Directory bits mean something different: r lists the names, w creates, deletes and renames entries, x lets you use names inside it (search). Deleting a file needs write permission on the DIRECTORY, not on the file. The sticky bit on /tmp (mode 1777, shown as drwxrwxrwt) stops users from deleting each other\'s files there.',
+      '**Create (optional).** The umask is applied only when a file is created. The program asks for 0600, which the usual umasks (0002 on the course machine, 0022 in the sandbox) do not change. chmod() is not affected by the umask at all.',
     ],
     experiments: [
-      'Example 1: `ls -l /etc/shadow` on the course machine prints `-rw-r----- 1 root shadow`: mode 0640. Owner root reads and writes (6 = 4 + 2), group shadow reads (4), other has nothing (0). An ordinary user who is not in group shadow falls into "other" and gets EACCES.',
-      'Example 2: a file you own with mode 0044 (---r--r--): your open() for reading fails with EACCES. The kernel chose the owner class and found ---; it never looks at the group or other bits for you.',
-      'Example 3: `ls -l /usr/bin/passwd` prints `-rwsr-xr-x 1 root root`, mode 4755. The s in the owner\'s x position is the setuid bit: whoever runs passwd, it runs with root as its effective UID, so it can update /etc/shadow.',
-      'In the program, change the last chmod to 0200 (write only) and open for reading: predict the result before running.',
-      'In the lab, set mode 0044 with the caller as owner and try to read; then make the caller a different user in the file\'s group.',
+      'Example 1: `ls -l /etc/shadow` on the course machine prints `-rw-r----- 1 root shadow`: mode 0640. Owner root reads and writes (6 = 4 + 2), group shadow reads (4), other gets nothing (0). An ordinary user who is not in group shadow falls into "other" and gets EACCES.',
+      'Example 2: a file you own with mode 0044 (---r--r--): your open() for reading fails with EACCES. The kernel chose the owner class and found ---. It never looks at the group or other bits for you.',
+      'Example 3: `ls -l /usr/bin/passwd` prints `-rwsr-xr-x 1 root root`, mode 4755. The s in the owner\'s x position is the setuid bit. Whoever runs passwd, it runs with root as its effective UID, so it can update /etc/shadow.',
+      'In the program, change the last chmod to 0200 (write only) and open for reading. Predict the result before running.',
+      'In the lab, set mode 0044 with the caller as owner and try to read. Then make the caller a different user in the file\'s group.',
     ],
     debug: {
       brief: 'The program should print `0644 rw-r--r--` for the report\'s mode. It prints `1204 -w----r--`.',
@@ -105,13 +105,13 @@ int main(void) {
 
   L({
     id: 'm8-perms.2', title: 'Capabilities',
-    summary: 'Linux splits root\'s power into about 40 separate capabilities, and the permission check consults them only after the mode bits have said no.',
+    summary: 'Linux splits root\'s power into about 40 separate capabilities. The permission check consults them only after the mode bits have said no.',
     prerequisites: ['m8-perms.1'],
     intro: [
-      'Root can open a file with mode 0000, yet the check of the previous lesson would refuse it. Root is not magic: when the mode bits say no, the kernel asks one more question, "does this process hold a **capability** that overrides the check?". Linux splits root\'s traditional powers into about 40 separate capabilities. **CAP_DAC_OVERRIDE** bypasses file permission checks, **CAP_DAC_READ_SEARCH** bypasses them for reading only, CAP_NET_BIND_SERVICE allows binding ports below 1024, CAP_NET_RAW allows raw sockets, CAP_SYS_ADMIN covers many administrative operations.',
-      'Each capability has a number, and a process stores its capabilities as a 64-bit **mask** with one bit per capability: bit 1 is CAP_DAC_OVERRIDE, so a mask holding only it is 0x2. `grep Cap /proc/self/status` shows the sets as hex masks. The one that counts for checks is the **effective** set, CapEff. On the course machine an ordinary shell shows `CapEff: 0000000000000000`.',
-      'A process running as UID 0 normally holds all capabilities; a container can run as root with most of them removed, and an ordinary program can be given just the one it needs. A refused privileged operation fails with **EPERM** ("Operation not permitted"); a refusal by the mode bits is EACCES.',
-      'The program is a model of the kernel\'s check: first the mode bits, then the two capabilities, each tested as one bit of the effective mask.',
+      'Root can open a file with mode 0000, yet the check of the previous lesson would refuse it. Root is not magic. **When the mode bits say no, the kernel asks one more question: does this process hold a capability that overrides the check?** A **capability** is one piece of root\'s traditional power, like one key cut from a master key ring. Linux has about 40. **CAP_DAC_OVERRIDE** bypasses file permission checks, **CAP_DAC_READ_SEARCH** bypasses them for reading only, CAP_NET_BIND_SERVICE allows binding ports below 1024, CAP_NET_RAW allows raw sockets, CAP_SYS_ADMIN covers many administrative operations.',
+      'Each capability has a number. A process stores its **capability sets** as 64-bit masks, one bit per capability: bit 1 is CAP_DAC_OVERRIDE, so a mask holding only it is 0x2. `grep Cap /proc/self/status` shows the sets as hex masks. The one that counts for checks is the **effective** set, CapEff. On the course machine an ordinary shell shows `CapEff: 0000000000000000`.',
+      'A process running as UID 0 normally holds all capabilities. A container can run as root with most of them removed. An ordinary program can be given just the one it needs through **file capabilities** stored on its executable. A refused privileged operation fails with **EPERM** ("Operation not permitted"); a refusal by the mode bits is EACCES.',
+      'The program models the kernel\'s check: first the mode bits, then the two capabilities, each tested as one bit of the effective mask.',
     ],
     terms: [
       { term: 'Capability', meaning: 'One separately grantable piece of root\'s privileges, such as CAP_DAC_OVERRIDE.' },
@@ -149,14 +149,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'In the kernel, generic_permission() first checks the chosen class of mode bits. Only if they refuse does it test capabilities in the effective set: CAP_DAC_READ_SEARCH, which grants a pure read of a file or a search of a directory, and CAP_DAC_OVERRIDE, which grants read and write, and execute only if at least one x bit is set on the file (even root cannot run a file nobody may execute). The model leaves out groups and execute, and the yes/no answer does not depend on the order it tests the two capabilities in.',
-      'The sets: **permitted** (what the process may use), **effective** (what is used in checks now), **inheritable** and **ambient** (what may pass through execve), and **bounding** (an upper limit that can only shrink). On the course machine CapBnd is 000001ffffffffff: bits 0 to 40, the 41 capabilities this kernel knows (the highest, CAP_CHECKPOINT_RESTORE, is number 40).',
-      'Details (optional): the sandbox that runs this course\'s real programs shows all five sets as 0000000000000000, including the bounding set (Docker started it with every capability dropped), and NoNewPrivs: 1, which stops it from gaining capabilities from setuid or setcap programs. Capabilities are one layer among several: Linux Security Modules (AppArmor on Ubuntu, SELinux on Fedora and RHEL) and seccomp filters can deny an operation even when the mode bits and capabilities allow it.',
+      '**Mode bits, then capabilities.** In the kernel, generic_permission() first checks the chosen class of mode bits. Only if they refuse does it test capabilities in the effective set: CAP_DAC_READ_SEARCH, which grants a pure read of a file or a search of a directory, and CAP_DAC_OVERRIDE, which grants read and write, and execute only if at least one x bit is set on the file (even root cannot run a file nobody may execute). The model leaves out groups and execute, and the yes/no answer does not depend on the order it tests the two capabilities in.',
+      '**The five sets.** **Permitted** (what the process may use), **effective** (what is used in checks now), **inheritable** and **ambient** (what may pass through execve), and **bounding** (an upper limit that can only shrink). On the course machine CapBnd is 000001ffffffffff: bits 0 to 40, the 41 capabilities this kernel knows (the highest, CAP_CHECKPOINT_RESTORE, is number 40).',
+      '**Other layers (optional).** The sandbox that runs this course\'s real programs shows all five sets as 0000000000000000, including the bounding set (Docker started it with every capability dropped). It also shows NoNewPrivs: 1, which stops it from gaining capabilities from setuid or setcap programs. Capabilities are one layer among several: Linux Security Modules (AppArmor on Ubuntu, SELinux on Fedora and RHEL) and seccomp filters can deny an operation even when the mode bits and capabilities allow it.',
     ],
     experiments: [
-      'Example 1: `grep Cap /proc/self/status` in an ordinary shell on the course machine prints CapInh, CapPrm, CapEff and CapAmb as 0000000000000000 and `CapBnd: 000001ffffffffff`. The process holds nothing; the bounding set only says what it could still be given.',
+      'Example 1: `grep Cap /proc/self/status` in an ordinary shell on the course machine prints CapInh, CapPrm, CapEff and CapAmb as 0000000000000000 and `CapBnd: 000001ffffffffff`. The process holds nothing. The bounding set only says what it could still be given.',
       'Example 2: `capsh --decode=0000000000000002` prints `0x0000000000000002=cap_dac_override`. 0x2 is 1 << 1, and CAP_DAC_OVERRIDE is capability number 1.',
-      'Example 3: `getcap /usr/bin/ping` prints `/usr/bin/ping cap_net_raw=ep`. ping is not setuid root; the file carries just CAP_NET_RAW (number 13, mask 0x2000), which it gains when run: e = effective, p = permitted.',
+      'Example 3: `getcap /usr/bin/ping` prints `/usr/bin/ping cap_net_raw=ep`. ping is not setuid root. The file carries just CAP_NET_RAW (number 13, mask 0x2000), which it gains when run: e = effective, p = permitted.',
       'In the program, give the user in the last two lines all capabilities (all instead of rs) and predict both results.',
     ],
     debug: {

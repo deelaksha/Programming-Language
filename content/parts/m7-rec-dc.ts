@@ -9,17 +9,17 @@ const c = String.raw; // C source below is written exactly as the learner sees i
 export const parts: Lesson[] = [
   L({
     id: 'm7-rec-dc.1', title: 'Binary search',
-    summary: 'Compare with the middle of a sorted range and recurse into the one half that can still hold the key.',
+    summary: 'Compare with the middle of a sorted range, then recurse into the one half that can still hold the key.',
     prerequisites: ['m7-rec-linear', 'm7-rec-tree'],
     intro: [
-      '**Divide and conquer** solves a problem by splitting it into smaller parts, solving the parts recursively, and combining the answers. Its simplest example is **binary search**, which finds a key in a **sorted** array.',
-      'Search the **inclusive range** lo..hi (both a[lo] and a[hi] belong to it). Look at the middle element a[mid]. If it is the key, return mid. If it is smaller than the key, the key can only be to its right, so search mid + 1..hi; otherwise search lo..mid - 1. When lo > hi the range is empty and the answer is -1, "not found".',
-      'Compute the middle as `mid = lo + (hi - lo) / 2`: half the range\'s width, added to lo. Only one half is ever searched, so this is linear recursion on a range that halves at every call: at most about log₂(n) + 1 calls. A million elements need at most 21.',
+      '**Divide and conquer** splits a problem into smaller parts, solves the parts recursively and combines the answers. Its simplest example is **binary search**, which finds a key in a **sorted** array the way you look up a word in a dictionary: open in the middle, then keep only the half that can hold it.',
+      'Search the **inclusive range** lo..hi: both a[lo] and a[hi] belong to it. Look at the middle element a[mid]. If it is the key, return mid. If it is smaller than the key, the key can only be to its right, so search mid + 1..hi; otherwise search lo..mid - 1. **When lo > hi the range is empty**, and the answer is -1, "not found".',
+      'Compute the middle as `mid = lo + (hi - lo) / 2`: half the range\'s width, added to lo. Only one half is ever searched, so the range halves at every call. That gives at most about log₂(n) + 1 calls, which is **O(log n)**: a million elements need at most 21.',
     ],
     terms: [
       { term: 'Divide and conquer', meaning: 'Split the problem into smaller parts, solve them recursively, and combine the results.' },
-      { term: 'Binary search', meaning: 'Searching a sorted array by comparing with the middle element and discarding half of the range at each step.' },
-      { term: 'Inclusive range', meaning: 'A range lo..hi in which both a[lo] and a[hi] belong; it is empty when lo > hi.' },
+      { term: 'Binary search', meaning: 'Search a sorted array by comparing with the middle element and discarding half of the range at each step.' },
+      { term: 'Inclusive range', meaning: 'A range lo..hi in which both a[lo] and a[hi] belong. It is empty when lo > hi.' },
       { term: 'O(log n)', meaning: 'Work that grows with the number of times n can be halved: about 20 for a million.' },
     ],
     program: {
@@ -51,13 +51,13 @@ int main(void) {
       note: 'calls counts the recursive calls for each search. Step the search for 7 and read lo, mid and hi in each bs frame: 0..7, then 0..2, then 2..2, then 2..1, which is empty, so -1 comes back up through every frame. 23 is found in 2 calls, 2 in 3.',
     },
     internals: [
-      'Every recursive call in bs is the last thing its caller does (a tail call), and the result is passed straight back up. So bs is easy to rewrite as a `while (lo <= hi)` loop, which is how most production binary searches are written; glibc\'s `bsearch` is a loop.',
-      'Details (optional): many textbooks write `mid = (lo + hi) / 2`. For an int array with more than about 1.07 billion elements (INT_MAX / 2), lo + hi can exceed INT_MAX, and signed overflow is undefined behaviour. `lo + (hi - lo) / 2` never forms a value larger than hi, so it cannot overflow. The bug sat for years in well-known libraries before anyone had arrays that large.',
-      'The range halves at every call: after k calls at most n / 2ᵏ elements are left. 2²⁰ = 1,048,576, so a million elements shrink to one element within 20 calls, plus one final call on the empty range: at most 21.',
+      '**Halve.** The range halves at every call: after k calls at most n / 2ᵏ elements are left. 2²⁰ = 1,048,576, so a million elements shrink to one element within 20 calls, plus one final call on the empty range: at most 21.',
+      '**Loop instead.** Every recursive call in bs is the last thing its caller does (a tail call), and the result is passed straight back up. So bs is easy to rewrite as a `while (lo <= hi)` loop, which is how most production binary searches are written; glibc\'s `bsearch` is a loop.',
+      '**Avoid overflow.** Details (optional): many textbooks write `mid = (lo + hi) / 2`. For an int array with more than about 1.07 billion elements (INT_MAX / 2), lo + hi can exceed INT_MAX, and signed overflow is undefined behaviour. `lo + (hi - lo) / 2` never forms a value larger than hi, so it cannot overflow. The bug sat for years in well-known libraries before anyone had arrays that large.',
     ],
     experiments: [
-      'Example 1: search for 56 in {2, 5, 8, 12, 16, 23, 38, 56}. Range 0..7, mid 3: 12 < 56, go right. 4..7, mid 5: 23 < 56. 6..7, mid 6: 38 < 56. 7..7, mid 7: found. Returns 7 after 4 calls.',
-      'Example 2: search for 12. Range 0..7, mid = 0 + 7 / 2 = 3, and a[3] is 12: found in 1 call, no recursion at all.',
+      'Example 1: search for 56 in {2, 5, 8, 12, 16, 23, 38, 56}. Range 0..7, mid 3: 12 < 56, go right. 4..7, mid 5: 23 < 56. 6..7, mid 6: 38 < 56. 7..7, mid 7: found. It returns 7 after 4 calls.',
+      'Example 2: search for 12. Range 0..7, mid = 0 + 7 / 2 = 3, and a[3] is 12: found in 1 call, with no recursion at all.',
       'Example 3: search for 7, which is missing. 0..7 (mid 3, 12 > 7, go left), 0..2 (mid 1, 5 < 7, go right), 2..2 (mid 2, 8 > 7, go left), 2..1: lo > hi, empty. -1 after 4 calls. A missing key always ends with one call on an empty range.',
       'In the program, add 56 and 1 to keys[] (and make the loop run 5 times). Predict the calls count for each before you run it.',
     ],
@@ -96,15 +96,15 @@ int main(void) {
 
   L({
     id: 'm7-rec-dc.2', title: 'Merge sort',
-    summary: 'Sort each half recursively, then merge the two sorted halves: O(n log n) work with only about log₂(n) depth.',
+    summary: 'Sort each half recursively, then merge the two sorted halves: O(n log n) work at only about log₂(n) depth.',
     prerequisites: ['m7-rec-dc.1'],
     intro: [
-      '**Merge sort** sorts a[lo..hi] in three divide-and-conquer steps: split at `mid = lo + (hi - lo) / 2`, sort the left half lo..mid and the right half mid + 1..hi (two recursive calls), then **merge** the two sorted halves. A range of 0 or 1 elements is already sorted: that is the base case.',
-      'To **merge** two sorted runs, look at the front element of each and copy the smaller one into a scratch array; repeat until both runs are used up, then copy the result back. Each element is copied once, so merging n elements costs n steps.',
-      'The cost as a **recurrence**: T(n) = 2T(n/2) + n, two half-size sorts plus a linear merge. Level by level in the call tree, every level merges n elements in total, and halving reaches size 1 after log₂(n) levels, so the total is **n × log₂(n)**. For 8 elements: 3 levels of merging, each touching all 8.',
+      '**Merge sort** sorts a[lo..hi] in three divide-and-conquer steps. Split at `mid = lo + (hi - lo) / 2`. Sort the left half lo..mid and the right half mid + 1..hi (two recursive calls). Then **merge** the two sorted halves. A range of 0 or 1 elements is already sorted: that is the base case.',
+      'To merge two sorted runs, look at the front element of each and copy the smaller one into a **scratch array**. Repeat until both runs are used up, then copy the result back. Each element is copied once, so **merging n elements costs n steps**. Taking the left element on a tie (`<=`) keeps equal elements in their original order, which makes merge sort a **stable sort**.',
+      'The cost as a **recurrence**: T(n) = 2T(n/2) + n, two half-size sorts plus a linear merge. Level by level in the call tree, every level merges n elements in total, and halving reaches size 1 after log₂(n) levels. So the total is **n × log₂(n)**, written **O(n log n)**. For 8 elements: 3 levels of merging, each touching all 8.',
     ],
     terms: [
-      { term: 'Merge', meaning: 'Combining two sorted sequences into one sorted sequence by repeatedly taking the smaller front element.' },
+      { term: 'Merge', meaning: 'Combine two sorted sequences into one sorted sequence by repeatedly taking the smaller front element.' },
       { term: 'Scratch array', meaning: 'Extra memory the merge writes into before copying the merged run back.' },
       { term: 'Recurrence', meaning: 'An equation for the cost T(n) in terms of the cost of smaller inputs, such as T(n) = 2T(n/2) + n.' },
       { term: 'O(n log n)', meaning: 'n work on each of about log₂(n) levels: the cost of merge sort.' },
@@ -140,10 +140,10 @@ int main(void) {
       note: 'In merge, i walks the left run and j the right run. The long condition reads: take from the left if the right run is used up (j > hi), or if the left run still has elements and its front is not bigger. Step until the first merge (lo 0, mid 0, hi 1) and watch 27 and 38 swap places; the Call stack panel never holds more than four msort frames. tmp is a static scratch array, so there is no malloc to check or free.',
     },
     internals: [
-      'msort on 8 elements makes 15 calls: 8 leaves (one element each) and 7 internal calls, each doing one merge. The maximum depth is 4 msort frames, for ranges of 8, 4, 2 and 1 elements. In general the calls are 2n - 1 and the depth is about log₂(n) + 1: for a million elements, 21 frames. Divide and conquer is both fast and stack-safe.',
-      'Unlike Fibonacci, the subproblems never overlap: each element belongs to exactly one range at each level, so there is nothing a memo could reuse.',
-      'Merge sort needs O(n) extra memory for the scratch array. With `<=` in the comparison it is **stable**: when two elements are equal, the one from the left run, which came first, is taken first.',
-      'The split must match the rounding: `mid` rounds down, so the halves are lo..mid and mid + 1..hi. Both are always smaller than lo..hi when the range has at least 2 elements.',
+      '**Split.** The split must match the rounding: `mid` rounds down, so the halves are lo..mid and mid + 1..hi. Both are always smaller than lo..hi when the range has at least 2 elements.',
+      '**Recurse.** msort on 8 elements makes 15 calls: 8 leaves (one element each) and 7 internal calls, each doing one merge. The maximum depth is 4 msort frames, for ranges of 8, 4, 2 and 1 elements. In general the calls are 2n - 1 and the depth is about log₂(n) + 1: for a million elements, 21 frames. Divide and conquer is both fast and stack-safe.',
+      '**No overlap.** Unlike Fibonacci, the subproblems never overlap: each element belongs to exactly one range at each level, so there is nothing a memo could reuse.',
+      '**Merge.** Merge sort needs O(n) extra memory for the scratch array. With `<=` in the comparison it is **stable**: when two elements are equal, the one from the left run, which came first, is taken first.',
     ],
     experiments: [
       'Example 1: merge {3, 27} with {9, 43}. Fronts 3 and 9: take 3. Fronts 27 and 9: take 9. Fronts 27 and 43: take 27. The left run is used up, so take 43. Result {3, 9, 27, 43}: 4 copies for 4 elements.',

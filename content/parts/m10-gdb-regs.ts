@@ -13,19 +13,19 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm10-gdb-regs.1', title: 'Inspect registers',
-    summary: 'info registers and print $reg show the CPU registers: arguments arrive in rdi and rsi, results leave in rax, and rip points at the next instruction.',
+    summary: 'info registers and print $reg show the CPU registers. Arguments arrive in rdi and rsi, results leave in rax, and rip points at the next instruction.',
     prerequisites: ['m10-gdb', 'm1-endian'],
     intro: [
-      'Below the C variables are the CPU\'s **registers**: a few small, fast storage cells inside the processor, 64 bits each on x86-64. gdb shows them by name. `info registers` lists them all; `info registers rdi rsi` lists just those; `print $rax` (or `print/x $rax` for hex) uses one in an expression.',
-      'On x86-64 Linux, a function receives its first integer or pointer arguments in **rdi, rsi, rdx, rcx, r8, r9**, in that order, and returns an integer in **rax**. These rules are the **calling convention** (the System V AMD64 ABI). A 32-bit value uses the low half of the register: edi, esi, eax.',
-      'Three registers describe where the program is: **rip** (also `$pc` in gdb) holds the address of the next instruction, **rsp** the top of the stack, and **rbp**, at -O0, the base of the current function\'s frame.',
+      'Below the C variables sit the CPU\'s **registers**: a handful of small, fast storage cells inside the processor, 64 bits each on x86-64. gdb shows them by name. `info registers` lists them all, `info registers rdi rsi` just those, and `print $rax` (or `print/x $rax` for hex) uses one in an expression.',
+      'The **calling convention** (the System V AMD64 ABI) fixes where values travel: **arguments arrive in rdi, rsi, rdx, rcx, r8, r9, in that order; an integer result leaves in rax**. A 32-bit value uses the low half of the register: **eax, edi, esi** are the low 32 bits of rax, rdi, rsi.',
+      'Three registers say where the program is. **rip** (also `$pc` in gdb) holds the address of the next instruction. **rsp** points at the top of the stack. **rbp**, at -O0, marks the base of the current function\'s frame.',
     ],
     terms: [
       { term: 'Register', meaning: 'A small, fast storage cell inside the CPU (rax, rdi, rsp…), 64 bits on x86-64.' },
       { term: 'eax, edi, esi', meaning: 'The low 32 bits of rax, rdi, rsi.' },
       { term: 'rip / $pc', meaning: 'The instruction pointer: the address of the next instruction to execute.' },
       { term: 'rsp, rbp', meaning: 'Stack pointer (top of the stack) and frame pointer (base of the current frame at -O0).' },
-      { term: 'Calling convention', meaning: 'The rules for where arguments and return values go. System V AMD64: rdi, rsi, rdx, rcx, r8, r9 in; rax out.' },
+      { term: 'Calling convention', meaning: 'Where arguments and results go. System V AMD64: rdi, rsi, rdx, rcx, r8, r9 in; rax out.' },
     ],
     program: {
       note: 'g2.c, the program in the transcripts. mix(0x11223344, 0xff) computes (a ^ b) + (a << 3), and the program prints v = 0x9a33cddb. The stepper shows a and b as variables; in gdb, at the stop in mix, the same two values are also in the registers rdi and rsi.',
@@ -46,7 +46,7 @@ int main(void) {
 `,
     },
     internals: [
-      'Registers at the breakpoint in mix and after finish (thread-debugging lines left out):\n' + T(C`(gdb) break mix
+      '**Session.** Registers at the breakpoint in mix and after finish (thread-debugging lines left out):\n' + T(C`(gdb) break mix
 Breakpoint 1 at 0x1157: file g2.c, line 5.
 (gdb) run
 Breakpoint 1, mix (a=287454020, b=255) at g2.c:5
@@ -66,8 +66,8 @@ Run till exit from #0  mix (a=287454020, b=255) at g2.c:6
 Value returned is $5 = 2587086299
 (gdb) print/x $rax
 $6 = 0x9a33cddb`),
-      'Each line of `info registers` gives the name, the value in hex, and a second column: the value in decimal for ordinary registers, or a symbolic form for addresses (`<mix+14>`: 14 bytes into mix). rip was 0x555555555157 because the breakpoint is at offset 0x1157 in the file, and gdb loaded the program at 0x555555554000. gdb prints values as decimal by default; `/x` asks for hex, which is why `print/x $rax` matches the program\'s own output.',
-      'Details (optional): rsp equalled rbp inside mix. mix calls no other function, so gcc did not move rsp to reserve space for its locals; they sit just below rsp in the 128-byte **red zone**, which the System V ABI lets such a function use. When an instruction writes a 32-bit register such as eax, the CPU sets the upper 32 bits of rax to zero, so rax and eax showed the same value, 0x9a33cddb.',
+      '**Read.** Each line of `info registers` gives the name, the value in hex, and a second column: the value in decimal for ordinary registers, or a symbolic form for addresses (`<mix+14>`: 14 bytes into mix). rip was 0x555555555157 because the breakpoint is at offset 0x1157 in the file, and gdb loaded the program at 0x555555554000. gdb prints values as decimal by default; `/x` asks for hex, which is why `print/x $rax` matches the program\'s own output.',
+      '**Stack.** rsp equalled rbp inside mix. mix calls no other function, so gcc did not move rsp to reserve space for its locals; they sit just below rsp in the 128-byte **red zone**, which the System V ABI lets such a function use. When an instruction writes a 32-bit register such as eax, the CPU sets the upper 32 bits of rax to zero, so rax and eax showed the same value, 0x9a33cddb.',
     ],
     experiments: [
       'Example 1: at `break mix`, `info registers rdi rsi` shows `0x11223344` and `0xff`: the first argument (key) in rdi, the second (0xff) in rsi. gdb\'s own stop line shows them in decimal: `mix (a=287454020, b=255)`.',
@@ -91,12 +91,12 @@ $6 = 0x9a33cddb`),
 
   L({
     id: 'm10-gdb-regs.2', title: 'Inspect bytes',
-    summary: 'x/NFU reads raw memory: a count, a format and a unit size, so you can see the exact bytes of a variable.',
+    summary: 'x/NFU reads raw memory: a count, a format and a unit size. It shows the exact bytes of a variable.',
     prerequisites: ['m10-gdb-regs.1'],
     intro: [
-      '`print` shows a variable as its type says. The **examine** command `x` shows raw memory, whatever it holds. `x/4xb &key` means: starting at the address of key, show **4** units, in **hex**, each one **byte** long.',
-      'The three letters after the slash are a **count**, a **format** (x hex, d decimal, u unsigned, t binary, c character, s string, i instruction) and a **unit size** (b 1 byte, h 2, w 4, g 8). The address comes last: `&key` for a variable, or just `tag` for an array, since an array name is already an address.',
-      'On x86-64 the least significant byte of a number is stored at the lowest address (**little-endian**). So the bytes of 0x11223344, read one at a time, come out as 44 33 22 11. Read as one 4-byte unit, they come out as 0x11223344 again.',
+      '`print` shows a variable the way its type says. The examine command `x` shows raw memory, whatever it holds. `x/4xb &key` means: starting at the address of key, show **4** units, in **hex**, each one **byte** long.',
+      'The letters after the slash, **x/NFU**, are a **count**, a **format** (x hex, d decimal, u unsigned, t binary, c character, s string, i instruction) and a **unit size** (b 1 byte, h 2, w 4, g 8). The address comes last: `&key` for a variable, or just `tag` for an array, since an array name is already an address.',
+      'x86-64 is **little-endian**: **the least significant byte sits at the lowest address**. Read one byte at a time, 0x11223344 comes out as 44 33 22 11. Read as one 4-byte unit, it comes out as 0x11223344 again.',
     ],
     terms: [
       { term: 'x/NFU', meaning: 'gdb\'s examine command: N units, format F, unit size U, starting at an address.' },
@@ -121,7 +121,7 @@ int main(void) {
 `,
     },
     internals: [
-      'Examining key and tag at `break 8` (the stack addresses are the ones gdb used here):\n' + T(C`(gdb) x/4xb &key
+      '**Session.** Examining key and tag at `break 8` (the stack addresses are the ones gdb used here):\n' + T(C`(gdb) x/4xb &key
 0x7fffffffd900: 0x44    0x33    0x22    0x11
 (gdb) x/xw &key
 0x7fffffffd900: 0x11223344
@@ -135,8 +135,8 @@ int main(void) {
 0x7fffffffd910: "gdb!"
 (gdb) x/8c tag
 0x7fffffffd910: 103 'g' 100 'd' 98 'b'  33 '!'  0 '\000'        0 '\000'        0 '\000'        0 '\000'`),
-      'The bytes in memory never change between these commands; only the way gdb groups them does. Read as bytes, key is 44 33 22 11. Read as one word (w), gdb puts the four bytes together little-endian and shows 0x11223344. Read as two halfwords (h), each 2-byte group is put together the same way: 0x3344, then 0x1122. If memory ever looks "reversed", check the unit size.',
-      'tag has 8 bytes because it was declared `char tag[8]`: "gdb!" fills four, and the initialization sets the rest to zero. `x/s` reads up to the first zero byte. `print tag` shows the whole array: `$3 = "gdb!\\000\\000\\000"`. gdb remembers the last format and size, so a later `x` without letters continues with the same kind of unit.',
+      '**Group.** The bytes in memory never change between these commands; only the way gdb groups them does. Read as bytes, key is 44 33 22 11. Read as one word (w), gdb puts the four bytes together little-endian and shows 0x11223344. Read as two halfwords (h), each 2-byte group is put together the same way: 0x3344, then 0x1122. If memory ever looks "reversed", check the unit size.',
+      '**Strings.** tag has 8 bytes because it was declared `char tag[8]`: "gdb!" fills four, and the initialization sets the rest to zero. `x/s` reads up to the first zero byte. `print tag` shows the whole array: `$3 = "gdb!\\000\\000\\000"`. gdb remembers the last format and size, so a later `x` without letters continues with the same kind of unit.',
     ],
     experiments: [
       'Example 1: `x/4xb &key` prints `0x44 0x33 0x22 0x11`. The lowest address holds 0x44, the least significant byte of 0x11223344: x86-64 is little-endian.',
@@ -173,19 +173,19 @@ int main(void) {
 
   L({
     id: 'm10-gdb-regs.3', title: 'Disassemble',
-    summary: 'disassemble shows the machine instructions of a function, and stepi / nexti execute them one at a time.',
+    summary: 'disassemble shows the machine instructions of a function. stepi and nexti execute them one at a time.',
     prerequisites: ['m10-gdb-regs.2'],
     intro: [
-      '`disassemble` shows the machine code of the current function as assembly, with an arrow `=>` at the next instruction to run. gdb uses AT&T syntax by default (registers start with %, the destination comes last); after `set disassembly-flavor intel` it uses Intel syntax (destination first), which this lesson uses.',
-      'One C line often becomes several instructions. `stepi` (`si`) executes exactly **one machine instruction**, and `nexti` (`ni`) does the same but runs a `call` instruction as one step, as next does for a line. `x/i $pc` decodes the instruction at the program counter, and `display/i $pc` prints it again after every step.',
-      'Together with `info registers` from the earlier parts, this lets you watch a calculation happen one register at a time.',
+      '`disassemble` shows the **disassembly** of the current function: its machine code as assembly, with `=>` at the next instruction. gdb uses **AT&T syntax** by default (registers start with %, destination last). After `set disassembly-flavor intel` it uses **Intel syntax** (destination first), as this lesson does. The first instructions of a function form its **prologue**, which sets up the stack frame.',
+      'One C line often becomes several instructions. `stepi` (`si`) runs exactly **one machine instruction**; `nexti` (`ni`) does the same but runs a `call` as one step, as next does for a line. **stepi / nexti** are next and step for instructions. `x/i $pc` decodes the instruction at the program counter, and `display/i $pc` prints it again after every step.',
+      'Add `info registers` from the earlier parts, including **eflags** (the condition flags), and you can watch a calculation happen one register at a time.',
     ],
     terms: [
       { term: 'Disassembly', meaning: 'Machine code turned back into readable assembly instructions.' },
-      { term: 'stepi / nexti', meaning: 'Execute one machine instruction; nexti steps over call instructions.' },
+      { term: 'stepi / nexti', meaning: 'Run one machine instruction; nexti steps over call instructions.' },
       { term: 'AT&T / Intel syntax', meaning: 'Two ways to write x86 assembly. AT&T: mov %rsp,%rbp (destination last). Intel: mov rbp,rsp (destination first).' },
       { term: 'Prologue', meaning: 'The instructions at the start of a function that set up its stack frame (push rbp; mov rbp,rsp).' },
-      { term: 'eflags', meaning: 'The flags register (ZF, SF, CF, PF…), set by arithmetic and tested by conditional jumps.' },
+      { term: 'eflags', meaning: 'The flags register (ZF, SF, CF, PF…), set by arithmetic, tested by conditional jumps.' },
     ],
     lab: { id: 'm10-gdb', props: { session: 'regs' }, caption: 'A real machine-level session captured in the course sandbox (gcc 12.2, gdb 13.1) on a version of this program with a tag string added: the disassembly of mix, stepi and nexti, eax and edx after the shift, and the return value in rax. Addresses differ from the text.' },
     program: {
@@ -207,7 +207,7 @@ int main(void) {
 `,
     },
     internals: [
-      'mix, stopped at `break mix`, after `set disassembly-flavor intel` (gcc 13.3, -O0):\n' + T(C`(gdb) disassemble
+      '**Disassemble.** mix, stopped at `break mix`, after `set disassembly-flavor intel` (gcc 13.3, -O0):\n' + T(C`(gdb) disassemble
 Dump of assembler code for function mix:
    0x0000555555555149 <+0>:     endbr64
    0x000055555555514d <+4>:     push   rbp
@@ -224,8 +224,8 @@ Dump of assembler code for function mix:
    0x000055555555516f <+38>:    pop    rbp
    0x0000555555555170 <+39>:    ret
 End of assembler dump.`),
-      'Reading it: `endbr64` marks a valid jump target (Ubuntu\'s gcc enables this control-flow protection by default). `push rbp; mov rbp,rsp` is the prologue. The two `mov DWORD PTR [rbp-…]` store the arguments from edi and esi into the stack frame, because at -O0 every variable lives in memory; the breakpoint was placed after them, at <+14>. `mov eax,[rbp-0x14]; xor eax,[rbp-0x18]; mov [rbp-0x4],eax` is line 5, `t = a ^ b`. `lea edx,[rax*8+0x0]` computes a * 8, which is a << 3 (lea does address arithmetic and is a cheap way to multiply by 8), `add eax,edx` adds t, and `pop rbp; ret` returns with the result in eax.',
-      'stepi through line 5 printed `0x000055555555515a	5	    uint32_t t = a ^ b;` and so on: an address in front of the line means "partway through line 5". After the xor, `info registers eax` showed `0x112233bb`, and `info registers eflags` showed `0x206 [ PF IF ]`: IF (interrupts enabled) is always set in user programs, and PF is set because the low byte 0xbb (1011 1011) has an even number of 1 bits. Just before `add`, edx held 0x89119a20, which is 0x11223344 << 3 cut to 32 bits.',
+      '**Read.** `endbr64` marks a valid jump target (Ubuntu\'s gcc enables this control-flow protection by default). `push rbp; mov rbp,rsp` is the prologue. The two `mov DWORD PTR [rbp-…]` store the arguments from edi and esi into the stack frame, because at -O0 every variable lives in memory; the breakpoint was placed after them, at <+14>. `mov eax,[rbp-0x14]; xor eax,[rbp-0x18]; mov [rbp-0x4],eax` is line 5, `t = a ^ b`. `lea edx,[rax*8+0x0]` computes a * 8, which is a << 3 (lea does address arithmetic and is a cheap way to multiply by 8), `add eax,edx` adds t, and `pop rbp; ret` returns with the result in eax.',
+      '**Step.** stepi through line 5 printed `0x000055555555515a	5	    uint32_t t = a ^ b;` and so on: an address in front of the line means "partway through line 5". After the xor, `info registers eax` showed `0x112233bb`, and `info registers eflags` showed `0x206 [ PF IF ]`: IF (interrupts enabled) is always set in user programs, and PF is set because the low byte 0xbb (1011 1011) has an even number of 1 bits. Just before `add`, edx held 0x89119a20, which is 0x11223344 << 3 cut to 32 bits.',
     ],
     experiments: [
       'Example 1: at `break mix`, `disassemble` shows 14 instructions with `=>` at <+14>, `mov eax,DWORD PTR [rbp-0x14]`. Line 5 is the three instructions from <+14> to <+20>.',

@@ -10,13 +10,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm16-vs.1', title: 'Virtual test evidence: what SONiC VS proves',
-    summary: 'SONiC VS runs the real control plane over a software SAI that only stores objects; frames are copied between a wire interface and a tap by vslib threads and forwarded by the Linux kernel, so VS proves the control plane, not the data plane.',
+    summary: 'SONiC VS runs the real control plane over a software SAI that only stores objects. vslib threads copy frames between a wire interface and a tap, and the Linux kernel forwards them, so VS proves the control plane, not the data plane.',
     prerequisites: ['m16-sdk', 'm16-trace-l3'],
     intro: [
-      '**SONiC VS** (virtual switch) is SONiC built for `platform/vs` in sonic-buildimage: a KVM image or the Docker image `docker-sonic-vs`, running on an ordinary computer. Everything above SAI is the same code you traced in the previous lessons: the CLI, Redis, the managers, orchagent, sairedis and syncd. Only the SAI library differs: syncd loads **libsaivs** (sonic-sairedis `vslib`) instead of a vendor SAI.',
-      'libsaivs implements SAI calls by storing the objects in memory and checking them against the SAI metadata. It has **no packet-processing pipeline**: creating a route entry records the route; it does not make any packet follow it.',
-      'Packets still move, through host interfaces. For each port vslib creates a **tap** device with the port\'s name (Ethernet0) and pairs it with a Linux interface that acts as the wire: `vEthernet0` by default, or the interface a lane map file names (eth1 …). Two threads per port, `veth2tap_fun` and `tap2veth_fun`, copy every frame between the pair. The **Linux kernel** then bridges and routes using the netdevs, the Bridge and the routes that vlanmgrd, intfmgrd and zebra configured.',
-      'So the evidence a VS test gives is about the control plane: a command produced the right CONFIG_DB, APPL_DB and ASIC_DB entries, daemons handled dependencies and retries, FRR exchanged routes. When a packet arrives on VS, it was forwarded by Linux, not by anything that SAI programmed.',
+      '**SONiC VS** (virtual switch) is SONiC built for `platform/vs` in sonic-buildimage: a KVM image or the Docker image `docker-sonic-vs`, running on an ordinary computer. Everything above SAI is the same code you traced in the previous lessons: the CLI, Redis, the managers, orchagent, sairedis and syncd. Only the SAI library differs: syncd loads **libsaivs / vslib** (the sonic-sairedis `vslib` directory) instead of a vendor SAI.',
+      'libsaivs is a filing clerk, not a machine. It implements SAI calls by storing the objects in memory and checking them against the SAI metadata. It has **no packet-processing pipeline**: creating a route entry records the route; it does not make any packet follow it.',
+      'Packets still move, through host interfaces. For each port vslib creates a **tap device** with the port\'s name (Ethernet0) and pairs it with a Linux interface that acts as the wire: `vEthernet0` by default, or the interface a lane map file names (eth1 …). Two threads per port, `veth2tap_fun` and `tap2veth_fun`, copy every frame between the pair. The Linux kernel then bridges and routes, using the netdevs, the Bridge and the routes that vlanmgrd, intfmgrd and zebra configured: a **kernel data plane**.',
+      'So **a VS test is evidence about the control plane**. It shows that a command produced the right CONFIG_DB, APPL_DB and ASIC_DB entries, that daemons handled dependencies and retries, that FRR exchanged routes. When a packet arrives on VS, Linux forwarded it, not anything that SAI programmed.',
     ],
     terms: [
       { term: 'SONiC VS', meaning: 'Virtual switch build of SONiC (platform/vs) for testing on a PC or VM.' },
@@ -51,14 +51,15 @@ int main(void) {
 }
 `, note: 'A model, not vslib itself: the real thread reads from a packet socket and writes to the tap file descriptor. Watch the length check skip the 10-byte frame, as vslib does for anything shorter than an Ethernet header, and note what is missing: no lookup, no ACL, no policer. Whatever reaches the tap is up to the kernel.' },
     internals: [
-      'The real loop (upstream HostInterfaceInfo.cpp, abridged): `recvmsg` on an AF_PACKET socket bound to the wire interface; frames shorter than `sizeof(ethhdr)` are logged and skipped; `addVlanTag` restores the 802.1Q tag that the kernel reports separately in packet auxiliary data; `async_process_packet_for_fdb_event` inspects the source MAC; then `sendTo(m_tapfd, …)`. The buffer is `ETH_FRAME_BUFFER_SIZE`, defined as 0x4000 in SwitchStateBaseHostif.cpp, comfortably above SONiC\'s default port MTU of 9100.',
-      'Two details imitate an ASIC. The restored VLAN tag lets the kernel bridge see the frame as it arrived. The source-MAC inspection lets vslib generate the **FDB learn notifications** a real ASIC would send, so FdbOrch learns MACs on VS too, and FDB code paths can be tested.',
-      'VS is the standard place to test SONiC software: sonic-swss runs its Python "dvs" tests (tests/conftest.py, class DockerVirtualSwitch) against `docker-sonic-vs`, applying configuration and then checking the ASIC_DB contents. That is exactly the part VS models faithfully. libsaivs can also present itself as one of a few switch types, selected with the SAI_VS_SWITCH_TYPE key in saivs.h.',
+      '**Receive.** The real loop (upstream HostInterfaceInfo.cpp, abridged) calls `recvmsg` on an AF_PACKET socket bound to the wire interface. The buffer is `ETH_FRAME_BUFFER_SIZE`, defined as 0x4000 in SwitchStateBaseHostif.cpp, comfortably above SONiC\'s default port MTU of 9100. Frames shorter than `sizeof(ethhdr)` are logged and skipped.',
+      '**Imitate the ASIC.** `addVlanTag` restores the 802.1Q tag that the kernel reports separately in packet auxiliary data, so the kernel bridge sees the frame as it arrived. `async_process_packet_for_fdb_event` inspects the source MAC, so vslib can generate the **FDB learn notifications** a real ASIC would send. FdbOrch learns MACs on VS too, and FDB code paths can be tested.',
+      '**Deliver.** Then `sendTo(m_tapfd, …)` writes the frame to the tap, and the kernel takes over.',
+      '**Test.** VS is the standard place to test SONiC software. sonic-swss runs its Python "dvs" tests (tests/conftest.py, class DockerVirtualSwitch) against `docker-sonic-vs`: they apply configuration, then check the ASIC_DB contents. That is exactly the part VS models faithfully. libsaivs can also present itself as one of a few switch types, selected with the SAI_VS_SWITCH_TYPE key in saivs.h.',
     ],
     experiments: [
       'Example 1: on VS, `config vlan add 100` creates `ASIC_STATE:SAI_OBJECT_TYPE_VLAN:oid:0x26…` in ASIC_DB just as on hardware, because everything down to the SAI call is the same code. A test that checks this key proves the control-plane path.',
-      'Example 2: on VS, a ping from a neighbor to 10.0.0.1 on Ethernet4 is answered: the frame goes wire → vslib thread → tap Ethernet0 → Linux, which owns 10.0.0.1. The IP2ME route in ASIC_DB played no part.',
-      'Example 3: on VS, a routed packet from Ethernet4 to Ethernet8 is forwarded by the Linux routing table (`ip route`), filled by zebra. If the SAI route were missing from ASIC_DB but present in the kernel, the packet would still arrive.',
+      'Example 2: on VS, a ping from a neighbor to 10.0.0.1 on Ethernet4 is answered. The frame goes wire → vslib thread → tap Ethernet0 → Linux, which owns 10.0.0.1. The IP2ME route in ASIC_DB played no part.',
+      'Example 3: on VS, a routed packet from Ethernet4 to Ethernet8 is forwarded by the Linux routing table (`ip route`), which zebra fills. If the SAI route were missing from ASIC_DB but present in the kernel, the packet would still arrive.',
       'In the program, add a 20 000-byte frame to the wire array. What would a real copy thread with a 16 384-byte buffer do with it? (See the debug exercise.)',
     ],
     debug: {
@@ -96,13 +97,13 @@ int main(void) {
 
   L({
     id: 'm16-vs.2', title: 'Physical validation: what only hardware shows',
-    summary: 'On a physical switch the same SAI objects become ASIC table entries, so ACL matching, CoPP rates, buffers, queues, counters and timing can be measured; none of these can be validated on VS.',
+    summary: 'On a physical switch the same SAI objects become ASIC table entries. ACL matching, CoPP rates, buffers, queues, counters and timing can be measured there, and none of them can be validated on VS.',
     prerequisites: ['m16-vs.1'],
     intro: [
-      'On a **physical switch** the configuration you traced becomes entries in the ASIC\'s tables. Transit packets never reach the CPU; ACLs and policers act at line rate inside the pipeline; only trapped packets (protocols, packets for the switch, samples) take the CPU path of lesson m16-sdk.',
-      'Some behaviour exists only there, so it can only be validated there: whether an ACL entry really matches in the TCAM, whether a CoPP policer holds the CPU to its rate, how buffers and queues behave under congestion (drops, pause frames, scheduling), what the ASIC\'s counters report, how long forwarding takes, and how the table sizes of a given chip limit routes, neighbors or ACL entries.',
-      'Vendor differences surface at SAI. A vendor SAI may not implement an attribute or object type that libsaivs accepts, may apply it differently, or may run out of a hardware resource. A VS test cannot see any of this, because the SAI it calls is not the vendor\'s.',
-      'In practice the two complement each other. VS answers "did the software ask for the right thing?" by checking ASIC_DB. Hardware answers "does the switch do it?" with traffic: send packets, count what arrives, read the counters. Upstream sonic-mgmt runs such tests (it has test directories for acl, copp and sflow, using PTF to send and capture packets).',
+      'On a **physical switch** the configuration you traced becomes entries in the ASIC\'s tables. Transit packets never reach the CPU. ACLs and policers act at **line rate** inside the pipeline. Only trapped packets (protocols, packets for the switch, samples) take the CPU path of lesson m16-sdk.',
+      '**Behaviour that exists only in hardware can only be validated on hardware.** Whether an ACL entry really matches in the TCAM. Whether a CoPP policer holds the CPU to its rate. How each **buffer and queue** behaves under congestion (drops, pause frames, scheduling). What the ASIC\'s counters report. How long forwarding takes. How the table sizes of a given chip limit routes, neighbors or ACL entries.',
+      'Vendor differences surface at SAI. A vendor SAI may not implement an attribute or object type that libsaivs accepts. It may apply it differently, or run out of a hardware resource. A VS test cannot see any of this, because the SAI it calls is not the vendor\'s.',
+      'In practice the two complement each other. VS answers "did the software ask for the right thing?" by checking ASIC_DB. Hardware answers "does the switch do it?" with a **traffic test**: send packets, count what arrives, read the counters. Upstream sonic-mgmt runs such tests: it has test directories for acl, copp and sflow, and uses **PTF** to send and capture packets.',
     ],
     terms: [
       { term: 'Line rate', meaning: 'The maximum rate a port can carry; ASIC features such as ACLs must keep up with it.' },
@@ -135,14 +136,16 @@ int main(void) {
 }
 `, note: 'A model of the measurement a hardware CoPP test makes. Step the loop and watch tokens: the full bucket lets the first second through, then the rate settles at 600 per tick, 6000 per second (the third second adds exactly 6000). The VS column grows by 10000 every second: nothing in its data path applies the policer.' },
     internals: [
-      'What VS cannot show, by area. Forwarding: lookups, rewrites and TTL handling are Linux\'s, and the SAI route table in vslib can disagree with the kernel FIB without any visible effect. Filtering: SAI ACL entries are stored, not applied; only the kernel\'s own filtering (iptables) can act on the packets. CoPP: the policer and trap objects exist only as records. Buffers and queues: there is no ASIC buffer, scheduler or pause-frame logic. Timing: a transit frame crosses user space twice (the copy threads of the ingress and egress ports), so latency and throughput say nothing about an ASIC.',
-      'A layered check works on both platforms. `redis-cli -n 1` shows what syncd was asked to program (ASIC_DB). On hardware, the vendor\'s own tools show what the ASIC holds, and a traffic test shows what it does. On VS, `ip route`, `ip neigh` and `bridge vlan` show what the kernel will do. A difference between two adjacent layers tells you which component to look at.',
-      'Details (optional): sonic-buildimage also has a `platform/vpp` target, whose SAI programs the VPP software data plane instead of leaving forwarding to the kernel. It is still software forwarding: it does not reproduce a particular ASIC\'s TCAM, buffers or counters either.',
+      '**Forwarding.** On VS, lookups, rewrites and TTL handling are Linux\'s. The SAI route table in vslib can disagree with the kernel FIB without any visible effect.',
+      '**Filtering and CoPP.** SAI ACL entries are stored, not applied; only the kernel\'s own filtering (iptables) can act on the packets. The policer and trap objects exist only as records.',
+      '**Buffers and timing.** There is no ASIC buffer, scheduler or pause-frame logic. A transit frame crosses user space twice (the copy threads of the ingress and egress ports), so latency and throughput say nothing about an ASIC.',
+      '**Check layer by layer.** This works on both platforms. `redis-cli -n 1` shows what syncd was asked to program (ASIC_DB). On hardware, the vendor\'s own tools show what the ASIC holds, and a traffic test shows what it does. On VS, `ip route`, `ip neigh` and `bridge vlan` show what the kernel will do. **A difference between two adjacent layers tells you which component to look at.**',
+      'Details (optional): sonic-buildimage also has a `platform/vpp` target, whose SAI programs the VPP software data plane instead of leaving forwarding to the kernel. It is still software forwarding, so it does not reproduce a particular ASIC\'s TCAM, buffers or counters either.',
     ],
     experiments: [
-      'Example 1: an ACL that drops SSH from 10.0.0.0/24. On VS the test can assert the ACL_TABLE and ACL_ENTRY objects in ASIC_DB; on hardware it sends SSH packets from 10.0.0.7 and expects none to arrive, while the rule\'s counter goes up.',
-      'Example 2: CoPP for BGP with CIR 6000. On hardware, offering 10 000 packets/s should deliver about 6000 per second to CPU queue 4 once the initial burst is used up; on VS all of them reach the kernel.',
-      'Example 3: a route table near the chip\'s limit. vslib has an optional resource limiter, but its limits are whatever the test configures; a vendor SAI reports a full table when the real chip runs out, and orchagent has to handle that status. Only the physical switch reveals where its limit is.',
+      'Example 1: an ACL that drops SSH from 10.0.0.0/24. On VS the test can assert the ACL_TABLE and ACL_ENTRY objects in ASIC_DB. On hardware it sends SSH packets from 10.0.0.7 and expects none to arrive, while the rule\'s counter goes up.',
+      'Example 2: CoPP for BGP with CIR 6000. On hardware, offering 10 000 packets/s should deliver about 6000 per second to CPU queue 4 once the initial burst is used up. On VS all of them reach the kernel.',
+      'Example 3: a route table near the chip\'s limit. vslib has an optional resource limiter, but its limits are whatever the test configures. A vendor SAI reports a full table when the real chip runs out, and orchagent has to handle that status. Only the physical switch reveals where its limit is.',
       'In the program, raise the offered rate to 2000 per tick (20 000 packets/s). Predict the hardware total after 3 s before running it.',
     ],
     debug: {

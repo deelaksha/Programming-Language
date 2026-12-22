@@ -7,18 +7,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-rec-linear.1', title: 'Recurse over numbers',
-    summary: 'Shrink a number by one (or by half) each call until it reaches the smallest input.',
+    summary: 'Shrink a number by one (or by half) on each call until it reaches the smallest input.',
     prerequisites: ['m7-rec-model', 'm3-arrays', 'm3-strings'],
     intro: [
-      '**Linear recursion** means each call makes at most **one** recursive call. The calls form a single chain, not a tree, so the number of calls equals the depth of the recursion.',
-      'The recipe is "**shrink the problem by one**". Ask: if someone hands me the answer for a slightly smaller input, how do I build the answer for the whole input? For 1 + 2 + … + n: the sum up to n − 1, plus n. So `sum_to(n) = n + sum_to(n - 1)`, and the base case is `sum_to(0) = 0`.',
-      'The base case should be the **smallest possible input** (n = 0, e = 0), not the smallest "interesting" one. Then the function also works when it is called with that smallest input.',
-      'Sometimes you can shrink by **half** instead of by one. `power(b, e)` computes h = power(b, e / 2) once, then returns h × h, times one extra b if e is odd. That needs only about log₂(e) calls instead of e calls.',
+      '**Linear recursion** means each call makes at most **one** recursive call. The calls form a single chain, not a tree, so the number of calls equals the depth.',
+      'The recipe is **shrink by one**. Ask: if someone hands me the answer for a slightly smaller input, how do I build the answer for the whole input? For 1 + 2 + … + n, it is the sum up to n − 1, plus n. So `sum_to(n) = n + sum_to(n - 1)`, and the base case is `sum_to(0) = 0`.',
+      '**The base case is the smallest possible input** (n = 0, e = 0), not the smallest "interesting" one. Then the function also works when it is called with that smallest input.',
+      'Sometimes you can shrink by **half** instead. That is **fast power (exponentiation by squaring)**: `power(b, e)` computes h = power(b, e / 2) once, then returns h × h, times one extra b if e is odd. It needs only about log₂(e) calls instead of e.',
     ],
     terms: [
       { term: 'Linear recursion', meaning: 'Each call makes at most one recursive call, so the calls form a single chain.' },
       { term: 'Shrink by one', meaning: 'The recursive call works on an input one smaller (n − 1).' },
-      { term: 'Fast power (exponentiation by squaring)', meaning: 'Computing b^e from b^(e/2) squared, so only about log₂(e) multiplications are needed.' },
+      { term: 'Fast power (exponentiation by squaring)', meaning: 'Compute b^e from b^(e/2) squared, so only about log₂(e) multiplications are needed.' },
     ],
     lab: { id: 'recursion', props: { scenario: 'power', scenarios: ['power'] }, caption: 'Step power. Each card on the call stack shows its e: 10, 5, 2, 1, 0. Watch the chain stay short because e halves, then watch the results come back up: 1, 2, 4, 32, 1024.' },
     program: { note: 'Step into sum_to(5): the n parameter goes 5, 4, 3, 2, 1, 0, and the additions happen on the way back up. Then step into power(2, 10): e goes 10, 5, 2, 1, 0, only five calls. Odd values of e take the branch with the extra * b.', code: `#include <stdio.h>
@@ -44,14 +44,15 @@ int main(void) {
 }
 ` },
     internals: [
-      'sum_to(n) makes n + 1 calls and reaches a depth of n + 1 frames, each with its own n. Linear recursion uses O(n) stack space where a loop would use O(1). For small n that does not matter; for millions it can overflow the stack.',
-      'power halves e, so its depth is about log₂(e) + 2. power(2, 62) needs only 7 calls (e = 62, 31, 15, 7, 3, 1, 0). The naive version `b * power(b, e - 1)` needs 63 calls for the same answer.',
-      'In power the result of the recursive call is stored in h and used twice. Writing `power(b, e / 2) * power(b, e / 2)` instead would make two calls per level, turning the chain into a tree and losing the whole speed-up.',
+      '**Wind.** sum_to(n) makes n + 1 calls and reaches a depth of n + 1 frames, each holding its own n.',
+      '**Cost.** Linear recursion uses O(n) stack space where a loop would use O(1). For small n that does not matter; for millions it can overflow the stack.',
+      '**Halve.** power halves e, so its depth is about log₂(e) + 2. power(2, 62) needs only 7 calls (e = 62, 31, 15, 7, 3, 1, 0). The naive `b * power(b, e - 1)` needs 63 calls for the same answer.',
+      '**Reuse.** In power the result of the recursive call is stored in h and used twice. Writing `power(b, e / 2) * power(b, e / 2)` would make two calls per level, turn the chain into a tree, and lose the whole speed-up.',
     ],
     experiments: [
       'Example 1: sum_to(3) = 3 + sum_to(2) = 3 + 2 + sum_to(1) = 3 + 2 + 1 + sum_to(0) = 6. Four calls: n = 3, 2, 1, 0.',
-      'Example 2: power(2, 10) calls power(2, 5), power(2, 2), power(2, 1), power(2, 0). Coming back: power(2, 0) = 1; power(2, 1) = 1 × 1 × 2 = 2; power(2, 2) = 2 × 2 = 4; power(2, 5) = 4 × 4 × 2 = 32; power(2, 10) = 32 × 32 = 1024.',
-      'Example 3: counting digits shrinks n by dividing by 10: `int digits(int n) { if (n < 10) return 1; return 1 + digits(n / 10); }`. digits(507) = 1 + digits(50) = 1 + 1 + digits(5) = 3.',
+      'Example 2: power(2, 10) calls power(2, 5), power(2, 2), power(2, 1), power(2, 0). On the way back: power(2, 0) = 1; power(2, 1) = 1 × 1 × 2 = 2; power(2, 2) = 2 × 2 = 4; power(2, 5) = 4 × 4 × 2 = 32; power(2, 10) = 32 × 32 = 1024.',
+      'Example 3: counting digits shrinks n by dividing it by 10: `int digits(int n) { if (n < 10) return 1; return 1 + digits(n / 10); }`. digits(507) = 1 + digits(50) = 1 + 1 + digits(5) = 3.',
       'In the lab, compare e = 16 with e = 15. Which one makes more calls, and why does the odd exponent need the extra * b?',
     ],
     debug: { brief: 'This fast power function prints 1 for every input. Trace the calls of power(2, 10) in a table: e, h, and the value returned.', code: `#include <stdio.h>
@@ -90,16 +91,16 @@ int main(void) {
 
   L({
     id: 'm7-rec-linear.2', title: 'Recurse over arrays',
-    summary: 'A length parameter describes the part of the array still to process, and each call shrinks it by one.',
+    summary: 'A length parameter marks the part of the array still to process. Each call shrinks it by one.',
     prerequisites: ['m7-rec-linear.1'],
     intro: [
-      'An array cannot shrink, but the part a call works on can. Choosing the **parameters** is the key design decision: the function must be told which part of the array is still left. The common choices are a **length** n (work on a[0..n−1]) or a **pair of indexes** (work on a[i..j]).',
-      'With a length, "shrink by one" means: handle the last element, and recurse on the first n − 1. The sum of an array is `sum(a, n) = a[n - 1] + sum(a, n - 1)`, and the base case is the empty array: `sum(a, 0) = 0`.',
-      'Some problems have no answer for an empty array. The largest element only exists when n ≥ 1, so max_of uses `n == 1` as its base case: one element is its own maximum. Then the caller must never pass 0.',
+      'An array cannot shrink, but the part a call works on can. So the key design decision is the **parameters**: they tell the function which part of the array is still left. The usual choices are a **length parameter** n (work on a[0..n−1]) or **range parameters**, a pair of indexes (work on a[i..j]).',
+      'With a length, "shrink by one" means: handle the last element, then recurse on the first n − 1. The sum of an array is `sum(a, n) = a[n - 1] + sum(a, n - 1)`, and the base case is the empty array: `sum(a, 0) = 0`.',
+      'Some problems have no answer for an empty array. The largest element only exists when n ≥ 1, so max_of uses `n == 1` as its base case: one element is its own maximum. **Then the caller must never pass 0.**',
     ],
     terms: [
       { term: 'Length parameter', meaning: 'An n that says the call works on a[0..n−1].' },
-      { term: 'Range parameters', meaning: 'Indexes such as i and j that describe which part of an array a call works on.' },
+      { term: 'Range parameters', meaning: 'Indexes such as i and j that mark which part of an array a call works on.' },
     ],
     lab: { id: 'recursion', props: { scenario: 'sum', scenarios: ['sum'] }, caption: 'Step sum. Each card on the call stack shows its n, so you can watch the part still to process shrink by one with every call. Check that the total number of calls is the number of elements plus one.' },
     program: { note: 'Step into sum(a, 5): n goes 5, 4, 3, 2, 1, 0, and the additions happen on the way back, starting from a[0]. All the frames share the one array in main; only n is different in each. max_of stops at n == 1 instead of n == 0.', code: `#include <stdio.h>
@@ -126,14 +127,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'An array parameter such as `const int a[]` is really a pointer (`const int *a`). Every frame of sum gets its own copy of that 8-byte pointer, but they all point to the same array in main\'s frame. Only n differs from frame to frame.',
-      'In `a[n - 1] + sum(a, n - 1)` the C standard does not say which operand is evaluated first. It does not matter here: the addition itself can only happen after the call returns, so the actual adding is done on the way back, from a[0] upward.',
-      'sum(a, n) makes n + 1 calls and reaches a depth of n + 1 frames: O(n) stack space, where a loop would use O(1).',
+      '**Pass.** An array parameter such as `const int a[]` is really a pointer (`const int *a`). Every frame of sum gets its own copy of that 8-byte pointer, but they all point to the same array in main\'s frame. Only n differs from frame to frame.',
+      '**Evaluate.** In `a[n - 1] + sum(a, n - 1)` the C standard does not say which operand is evaluated first. It does not matter here: the addition can only happen after the call returns, so the adding is done on the way back, from a[0] upward.',
+      '**Cost.** sum(a, n) makes n + 1 calls and reaches a depth of n + 1 frames: O(n) stack space, where a loop would use O(1).',
     ],
     experiments: [
       'Example 1: for a = {3, 1, 4}, sum(a, 3) = 4 + sum(a, 2) = 4 + 1 + sum(a, 1) = 4 + 1 + 3 + sum(a, 0) = 8. The last element is handled first, but the adding happens on the way back.',
-      'Example 2: shrinking from the front uses an index instead: `int sum_from(const int a[], int i, int n) { if (i == n) return 0; return a[i] + sum_from(a, i + 1, n); }`. sum_from(a, 0, 5) on {3, 1, 4, 1, 5} is also 14.',
-      'Example 3: counting the even elements: `if (n == 0) return 0; return (a[n - 1] % 2 == 0) + count_even(a, n - 1);`. A comparison is 1 or 0, so for {2, 5, 8} the result is 1 + 0 + 1 = 2.',
+      'Example 2: to shrink from the front, use an index instead: `int sum_from(const int a[], int i, int n) { if (i == n) return 0; return a[i] + sum_from(a, i + 1, n); }`. sum_from(a, 0, 5) on {3, 1, 4, 1, 5} is also 14.',
+      'Example 3: counting the even elements: `if (n == 0) return 0; return (a[n - 1] % 2 == 0) + count_even(a, n - 1);`. A comparison gives 1 or 0, so for {2, 5, 8} the result is 1 + 0 + 1 = 2.',
     ],
     debug: { brief: 'sum should print 14 for {3, 1, 4, 1, 5}, but it prints 17. Step it and look at what the deepest call returns.', code: `#include <stdio.h>
 
@@ -167,9 +168,9 @@ int a[] = {3, -1, 0, 7};`, options: ['2', '3', '9', '1'], answer: 0, explain: 'I
     summary: 'Two indexes walk toward each other to reverse a string or check a palindrome.',
     prerequisites: ['m7-rec-linear.2'],
     intro: [
-      'A string is a char array, so the same ideas apply, but many string problems are **two-ended**: they look at the first and the last character together. Two indexes i and j describe the part still to process, s[i..j], and each call moves both of them inward.',
-      '**Reversing** a string swaps s[i] and s[j], then reverses s[i + 1..j − 1]. A **palindrome** check compares s[i] and s[j] and, if they match, checks s[i + 1..j − 1]. Both stop when `i >= j`: zero or one character left, which is already reversed and already a palindrome.',
-      'A one-ended string recursion can use the terminating `\'\\0\'` as its base case and `s + 1` (the rest of the string) as the smaller problem: `len(s) = 1 + len(s + 1)`, with `len("") = 0`.',
+      'A string is a char array, so the same ideas apply. But many string problems are **two-ended**: they look at the first and the last character together. Two indexes i and j mark the part still to process, s[i..j], and each call moves both inward.',
+      '**Reversing** swaps s[i] and s[j], then reverses s[i + 1..j − 1]. A **palindrome** check compares s[i] and s[j] and, if they match, checks s[i + 1..j − 1]. **Both stop when i >= j**: zero or one character left, which is already reversed and already a palindrome.',
+      'A one-ended string recursion can use the terminating `\'\\0\'` as its base case and s + 1 (the rest of the string) as the smaller problem: `len(s) = 1 + len(s + 1)`, with `len("") = 0`.',
     ],
     terms: [
       { term: 'Palindrome', meaning: 'A string that reads the same forwards and backwards, such as "level".' },
@@ -204,14 +205,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'rev can change the caller\'s string because s is a pointer to main\'s array w: the characters are shared by every frame, and only i and j are per frame. That is also why w must be an array (`char w[] = "stack"`) and not a pointer to a string literal, which must not be modified.',
-      'A string of length L needs about L / 2 calls to reverse, because each call handles two characters. The `i >= j` test covers both odd lengths (the indexes meet, i == j) and even lengths (they cross, i > j).',
-      'pal can stop early: a mismatch returns 0, and every caller passes that 0 straight back up with no further work.',
+      '**Share.** rev can change the caller\'s string because s points to main\'s array w. The characters are shared by every frame; only i and j are per frame. That is also why w must be an array (`char w[] = "stack"`) and not a pointer to a string literal, which must not be modified.',
+      '**Meet.** A string of length L needs about L / 2 calls to reverse, because each call handles two characters. The `i >= j` test covers odd lengths (the indexes meet, i == j) and even lengths (they cross, i > j).',
+      '**Stop early.** pal can quit at the first mismatch: it returns 0, and every caller passes that 0 straight back up with no further work.',
     ],
     experiments: [
       'Example 1: rev on "stack" swaps s[0] with s[4], giving "ktacs", then s[1] with s[3], giving "kcats". The next call has i = 2, j = 2 and stops.',
       'Example 2: pal("level", 0, 4) compares l/l, then e/e, then reaches (2, 2) and returns 1: three calls. pal("lever", 0, 4) compares l with r, finds a mismatch and returns 0 after one call.',
-      'Example 3: `int len(const char *s) { if (*s == \'\\0\') return 0; return 1 + len(s + 1); }`. len("abc") calls len("bc"), len("c") and len(""), which returns 0; the result is 3, in four calls.',
+      'Example 3: `int len(const char *s) { if (*s == \'\\0\') return 0; return 1 + len(s + 1); }`. len("abc") calls len("bc"), len("c") and len(""), which returns 0. The result is 3, in four calls.',
     ],
     debug: { brief: 'rev should turn "abcd" into "dcba", but the program prints `reversed: dabc`. Step rev and write down i and j for every call.', code: `#include <stdio.h>
 #include <string.h>

@@ -8,17 +8,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-string.1', title: 'String contracts',
-    summary: 'Every str* function finds the end of a string by its \'\\0\' terminator and trusts you to give it enough room.',
+    summary: 'Every str* function finds the end of a string by its \'\\0\' terminator, and trusts you to give it enough room.',
     prerequisites: ['m3-strings', 'm3-arrays'],
     intro: [
-      'A C string is a char array whose characters are followed by the **null terminator** `\'\\0\'` (value 0). Every `str*` function in `<string.h>` finds the end by looking for that byte, and none of them knows how big your array is. That is its **contract**: the caller promises a terminated source and a big enough destination. Break the promise and the function reads or writes past the array, which is undefined behaviour.',
-      '`strlen(s)` counts the characters before the terminator (it is not `sizeof`, which gives the size of the array). `strcpy(dst, src)` copies src including its terminator. `strcat(dst, src)` appends src at dst\'s terminator. `strcmp(a, b)` returns a negative value, zero or a positive value, and **only the sign** is promised. `strchr(s, c)` and `strstr(s, sub)` return a pointer to the first match, or NULL if there is none.',
-      'The "n" versions take a limit but are not simply safe versions. `strncmp(a, b, n)` compares at most n characters. `strncpy(dst, src, n)` writes exactly n bytes: it pads with `\'\\0\'` if src is short, and if src has n or more characters **it writes no terminator at all**.',
+      'A C string is a char array whose characters are followed by the **null terminator** `\'\\0\'` (value 0). Every `str*` function in `<string.h>` finds the end by looking for that byte, and none of them knows how big your array is. That is the **contract**: **you promise a terminated source and a big enough destination.** Break the promise and the function reads or writes past the array: undefined behaviour.',
+      '`strlen(s)` counts the characters before the terminator. Mind **strlen vs sizeof**: sizeof gives the size of the whole array. `strcpy(dst, src)` copies src including its terminator. `strcat(dst, src)` appends src at dst\'s terminator. `strchr(s, c)` and `strstr(s, sub)` return a pointer to the first match, or NULL.',
+      '`strcmp(a, b)` is a **lexicographic comparison**, dictionary order: the first differing character decides. It returns a negative value, zero or a positive value, and **only the sign** is promised.',
+      'The "n" versions take a limit, but they are not simply safe versions. `strncmp(a, b, n)` compares at most n characters. `strncpy(dst, src, n)` writes exactly n bytes. If src is short it adds **padding (strncpy)**: `\'\\0\'` bytes up to n. If src has n or more characters, **it writes no terminator at all**.',
     ],
     terms: [
       { term: 'Null terminator', meaning: 'The byte \'\\0\' (value 0) that marks the end of a C string.' },
-      { term: 'Contract', meaning: 'What a function requires from its caller and what it promises in return.' },
-      { term: 'strlen vs sizeof', meaning: 'strlen counts characters up to the terminator at run time; sizeof gives the size in bytes of an array at compile time.' },
+      { term: 'Contract', meaning: 'What a function requires from its caller, and what it promises in return.' },
+      { term: 'strlen vs sizeof', meaning: 'strlen counts characters up to the terminator at run time; sizeof gives an array\'s size in bytes at compile time.' },
       { term: 'Lexicographic comparison', meaning: 'Dictionary order: the first differing character decides. strcmp compares bytes as unsigned char values.' },
       { term: 'Padding (strncpy)', meaning: 'When src is shorter than n, strncpy fills the rest of the n bytes with \'\\0\'.' },
     ],
@@ -44,14 +45,14 @@ int main(void) {
 }
 `, note: 'Watch name: strlen is 3 but sizeof is 16, and strcat writes \'0\' over the old terminator and a new \'\\0\' after it. strncpy fills all four bytes of four with E, t, h, e and no terminator, so the next line overwrites the last byte with \'\\0\', leaving "Eth". The strcmp lines print the result of a sign test (1 for true), never the raw value.' },
     internals: [
-      'glibc implements these functions in hand-written assembly per CPU and picks the best version when the program loads. On x86-64, strlen tests 16, 32 or 64 bytes at a time for a zero byte, reading in aligned blocks so that it never touches a page it may not read. The result is the same as a simple loop, just faster.',
-      'strcmp compares bytes as unsigned char, so "\\xff" sorts after "a" even though plain char is signed on x86-64. glibc often returns the difference of the first differing bytes, but other libraries may return -1 and 1: always test `< 0`, `== 0` or `> 0`, never `== -1`.',
-      'Details (optional): `strtok(s, delims)` splits a string into tokens by writing `\'\\0\'` over each delimiter and keeping its position in hidden static state, so it cannot be used on a string literal or on two strings at once (POSIX `strtok_r` takes the state as an argument). For bounded copying, `snprintf(dst, size, "%s", src)` always terminates and its return value reveals truncation.',
+      '**Scan.** glibc implements these functions in hand-written assembly per CPU and picks the best version when the program loads. On x86-64, strlen tests 16, 32 or 64 bytes at a time for a zero byte, reading in aligned blocks so that it never touches a page it may not read. The result is the same as a simple loop, just faster.',
+      '**Compare.** strcmp compares bytes as unsigned char, so "\\xff" sorts after "a" even though plain char is signed on x86-64. glibc often returns the difference of the first differing bytes, but other libraries may return -1 and 1. Always test `< 0`, `== 0` or `> 0`, never `== -1`.',
+      '**Tokenize and bound.** Details (optional): `strtok(s, delims)` splits a string into tokens by writing `\'\\0\'` over each delimiter and keeping its position in hidden static state. So it cannot be used on a string literal or on two strings at once (POSIX `strtok_r` takes the state as an argument). For bounded copying, `snprintf(dst, size, "%s", src)` always terminates and its return value reveals truncation.',
     ],
     experiments: [
       'Example 1: `char s[20] = "vlan";` then `printf("%zu %zu\\n", strlen(s), sizeof s);` prints `4 20`. strlen stops at the terminator after 4 characters; sizeof is the whole array.',
-      'Example 2: `char d[8]; strncpy(d, "up", sizeof d);` writes \'u\', \'p\' and six \'\\0\' bytes: src was shorter than n, so the rest is padded and d is a valid string. With `char d[2]` instead, only \'u\', \'p\' are written and d has no terminator.',
-      'Example 3: `strcmp("abc", "ab")` is positive. The first two bytes match; at index 2 the first string has \'c\' (99) and the second has its terminator (0), and 99 > 0.',
+      'Example 2: `char d[8]; strncpy(d, "up", sizeof d);` writes \'u\', \'p\' and six \'\\0\' bytes. src was shorter than n, so the rest is padded and d is a valid string. With `char d[2]` instead, only \'u\', \'p\' are written and d has no terminator.',
+      'Example 3: `strcmp("abc", "ab")` is positive. The first two bytes match; at index 2 the first string has \'c\' (99) and the second its terminator (0), and 99 > 0.',
       'In the lab, run strcmp on "abc" and "abd", then on "abc" and "ab". Which byte decides each comparison?',
       'In the program, change `sizeof four` in the strncpy line to 2 and run. Only \'E\' and \'t\' are copied, and the manual terminator at index 3 still ends the string, but index 2 was never written. Why is that a problem?',
     ],
@@ -89,17 +90,17 @@ printf("%zu %zu\\n", strlen(s), sizeof s);`, options: ['4 20', '4 4', '5 20', '2
 
   L({
     id: 'm6-string.2', title: 'Byte ranges',
-    summary: 'The mem* functions work on a pointer and a byte count, ignore \'\\0\' completely, and are the tools for binary data.',
+    summary: 'The mem* functions take a pointer and a byte count, ignore \'\\0\' completely, and are the tools for binary data.',
     prerequisites: ['m6-string.1'],
     intro: [
-      'The `mem*` functions in `<string.h>` take a pointer and a **byte count** n, and treat the memory as raw bytes. They ignore terminators entirely: a 0 byte is just another byte. That makes them the right tools for binary data such as MAC addresses, packet headers and structs, where 0 bytes are normal.',
-      '`memset(p, value, n)` fills n bytes with one byte value. `memcpy(dst, src, n)` copies n bytes, and **the two regions must not overlap**. `memmove(dst, src, n)` copies n bytes and works correctly even when they overlap. `memcmp(a, b, n)` compares n bytes and, like strcmp, promises only the sign of its result. `memchr(p, c, n)` finds the first byte equal to c, or returns NULL.',
-      'The contract is now the count instead of the terminator: you promise that n bytes are readable at the source and writable at the destination. `sizeof` on an array gives exactly that count.',
+      'The `mem*` functions in `<string.h>` work on a **byte range**: a pointer plus a **byte count** n. They treat memory as raw bytes and ignore terminators entirely; a 0 byte is just another byte. That makes them the right tools for **binary data** such as MAC addresses, packet headers and structs, where 0 bytes are normal.',
+      '`memset(p, value, n)` fills n bytes with one byte value. `memcpy(dst, src, n)` copies n bytes, and **the two regions must not overlap**. `memmove(dst, src, n)` copies n bytes and stays correct under **overlap**. `memcmp(a, b, n)` compares n bytes and, like strcmp, promises only the sign. `memchr(p, c, n)` finds the first byte equal to c, or returns NULL.',
+      '**The contract is now the count, not the terminator.** You promise that n bytes are readable at the source and writable at the destination. `sizeof` on an array gives exactly that count.',
     ],
     terms: [
       { term: 'Byte range', meaning: 'A start address plus a length in bytes.' },
       { term: 'Overlap', meaning: 'Two memory regions sharing some bytes. memcpy with overlapping regions is undefined; memmove handles it.' },
-      { term: 'Binary data', meaning: 'Bytes that are not text, where any value including 0 may appear.' },
+      { term: 'Binary data', meaning: 'Bytes that are not text, where any value, including 0, may appear.' },
     ],
     program: { code: `#include <stdio.h>
 #include <string.h>
@@ -122,15 +123,15 @@ int main(void) {
 }
 `, note: 'Watch the byte arrays in the Variables panel. memset turns all six bytes of mac into 0xff, so memcmp finds them equal to bcast. memcpy copies all four bytes of hdr, including the 0x00 that strcpy would have stopped at. memmove shifts "abcde" one place right inside the same array, giving "aabcde".' },
     internals: [
-      'memmove behaves as if the bytes were first copied into a temporary buffer. Real implementations avoid the buffer: when dst is above src they copy from the end backwards, otherwise from the start forwards, so no byte is overwritten before it is read.',
-      'memcpy may copy in any order and in any chunk size, which is why overlap is undefined. glibc\'s x86-64 memcpy copies in large vector blocks, and on some CPUs it copies backwards, so an overlapping memcpy can give different results on different machines.',
-      'gcc treats these functions as builtins: a memcpy or memset with a small constant size often becomes a few move instructions with no call at all.',
+      '**Compile.** gcc treats these functions as builtins: a memcpy or memset with a small constant size often becomes a few move instructions with no call at all.',
+      '**Copy.** memcpy may copy in any order and in any chunk size, which is why overlap is undefined. glibc\'s x86-64 memcpy copies in large vector blocks, and on some CPUs it copies backwards, so an overlapping memcpy can give different results on different machines.',
+      '**Move.** memmove behaves as if the bytes were first copied into a temporary buffer. Real implementations avoid the buffer: when dst is above src they copy from the end backwards, otherwise from the start forwards, so no byte is overwritten before it is read.',
     ],
     experiments: [
       'Example 1: `unsigned char b[4]; memset(b, 0, sizeof b);` sets all four bytes to 0. The count is in bytes, and sizeof b is 4.',
       'Example 2: `memcmp("ab\\0x", "ab\\0y", 4)` is negative, while `strcmp` on the same two strings returns 0. strcmp stops at the terminator after "ab"; memcmp keeps going and finds \'x\' < \'y\' at index 3.',
-      'Example 3: with `char buf[8] = "abcdef";`, `memmove(buf, buf + 1, 5);` shifts left and buf becomes "bcdeff": the five bytes "bcdef" move down one place and the last f and the terminator stay where they were.',
-      'In the program, change the memmove to shift by two: `memmove(buf + 2, buf, 4);` and predict buf before running.',
+      'Example 3: with `char buf[8] = "abcdef";`, `memmove(buf, buf + 1, 5);` shifts left and buf becomes "bcdeff". The five bytes "bcdef" move down one place; the last f and the terminator stay where they were.',
+      'In the program, change the memmove to shift by two: `memmove(buf + 2, buf, 4);`. Predict buf before running.',
     ],
     debug: {
       brief: 'The program should set every port speed to 1, but it prints 16843009. memset was given the right byte count.',

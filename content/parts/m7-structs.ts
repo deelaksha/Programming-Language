@@ -9,17 +9,17 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm7-structs.1', title: 'Nested structures',
-    summary: 'A struct member can itself be a struct; you reach its fields with two dots, and it is placed and padded like any other member.',
+    summary: 'A struct member can itself be a struct. You reach its fields with two dots, and it is placed and padded like any other member.',
     prerequisites: ['m3-struct', 'm3-union', 'm1-endian'],
     intro: [
-      'A **nested structure** is a struct member whose type is itself a struct. A packet\'s metadata might hold a `struct vlan_tag` inside a `struct pkt_meta`. Nesting lets you name a group of fields once and reuse it in many structs.',
-      'You reach the inner fields with two dots: `m.tag.tci` is the member tci of the member tag of m. Through a pointer, the arrow comes first: `p->tag.tci`. A **designated initializer** can fill the inner struct in place: `{ .in_port = 3, .tag = { .tpid = 0x8100, .tci = 100 } }`.',
-      'In memory, the inner struct is placed like any other member: at an offset that is a multiple of its own **alignment**, which is the strictest alignment of its members. Its internal layout, padding included, comes with it unchanged.',
+      'A **nested structure** is a struct member whose type is itself a struct: a box inside a box. A packet\'s metadata might hold a `struct vlan_tag` inside a `struct pkt_meta`. Nesting lets you name a group of fields once and reuse it in many structs.',
+      'Reach the inner fields with two dots: `m.tag.tci` is the member tci of the member tag of m. Through a pointer, the arrow comes first: `p->tag.tci`. A **designated initializer** fills the inner struct in place: `{ .in_port = 3, .tag = { .tpid = 0x8100, .tci = 100 } }`.',
+      'In memory, the inner struct is placed like any other member: at an offset that is a multiple of its own **alignment**, which is **the strictest alignment of its members**. Its internal layout, **padding** included, comes along unchanged.',
     ],
     terms: [
       { term: 'Nested structure', meaning: 'A struct used as the type of a member of another struct.' },
       { term: 'Designated initializer', meaning: 'C99 syntax that names the member being initialized: { .in_port = 3, .tag = { .tci = 100 } }.' },
-      { term: 'Alignment', meaning: 'The number an object\'s address must be a multiple of. On x86-64 Linux, uint16_t: 2, uint32_t: 4, uint64_t and pointers: 8.' },
+      { term: 'Alignment', meaning: 'The number an object\'s address must be a multiple of. On x86-64 Linux: uint16_t 2, uint32_t 4, uint64_t and pointers 8.' },
       { term: 'Padding', meaning: 'Unused bytes the compiler inserts between members, or at the end (tail padding), to keep members aligned.' },
     ],
     lab: { id: 'm7-layout', props: { preset: 'nested' }, caption: 'The nested preset shows struct vlan_tag inside struct pkt_meta. Step through it: each step places one member at the next offset its alignment allows, and the byte grid fills in with the member\'s name or with hatched padding. Leave "packed" unticked for now.' },
@@ -50,14 +50,15 @@ int main(void) {
 }
 `, note: 'Open m in the Variables panel: tag appears as a struct inside it. p->tag.tci = 200 changes m itself, because p points at m. The last line subtracts the start address of m from the address of each member, which gives its offset in bytes: tag starts at 2 (one padding byte after in_port), hash at 8.' },
     internals: [
-      '**The layout rules (x86-64 System V ABI).** A scalar\'s alignment is its size. A struct\'s alignment is the largest alignment of its members, and its size is rounded up to a multiple of that alignment so that in an array every element starts aligned. The C standard itself only says padding may exist; the exact rules come from the platform ABI.',
-      'In `struct pkt_meta`: in_port is at 0. The nested tag has alignment 2 (its members are uint16_t), so it goes at 2 after one padding byte and takes bytes 2-5. hash has alignment 4, so offset 6 rounds up to 8, after two more padding bytes. 8 + 4 = 12, already a multiple of 4: sizeof is 12.',
-      'Assigning or passing a nested struct copies all of its bytes, like any struct. `struct vlan_tag t = m.tag;` gives an independent copy: changing t.tci does not change m.tag.tci.',
+      '**Rules.** On x86-64 the layout rules come from the System V ABI. A scalar\'s alignment is its size. A struct\'s alignment is the largest alignment of its members, and its size is rounded up to a multiple of that alignment, so every element of an array starts aligned. The C standard itself only says padding may exist; the exact rules come from the platform ABI.',
+      '**Place.** In `struct pkt_meta`, in_port is at 0. The nested tag has alignment 2 (its members are uint16_t), so it goes at 2 after one padding byte and takes bytes 2-5.',
+      '**Round up.** hash has alignment 4, so offset 6 rounds up to 8, after two more padding bytes. 8 + 4 = 12, already a multiple of 4: sizeof is 12.',
+      '**Copy.** Assigning or passing a nested struct copies all of its bytes, like any struct. `struct vlan_tag t = m.tag;` gives an independent copy: changing t.tci does not change m.tag.tci.',
     ],
     experiments: [
       'Example 1: `struct in { uint16_t s; uint32_t i; };` is 8 bytes with alignment 4 (s at 0, 2 padding bytes, i at 4). In `struct outer { char c; struct in in; char d; };` c is at 0, in at 4, d at 12, and 3 tail padding bytes round the size up to 16.',
-      'Example 2: `struct vlan_tag t = m.tag; t.tci = 5;` leaves m.tag.tci unchanged: t is a separate 4-byte copy of the inner struct.',
-      'Example 3: reordering members largest-alignment first, `struct pkt_meta { uint32_t hash; struct vlan_tag tag; uint8_t in_port; };`, puts hash at 0, tag at 4, in_port at 8: 9 bytes of data, rounded up to 12. Same size here, but the padding has moved to the end.',
+      'Example 2: `struct vlan_tag t = m.tag; t.tci = 5;` leaves m.tag.tci unchanged. t is a separate 4-byte copy of the inner struct.',
+      'Example 3: order the members largest alignment first, `struct pkt_meta { uint32_t hash; struct vlan_tag tag; uint8_t in_port; };`. hash lands at 0, tag at 4, in_port at 8: 9 bytes of data, rounded up to 12. Same size here, but the padding has moved to the end.',
       'In the lab, choose struct port_stats and predict where each padding byte goes before pressing Next. Then tick "largest alignment first": how many bytes are saved?',
     ],
     debug: {
@@ -93,12 +94,13 @@ int main(void) {
 
   L({
     id: 'm7-structs.2', title: 'Packed layout',
-    summary: 'A packed struct has no padding, so it can match a wire format byte for byte, at the price of unaligned members.',
+    summary: 'A packed struct has no padding, so it can match a wire format byte for byte. The price is unaligned members.',
     prerequisites: ['m7-structs.1'],
     intro: [
-      'Padding is invisible inside one program, but it matters as soon as bytes leave the program: a network header, a file format, a hardware register block. Those layouts are fixed by a specification, byte by byte. This exact byte layout is called a **wire format**. An Ethernet header is exactly 14 bytes: 6 destination, 6 source, 2 EtherType. A padding byte in the struct would make it describe the wrong bytes.',
-      '`__attribute__((packed))` after a struct tells gcc to place each member right after the previous one and to give the struct alignment 1: no padding anywhere. It is a gcc and clang extension, not standard C (`#pragma pack(1)` is the spelling MSVC understands). `gcc -std=c17 -Wpedantic` accepts it without a warning.',
-      'Put a `_Static_assert` next to a packed struct: `_Static_assert(sizeof(struct eth_hdr) == 14, "...")` stops compilation with your message if the size is ever different, so an accidental layout change cannot slip through.',
+      'Padding is invisible inside one program. It matters as soon as bytes leave the program: a network header, a file format, a hardware register block. Those layouts are fixed byte by byte by a specification; that exact byte layout is a **wire format**. An Ethernet header is exactly 14 bytes: 6 destination, 6 source, 2 EtherType. One padding byte in the struct and it describes the wrong bytes.',
+      'A **packed structure** has no padding anywhere. `__attribute__((packed))` after a struct tells gcc to place each member right after the previous one and to give the struct alignment 1. It is a gcc and clang extension, **not standard C** (`#pragma pack(1)` is the spelling MSVC understands). `gcc -std=c17 -Wpedantic` accepts it without a warning.',
+      'The price: a member can now sit at an address that is not a multiple of its alignment, and reading it is an **unaligned access**. x86-64 handles that; some other CPUs fault or need extra instructions.',
+      'Guard the layout at compile time. Put a **_Static_assert** next to a packed struct: `_Static_assert(sizeof(struct eth_hdr) == 14, "...")` stops compilation with your message if the size ever changes. The offsetof macro from <stddef.h> gives each member\'s byte offset, so you can check the fields too.',
     ],
     terms: [
       { term: 'Packed structure', meaning: 'A struct declared with __attribute__((packed)): no padding, alignment 1. A compiler extension.' },
@@ -136,14 +138,14 @@ int main(void) {
 }
 `, note: 'Real gcc on x86-64 (the simulator does not understand __attribute__). Compare the first two lines: packing removes the 3 padding bytes, so hash moves from offset 8 to 5 and the size drops from 12 to 9. The EtherType bytes 08 06 read as 0x0608: packing removes padding, it does not change byte order.' },
     internals: [
-      '**What packed changes.** Every member gets alignment 1 and so does the struct: in_port at 0, tag at 1, hash at 5, sizeof 9. Packing the outer struct does not repack a nested struct type that was declared without packed: its own internal padding stays. Arrays of a packed struct have no tail padding, so their elements are unaligned too.',
-      '**The cost of unaligned access.** x86-64 allows unaligned loads and stores, and they are usually as fast as aligned ones unless they cross a cache-line boundary. Some other architectures (older ARM cores, many microcontrollers) fault or need several instructions. Because gcc knows a packed member may be unaligned, it generates safe code when you access it as `h.type`. Taking its address loses that knowledge: `uint32_t *q = &pk.hash;` makes gcc warn "taking address of packed member ... may result in an unaligned pointer value" (-Waddress-of-packed-member, on by default since gcc 9). Reading through such a pointer is not something to rely on.',
-      '**Packed is not about byte order.** Protocols send multi-byte fields big-endian (network byte order), while x86-64 is little-endian, so the EtherType bytes 08 06 read as 0x0608. Convert with `ntohs()` from <arpa/inet.h> (POSIX) or by swapping the bytes.',
-      'Details (optional): many codebases avoid packed structs for parsing and copy each field out of the byte buffer with `memcpy` at known offsets, then convert byte order. That works with any compiler. The Linux kernel uses both styles: its `struct ethhdr` is declared with `__attribute__((packed))`.',
+      '**Lay out.** Packed gives every member alignment 1, and the struct too: in_port at 0, tag at 1, hash at 5, sizeof 9. Packing the outer struct does not repack a nested struct type that was declared without packed: its own internal padding stays. Arrays of a packed struct have no tail padding, so their elements are unaligned too.',
+      '**Access.** x86-64 allows unaligned loads and stores, and they are usually as fast as aligned ones unless they cross a cache-line boundary. Some other architectures (older ARM cores, many microcontrollers) fault or need several instructions. Because gcc knows a packed member may be unaligned, it generates safe code when you access it as `h.type`. Taking its address loses that knowledge: `uint32_t *q = &pk.hash;` makes gcc warn "taking address of packed member ... may result in an unaligned pointer value" (-Waddress-of-packed-member, on by default since gcc 9). Reading through such a pointer is not something to rely on.',
+      '**Byte order.** Packed is not about byte order. Protocols send multi-byte fields big-endian (network byte order), while x86-64 is little-endian, so the EtherType bytes 08 06 read as 0x0608. Convert with `ntohs()` from <arpa/inet.h> (POSIX) or by swapping the bytes.',
+      '**Alternative.** Many codebases avoid packed structs for parsing. They copy each field out of the byte buffer with `memcpy` at known offsets, then convert byte order, which works with any compiler. The Linux kernel uses both styles: its `struct ethhdr` is declared with `__attribute__((packed))`.',
     ],
     experiments: [
       'Example 1: `struct s { char a; double b; char c; }` is 24 bytes on x86-64 Linux. With `__attribute__((packed))` it is 1 + 8 + 1 = 10 bytes, and b sits at offset 1.',
-      'Example 2: packing only the outer struct of `struct in { uint16_t s; uint32_t i; }; struct outer { char c; struct in in; char d; }` gives 1 + 8 + 1 = 10, not 7: the 2 padding bytes inside struct in remain, because that type was not packed.',
+      'Example 2: pack only the outer struct of `struct in { uint16_t s; uint32_t i; }; struct outer { char c; struct in in; char d; }`. The size is 1 + 8 + 1 = 10, not 7: the 2 padding bytes inside struct in remain, because that type was not packed.',
       'Example 3: remove `__attribute__((packed))` from struct eth_hdr. The _Static_assert still passes, because 6 + 6 + 2 bytes need no padding. Add a uint32_t member at the end and compilation stops with "eth_hdr must match the 14-byte wire format".',
       'In the program, add `uint32_t *q = &((struct pkt_meta_packed){0}).hash;` to main and read the warning gcc prints (do not dereference q).',
     ],

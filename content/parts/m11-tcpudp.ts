@@ -10,20 +10,21 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm11-tcpudp.1', title: 'A TCP server',
-    summary: 'A TCP server calls socket, bind, listen and accept, then reads from the new socket until recv returns 0, and closes both sockets.',
+    summary: 'A TCP server calls socket, bind, listen and accept. It reads from the new socket until recv returns 0, then closes both sockets.',
     prerequisites: ['m11-sockets', 'm11-byteorder'],
     intro: [
-      'A TCP server follows a fixed recipe. `socket(AF_INET, SOCK_STREAM, 0)` creates a TCP socket. `bind()` gives it a local address: a `struct sockaddr_in` with the family, the IP address and the port, both in network byte order. `listen()` turns it into a **listening socket** that accepts connections.',
-      '`accept()` waits for a client and returns a **new** socket for that one connection; the listening socket stays open for further clients. The server reads from the new socket with `recv()` until `recv()` returns 0, which means the client has closed its side. Then it calls `close()` on the sockets it no longer needs.',
-      'The program runs on the real kernel over **loopback** (127.0.0.1, an address that never leaves the machine). It binds to port 0, which asks the kernel to pick a free port, and reads the chosen port back with `getsockname()`. It then calls `fork()`: the child process is a tiny client that connects and sends 14 bytes (the next part looks at the client); the parent is the server.',
+      'A TCP server follows a fixed recipe. `socket(AF_INET, SOCK_STREAM, 0)` creates a TCP socket. `bind()` gives it a local address, a **struct sockaddr_in**: the family, the IP address and the port, both in network byte order. `listen()` turns it into a **listening socket** that accepts connections.',
+      '`accept()` waits for a client and returns a **new** socket for that one connection. The listening socket stays open for further clients. The server reads from the new socket with `recv()` until **recv() returns 0: the client has closed its side**. Then it calls `close()` on the sockets it no longer needs.',
+      'The program runs on the real kernel over **loopback** (127.0.0.1, an address that never leaves the machine), given as the constant **INADDR_LOOPBACK**. It binds to port 0, which asks the kernel to pick a free **ephemeral port**, and reads the chosen port back with `getsockname()`.',
+      'It then calls **fork()**. The child process is a tiny client that connects and sends 14 bytes (the next part looks at the client); the parent is the server.',
     ],
     terms: [
       { term: 'struct sockaddr_in', meaning: 'An IPv4 socket address: sin_family = AF_INET, sin_port and sin_addr in network byte order.' },
-      { term: 'Listening socket', meaning: 'A socket after listen(): it does not carry data; it only hands out new connections through accept().' },
-      { term: 'Loopback', meaning: 'The virtual interface lo with address 127.0.0.1; traffic to it never leaves the host.' },
-      { term: 'INADDR_LOOPBACK', meaning: 'The address 127.0.0.1 as a host-order constant; pass it through htonl().' },
+      { term: 'Listening socket', meaning: 'A socket after listen(). It carries no data; it only hands out new connections through accept().' },
+      { term: 'Loopback', meaning: 'The virtual interface lo with address 127.0.0.1. Traffic to it never leaves the host.' },
+      { term: 'INADDR_LOOPBACK', meaning: 'The address 127.0.0.1 as a host-order constant. Pass it through htonl().' },
       { term: 'Ephemeral port', meaning: 'A free port number the kernel picks when a program binds to port 0 or connects without binding.' },
-      { term: 'fork()', meaning: 'Creates a child process that is a copy of the caller; returns 0 in the child and the child\'s process ID in the parent.' },
+      { term: 'fork()', meaning: 'Creates a child process that copies the caller. Returns 0 in the child and the child\'s process ID in the parent.' },
     ],
     program: { realOnly: true, note: 'Runs on the real kernel, loopback only. Steps 1–6 in the comments are the server recipe. The port is never printed because it changes on every run; the program only checks that the kernel chose one. Every call is checked: check() prints the error with perror and exits. recv runs in a loop, adding to total, until it returns 0, so the program does not depend on how the 14 bytes are split. The parent prints only, and fflush empties the stdio buffer before fork so the child cannot print a copy of it.', code: String.raw`#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -74,14 +75,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'strace -f on this program (gcc 13.3, x86-64 Ubuntu) shows the server\'s calls in order: `socket(AF_INET, SOCK_STREAM, IPPROTO_IP) = 3`, `bind(3, {…sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")}, 16) = 0`, `listen(3, 8) = 0`, `getsockname(3, …)` reporting the chosen port, then `clone(…)` (fork), `accept(3, NULL, NULL) = 4`, `recvfrom(4, "hello over TCP", 63, 0, NULL, NULL) = 14` and finally `recvfrom(4, "", 49, …) = 0`. glibc implements recv with the recvfrom system call and fork with clone.',
-      'The listening socket is created **before** fork, so the child can connect at once: after listen(), the kernel completes the TCP handshake by itself and queues the new connection until the server calls accept(). listen()\'s second argument (8 here) is the length of that queue.',
-      'accept() returns a different fd (4) from the listening socket (3). A real server loops on accept() and handles each connection socket separately, in a child process, a thread, or an event loop. Closing the connection socket ends one conversation; closing the listening socket stops new ones.',
+      '**Trace.** strace -f on this program (gcc 13.3, x86-64 Ubuntu) shows the server\'s calls in order: `socket(AF_INET, SOCK_STREAM, IPPROTO_IP) = 3`, `bind(3, {…sin_port=htons(0), sin_addr=inet_addr("127.0.0.1")}, 16) = 0`, `listen(3, 8) = 0`, `getsockname(3, …)` reporting the chosen port, then `clone(…)` (fork), `accept(3, NULL, NULL) = 4`, `recvfrom(4, "hello over TCP", 63, 0, NULL, NULL) = 14` and finally `recvfrom(4, "", 49, …) = 0`. glibc implements recv with the recvfrom system call and fork with clone.',
+      '**Queue.** The listening socket is created **before** fork, so the child can connect at once. After listen(), the kernel completes the TCP handshake by itself and queues the new connection until the server calls accept(). listen()\'s second argument (8 here) is the length of that queue.',
+      '**Accept.** accept() returns a different fd (4) from the listening socket (3). A real server loops on accept() and handles each connection socket separately: in a child process, a thread, or an event loop. Closing the connection socket ends one conversation; closing the listening socket stops new ones.',
     ],
     experiments: [
       'Example 1: binding to `htons(0)` leaves the choice to the kernel. getsockname() then reports a port from the ephemeral range (32768–60999 by default on Linux), different on each run. That is why the program prints only "port chosen by the kernel: yes".',
-      'Example 2: the client sends "hello over TCP" (14 bytes) and closes. The server\'s first recv returns 14, the next returns 0: the client\'s FIN arrived, so there will be no more data. The loop stops and the program prints `received 14 bytes`.',
-      'Example 3: accept() returns a **new** fd for the connection (4 in the strace output) while the listening socket keeps fd 3. recv is called on the new fd, never on the listening one.',
+      'Example 2: the client sends "hello over TCP" (14 bytes) and closes. The server\'s first recv returns 14 and the next returns 0: the client\'s FIN arrived, so no more data will come. The loop stops and the program prints `received 14 bytes`.',
+      'Example 3: accept() returns a **new** fd for the connection (4 in the strace output), while the listening socket keeps fd 3. recv is called on the new fd, never on the listening one.',
       'Remove the listen() call and run. Which call fails now, and with which message?',
     ],
     debug: {
@@ -101,17 +102,17 @@ int main(void) {
 
   L({
     id: 'm11-tcpudp.2', title: 'A TCP client',
-    summary: 'A TCP client calls socket and connect, sends, signals the end of its data with shutdown, and reads the reply until recv returns 0.',
+    summary: 'A TCP client calls socket and connect, then sends. It marks the end of its data with shutdown and reads the reply until recv returns 0.',
     prerequisites: ['m11-tcpudp.1'],
     intro: [
-      'A TCP client is shorter than a server. It calls `socket()`, then `connect()` with the server\'s address and port. connect() performs the TCP handshake. The client usually does not call bind(): the kernel picks a free local port for it during connect().',
-      'After connect(), the client uses `send()` and `recv()` like the server. TCP is a **byte stream**, not a message service: one send() of 14 bytes may arrive as one recv() of 14, two of 7, or together with the next send(). So a program that needs all the bytes loops until it has them, or until recv() returns 0.',
-      '`shutdown(fd, SHUT_WR)` tells the other side "no more data from me" (it sends a FIN) but keeps the socket open for reading. The server\'s recv() then returns 0, so the server knows the request is complete, and the client can still read the reply. In the program the child is the client; the parent is an echo server that sends back whatever it receives.',
+      'A TCP client is shorter than a server. It calls `socket()`, then **connect()** with the server\'s address and port. connect() performs the TCP handshake. The client usually does not call bind(): the kernel picks a free local port for it during connect().',
+      'After connect(), the client uses `send()` and `recv()` like the server. **TCP is a byte stream, not a message service.** One send() of 14 bytes may arrive as one recv() of 14, two of 7, or together with the next send(). A call that moves fewer bytes than asked is a **short read** (or, for send(), a **short write**). So a program that needs all the bytes loops until it has them, or until recv() returns 0.',
+      '`shutdown(fd, SHUT_WR)` tells the other side "no more data from me": it sends a **FIN**, but keeps the socket open for reading. After **shutdown(SHUT_WR)** the server\'s recv() returns 0, so the server knows the request is complete, and the client can still read the reply. In the program the child is the client; the parent is an echo server that sends back whatever it receives.',
     ],
     terms: [
       { term: 'connect()', meaning: 'Connects a socket to a remote address; for TCP it performs the three-way handshake.' },
       { term: 'Byte stream', meaning: 'TCP\'s service: an ordered sequence of bytes with no message boundaries.' },
-      { term: 'Short read / short write', meaning: 'recv() or send() transferring fewer bytes than requested; the caller must loop.' },
+      { term: 'Short read / short write', meaning: 'recv() or send() moving fewer bytes than requested. The caller must loop.' },
       { term: 'shutdown(SHUT_WR)', meaning: 'Closes the sending direction only: the peer sees end of stream, but this side can still receive.' },
       { term: 'FIN', meaning: 'The TCP flag a side sends when it has no more data to send.' },
     ],
@@ -172,13 +173,13 @@ int main(void) {
 }
 ` },
     internals: [
-      'strace -f (gcc 13.3, x86-64 Ubuntu) shows the client\'s calls: `socket(…) = 3`, `connect(3, {sa_family=AF_INET, sin_port=htons(…), sin_addr=inet_addr("127.0.0.1")}, 16) = 0`, `sendto(3, "hello over TCP", 14, 0, NULL, 0)`, `shutdown(3, SHUT_WR) = 0`, `recvfrom(3, "hello over TCP", 63, 0, NULL, NULL) = 14`, then a recvfrom that returns 0 when the server closes. The client never calls bind; its local port appears only as the source port of the connection.',
-      'Without shutdown(), there would be a deadlock: the server would wait in recv() for more data or end of stream, and the client would wait in recv() for the echo. Neither would ever return. close() instead of shutdown() would end the deadlock but also stop the client from reading the reply.',
-      'The receive loops make the program correct for any way TCP splits the data. On loopback with 14 bytes it nearly always arrives in one piece, which hides a missing loop until the code meets a real network. Protocols mark message ends with a length prefix, a delimiter (such as a newline), or by closing the stream, as here.',
+      '**Trace.** strace -f (gcc 13.3, x86-64 Ubuntu) shows the client\'s calls: `socket(…) = 3`, `connect(3, {sa_family=AF_INET, sin_port=htons(…), sin_addr=inet_addr("127.0.0.1")}, 16) = 0`, `sendto(3, "hello over TCP", 14, 0, NULL, 0)`, `shutdown(3, SHUT_WR) = 0`, `recvfrom(3, "hello over TCP", 63, 0, NULL, NULL) = 14`, then a recvfrom that returns 0 when the server closes. The client never calls bind; its local port appears only as the source port of the connection.',
+      '**Half-close.** Without shutdown() there would be a deadlock. The server would wait in recv() for more data or end of stream, and the client would wait in recv() for the echo. Neither would ever return. close() instead of shutdown() would end the deadlock, but also stop the client from reading the reply.',
+      '**Loop.** The receive loops make the program correct for any way TCP splits the data. On loopback, 14 bytes nearly always arrive in one piece, which hides a missing loop until the code meets a real network. Protocols mark message ends with a length prefix, a delimiter (such as a newline), or by closing the stream, as here.',
     ],
     experiments: [
       'Example 1: the client never calls bind(). During connect(), the kernel gives it a free local port (from 32768–60999 by default on Linux) and 127.0.0.1 as its source address.',
-      'Example 2: send() returns the number of bytes it accepted. The program checks that it equals strlen(msg), 14; a smaller number would be a short write, and the rest would have to be sent in another call.',
+      'Example 2: send() returns the number of bytes it accepted. The program checks that it equals strlen(msg), 14. A smaller number would be a short write, and the rest would need another call.',
       'Example 3: after shutdown(c, SHUT_WR), the server\'s recv() returns 14 and then 0, so its echo loop ends and it closes the connection. The client\'s recv() returns 14 (the echo) and then 0, and it prints `got back 14`.',
       'Connect to a port where nothing listens (for example, close the listening socket before fork). Which error does connect() report?',
     ],
@@ -199,12 +200,12 @@ int main(void) {
 
   L({
     id: 'm11-tcpudp.3', title: 'A UDP endpoint',
-    summary: 'A UDP socket sends and receives whole datagrams with sendto and recvfrom: no connection, each datagram names its destination, and recvfrom reports the sender.',
+    summary: 'A UDP socket sends and receives whole datagrams with sendto and recvfrom. There is no connection: each datagram names its destination, and recvfrom reports the sender.',
     prerequisites: ['m11-tcpudp.2'],
     intro: [
-      'UDP has no connections: there is no listen(), accept() or handshake. A UDP socket is created with `socket(AF_INET, SOCK_DGRAM, 0)`. `sendto()` sends one **datagram** and names its destination each time; `recvfrom()` receives one datagram and fills in the **sender\'s** address.',
-      'UDP keeps message boundaries. One sendto() is one datagram, and one recvfrom() returns exactly one whole datagram, never half of one and never two together. If the buffer is too small, the end of the datagram is thrown away.',
-      'A program that receives at a known address binds its socket; a socket that only sends gets a port from the kernel on its first sendto(). The program has two UDP sockets, a and b, in one process. a sends two datagrams to b; b replies to the address recvfrom() reported, which is a\'s.',
+      'UDP has no connections: no listen(), no accept(), no handshake. A UDP socket is created with `socket(AF_INET, SOCK_DGRAM, 0)`. **sendto()** sends one **datagram** and names its destination each time. **recvfrom()** receives one datagram and fills in the **sender\'s** address.',
+      '**UDP keeps message boundaries.** One sendto() is one datagram, and one recvfrom() returns exactly one whole datagram: never half of one, never two together. If the buffer is too small, the end of the datagram is thrown away.',
+      'Each socket is one **endpoint**: an IP address and a port. A program that receives at a known address binds its socket. A socket that only sends gets a port from the kernel on its first sendto(). The program has two UDP sockets, a and b, in one process. a sends two datagrams to b; b replies to the address recvfrom() reported, which is a\'s.',
     ],
     terms: [
       { term: 'Datagram', meaning: 'One UDP message: sent by one sendto(), received whole by one recvfrom().' },
@@ -253,14 +254,14 @@ int main(void) {
 }
 ` },
     internals: [
-      'Each UDP socket has a receive queue of whole datagrams. sendto() on loopback puts the datagram straight into b\'s queue; recvfrom() takes the first one off. Nothing guarantees delivery: if the queue is full, the kernel drops the datagram and no one is told. On loopback with a few small datagrams that does not happen, which is why the program\'s output is the same on every run.',
-      'If the buffer passed to recvfrom() is smaller than the datagram, recvfrom() returns only as many bytes as fit and the rest of that datagram is discarded; the next call returns the next datagram. Passing the flag MSG_TRUNC on Linux makes it return the real length instead.',
-      'Details (optional): a UDP socket can also call connect(). That sends no packets: it only fixes the default destination, so send() and recv() can be used, and datagrams from other addresses are filtered out.',
+      '**Queue.** Each UDP socket has a receive queue of whole datagrams. sendto() on loopback puts the datagram straight into b\'s queue; recvfrom() takes the first one off. Nothing guarantees delivery: if the queue is full, the kernel drops the datagram and no one is told. On loopback with a few small datagrams that does not happen, which is why the program\'s output is the same on every run.',
+      '**Truncate.** If the buffer passed to recvfrom() is smaller than the datagram, recvfrom() returns only as many bytes as fit, and the rest of that datagram is discarded. The next call returns the next datagram. Passing the flag MSG_TRUNC on Linux makes it return the real length instead.',
+      '**Connect.** A UDP socket can also call connect(). That sends no packets. It only fixes the default destination, so send() and recv() can be used, and datagrams from other addresses are filtered out.',
     ],
     experiments: [
-      'Example 1: a sends "ping" (4 bytes) and "hello!" (6 bytes). b\'s first recvfrom() returns 4, its second returns 6: each call gets exactly one datagram, unlike TCP, where the 10 bytes could arrive in any split.',
+      'Example 1: a sends "ping" (4 bytes) and "hello!" (6 bytes). b\'s first recvfrom() returns 4 and its second returns 6. Each call gets exactly one datagram; over TCP the 10 bytes could arrive in any split.',
       'Example 2: a never calls bind(). Its first sendto() gives it a free local port, and recvfrom() on b reports 127.0.0.1 and that port as the sender. b sends "pong" to that address, and a receives it.',
-      'Example 3: with a 2-byte buffer, recvfrom() on b returns 2 and the buffer holds "he" from "hello!"; the other 4 bytes are discarded. The next recvfrom() returns the next datagram whole (tested on the course machine).',
+      'Example 3: with a 2-byte buffer, recvfrom() on b returns 2 and the buffer holds "he" from "hello!". The other 4 bytes are discarded. The next recvfrom() returns the next datagram whole (tested on the course machine).',
       'Make a send an empty datagram: sendto(a, "", 0, …). What does b\'s recvfrom() return?',
     ],
     debug: {

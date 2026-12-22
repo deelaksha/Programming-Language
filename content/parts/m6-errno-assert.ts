@@ -7,20 +7,20 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm6-errno-assert.1', title: 'errno: why a call failed',
-    summary: 'A library function reports failure in its return value; errno, read only after that failure, says why.',
+    summary: 'A library function reports failure in its return value. errno, read only after that failure, says why.',
     prerequisites: ['m3-functions', 'm3-if', 'm3-ub'],
     intro: [
-      'A C library function cannot throw an exception. It reports failure in its **return value**: `fopen` returns NULL, `malloc` returns NULL, `printf` returns a negative number, `strtol` returns `LONG_MAX` or `LONG_MIN` on overflow. Many of them also store a **reason code** in `errno`, declared by `<errno.h>`. The rule is always: first check the return value for the documented failure indication, **then** look at errno to learn why.',
-      '`errno` behaves like a global `int` variable, but each thread has its own copy. The C standard defines only three codes: **EDOM** (argument outside a math function\'s domain), **ERANGE** (result out of range) and **EILSEQ** (invalid multibyte sequence). POSIX adds many more, such as `ENOENT` (no such file or directory) and `EACCES` (permission denied), which `fopen` uses on Linux. `strerror(code)` turns a code into text; `perror("msg")` prints "msg: text" to stderr.',
-      'The subtle part: **no library function ever sets errno to 0**, and a function **may set errno to a nonzero value even when it succeeds**, unless its description says otherwise. So errno is only meaningful right after a call that reported failure. For `strtol`, whose return value cannot signal an error by itself (LONG_MAX is also a valid result), the protocol is: set `errno = 0` yourself, call, then check errno.',
+      'A C library function cannot throw an exception. It reports failure in its **return value**: `fopen` returns NULL, `malloc` returns NULL, `printf` returns a negative number, `strtol` returns `LONG_MAX` or `LONG_MIN` on overflow. That documented value is the **failure indication**. Many functions also store a reason code in **errno**, declared by `<errno.h>`. The rule: **check the return value first, then read errno to learn why**.',
+      'errno behaves like a global `int`, but each thread has its own copy. ISO C defines only three codes, EDOM / ERANGE / EILSEQ: argument outside a math function\'s domain, result out of range, invalid multibyte sequence. POSIX adds the rest (ENOENT, EACCES, …): `ENOENT` is "no such file or directory" and `EACCES` is "permission denied", and `fopen` uses them on Linux. To turn a code into text, use strerror / perror: `strerror(code)` returns the message, `perror("msg")` prints "msg: message" to stderr.',
+      'The trap: **no library function ever sets errno to 0**, and a function may set it to nonzero **even when it succeeds**, unless its description says otherwise. So errno means something only right after a call that reported failure. `strtol` needs extra care: LONG_MAX is also a valid result, so its return value alone cannot signal overflow. The protocol: set `errno = 0` yourself, call, then check errno. Its **endptr** argument receives a pointer to the first character it did not use.',
     ],
     terms: [
       { term: 'errno', meaning: 'A modifiable int (one per thread) where library functions store an error code. Declared in <errno.h>.' },
       { term: 'Failure indication', meaning: 'The documented return value that means a call failed: NULL, EOF, -1, a negative count, LONG_MAX with ERANGE…' },
-      { term: 'EDOM / ERANGE / EILSEQ', meaning: 'The three error codes defined by ISO C: domain error, range error, illegal byte sequence.' },
+      { term: 'EDOM / ERANGE / EILSEQ', meaning: 'The three error codes ISO C defines: domain error, range error, illegal byte sequence.' },
       { term: 'ENOENT, EACCES, …', meaning: 'Error codes defined by POSIX, used by system calls and by functions such as fopen on Linux.' },
-      { term: 'strerror / perror', meaning: 'strerror returns a message string for a code; perror prints a prefix and the message for the current errno to stderr.' },
-      { term: 'endptr', meaning: 'strtol\'s second argument: it receives a pointer to the first character strtol did not use.' },
+      { term: 'strerror / perror', meaning: 'strerror returns the message for a code; perror prints a prefix and the message for the current errno to stderr.' },
+      { term: 'endptr', meaning: 'strtol\'s second argument. It receives a pointer to the first character strtol did not use.' },
     ],
     program: { realOnly: true, code: `#include <stdio.h>
 #include <stdlib.h>
@@ -49,16 +49,17 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator does not model errno). Every check follows the same order: the return value or endptr first, errno second. parse_long clears errno before strtol, because strtol reports overflow only through errno. The fopen branch copies errno into saved before calling anything else. The message texts come from glibc\'s strerror.' },
     internals: [
-      'In glibc, `errno` is a macro: `# define errno (*__errno_location ())`. `__errno_location()` returns the address of a **thread-local** int, so two threads never see each other\'s codes. That is why errno does not appear in a debugger\'s list of globals, and why writing `extern int errno;` by hand is wrong.',
-      'At the system-call level Linux reports errors by returning a small negative number (for example -2 for ENOENT) in rax. The glibc wrapper sees a value in the range -4095..-1, stores its negation in errno and returns -1 to you. So "returns -1 and sets errno" in a man page is literally what the wrapper does.',
-      'Save errno immediately (`int saved = errno;`) if you will call anything else before using it: even printf may change it. strtol is the textbook case of the "clear first" protocol: on overflow it returns LONG_MAX or LONG_MIN and sets ERANGE; if no digits are found it returns 0 and sets `*endptr = s`; trailing junk is reported only through endptr. A complete check looks at all three, as `parse_long` does. Details (optional): C17 7.5 says errno is 0 at program start and is never set to 0 by a library function.',
+      '**Kernel.** At the system-call level Linux reports an error by returning a small negative number in rax, for example -2 for ENOENT.',
+      '**Wrapper.** The glibc wrapper sees a value in the range -4095..-1, stores its negation in errno and returns -1 to you. "Returns -1 and sets errno" in a man page is literally what the wrapper does.',
+      '**Storage.** In glibc, `errno` is a macro: `# define errno (*__errno_location ())`. `__errno_location()` returns the address of a **thread-local** int, so two threads never see each other\'s codes. That is why errno is not in a debugger\'s list of globals, and why writing `extern int errno;` by hand is wrong.',
+      '**Read.** Save errno at once (`int saved = errno;`) if you will call anything else before using it: even printf may change it. strtol is the textbook case of the "clear first" protocol. On overflow it returns LONG_MAX or LONG_MIN and sets ERANGE. With no digits it returns 0 and sets `*endptr = s`. Trailing junk shows only through endptr. A complete check looks at all three, as `parse_long` does. Details (optional): C17 7.5 says errno is 0 at program start and is never set to 0 by a library function.',
     ],
     experiments: [
-      'Example 1: `errno = 0; long v = strtol("99999999999999999999", NULL, 10);` leaves v = 9223372036854775807 (LONG_MAX) and errno = ERANGE (34 on Linux). The return value alone cannot tell this from a genuine LONG_MAX; errno can, because you cleared it first.',
+      'Example 1: `errno = 0; long v = strtol("99999999999999999999", NULL, 10);` leaves v = 9223372036854775807 (LONG_MAX) and errno = ERANGE (34 on Linux). The return value alone cannot tell this from a genuine LONG_MAX. errno can, because you cleared it first.',
       'Example 2: `FILE *f = fopen("/no/such/dir/file.txt", "r");` returns NULL. errno is then 2, ENOENT, and glibc\'s strerror(2) is "No such file or directory". The NULL says "failed"; errno says why.',
-      'Example 3: `errno = ENOENT; char *p = malloc(16);` The malloc succeeds (p is not NULL), and errno is still 2. A successful call does not clear errno, so errno alone tells you nothing about the call you just made.',
-      'Add "-123" and "  77" (leading spaces) to the inputs array and change the loop bound. strtol skips leading white space and accepts a sign: both parse cleanly, as -123 and 77.',
-      'Change the fopen path to "/etc/shadow" (it exists but only root can read it). Run as an ordinary user, errno is 13, EACCES, "Permission denied".',
+      'Example 3: `errno = ENOENT; char *p = malloc(16);` The malloc succeeds (p is not NULL), and errno is still 2. A successful call does not clear errno, so errno alone says nothing about the call you just made.',
+      'Add "-123" and "  77" (leading spaces) to the inputs array and change the loop bound. strtol skips leading white space and accepts a sign, so both parse cleanly, as -123 and 77.',
+      'Change the fopen path to "/etc/shadow": it exists, but only root can read it. Run as an ordinary user, errno is 13, EACCES, "Permission denied".',
     ],
     debug: {
       brief: 'A function read_port(s) runs `long v = strtol(s, NULL, 10);` and then `if (errno != 0)` prints "bad port" and returns -1. main first tries `fopen("/no/such/config", "r")`, which fails, then calls read_port("8080"). The program prints `bad port "8080": No such file or directory`. Nothing in read_port opens a file.',
@@ -77,17 +78,17 @@ int main(void) {
 
   L({
     id: 'm6-errno-assert.2', title: 'Assertions: assert and static_assert',
-    summary: 'assert checks at run time a condition that must hold if the program is correct; static_assert checks a constant condition at compile time.',
+    summary: 'assert checks at run time a condition that must hold if the program is correct. static_assert checks a constant condition at compile time.',
     prerequisites: ['m6-errno-assert.1'],
     intro: [
-      '`<assert.h>` provides `assert(expression)`: a check of something that must be true if **your program** is correct, such as an index your own loop computed being in range. Such a condition is called an **invariant**. If the expression is false, assert prints the expression, file, line and function to stderr and calls `abort()`, which kills the program with the signal SIGABRT.',
-      'Compiling with `-DNDEBUG` (or writing `#define NDEBUG` before `#include <assert.h>`) removes every assert, and the expression inside is **not evaluated** at all. So asserts are for catching bugs during development. They are never the way to handle bad input or failed I/O: those need an `if` check and an error path, as in the previous part.',
-      'C11 added `static_assert(condition, "message")`. The **compiler** checks it, so it costs nothing at run time: `static_assert(sizeof(long) == 8, "needs LP64");` stops the build on a platform where the assumption fails. The keyword is spelled `_Static_assert`; `<assert.h>` defines `static_assert` as the friendlier name.',
+      '`<assert.h>` provides `assert(expression)`: a tripwire for something that must be true if **your program** is correct, such as an index your own loop computed being in range. Such a condition is an **invariant**. If the expression is false, assert prints the expression, file, line and function to stderr and ends the program with **abort / SIGABRT**: abort() kills it with the signal SIGABRT.',
+      'Define the macro NDEBUG (compile with `-DNDEBUG`, or write `#define NDEBUG` before `#include <assert.h>`) and every assert disappears. The expression inside is **not evaluated** at all. So **asserts catch bugs; they never handle bad input or failed I/O**. Those need an `if` and an error path, as in the previous part.',
+      'C11 added static_assert: `static_assert(condition, "message")`. The **compiler** checks it, so it costs nothing at run time. `static_assert(sizeof(long) == 8, "needs LP64");` stops the build on a platform where the assumption fails. The keyword is spelled `_Static_assert`; `<assert.h>` defines `static_assert` as the friendlier name.',
     ],
     terms: [
-      { term: 'assert', meaning: 'A macro that aborts with a diagnostic if its expression is false; removed entirely when NDEBUG is defined.' },
+      { term: 'assert', meaning: 'A macro that aborts with a diagnostic if its expression is false. Removed entirely when NDEBUG is defined.' },
       { term: 'Invariant', meaning: 'A condition that is always true if the program is correct.' },
-      { term: 'NDEBUG', meaning: 'A macro name; if defined when <assert.h> is included, assert(e) becomes ((void)0) and e is not evaluated.' },
+      { term: 'NDEBUG', meaning: 'A macro name. If defined when <assert.h> is included, assert(e) becomes ((void)0) and e is not evaluated.' },
       { term: 'abort / SIGABRT', meaning: 'abort() ends the program abnormally by raising the signal SIGABRT, without running atexit handlers.' },
       { term: 'static_assert', meaning: 'A compile-time check: the build fails with your message if the constant condition is false.' },
     ],
@@ -114,15 +115,15 @@ int main(void) {
 }
 `, note: 'Runs for real (the simulator supports neither assert nor static_assert). Every condition holds, so the program runs to the end. The counter inside in_range exists only to show how often assert evaluated its condition: 4 times. Compile the same file with -DNDEBUG and the last line says 0 times, because the asserts, and the calls inside them, are gone (gcc -Wall then also warns that in_range is unused).' },
     internals: [
-      'A failing assert with gcc 13.3 and glibc 2.39 prints one line to stderr naming the program, file, line and function and quoting the expression as written: for a program as.c it starts `as: as.c:4: main: Assertion` and ends `failed.`, with `idx >= 0 && idx < 4` in between (glibc puts a backtick before the expression and an apostrophe after it). Then it calls abort(). The shell reports exit status 134 = 128 + 6, where 6 is SIGABRT.',
-      'Under NDEBUG, assert(e) expands to `((void)0)`. Because the whole expression disappears, never put a needed side effect inside: `assert(fclose(f) == 0)` would stop closing the file in a release build. Large projects often build release binaries with NDEBUG, so they keep two mechanisms: assert for internal invariants that "cannot" fail, and explicit if checks with error returns for everything that depends on the outside world (files, user input, network data, memory allocation).',
-      'static_assert is a declaration, so it may appear at file scope (as in the program) or inside a block. Its condition must be an integer constant expression such as a sizeof comparison; a variable\'s value is not allowed. It is not affected by NDEBUG.',
+      '**Fail.** A failing assert with gcc 13.3 and glibc 2.39 prints one line to stderr. It names the program, file, line and function and quotes the expression as written: for a program as.c it starts `as: as.c:4: main: Assertion` and ends `failed.`, with `idx >= 0 && idx < 4` in between (glibc puts a backtick before the expression and an apostrophe after it). Then it calls abort(). The shell reports exit status 134 = 128 + 6, where 6 is SIGABRT.',
+      '**Release build.** Under NDEBUG, assert(e) expands to `((void)0)`. The whole expression disappears, so never put a needed side effect inside: `assert(fclose(f) == 0)` would stop closing the file in a release build. Large projects often build release binaries with NDEBUG, so they keep two tools: assert for internal invariants that "cannot" fail, and explicit if checks with error returns for everything that depends on the outside world (files, user input, network data, memory allocation).',
+      '**Compile time.** static_assert is a declaration, so it may appear at file scope (as in the program) or inside a block. Its condition must be an integer constant expression, such as a sizeof comparison; a variable\'s value is not allowed. NDEBUG does not affect it.',
     ],
     experiments: [
       'Example 1: `int idx = 7; assert(idx >= 0 && idx < 4);` The condition is false, so glibc prints a line such as `as: as.c:4: main: Assertion ... failed.` (with the expression in place of ...) to stderr, and abort() ends the program with exit status 134. Nothing after the assert runs.',
-      'Example 2: the same program compiled with `gcc -DNDEBUG` returns 0. The check was not passed; it was removed, and the expression was never evaluated.',
-      'Example 3: `static_assert(sizeof(int) == 2, "16-bit int expected");` at file scope stops the build with `error: static assertion failed: "16-bit int expected"`, because sizeof(int) is 4 on x86-64 Linux. Nothing is ever run.',
-      'Change the loop bound to 5 (i < 5). On the fifth pass in_range(4, 4) is false, the assert fires, and the program never reads table[4], which would be out of bounds.',
+      'Example 2: the same program compiled with `gcc -DNDEBUG` returns 0. The check did not pass; it was removed, and the expression was never evaluated.',
+      'Example 3: `static_assert(sizeof(int) == 2, "16-bit int expected");` at file scope stops the build with `error: static assertion failed: "16-bit int expected"`, because sizeof(int) is 4 on x86-64 Linux. Nothing ever runs.',
+      'Change the loop bound to 5 (i < 5). On the fifth pass in_range(4, 4) is false, so the assert fires, and the program never reads the out-of-bounds table[4].',
     ],
     debug: {
       brief: 'A log tool opens one file per day in a loop and closes each with `assert(fclose(f) == 0);`. The debug build processes a year of files. The release build (compiled with -DNDEBUG) stops after roughly a thousand files: fopen starts returning NULL with errno EMFILE, "Too many open files".',

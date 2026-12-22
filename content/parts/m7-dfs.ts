@@ -11,14 +11,14 @@ export const parts: Lesson[] = [
     summary: 'Depth-first search follows one path as deep as it can, and backtracks when a vertex has no unvisited neighbour left.',
     prerequisites: ['m7-graph-rep', 'm3-recursion', 'm7-stack'],
     intro: [
-      "**Depth-first search** (DFS) follows one path as far as it can go. Only when it reaches a vertex with no unvisited neighbours does it **backtrack** to the most recent vertex that still has an unexplored neighbour. It is how you would explore a maze while keeping one hand on the wall.",
-      "The simplest way to write it is recursion: `dfs(u)` marks u visited, then calls `dfs(v)` for each unvisited neighbour v. Each call returns only after everything reachable through v has been explored, and that return is the backtrack.",
+      "**Depth-first search** (**DFS**) explores a maze with one hand on the wall. It follows one path as far as it can go. Only at a vertex with no unvisited neighbours does it **backtrack** to the most recent vertex that still has an unexplored neighbour. This **backtracking** is the only way DFS ever turns back.",
+      "The simplest version is recursive: `dfs(u)` marks u visited, then calls `dfs(v)` for each unvisited neighbour v. Each call returns only after everything reachable through v has been explored, and **that return is the backtrack**. The edges along which DFS reaches new vertices form the **DFS tree**.",
       "Two moments matter for every vertex: its **discovery**, when DFS first arrives, and its **finish**, when every vertex reachable from it is done and its call returns. The program prints both, indented by the recursion depth.",
     ],
     terms: [
       { term: 'DFS', meaning: 'Depth-first search: follow one path deep, backtrack when stuck.' },
       { term: 'Backtracking', meaning: 'Returning to the previous vertex to try its next neighbour. In recursive DFS, a function return.' },
-      { term: 'Discovery / finish', meaning: 'When DFS first reaches a vertex / when it has fully explored everything below it.' },
+      { term: 'Discovery / finish', meaning: 'When DFS first reaches a vertex / when everything below it has been fully explored.' },
       { term: 'DFS tree', meaning: 'The edges along which DFS discovered new vertices.' },
     ],
     lab: { id: 'graph', props: { algo: 'dfs' }, caption: 'Choose a start vertex and step. Each step shows the recursion stack, the visited marks, the visit order so far, and the parent edges that form the DFS tree. Watch where the search backtracks.' },
@@ -51,15 +51,15 @@ int main(void) {
 }
 `, note: '%*s prints an empty string padded to 2 * depth spaces, so each line is indented by its recursion depth. Open the call stack while stepping: its depth is the length of the current DFS path. A goes to B, B to D, D to C. C\'s neighbours A and D are visited, so C finishes and the call returns to D, which then tries its next neighbour, E.' },
     internals: [
-      "Recursive DFS keeps its state in stack frames: each frame of dfs(u) holds u and the loop variable v, which says which neighbour to try next. Backtracking is simply a return to the caller's frame, which continues its loop where it stopped.",
+      "**Recurse.** Recursive DFS keeps its state in stack frames. Each frame of dfs(u) holds u and the loop variable v, which says which neighbour to try next. Backtracking is simply a return to the caller's frame, which continues its loop where it stopped.",
       "**Cost.** Every vertex is discovered once and every adjacency list is scanned once: O(V + E) with lists, O(V²) with a matrix, the same as BFS. BFS and DFS reach the same vertices; only the order and the tree differ. DFS trees are deep and narrow.",
-      "The recursion depth can reach V (a graph that is one long chain). With millions of vertices that can overflow the thread stack (8 MiB by default for the main thread on Linux); the next part removes the recursion.",
+      "**Depth limit.** The recursion depth can reach V (a graph that is one long chain). With millions of vertices that can overflow the thread stack (8 MiB by default for the main thread on Linux). The next part removes the recursion.",
     ],
     experiments: [
-      "Example 1: on the program's graph DFS discovers A B D C E. BFS from A on the same graph would give A B C D E: DFS reaches C last-but-one because it goes deep through B and D first.",
+      "Example 1: on the program's graph DFS discovers A B D C E. BFS from A on the same graph would give A B C D E. DFS reaches C last-but-one because it goes deep through B and D first.",
       "Example 2: after C is discovered (depth 3), its neighbours A and D are already visited, so \"C done\" follows at once. Control returns to dfs(D), which still has E to try.",
       "Example 3: on a path A-B-C-D, DFS from A nests four calls deep: dfs(A) calls dfs(B) calls dfs(C) calls dfs(D). The finishes come in reverse order: D, C, B, A.",
-      "In the program, start from E (dfs(4, 0)). Predict the discovery order (E D B A C) before running.",
+      "In the program, start from E (dfs(4, 0)). Predict the discovery order (E D B A C) before you run it.",
       "In the lab, run DFS and BFS from the same start. Which tree is deeper?",
     ],
     debug: {
@@ -127,12 +127,12 @@ int main(void) { dfs(0); printf("\\n"); return 0; }
     summary: 'DFS without recursion: pop a vertex, skip it if already seen, otherwise mark it and push its unvisited neighbours.',
     prerequisites: ['m7-dfs.1'],
     intro: [
-      "Recursive DFS always continues from the most recently discovered vertex. \"Most recent first\" is exactly a **stack** (LIFO), and in the recursive version the call stack plays that role. The same search can use an explicit stack array instead, which avoids deep recursion.",
-      "The loop: push the start. While the stack is not empty, pop a vertex. If it is already seen, skip it. Otherwise mark it, print it, and push its unseen neighbours.",
-      "A vertex can be pushed more than once, by two different neighbours, before it is popped; the check at pop time skips the extra copies. To make the lowest letter come out first, the neighbours are pushed in reverse order, because the last one pushed is the first one popped.",
+      "Recursive DFS always continues from the most recently discovered vertex. \"Most recent first\" is exactly a **stack** (**LIFO**, last in, first out), and in the recursive version the call stack plays that role. The same search can use an **explicit stack**, an array the program manages itself, which avoids deep recursion.",
+      "The loop: push the start. While the stack is not empty, pop a vertex. **If it is already seen, skip it**. Otherwise mark it, print it, and push its unseen neighbours.",
+      "A vertex can be pushed more than once, by two different neighbours, before it is popped. The check at pop time skips the extra copies. To make the lowest letter come out first, the neighbours are pushed in reverse order, because the last one pushed is the first one popped.",
     ],
     terms: [
-      { term: 'Stack (LIFO)', meaning: 'Last in, first out: push and pop at the same end (top).' },
+      { term: 'Stack (LIFO)', meaning: 'Last in, first out: push and pop at the same end (the top).' },
       { term: 'Explicit stack', meaning: 'An array managed by the program itself, instead of the call stack.' },
     ],
     program: { code: `#include <stdio.h>
@@ -171,16 +171,16 @@ int main(void) {
 }
 `, note: 'stack[0..top-1] holds the waiting vertices; stack[--top] pops the newest. Step it on the graph from part 1 and watch the stack: after D is popped it holds C, E, C (C was pushed by A and again by D). The newer C is popped first; the older copy is popped at the very end and skipped, printed as (C again).' },
     internals: [
-      "A global (or malloc'd) array is not limited by the thread stack, so this version can handle paths of millions of vertices where recursion would overflow.",
-      "Because a vertex can be pushed once per edge that reaches it, the stack can hold more than V entries: up to about 2E. The program reserves V*V slots, which is always enough here.",
-      "With neighbours pushed in reverse order and the seen check made at pop time, this version discovers vertices in exactly the same order as the recursive one (A B D C E here). Marking at push time instead, as BFS does, keeps the stack within V entries but does not always follow the recursive order.",
+      "**Allocate.** A global (or malloc'd) array is not limited by the thread stack, so this version can handle paths of millions of vertices where recursion would overflow.",
+      "**Size the stack.** A vertex can be pushed once per edge that reaches it, so the stack can hold more than V entries: up to about 2E. The program reserves V*V slots, which is always enough here.",
+      "**Match the order.** With neighbours pushed in reverse order and the seen check made at pop time, this version discovers vertices in exactly the same order as the recursive one (A B D C E here). Marking at push time instead, as BFS does, keeps the stack within V entries but does not always follow the recursive order.",
     ],
     experiments: [
       "Example 1: pop A, push C then B. The stack is [C B] with B on top, so B is popped next: reverse pushing makes the lowest letter come out first.",
-      "Example 2: pop D (its unseen neighbours are E and C): the stack becomes [C E C]. The top C is popped and marked; later the bottom C is popped again and skipped, because seen[C] is already 1.",
+      "Example 2: pop D (its unseen neighbours are E and C). The stack becomes [C E C]. The top C is popped and marked; later the bottom C is popped again and skipped, because seen[C] is already 1.",
       "Example 3: pushing in increasing order instead (v = 0 .. V-1) gives the pop order A C D E B: still a depth-first order, just a different one.",
       "Remove the printf inside the if (seen[u]) block, and count how many entries are popped in total (6) against the number of vertices (5).",
-      "Add the edge A-E (adj[0][4] and adj[4][0]). Predict the output before running (A B D C E (C again) (E again): A now pushes E too, and that copy is skipped at the end).",
+      "Add the edge A-E (adj[0][4] and adj[4][0]). Predict the output before you run it (A B D C E (C again) (E again): A now pushes E too, and that copy is skipped at the end).",
     ],
     debug: {
       brief: "Iterative DFS over A..E prints C twice: A B D C E C. Each vertex should appear once. Step it and watch the stack after D is popped.",
@@ -267,14 +267,14 @@ int main(void) {
     summary: 'In an undirected graph, DFS finds a cycle when it meets an already-visited vertex other than the one it came from.',
     prerequisites: ['m7-dfs.2'],
     intro: [
-      "DFS can tell whether a graph contains a **cycle**. In an undirected graph, suppose DFS at u sees a neighbour v that is already visited. If v is the vertex DFS just came from (u's **parent** in the DFS tree), that is only the same edge seen from the other end. If it is any other vertex, then v was reached by some other route, and that route plus the edge u-v closes a cycle.",
-      "So the recursive function takes one more argument, the vertex it came from: `has_cycle(u, parent)`. It skips the neighbour equal to parent, reports a cycle on any other visited neighbour, and otherwise recurses with u as the new parent. The start has no parent, so it is passed -1.",
-      "A graph without cycles is a forest (a set of trees), which is why this test also tells you whether an undirected graph is a tree.",
+      "DFS can tell whether a graph contains a **cycle**. In an undirected graph, suppose DFS at u sees a neighbour v that is already visited. If v is the vertex DFS just came from, u's **parent** in the DFS tree, that is only the same edge seen from the other end. If it is any other vertex, v was reached by some other route, and that route plus the edge u-v closes a cycle. Such an edge is a **back edge**.",
+      "The rule: **a visited neighbour that is not the parent means a cycle**. So the recursive function takes one more argument, the vertex it came from: `has_cycle(u, parent)`. It skips the neighbour equal to parent, reports a cycle on any other visited neighbour, and otherwise recurses with u as the new parent. The start has no parent, so it gets -1.",
+      "A graph without cycles is a forest (a set of trees). So this test also tells you whether an undirected graph is a tree.",
     ],
     terms: [
       { term: 'Cycle', meaning: 'A path that returns to its start without reusing an edge.' },
-      { term: 'Parent (in DFS)', meaning: 'The vertex from which DFS reached u: the edge back to it is not a cycle.' },
-      { term: 'Back edge', meaning: 'An edge to a vertex that is an ancestor in the DFS tree (but not the parent): it closes a cycle.' },
+      { term: 'Parent (in DFS)', meaning: 'The vertex from which DFS reached u. The edge back to it is not a cycle.' },
+      { term: 'Back edge', meaning: 'An edge to an ancestor in the DFS tree (but not the parent). It closes a cycle.' },
     ],
     program: { code: `#include <stdio.h>
 
@@ -305,9 +305,9 @@ int main(void) {
 }
 `, note: 'add_edge writes both cells of the matrix. The first search runs on the path A-B-C-D: every visited neighbour it sees is its own parent, so it returns 0. After D-B is added, the search goes A -> B -> C -> D and at D finds B: visited, and not D\'s parent (C), so the cycle B-C-D-B is reported.' },
     internals: [
-      "has_cycle(0, -1) explores only the component of A. To test the whole graph, call it from every still-unvisited vertex, as the components part does.",
-      "This test assumes a simple graph: no edge from a vertex to itself and no two edges between the same pair. Two parallel edges u-v form a cycle of length 2, but the parent check would skip both.",
-      "Details (optional): in a DIRECTED graph the parent rule is not enough. Use three colours: white (not seen), grey (on the current recursion path), black (finished). An edge to a GREY vertex leads back up the current path, a back edge, and proves a cycle. An edge to a black vertex is harmless: that part is finished and leads no further back.",
+      "**Cover every component.** has_cycle(0, -1) explores only the component of A. To test the whole graph, call it from every still-unvisited vertex, as the components part does.",
+      "**Assume a simple graph.** The test expects no edge from a vertex to itself and no two edges between the same pair. Two parallel edges u-v form a cycle of length 2, but the parent check would skip both.",
+      "**Directed graphs.** Details (optional): in a DIRECTED graph the parent rule is not enough. Use three colours: white (not seen), grey (on the current recursion path), black (finished). An edge to a GREY vertex leads back up the current path, a back edge, and proves a cycle. An edge to a black vertex is harmless: that part is finished and leads no further back.",
     ],
     experiments: [
       "Example 1: path A-B-C-D. At B, the visited neighbour A is B's parent, so it is skipped; the same at C and D. No cycle: result 0.",
@@ -383,9 +383,9 @@ int main(void) {
     summary: 'Starting a DFS from every still-unvisited vertex counts the connected components and labels each vertex with its component.',
     prerequisites: ['m7-dfs.3'],
     intro: [
-      "A DFS from one vertex visits exactly the vertices that can be reached from it: its **connected component**. Whatever is still unvisited afterwards belongs to other components.",
-      "So to find all components, loop over the vertices. Whenever a vertex is still unvisited, it starts a new component: run DFS from it, labelling everything it reaches with the component number, then add 1 to the count. Vertices already reached by an earlier DFS are skipped.",
-      "Afterwards, two vertices are connected (there is a path between them) exactly when they carry the same label, a check that costs O(1).",
+      "A DFS from one vertex visits exactly the vertices reachable from it: its **connected component**. Whatever is still unvisited afterwards belongs to other components.",
+      "So to find all components, loop over the vertices. **Every still-unvisited vertex starts a new component**: run DFS from it, give everything it reaches the same **component label**, then add 1 to the count. Vertices already reached by an earlier DFS are skipped.",
+      "Afterwards, two vertices are connected (there is a path between them) exactly when they carry the same label. That check costs O(1).",
     ],
     terms: [
       { term: 'Connected component', meaning: 'A maximal set of mutually reachable vertices (undirected graphs).' },
@@ -431,13 +431,13 @@ int main(void) {
 }
 `, note: 'Step main\'s loop. s = 0 (A) is unvisited, so dfs labels A, B, C, D and E with 0. s = 1 to 4 are skipped. s = 5 (F) starts component 1, which also takes G. s = 6 is skipped. The count is 2.' },
     internals: [
-      "Each vertex is visited by exactly one DFS, and every adjacency list is scanned once in total, so labelling all components costs O(V + E) with lists, O(V²) with a matrix, the same as a single DFS over the whole graph.",
-      "BFS works just as well for this: any search that visits exactly one component per start finds the components.",
-      "Details (optional): in a DIRECTED graph, \"can reach each other\" is not symmetric, and the corresponding idea, strongly connected components, needs a different algorithm (Tarjan's or Kosaraju's). This lesson is about undirected graphs.",
+      "**Visit once.** Each vertex is visited by exactly one DFS, and every adjacency list is scanned once in total. Labelling all components costs O(V + E) with lists, O(V²) with a matrix: the same as a single DFS over the whole graph.",
+      "**Any search works.** BFS works just as well: any search that visits exactly one component per start finds the components.",
+      "**Directed graphs.** Details (optional): in a DIRECTED graph, \"can reach each other\" is not symmetric. The matching idea, strongly connected components, needs a different algorithm (Tarjan's or Kosaraju's). This lesson is about undirected graphs.",
     ],
     experiments: [
       "Example 1: the program's graph has edges A-B A-C B-D C-D D-E and F-G, so two components: {A, B, C, D, E} and {F, G}.",
-      "Example 2: remove the edge D-E (adj[3][4] and adj[4][3] = 0). E is isolated, so there are 3 components: {A, B, C, D}, {E} and {F, G}. E gets label 1 and F, G get 2, because E is reached first by the loop.",
+      "Example 2: remove the edge D-E (adj[3][4] and adj[4][3] = 0). E is isolated, so there are 3 components: {A, B, C, D}, {E} and {F, G}. E gets label 1 and F, G get 2, because the loop reaches E first.",
       "Example 3: a graph with 6 vertices and no edges has 6 components: each DFS visits only its own start.",
       "Add the edge E-F (adj[4][5] and adj[5][4] = 1). Predict the count (1) and the same-component line.",
       "Print the order in which vertices are labelled by adding a printf inside dfs.",

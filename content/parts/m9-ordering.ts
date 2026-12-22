@@ -10,18 +10,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-ordering.1', title: 'Ordering: acquire and release',
-    summary: 'Compilers and CPUs may reorder memory accesses; a release store paired with an acquire load guarantees that a reader who sees the flag also sees the data written before it.',
+    summary: 'Compilers and CPUs may reorder memory accesses. A release store paired with an acquire load guarantees that a reader who sees the flag also sees the data written before it.',
     prerequisites: ['m9-atomics'],
     intro: [
-      'You write `data = 42; ready = 1;` and expect another thread that sees `ready == 1` to also see `data == 42`. Without the right instructions, **neither the compiler nor the CPU promises that**. Both may **reorder** memory accesses: perform them, or make them visible to other cores, in a different order than the program text. Inside one thread you never notice, because every reordering keeps single-threaded behaviour the same. Another thread can notice.',
-      'C11 lets you state the order you need through the **memory order** argument of the `_explicit` atomic functions. A **release** store, `atomic_store_explicit(&ready, 1, memory_order_release)`, guarantees that every write the thread made before it is visible to whoever reads that stored value. An **acquire** load, `atomic_load_explicit(&ready, memory_order_acquire)`, that reads the released value guarantees that everything after it in the reading thread sees those writes.',
-      'Together they give **message passing**: write the data, release-store the flag; acquire-load the flag, and once it reads 1, read the data. The data itself can be a plain variable, because the flag publishes it. `memory_order_relaxed` is the opposite end: the access is still atomic (no torn values), but it orders nothing else.',
+      'You write `data = 42; ready = 1;` and expect another thread that sees `ready == 1` to also see `data == 42`. Without the right instructions, **neither the compiler nor the CPU promises that**. Both may **reorder** memory accesses: perform them, or make them visible to other cores, in a different order than the program text. One thread never notices, because every reordering keeps single-threaded behaviour the same. Another thread can.',
+      '**Memory ordering** is the set of rules for when one thread\'s accesses become visible to others. C11 lets you state the order you need through the memory order argument of the `_explicit` atomic functions. A **release store**, `atomic_store_explicit(&ready, 1, memory_order_release)`, guarantees that every write the thread made before it is visible to whoever reads that stored value. An **acquire load**, `atomic_load_explicit(&ready, memory_order_acquire)`, that reads the released value guarantees that everything after it in the reading thread sees those writes.',
+      'Together they give **message passing**, like sealing a letter before raising the mailbox flag: write the data, release-store the flag; acquire-load the flag, and once it reads 1, read the data. The data itself can be a plain variable, because the flag publishes it. **memory_order_relaxed** is the opposite end: the access is still atomic (no torn values), but it orders nothing else.',
     ],
     terms: [
-      { term: 'Memory ordering', meaning: 'The rules about the order in which one thread\'s memory accesses become visible to other threads.' },
+      { term: 'Memory ordering', meaning: 'The rules for the order in which one thread\'s memory accesses become visible to other threads.' },
       { term: 'Reordering', meaning: 'Performing or making visible memory accesses in a different order than the program text; done by compilers and CPUs.' },
       { term: 'Release store', meaning: 'An atomic store that publishes every write the thread made before it.' },
-      { term: 'Acquire load', meaning: 'An atomic load that, when it reads a released value, makes the writes before that release visible to the code after it.' },
+      { term: 'Acquire load', meaning: 'An atomic load that, on reading a released value, makes the writes before that release visible to the code after it.' },
       { term: 'Message passing', meaning: 'Write data, release-store a flag; acquire-load the flag, then read the data.' },
       { term: 'memory_order_relaxed', meaning: 'Atomic, but no ordering guarantee relative to other memory accesses.' },
     ],
@@ -50,15 +50,16 @@ int main(void) {
 }
 ` },
     internals: [
-      'Two layers can reorder. The **compiler** reorders and keeps values in registers according to the C abstract machine, which only promises single-thread behaviour unless you use atomics or locks. The **CPU** executes out of order and buffers stores. A memory order constrains both: gcc emits whatever instructions the CPU needs and also refrains from moving accesses across the atomic operation.',
-      'What gcc 13.3 emits on x86-64 at -O2 (checked with objdump on the course machine): a release store and an acquire load are both a plain `mov`. x86-64 already keeps stores in order with other stores and loads in order with other loads, so release/acquire only restrict the compiler there. On ARM64, a weaker architecture, the same C code becomes `stlr` (store-release) and `ldar` (load-acquire).',
-      'Acquire/release is a pairwise relation: it orders accesses only between the thread that released and a thread that acquired **that value**. A reader that reads data without first seeing ready == 1 gets no guarantee at all. Mutexes and condition variables give the same guarantee internally: unlocking is a release, locking is an acquire.',
+      '**Compiler.** The compiler reorders accesses and keeps values in registers according to the C abstract machine. That machine promises only single-thread behaviour unless you use atomics or locks.',
+      '**CPU.** The CPU executes out of order and buffers stores. A memory order constrains both layers: gcc emits whatever instructions the CPU needs and also stops moving accesses across the atomic operation.',
+      '**Instructions.** What gcc 13.3 emits on x86-64 at -O2 (checked with objdump on the course machine): a release store and an acquire load are both a plain `mov`. x86-64 already keeps stores in order with other stores and loads in order with other loads, so there release/acquire only restrict the compiler. On ARM64, a weaker architecture, the same C code becomes `stlr` (store-release) and `ldar` (load-acquire).',
+      '**Pairing.** Acquire/release orders accesses only between the thread that released and a thread that acquired **that value**. A reader that reads data without first seeing ready == 1 gets no guarantee at all. Mutexes and condition variables give the same guarantee internally: unlocking is a release, locking is an acquire.',
     ],
     experiments: [
-      'Example 1: writer `data = 42;` then `atomic_store_explicit(&ready, 1, memory_order_release);`; reader `while (atomic_load_explicit(&ready, memory_order_acquire) == 0) ;` then reads data. The reader can only leave the loop after reading 1, and that 1 was written by the release store, so data is guaranteed to be 42.',
-      'Example 2: change both to `memory_order_relaxed`. The program is now allowed to print `data = 0`, because nothing orders the write of data with the write of ready. On the course machine (x86-64, -O0) 200 runs of that version all printed 42: x86 happens not to reorder two stores, but the C program is still wrong, and on ARM64 it can fail.',
-      'Example 3: the reader does `int d = data;` first and then waits for the flag. The acquire load now comes after the read of data, so it orders nothing for that read: d can be 0. The data must be read after the acquire load that saw the flag.',
-      'Change the writer to store `data = 7` and run it: the last line follows the data, because the flag publishes whatever was written before it.',
+      'Example 1: writer `data = 42;` then `atomic_store_explicit(&ready, 1, memory_order_release);`. Reader `while (atomic_load_explicit(&ready, memory_order_acquire) == 0) ;`, then reads data. The reader leaves the loop only after reading 1, and that 1 came from the release store, so data is guaranteed to be 42.',
+      'Example 2: change both to `memory_order_relaxed`. The program may now print `data = 0`, because nothing orders the write of data with the write of ready. On the course machine (x86-64, -O0) 200 runs of that version all printed 42. x86 happens not to reorder two stores, but the C program is still wrong, and on ARM64 it can fail.',
+      'Example 3: the reader does `int d = data;` first and then waits for the flag. The acquire load now comes after the read of data, so it orders nothing for that read: d can be 0. Read the data after the acquire load that saw the flag.',
+      'Change the writer to store `data = 7` and run it. The last line follows the data, because the flag publishes whatever was written before it.',
     ],
     debug: {
       brief: 'A program uses a plain `static int ready;` as the flag: the writer thread sets `data = 42; ready = 1;` and main spins with `while (ready == 0) ;` before printing data. Compiled with gcc -O0 it prints `data = 42`. Compiled with gcc -O2 it never finishes: main spins forever although the writer set ready = 1. Why?',
@@ -77,15 +78,15 @@ int main(void) {
 
   L({
     id: 'm9-ordering.2', title: 'Fence: the store-buffering test',
-    summary: 'x86-64 lets a load overtake an earlier store to another address; a seq_cst fence between them forbids that, and acquire/release cannot.',
+    summary: 'x86-64 lets a load overtake an earlier store to another address. A seq_cst fence between them forbids that; acquire/release cannot.',
     prerequisites: ['m9-ordering.1'],
     intro: [
-      'x86-64 is a fairly strong architecture. Its memory model is called **TSO** (total store order): loads are not reordered with other loads, and stores are not reordered with other stores. The one reordering other cores can see is **store → load**: each core puts its stores into a private **store buffer** and lets later loads read memory before the buffer has drained.',
-      'The classic **store-buffering test** exposes it. x and y start at 0. Thread 1 runs `x = 1; r1 = y;` and thread 2 runs `y = 1; r2 = x;` (relaxed atomics). In every one-at-a-time interleaving of those four statements at least one load sees a 1. Yet r1 = r2 = 0 happens: both stores are still waiting in the store buffers while both loads read memory.',
-      'A **fence** (barrier) forbids certain reorderings across it. `atomic_thread_fence(memory_order_seq_cst)` between the store and the load is a full fence: the store must be visible before the load runs. With that fence in both threads, r1 = r2 = 0 is forbidden by C11. Release and acquire do not help here: they never stop a store from being overtaken by a later load.',
+      'x86-64 is a fairly strong architecture. Its memory model is **TSO** (total store order): loads are not reordered with other loads, and stores are not reordered with other stores. **The one reordering other cores can see is store → load.** Each core puts its stores into a private **store buffer**, an outbox, and lets later loads read memory before the outbox has drained.',
+      'The classic **store-buffering test** exposes it; such a tiny probe program is a **litmus test**. x and y start at 0. Thread 1 runs `x = 1; r1 = y;` and thread 2 runs `y = 1; r2 = x;` (relaxed atomics). In every one-at-a-time interleaving of those four statements, at least one load sees a 1. Yet r1 = r2 = 0 happens: both stores still wait in the store buffers while both loads read memory.',
+      'A **fence / barrier** forbids certain reorderings across it. `atomic_thread_fence(memory_order_seq_cst)` between the store and the load is a full fence: the store must be visible before the load runs. With that **seq_cst** fence in both threads, C11 forbids r1 = r2 = 0. Release and acquire do not help here: they never stop a later load from overtaking a store.',
     ],
     terms: [
-      { term: 'TSO', meaning: 'Total store order, x86\'s memory model: the only reordering other cores can observe is a store followed by a later load of a different address.' },
+      { term: 'TSO', meaning: 'Total store order, x86\'s memory model: the only reordering other cores can see is a store followed by a later load of a different address.' },
       { term: 'Store buffer', meaning: 'A per-core queue of stores waiting to be written to the cache; later loads of the same core may run before it drains.' },
       { term: 'Fence / barrier', meaning: 'An instruction, or C11 atomic_thread_fence, that prevents certain reorderings across it.' },
       { term: 'seq_cst', meaning: 'Sequentially consistent: all such operations appear in one total order agreed by all threads. The default for atomic_store, atomic_load and the other non-_explicit functions.' },
@@ -118,9 +119,10 @@ int main(void) {
 }
 ` },
     internals: [
-      'Measured on the course machine (Intel Xeon E5-2696 v4, 24 CPUs, gcc 13.3, -O0), using the overview lesson\'s harness, which keeps two threads spinning and starts 20 000 rounds at the same instant: without fences, both loads read 0 in between 986 and 16 123 of 20 000 rounds over 10 runs; the count changes from run to run and can be 0 on a busy or single-CPU machine. With seq_cst fences it was 0 of 20 000 in all 10 runs, and that one is guaranteed.',
-      'What gcc 13.3 emits on x86-64 at -O2 (objdump): `atomic_thread_fence(memory_order_seq_cst)` becomes `lock or QWORD PTR [rsp],0x0`, a locked instruction that waits until the store buffer has drained (`mfence` does the same). A seq_cst store (`atomic_store`) becomes `xchg`, which is implicitly locked. Release, acquire and acq_rel fences emit **no instruction** on x86-64: they only stop the compiler, because TSO already gives those orders.',
-      'Most code never needs explicit fences: mutexes, condition variables and the default seq_cst atomics already include the ordering they need. Explicit fences matter in lock-free code and in the kernel, where `smp_mb()` is the full barrier. Device drivers face the same problem with hardware: a driver writes a DMA descriptor and then a "doorbell" register, and puts a write barrier (`wmb()` or `dma_wmb()`) between them so the device sees the descriptor first.',
+      '**Measure.** Measured on the course machine (Intel Xeon E5-2696 v4, 24 CPUs, gcc 13.3, -O0) with the overview lesson\'s harness, which keeps two threads spinning and starts 20 000 rounds at the same instant. Without fences, both loads read 0 in between 986 and 16 123 of 20 000 rounds over 10 runs; the count changes from run to run and can be 0 on a busy or single-CPU machine. With seq_cst fences it was 0 of 20 000 in all 10 runs, and that one is guaranteed.',
+      '**Instructions.** What gcc 13.3 emits on x86-64 at -O2 (objdump): `atomic_thread_fence(memory_order_seq_cst)` becomes `lock or QWORD PTR [rsp],0x0`, a locked instruction that waits until the store buffer has drained (`mfence` does the same). A seq_cst store (`atomic_store`) becomes `xchg`, which is implicitly locked.',
+      '**Free fences.** Release, acquire and acq_rel fences emit **no instruction** on x86-64. They only stop the compiler, because TSO already gives those orders.',
+      '**Where fences matter.** Most code never needs explicit fences: mutexes, condition variables and the default seq_cst atomics already include the ordering they need. Explicit fences matter in lock-free code and in the kernel, where `smp_mb()` is the full barrier. Device drivers face the same problem with hardware: a driver writes a DMA descriptor and then a "doorbell" register, with a write barrier (`wmb()` or `dma_wmb()`) between them so the device sees the descriptor first.',
     ],
     experiments: [
       'Example 1: thread 1 `x = 1; r1 = y;`, thread 2 `y = 1; r2 = x;`, all relaxed, x and y start at 0. Possible results include r1 = 0, r2 = 1 and r1 = 1, r2 = 0 (one thread ran first) and r1 = r2 = 1 (they overlapped). r1 = r2 = 0 is also allowed, and x86 produces it: both stores sit in store buffers while both loads read the old 0s.',

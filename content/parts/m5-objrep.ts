@@ -9,12 +9,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm5-objrep.1', title: 'Inspect bytes',
-    summary: 'Every object is stored as sizeof bytes, its object representation, which you may read through unsigned char *.',
+    summary: 'Every object is stored as sizeof bytes, its object representation. You may read those bytes through unsigned char *.',
     prerequisites: ['m5-voidnull', 'm5-align', 'm1-float', 'm3-union'],
     intro: [
-      'Every object is stored as `sizeof` bytes in memory: its **object representation**. The int 1000 is stored as the bytes `e8 03 00 00` on x86-64, and the float 1.0 as `00 00 80 3f`. The value is what the program computes with; the representation is how that value is laid out in bytes.',
-      'C lets you look at those bytes from any object: convert its address to `unsigned char *` (or another character type) and read `sizeof` bytes. A **character type** is allowed to read every object, of every type.',
-      'x86-64 is **little-endian**: the least significant byte of a number is stored at the lowest address. That is why 1000 = 0x000003e8 appears as `e8 03 00 00` when the bytes are printed lowest address first.',
+      'Every object is stored as `sizeof` bytes in memory: its **object representation**. On x86-64 the int 1000 is stored as the bytes `e8 03 00 00`, and the float 1.0 as `00 00 80 3f`. The value is what the program computes with. The representation is how that value is laid out in bytes.',
+      'C lets you look at the bytes of any object. Convert its address to `unsigned char *` and read `sizeof` bytes. The rule: **the character types (char, signed char, unsigned char) may read every object, of every type.**',
+      'x86-64 is **little-endian**: the least significant byte of a number is stored at the lowest address. So 1000 = 0x000003e8 appears as `e8 03 00 00` in a **hex dump** that prints the bytes lowest address first.',
     ],
     terms: [
       { term: 'Object representation', meaning: 'The sequence of sizeof(object) bytes that stores an object\'s value.' },
@@ -46,14 +46,15 @@ int main(void) {
 }
 `, note: 'bytes() receives any object\'s address as a const void * and reads it through unsigned char *, one byte at a time, lowest address first. Compare the lines: an int is 4 bytes, a double 8; -1 is all ff; the float 1.0 has nothing in common with the int 1.' },
     internals: [
-      'C17 (6.2.6.1) says the bytes of any object can be copied into an unsigned char array of sizeof bytes; that array is the object representation. This is why memcpy, memset, hex dumps and network code all work on unsigned char.',
-      'Use unsigned char, not plain char. On x86-64 Linux plain char is signed, so the byte 0xe8 read as char is -24, and printf("%02x") then prints ffffffe8.',
-      'Some representations surprise beginners. -1 is ff ff ff ff (two\'s complement). 0.1 is 9a 99 99 99 99 99 b9 3f, because 0.1 cannot be stored exactly in binary. Struct padding bytes have unspecified values. Details (optional): a null pointer is eight 00 bytes on x86-64 Linux, but the C standard does not promise that on every platform.',
+      '**The standard.** C17 (6.2.6.1) says the bytes of any object can be copied into an unsigned char array of sizeof bytes; that array is the object representation. This is why memcpy, memset, hex dumps and network code all work on unsigned char.',
+      '**Read a byte.** Use unsigned char, not plain char. On x86-64 Linux plain char is signed, so the byte 0xe8 read as char is -24, and printf("%02x") then prints ffffffe8.',
+      '**Surprises.** Some representations surprise beginners. -1 is ff ff ff ff (two\'s complement). 0.1 is 9a 99 99 99 99 99 b9 3f, because 0.1 cannot be stored exactly in binary. Struct padding bytes have unspecified values.',
+      '**Null pointer.** Details (optional): a null pointer is eight 00 bytes on x86-64 Linux, but the C standard does not promise that on every platform.',
     ],
     experiments: [
-      'Example 1: `int one = 1;` dumps as `01 00 00 00` and `int n = 256;` as `00 01 00 00`: 256 = 0x100, so its low byte is 00 and the next byte is 01.',
-      'Example 2: `int s = 0x01020304;` dumps as `04 03 02 01`. Little-endian stores the least significant byte, 04, at the lowest address.',
-      'Example 3: `short sh = -2;` is 2 bytes and dumps as `fe ff`: -2 in two\'s complement is 0xfffe, low byte first.',
+      'Example 1: `int one = 1;` dumps as `01 00 00 00`, and `int n = 256;` as `00 01 00 00`. 256 = 0x100, so its low byte is 00 and the next byte is 01.',
+      'Example 2: `int s = 0x01020304;` dumps as `04 03 02 01`. Little-endian puts the least significant byte, 04, at the lowest address.',
+      'Example 3: `short sh = -2;` is 2 bytes and dumps as `fe ff`. -2 in two\'s complement is 0xfffe, low byte first.',
     ],
     debug: { brief: 'The program should print the bytes of 1000 as ` e8 03 00 00`, but the first byte comes out as `ffffffe8`.', code: `#include <stdio.h>
 
@@ -77,12 +78,12 @@ int main(void) {
 
   L({
     id: 'm5-objrep.2', title: 'Aliasing rules',
-    summary: 'Reading an object through a pointer to an unrelated type is undefined behaviour; memcpy and unions are the defined ways to reinterpret bits.',
+    summary: 'Reading an object through a pointer to an unrelated type is undefined behaviour. memcpy and unions are the defined ways to reinterpret bits.',
     prerequisites: ['m5-objrep.1'],
     intro: [
-      'Two pointers **alias** when they point at the same object. The **strict aliasing rule** (C17 6.5p7) limits the types you may use for an access: an object may be read or written only through its own (compatible) type, a signed/unsigned or qualified version of it, a struct or union that contains it, or a character type.',
-      'So `*(uint32_t *)&f`, reading a float through a uint32_t lvalue, is undefined behaviour, even though it seems to work in a quick test. The rule lets the compiler assume that a store through an `int *` cannot change a `float`, so it can keep values in registers and reorder memory accesses.',
-      'There are two defined ways to reinterpret the bits of one type as another. **memcpy** copies the bytes into an object of the other type. A **union** lets you write one member and read another: C reinterprets the bytes (C++ does not allow this).',
+      'Two pointers **alias** when they point at the same object. An **lvalue** is an expression that names an object, such as x or *p, and its type decides how the access is made. The **strict aliasing rule** (C17 6.5p7) limits those types: **access an object only through its own (compatible) type**, a signed/unsigned or qualified version of it, a struct or union that contains it, or a character type. The type the rule checks against is the object\'s **effective type**.',
+      'So `*(uint32_t *)&f`, reading a float through a uint32_t lvalue, is undefined behaviour, even when it seems to work in a quick test. The rule lets the compiler assume that a store through an `int *` cannot change a `float`. It can then keep values in registers and reorder memory accesses.',
+      'Reading the bytes of one type as another is **type punning**, and C has two defined ways to do it. **memcpy** copies the bytes into an object of the other type. A **union** lets you write one member and read another: C reinterprets the bytes (C++ does not allow this).',
     ],
     terms: [
       { term: 'Alias', meaning: 'Two pointers or names that refer to the same object.' },
@@ -111,14 +112,15 @@ int main(void) {
 }
 `, note: '(uint32_t)f converts the VALUE: 1.0 becomes 1. memcpy copies the BYTES, giving 0x3f800000, the same four bytes the previous lesson dumped as 00 00 80 3f. The union shows the bits of -2.5f. All three are defined behaviour.' },
     internals: [
-      'The rule is about the lvalue used for the access, not about pointer conversions: converting a float * to uint32_t * is allowed; reading through the result is the problem. Memory from malloc has no effective type until something is stored into it; the first store through a non-character type gives it one.',
-      'Optimizers use the rule (type-based alias analysis). With gcc 13.3 -O2, `int set_and_read(int *i, float *f) { *i = 1; *f = 0.0f; return *i; }` compiles to code that returns the constant 1, assuming f cannot point at an int; at -O0 it reloads *i. gcc -O2 -Wall also warns "dereferencing type-punned pointer will break strict-aliasing rules" for `*(uint32_t *)&f`.',
-      'memcpy costs nothing after optimization: gcc -O2 compiles `memcpy(&u, &f, sizeof u)` in a function returning u to a single `movd eax, xmm0`. Details (optional): gcc\'s `-fno-strict-aliasing` turns the assumption off; the Linux kernel is built with it. C++20 adds std::bit_cast for the same job.',
+      '**Access, not conversion.** The rule is about the lvalue used for the access, not about pointer conversions. Converting a float * to uint32_t * is allowed; reading through the result is the problem. Memory from malloc has no effective type until something is stored into it. The first store through a non-character type gives it one.',
+      '**Optimize.** Optimizers use the rule (type-based alias analysis). With gcc 13.3 -O2, `int set_and_read(int *i, float *f) { *i = 1; *f = 0.0f; return *i; }` compiles to code that returns the constant 1, assuming f cannot point at an int. At -O0 it reloads *i. gcc -O2 -Wall also warns "dereferencing type-punned pointer will break strict-aliasing rules" for `*(uint32_t *)&f`.',
+      '**memcpy is free.** memcpy costs nothing after optimization: gcc -O2 compiles `memcpy(&u, &f, sizeof u)` in a function returning u to a single `movd eax, xmm0`.',
+      '**Opt out.** Details (optional): gcc\'s `-fno-strict-aliasing` turns the assumption off; the Linux kernel is built with it. C++20 adds std::bit_cast for the same job.',
     ],
     experiments: [
-      'Example 1: with `float f = 1.0f;`, `(uint32_t)f` is 1, a value conversion, while `memcpy(&bits, &f, sizeof bits)` gives 0x3f800000, the representation. Only memcpy shows the IEEE 754 bits.',
+      'Example 1: with `float f = 1.0f;`, `(uint32_t)f` is 1, a value conversion. `memcpy(&bits, &f, sizeof bits)` gives 0x3f800000, the representation. Only memcpy shows the IEEE 754 bits.',
       'Example 2: in the union, -2.5f reads back as 0xc0200000 and 2.5f as 0x40200000. Only bit 31, the sign bit, differs.',
-      'Example 3: `set_and_read(&x, (float *)&x)` with `int x = 0;` writes x through a float lvalue: undefined behaviour. Built with gcc 13.3 at -O0 it returns 0; at -O2 it returns 1, because the compiler assumed the float store could not change *i.',
+      'Example 3: `set_and_read(&x, (float *)&x)`, with `int x = 0;`, writes x through a float lvalue: undefined behaviour. Built with gcc 13.3 at -O0 it returns 0. At -O2 it returns 1, because the compiler assumed the float store could not change *i.',
     ],
     debug: { brief: 'This program passes all tests built with -O0. Built with gcc -O2 for release, set_and_read prints 1 instead of 0, and gcc -O2 -Wall warns about type punning. Which lines are wrong?', code: `#include <stdio.h>
 #include <stdint.h>

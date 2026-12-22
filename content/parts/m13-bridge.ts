@@ -11,18 +11,18 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm13-bridge.1', title: 'The Linux bridge: a software switch',
-    summary: 'A Linux bridge is a software Ethernet switch: for each frame it forwards to one port, floods to all other forwarding ports, or filters (drops).',
+    summary: 'A Linux bridge is a software Ethernet switch. For each frame it does one of three things: forward to one port, flood to all other forwarding ports, or filter (drop).',
     prerequisites: ['m13-napi', 'm7-hash'],
     intro: [
-      'A **Linux bridge** is an Ethernet switch made of software inside the kernel. You create one with `ip link add br0 type bridge` and attach interfaces to it as **ports** with `ip link set eth1 master br0`. Docker\'s `docker0` is a bridge: its ports are the host ends of the containers\' veth pairs.',
-      'Attaching a port registers an **rx_handler** on that interface: a function that receives every frame from the device before IP sees it. For the bridge it is `br_handle_frame()`. From then on, frames arriving on the port belong to the bridge, which decides where they go by **destination MAC address**.',
-      'The bridge looks the destination up in a table of MAC → port (the next part explains how it is filled). There are three outcomes. **Forward**: the destination is known and behind another port, so the frame goes out of that port only. **Filter**: the destination is behind the port the frame arrived on, so the frame is dropped (that station already received it on its own segment). **Flood**: the destination is unknown, or it is broadcast or multicast, so a copy goes out of every other port.',
-      'Ports also have a **state**. Only a port in the **forwarding** state sends and receives frames. When the Spanning Tree Protocol (STP) is enabled, it puts ports that would close a loop into **blocking**, so a flooded frame cannot circle forever. `bridge link show` on the course machine printed `state forwarding` for each docker0 port; docker0 has STP off (`stp_state 0`), so its ports simply forward.',
+      'A **Linux bridge** is an Ethernet switch made of software inside the kernel. You create a **bridge** with `ip link add br0 type bridge` and attach interfaces to it as **ports** with `ip link set eth1 master br0`. Docker\'s `docker0` is a bridge: its ports are the host ends of the containers\' veth pairs.',
+      'Attaching a **port** registers an **rx_handler** on that interface: a function that receives every frame from the device before IP sees it. For the bridge it is `br_handle_frame()`. From then on, frames arriving on the port belong to the bridge, which decides where they go by **destination MAC address**.',
+      'The bridge looks the destination up in a table of MAC → port (the next part explains how it is filled). There are three outcomes: **forward / flood / filter**. **Forward**: the destination is known and behind another port, so the frame goes out of that port only. **Filter**: the destination is behind the port the frame arrived on, so the frame is dropped; that station already received it on its own segment. **Flood**: the destination is unknown, or it is broadcast or multicast, so a copy goes out of every other port.',
+      'Each port also has a **port state**. **Only a port in the forwarding state sends and receives frames.** When the Spanning Tree Protocol (**STP**) is enabled, it puts ports that would close a loop into **blocking**, so a flooded frame cannot circle forever. `bridge link show` on the course machine printed `state forwarding` for each docker0 port. docker0 has STP off (`stp_state 0`), so its ports simply forward.',
     ],
     terms: [
       { term: 'Bridge', meaning: 'A software L2 switch (net/bridge): a net_device with ports that switches frames by MAC address.' },
       { term: 'Port', meaning: 'An interface attached to a bridge (`ip link set eth1 master br0`).' },
-      { term: 'rx_handler', meaning: 'A per-device function that receives every frame from that device before protocol delivery; the bridge, bonding and macvlan use it.' },
+      { term: 'rx_handler', meaning: 'A per-device function that receives every frame from that device before protocol delivery. The bridge, bonding and macvlan use it.' },
       { term: 'Forward / flood / filter', meaning: 'Send out one port / copy to every other forwarding port / drop.' },
       { term: 'Port state', meaning: 'disabled, listening, learning, forwarding or blocking (BR_STATE_* 0–4). Only forwarding ports pass frames.' },
       { term: 'STP', meaning: 'Spanning Tree Protocol: blocks redundant ports so the switched network has no loops.' },
@@ -59,14 +59,15 @@ int main(void) {
 }
 `, note: 'A user-space MODEL: the FDB is filled in advance (aa on port 1, bb and cc on port 2) and port 4 is BLOCKING. Step each bridge_rx call and watch which branch runs: bb is forwarded to port 2 only, cc is filtered because it is on the ingress port, and the unknown dd and the broadcast ff are flooded to every forwarding port except the one they came in on. Port 4 never appears.' },
     internals: [
-      'In `net/bridge/br_input.c` (Linux 6.12, not runnable here) `br_handle_frame()` first takes link-local control frames such as STP BPDUs aside, then drops frames on ports that are not in the learning or forwarding state. `br_handle_frame_finish()` classifies the frame as unicast, multicast or broadcast and, for unicast, looks it up with `br_fdb_find_rcu(br, eth_hdr(skb)->h_dest, vid)`. A hit calls `br_forward()`; a miss calls `br_flood()`.',
-      'Both end in `should_deliver()` in `br_forward.c`, which allows a port only if it is not the port the frame came in on (unless the port is in hairpin mode) and its state is BR_STATE_FORWARDING. That one check produces both "filter" (the only candidate is the ingress port) and "skip blocking ports when flooding". Broadcasts are also passed up to the bridge device itself, so the host\'s own stack sees ARP requests sent across the bridge.',
-      'Details (optional): the port-state values are in `include/uapi/linux/if_bridge.h`: BR_STATE_DISABLED 0, LISTENING 1, LEARNING 2, FORWARDING 3, BLOCKING 4. A port in LEARNING records source addresses but forwards nothing. On switches running Linux (SONiC or a switchdev driver) the same decision is made by the switch ASIC in hardware; the kernel sees only frames the ASIC sends to the CPU.',
+      '**Receive.** In `net/bridge/br_input.c` (Linux 6.12, not runnable here) `br_handle_frame()` first takes link-local control frames such as STP BPDUs aside. It then drops frames on ports that are not in the learning or forwarding state.',
+      '**Look up.** `br_handle_frame_finish()` classifies the frame as unicast, multicast or broadcast. For unicast it looks the destination up with `br_fdb_find_rcu(br, eth_hdr(skb)->h_dest, vid)`. A hit calls `br_forward()`; a miss calls `br_flood()`.',
+      '**Deliver.** Both end in `should_deliver()` in `br_forward.c`. It allows a port only if it is not the port the frame came in on (unless the port is in hairpin mode) and its state is BR_STATE_FORWARDING. That one check produces both "filter" (the only candidate is the ingress port) and "skip blocking ports when flooding". Broadcasts are also passed up to the bridge device itself, so the host\'s own stack sees ARP requests sent across the bridge.',
+      '**States and hardware (optional).** The port-state values are in `include/uapi/linux/if_bridge.h`: BR_STATE_DISABLED 0, LISTENING 1, LEARNING 2, FORWARDING 3, BLOCKING 4. A port in LEARNING records source addresses but forwards nothing. On switches running Linux (SONiC or a switchdev driver) the switch ASIC makes the same decision in hardware; the kernel sees only frames the ASIC sends to the CPU.',
     ],
     experiments: [
       'Example 1: `bridge_rx(1, 0xbb)` prints `forward to port 2`. bb is in the FDB on port 2, which is not the ingress port, so exactly one copy leaves, on port 2.',
-      'Example 2: `bridge_rx(2, 0xcc)` prints `filter (drop)`. cc is on port 2, the same port the frame arrived on: cc is on that segment and has already received the frame, so sending it back would only duplicate it.',
-      'Example 3: `bridge_rx(1, 0xff)` prints `flood to 2 3`. A broadcast is never looked up; it goes to every port except the ingress port 1 and except port 4, which is BLOCKING.',
+      'Example 2: `bridge_rx(2, 0xcc)` prints `filter (drop)`. cc is on port 2, the same port the frame arrived on. cc is on that segment and has already received the frame, so sending it back would only duplicate it.',
+      'Example 3: `bridge_rx(1, 0xff)` prints `flood to 2 3`. A broadcast is never looked up. It goes to every port except the ingress port 1 and except port 4, which is BLOCKING.',
       'Change port 4\'s state to FORWARDING and predict the output of the third and fourth lines.',
       'On a Linux host with Docker, run `bridge link show` to see each port\'s master and state.',
     ],
@@ -108,12 +109,12 @@ int main(void) {
 
   L({
     id: 'm13-bridge.2', title: 'The forwarding database (FDB): learning and ageing',
-    summary: 'The bridge fills its FDB by learning each frame\'s source MAC on its ingress port, and removes learned entries that are not refreshed for ageing_time (300 s by default).',
+    summary: 'The bridge fills its FDB by learning each frame\'s source MAC on its ingress port. It removes learned entries that are not refreshed for ageing_time (300 s by default).',
     prerequisites: ['m13-bridge.1'],
     intro: [
       'In the previous part the MAC → port table was filled in advance. A real bridge fills it by itself. The table is the **forwarding database (FDB)**: entries of {MAC address, VLAN} → port.',
-      '**Learning**: for every frame that arrives, the bridge records that the frame\'s **source** MAC lives behind the port it arrived on, or refreshes the timestamp of the entry if it is already there. Only the source proves where a station is: a station that sent a frame on port 2 is reachable through port 2. If a station shows up on a different port (it was moved, or a VM migrated), the entry simply moves to the new port. Broadcast and multicast addresses are never learned as sources.',
-      '**Ageing**: a learned entry that is not refreshed for **ageing_time** is removed, so a station that disappears or moves silently stops attracting traffic to the wrong port. The kernel default is 300 seconds. `ip -d link show docker0` printed `ageing_time 30000` on the course machine: iproute2 prints bridge timers in hundredths of a second, so that is 300.00 s. Entries added by hand (`bridge fdb add`) and the bridge\'s own addresses are **permanent** and never age.',
+      '**Learning** works from the source address. For every frame that arrives, the bridge records that the frame\'s **source** MAC lives behind the port it arrived on, or refreshes the entry\'s timestamp if it is already there. **Only the source proves where a station is**: a station that sent a frame on port 2 is reachable through port 2. If a station shows up on a different port (it was moved, or a VM migrated), the entry simply moves to the new port. Broadcast and multicast addresses are never learned as sources.',
+      '**Ageing** cleans up. A learned entry that is not refreshed for **ageing_time** is removed, so a station that disappears or moves silently stops attracting traffic to the wrong port. The kernel default is 300 seconds. `ip -d link show docker0` printed `ageing_time 30000` on the course machine: iproute2 prints bridge timers in hundredths of a second, so that is 300.00 s. Entries added by hand (`bridge fdb add`) and the bridge\'s own addresses are **permanent** and never age: each is a **permanent entry**.',
     ],
     terms: [
       { term: 'FDB', meaning: 'Forwarding database: {MAC, VLAN} → port entries, learned or static.' },
@@ -163,16 +164,17 @@ int main(void) {
 }
 `, note: 'A user-space MODEL of learning and ageing with a 4-entry table (the kernel uses a hash table). Each rx() prints the frame, learns the source, then looks up the destination. Watch the arrays: aa is learned on port 1, bb on port 2; at t=2 aa appears on port 3 and its entry moves; at t=400 aa was last refreshed 398 s ago, so it has aged out and the frame is flooded.' },
     internals: [
-      'In Linux 6.12 `br_handle_frame_finish()` calls `br_fdb_update(br, p, eth_hdr(skb)->h_source, vid, 0)` for every frame on a port in the learning or forwarding state. It creates an entry if there is none, refreshes `updated` if there is, and moves it if it is on another port. The entries live in an rhashtable keyed by `struct net_bridge_fdb_key` (MAC address and VLAN id), which readers search under RCU without taking a lock.',
-      'Ageing is done by a periodic work item, `br_fdb_cleanup()`, that removes non-permanent entries whose `updated` time is older than ageing_time. The default, `BR_DEFAULT_AGEING_TIME`, is `300 * HZ` in `include/linux/if_bridge.h` (300 seconds). Lookups also treat an expired entry as missing, which is what the model does.',
-      'Details (optional): `bridge fdb show br docker0` (iproute2 6.1.0) on the course machine printed only permanent entries while no container was talking, such as `b6:0c:74:1f:8a:4d dev docker0 vlan 1 master docker0 permanent` (the bridge\'s own MAC) and multicast entries like `01:00:5e:00:00:01 dev docker0 self permanent`. Learned entries appear without "permanent" and vanish 300 s after their last frame. With `vlan_filtering 1` each VLAN is a separate address space, so the same MAC may be on different ports in different VLANs. `bridge link set dev X learning off` stops learning on a port.',
+      '**Learn.** In Linux 6.12 `br_handle_frame_finish()` calls `br_fdb_update(br, p, eth_hdr(skb)->h_source, vid, 0)` for every frame on a port in the learning or forwarding state. It creates an entry if there is none, refreshes `updated` if there is, and moves it if it is on another port.',
+      '**Store.** The entries live in an rhashtable keyed by `struct net_bridge_fdb_key` (MAC address and VLAN id). Readers search it under RCU without taking a lock.',
+      '**Age.** A periodic work item, `br_fdb_cleanup()`, removes non-permanent entries whose `updated` time is older than ageing_time. The default, `BR_DEFAULT_AGEING_TIME`, is `300 * HZ` in `include/linux/if_bridge.h` (300 seconds). Lookups also treat an expired entry as missing, which is what the model does.',
+      '**Inspect (optional).** `bridge fdb show br docker0` (iproute2 6.1.0) on the course machine printed only permanent entries while no container was talking, such as `b6:0c:74:1f:8a:4d dev docker0 vlan 1 master docker0 permanent` (the bridge\'s own MAC) and multicast entries like `01:00:5e:00:00:01 dev docker0 self permanent`. Learned entries appear without "permanent" and vanish 300 s after their last frame. With `vlan_filtering 1` each VLAN is a separate address space, so the same MAC may be on different ports in different VLANs. `bridge link set dev X learning off` stops learning on a port.',
     ],
     experiments: [
-      'Example 1: at t=0 a frame from aa arrives on port 1. The FDB is empty, so aa is learned on port 1 and the destination bb is unknown: flood. At t=1 bb replies from port 2: bb is learned on port 2, and aa is now known on port 1, so the reply goes to port 1 only.',
+      'Example 1: at t=0 a frame from aa arrives on port 1. The FDB is empty, so aa is learned on port 1, and the destination bb is unknown: flood. At t=1 bb replies from port 2. bb is learned on port 2, and aa is now known on port 1, so the reply goes to port 1 only.',
       'Example 2: at t=2 aa sends from port 3. Its entry exists on port 1, so learn() moves it to port 3 and prints `aa moved: port 1 -> 3`. Traffic for aa now goes to port 3.',
-      'Example 3: at t=400 bb sends to aa. aa was last refreshed at t=2; 400 − 2 = 398 > 300, so fdb_find() removes it and returns "not found": the frame is flooded, and the next frame from aa will be learned again.',
+      'Example 3: at t=400 bb sends to aa. aa was last refreshed at t=2, and 400 − 2 = 398 > 300, so fdb_find() removes it and returns "not found". The frame is flooded, and the next frame from aa will be learned again.',
       'Change AGEING to 600 and predict the last line of output.',
-      'Make FDB_MAX 1 and run: which station is never learned, and what happens to frames sent to it?',
+      'Make FDB_MAX 1 and run. Which station is never learned, and what happens to frames sent to it?',
     ],
     debug: {
       brief: 'A home-made switch built on the same idea never delivers anything between aa (port 1) and bb (port 2): every frame is "filter (same port)". Run it.',

@@ -9,12 +9,12 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm9-pipes.1', title: 'Anonymous pipe',
-    summary: 'pipe() makes a one-way byte channel in the kernel; read returns 0 (end of file) only when every write end is closed.',
+    summary: 'pipe() makes a one-way byte channel in the kernel. read returns 0 (end of file) only when every write end is closed.',
     prerequisites: ['m9-fork', 'm9-dup'],
     intro: [
-      'A **pipe** is a small buffer inside the kernel with two ends. `pipe(p)` creates it and fills in two file descriptors: **`p[0]` is the read end and `p[1]` the write end**. Bytes written to p[1] come out of p[0] in the same order. A pipe is one-way; two-way traffic needs two pipes.',
-      'A pipe has no name, so it connects **related** processes: call `pipe` first, then `fork`, and both processes inherit both ends. Each one then closes the end it does not use. The shell builds `ls | wc -l` this way, with dup2 putting the ends on ls\'s stdout and wc\'s stdin.',
-      'The rules: `read` on an empty pipe **blocks** (sleeps) as long as some write end is still open, anywhere. When **every** write end is closed and the pipe is empty, `read` returns **0, end of file**. `write` to a pipe whose read ends are all closed fails with `EPIPE`, and the kernel also sends the writer the signal **SIGPIPE**, which ends it by default. That is why `yes | head -1` stops: head exits, and yes dies of SIGPIPE.',
+      'A **pipe** is a small buffer inside the kernel with two ends, like a tube: bytes go in one end and come out the other in the same order. `pipe(p)` creates it and fills in two file descriptors, **p[0] / p[1]**: **p[0] is the read end, p[1] the write end**. A pipe is one-way; two-way traffic needs two pipes.',
+      'A pipe has no name, so it connects **related** processes. Call `pipe` first, then `fork`, and both processes inherit both ends. Each one then closes the end it does not use. The shell builds `ls | wc -l` this way, with dup2 putting the ends on ls\'s stdout and wc\'s stdin.',
+      'The rules. `read` on an empty pipe is **blocking**: it sleeps as long as some write end is still open, anywhere. That gives **EOF on a pipe**: when **every** write end is closed and the pipe is empty, `read` returns **0, end of file**. Writing to a pipe whose read ends are all closed raises **SIGPIPE / EPIPE**: the kernel sends the writer SIGPIPE, which ends it by default, and write fails with EPIPE. That is why `yes | head -1` stops: head exits, and yes dies of SIGPIPE. Writes of up to **PIPE_BUF** bytes stay in one piece.',
     ],
     terms: [
       { term: 'Pipe', meaning: 'A one-way, in-kernel byte buffer with a read end and a write end, created by pipe().' },
@@ -54,14 +54,15 @@ int main(void) {
 }
 `, note: 'Runs for real. Only the parent prints, after its read loop has ended, so the output is always the same even though the two reads may return the bytes in one piece or two. The loop ends when read returns 0: that happens only because both write ends are closed, the child\'s (close, then _exit) and the parent\'s own copy (closed right after fork). In the System calls tab: pipe2, the child\'s two writes and the parent\'s reads.' },
     internals: [
-      'In Linux a pipe is a ring of page-sized buffers (16 pages by default, so 64 KiB) owned by an in-memory inode in the "pipefs" file system. Each end is a separate open file description. The kernel counts readers and writers; read checks the writer count to decide between sleeping and returning 0. When the pipe is full, write sleeps until the reader makes room, which slows a fast writer down to the reader\'s speed.',
-      'A pipe is a **byte stream**: it keeps the order of the bytes but not the boundaries between writes. Two writes of 6 bytes may come out as one read of 12. Writes of at most PIPE_BUF bytes (4096 on Linux) are **atomic**: if several processes write small messages to one pipe, each message stays in one piece, though a reader may receive two of them in one read.',
-      'stdio adds its own layer: a program writing to a pipe with printf is fully buffered, so the reader sees nothing until the buffer fills, fflush is called or the writer exits. Details (optional): glibc\'s pipe() uses the pipe2 system call, and the two new descriptors are the lowest free numbers, usually 3 and 4 in a fresh program.',
+      '**Buffer.** In Linux a pipe is a ring of page-sized buffers (16 pages by default, so 64 KiB) owned by an in-memory inode in the "pipefs" file system. Each end is a separate open file description.',
+      '**Count.** The kernel counts readers and writers. read checks the writer count to decide between sleeping and returning 0. When the pipe is full, write sleeps until the reader makes room, which slows a fast writer down to the reader\'s speed.',
+      '**Stream.** A pipe is a **byte stream**: it keeps the order of the bytes but not the boundaries between writes. Two writes of 6 bytes may come out as one read of 12. Writes of at most PIPE_BUF bytes (4096 on Linux) are **atomic**: if several processes write small messages to one pipe, each message stays in one piece, though a reader may receive two of them in one read.',
+      '**stdio.** stdio adds its own layer. A program writing to a pipe with printf is fully buffered, so the reader sees nothing until the buffer fills, fflush is called or the writer exits. Details (optional): glibc\'s pipe() uses the pipe2 system call, and the two new descriptors are the lowest free numbers, usually 3 and 4 in a fresh program.',
     ],
     experiments: [
-      'Example 1: `int p[2]; pipe(p); write(p[1], "hi", 2); char b[8]; ssize_t n = read(p[0], b, sizeof b);` in one process gives n = 2 and b holds "hi". The bytes went into the kernel and came back out, in order.',
-      'Example 2: the writer calls `write(p[1], "ab", 2)` and then `write(p[1], "cd", 2)`. If both writes happen before the reader calls `read(p[0], b, 64)`, that one read returns 4 bytes, "abcd": a pipe does not keep the boundaries between writes.',
-      'Example 3: `yes | head -1` prints one `y` and stops. head exits after one line, closing the only read end; yes\'s next write raises SIGPIPE, which ends yes.',
+      'Example 1: `int p[2]; pipe(p); write(p[1], "hi", 2); char b[8]; ssize_t n = read(p[0], b, sizeof b);` in one process gives n = 2, and b holds "hi". The bytes went into the kernel and came back out, in order.',
+      'Example 2: the writer calls `write(p[1], "ab", 2)` and then `write(p[1], "cd", 2)`. If both happen before the reader calls `read(p[0], b, 64)`, that one read returns 4 bytes, "abcd". A pipe does not keep the boundaries between writes.',
+      'Example 3: `yes | head -1` prints one `y` and stops. head exits after one line, closing the only read end. yes\'s next write raises SIGPIPE, which ends yes.',
       'In the program, delete `close(p[1]);` in the parent. Why does the program now hang in the read loop?',
     ],
     debug: {
@@ -84,12 +85,12 @@ int main(void) {
     summary: 'mkfifo gives a pipe a name in the file system, so processes that did not share a pipe() call can open it.',
     prerequisites: ['m9-pipes.1'],
     intro: [
-      'An anonymous pipe exists only as two file descriptors, so only processes that inherit them can use it. A **named pipe**, or **FIFO**, is the same kind of kernel pipe, but with a **name in the file system**, created by `mkfifo(path, mode)`. Any process allowed to open the name can use it with the ordinary `open`, `read`, `write` and `close`.',
-      'The name is only a meeting point. The data still goes through the kernel\'s pipe buffer and never touches the disk; `stat` reports size 0, and `ls -l` shows the file type `p`. When nobody needs it any more, `unlink(path)` removes the name, like deleting a file.',
-      'Opening a FIFO **waits for the other side**: `open(path, O_RDONLY)` sleeps until some process opens it for writing, and `open(path, O_WRONLY)` sleeps until a reader appears. After that it behaves like the pipe in m9-pipes.1: the reader gets end of file when every writer has closed it.',
+      'An anonymous pipe exists only as two file descriptors, so only processes that inherit them can use it. A **FIFO (named pipe)** is the same kind of kernel pipe with a **name in the file system**, created by **mkfifo(path, mode)**. Any process allowed to open the name can use it with the ordinary `open`, `read`, `write` and `close`.',
+      'The name is only a meeting point, like a post box address. The data still goes through the kernel\'s pipe buffer and never touches the disk. `stat` reports size 0, **S_ISFIFO(mode)** is true for its mode, and `ls -l` shows the file type `p`. When nobody needs it any more, **unlink(path)** removes the name, like deleting a file.',
+      'Opening a FIFO **waits for the other side**. `open(path, O_RDONLY)` sleeps until some process opens it for writing, and `open(path, O_WRONLY)` sleeps until a reader appears. After that it behaves like the pipe in m9-pipes.1: the reader gets end of file when every writer has closed it.',
     ],
     terms: [
-      { term: 'FIFO (named pipe)', meaning: 'A pipe that has a name in the file system, so unrelated processes can open it.' },
+      { term: 'FIFO (named pipe)', meaning: 'A pipe with a name in the file system, so unrelated processes can open it.' },
       { term: 'mkfifo(path, mode)', meaning: 'Creates a FIFO with the given name and permissions. On the command line: mkfifo name.' },
       { term: 'unlink(path)', meaning: 'Removes a name from the file system; for a FIFO, that deletes the meeting point.' },
       { term: 'S_ISFIFO(mode)', meaning: 'A macro that is true when a stat result describes a FIFO.' },
@@ -126,14 +127,15 @@ int main(void) {
 }
 `, note: 'Runs for real. The FIFO is created in the current directory and removed at the end. stat confirms it is a FIFO with size 0. The child and the parent never share a pipe() call: they meet through the name. Each open sleeps until the other side opens too, then the child writes and the parent reads. Only the parent prints, so the order is fixed. In the System calls tab, mkfifo appears as mknodat(..., S_IFIFO|0600).' },
     internals: [
-      'mkfifo creates a special inode in the directory, like a file but with type FIFO; glibc uses the mknodat system call with S_IFIFO. When the first process opens it, the kernel attaches the same kind of pipe buffer used by pipe(). That buffer exists only while the FIFO is open; the name stays until unlink.',
-      'Opening for reading with `O_RDONLY | O_NONBLOCK` succeeds at once even without a writer. Opening for writing with `O_WRONLY | O_NONBLOCK` when there is no reader fails with `ENXIO` ("No such device or address").',
-      'On the command line: `mkfifo f`, then `cat f &` in one shell and `echo hi > f` in another (or the same one). cat prints `hi` and ends, because echo\'s close was the last write end. `rm f` removes the name.',
+      '**Create.** mkfifo creates a special inode in the directory, like a file but with type FIFO; glibc uses the mknodat system call with S_IFIFO.',
+      '**Attach.** When the first process opens it, the kernel attaches the same kind of pipe buffer pipe() uses. That buffer exists only while the FIFO is open; the name stays until unlink.',
+      '**Non-blocking open.** Opening for reading with `O_RDONLY | O_NONBLOCK` succeeds at once even without a writer. Opening for writing with `O_WRONLY | O_NONBLOCK` when there is no reader fails with `ENXIO` ("No such device or address").',
+      '**Shell.** On the command line: `mkfifo f`, then `cat f &` in one shell and `echo hi > f` in another (or the same one). cat prints `hi` and ends, because echo\'s close was the last write end. `rm f` removes the name.',
     ],
     experiments: [
-      'Example 1: `mkfifo("f", 0600);` then `stat("f", &st);` gives `S_ISFIFO(st.st_mode)` true and `st.st_size` 0: no data is stored in the file system.',
+      'Example 1: `mkfifo("f", 0600);` then `stat("f", &st);` gives `S_ISFIFO(st.st_mode)` true and `st.st_size` 0. No data is stored in the file system.',
       'Example 2: `ls -l f` shows a line starting with `prw-------`. The first letter, p, is the file type: a named pipe.',
-      'Example 3: `open("f", O_WRONLY | O_NONBLOCK)` with no reader returns -1 with errno ENXIO, while `open("f", O_RDONLY | O_NONBLOCK)` returns a descriptor at once.',
+      'Example 3: `open("f", O_WRONLY | O_NONBLOCK)` with no reader returns -1 with errno ENXIO. `open("f", O_RDONLY | O_NONBLOCK)` returns a descriptor at once.',
       'In a terminal: `mkfifo f; cat f & echo hi > f; rm f`. Which command prints hi, and why does cat then end?',
     ],
     debug: {

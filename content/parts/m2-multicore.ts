@@ -8,12 +8,13 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm2-multicore.1', title: 'Multiple cores',
-    summary: 'A multicore chip has several complete processors sharing one memory, each with its own private caches, which can hold stale copies.',
+    summary: 'A multicore chip has several complete processors sharing one memory. Each has private caches, and those can hold stale copies.',
     prerequisites: ['m2-cache'],
     intro: [
-      'Clock frequencies stopped rising quickly in the mid-2000s because of power and heat, so chips got more **cores** instead. A core is a complete processor (fetch, decode, execute, registers, L1 cache) on the same chip as the others, and each core runs its own stream of instructions. With **SMT** (simultaneous multithreading; Intel calls it Hyper-Threading), one core can also run two hardware threads that share its execution units, so the operating system sees two logical CPUs per core.',
-      'All cores share main memory, but each has its own L1 and usually its own L2 cache; the L3 is typically shared. How many cores, and how big each cache is, varies from chip to chip. On Linux, `nproc` prints the number of logical CPUs the system can use.',
-      'Private caches create a problem. If core 0 and core 1 both have a copy of the same memory location in their caches and core 0 changes its copy, core 1\'s copy is now **stale**: it holds an old value. Unless the hardware does something about it, core 1 would keep reading the old value from its own cache.',
+      'Clock frequencies stopped rising quickly in the mid-2000s because of power and heat, so chips got more cores instead. A **core** is a complete processor (fetch, decode, execute, registers, L1 cache) on the same chip as the others. **Each core runs its own stream of instructions.**',
+      'With **SMT** (simultaneous multithreading; Intel calls it **Hyper-Threading**), one core can also run two hardware threads that share its execution units. The operating system then sees two logical CPUs per core; each **logical CPU** is something it can schedule work on.',
+      'All cores share main memory, but each has its own L1 and usually its own L2: a **private cache**. The L3 is typically a **shared cache**. Core counts and cache sizes vary from chip to chip. On Linux, `nproc` prints the number of logical CPUs the system can use.',
+      'Private caches create a problem. Say core 0 and core 1 both cache the same memory location, and core 0 changes its copy. Core 1 now holds a **stale copy**: an old value. Unless the hardware acts, core 1 keeps reading the old value from its own cache.',
     ],
     terms: [
       { term: 'Core', meaning: 'A complete processor (fetch, decode, execute, registers, L1) on a multicore chip.' },
@@ -27,13 +28,14 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and read the one output line. Both cores copy x (0) into their own cache. Core 0 then writes 5 into its copy only. Core 1 finds a copy in its own cache and uses it, so it reads the stale value 0. Real multicore chips prevent this; the next part shows how.',
     },
     internals: [
-      'Each core has its own fetch, decode and execute hardware, its own registers and its own L1 caches (one for instructions, one for data). Two cores really run two instruction streams at the same moment. Two SMT threads on one core take turns on, and share, the same execution units, so they usually do not double the speed.',
-      'A single stream of instructions runs on one core at a time. A program gets faster from more cores only if its work is split into several threads or processes that the operating system can place on different cores.',
-      'Details (optional): on servers with several processor chips (sockets), each chip has memory attached to it, and memory attached to the other chip takes longer to reach. This is called NUMA (non-uniform memory access).',
+      '**Per core.** Each core has its own fetch, decode and execute hardware, its own registers and its own L1 caches (one for instructions, one for data). Two cores really run two instruction streams at the same moment.',
+      '**Per SMT thread.** Two SMT threads on one core take turns on, and share, the same execution units, so they usually do not double the speed.',
+      '**Per program.** A single stream of instructions runs on one core at a time. A program gets faster from more cores only if its work is split into several threads or processes that the operating system can place on different cores.',
+      '**Per socket (optional).** On servers with several processor chips (sockets), each chip has memory attached to it, and memory attached to the other chip takes longer to reach. This is called NUMA (non-uniform memory access).',
     ],
     experiments: [
       'Example 1: A chip with 4 cores and 2 SMT threads per core shows 8 logical CPUs. The operating system can run 8 threads at once, but only 4 sets of execution hardware exist.',
-      'Example 2: A program that does all its work in one thread takes the same time on a 4-core and an 8-core machine of the same design: it uses one core either way.',
+      'Example 2: A program that does all its work in one thread takes the same time on a 4-core and an 8-core machine of the same design. It uses one core either way.',
       'Example 3: Core 0 and core 1 each cache x = 0. Core 0 writes x = 7 into its cache. Without any extra mechanism, core 1 keeps reading 0 from its own copy until that copy happens to be evicted.',
     ],
     debug: {
@@ -53,12 +55,13 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm2-multicore.2', title: 'Coherence',
-    summary: 'Cache coherence keeps every core\'s copy of a line consistent; the MESI protocol invalidates other copies before a write, and false sharing is its cost.',
+    summary: 'Cache coherence keeps every core\'s copy of a line consistent. MESI invalidates other copies before a write; false sharing is the price.',
     prerequisites: ['m2-multicore.1'],
     intro: [
       '**Cache coherence** is the hardware guarantee that stale copies cannot be observed: for each memory location, all cores see one consistent order of writes. It works on whole cache lines, not single variables.',
-      'The classic protocol is **MESI**. Each cached line is in one of four states. **M**odified: only this cache has it, and it has been changed (it is dirty). **E**xclusive: only this cache has it, unchanged. **S**hared: several caches may have clean copies. **I**nvalid: not usable. Before a core writes a line, every other copy is **invalidated**, so a core can write only a line it holds alone (E or M).',
-      'A write to a line the core does not hold fetches it and invalidates other copies in one step: a **read-for-ownership** (RFO). The cost shows up when two cores keep writing **different** variables that happen to sit in the **same** 64-byte line: each write invalidates the other core\'s copy, and the line bounces between them. This is **false sharing**.',
+      'The classic protocol is **MESI**. Each cached line is in one of four states. **M**odified: only this cache has it, and it has been changed (it is dirty). **E**xclusive: only this cache has it, unchanged. **S**hared: several caches may have clean copies. **I**nvalid: not usable. Before a core writes a line, it must **invalidate** every other copy. **A core writes only a line it holds alone (E or M).**',
+      'A write to a line the core does not hold fetches it and invalidates other copies in one step: a **read-for-ownership** (RFO). Caches hear about each other by **snooping** on a shared interconnect or through a **directory**.',
+      'The cost shows up when two cores keep writing **different** variables that sit in the **same** 64-byte line. Each write invalidates the other core\'s copy, and the line bounces between them like a ball in a rally. This is **false sharing**.',
     ],
     terms: [
       { term: 'Cache coherence', meaning: 'Keeping all cached copies of a memory location consistent across cores.' },
@@ -73,14 +76,14 @@ export const parts: Lesson[] = [
       note: 'You do not need to read the C yet: run it and follow the two state letters on each line. After every operation at most one core holds the line in M or E, and never while the other has a valid copy. Each write by one core turns the other core\'s copy into I.',
     },
     internals: [
-      'Caches learn what the others do either by **snooping** (watching requests on a shared interconnect) or through a **directory** that records which cores hold each line. The E state is an optimisation: a core that read a line nobody else has can later write it with no message at all (E → M silently).',
-      'When a core reads a line another core holds in M, the dirty data is supplied by that core (and written back), and both copies become S. Real CPUs use extended protocols: Intel uses MESIF and AMD uses MOESI, which add states to share data more efficiently.',
-      'Details (optional): coherence is about one location at a time. The order in which writes to *different* locations become visible to other cores is a separate set of rules, the **memory consistency model**; x86-64 and ARM64 have different ones. Programs that share data between threads must use locks or atomic operations, which the C and threads modules cover. False sharing is avoided by placing data written by different threads in different 64-byte lines.',
+      '**Track.** Caches learn what the others do either by **snooping** (watching requests on a shared interconnect) or through a **directory** that records which cores hold each line. The E state is an optimisation: a core that read a line nobody else has can later write it with no message at all (E → M silently).',
+      '**Supply.** When a core reads a line another core holds in M, that core supplies the dirty data (and it is written back), and both copies become S. Real CPUs use extended protocols: Intel uses MESIF and AMD uses MOESI, which add states to share data more efficiently.',
+      '**Order (optional).** Coherence is about one location at a time. The order in which writes to different locations become visible to other cores is a separate set of rules, the **memory consistency model**; x86-64 and ARM64 have different ones. Programs that share data between threads must use locks or atomic operations, which the C and threads modules cover. False sharing is avoided by placing data written by different threads in different 64-byte lines.',
     ],
     experiments: [
       'Example 1: Core 0 reads a line nobody has: it gets it in E. Core 0 then writes it: E → M with no message, because no other copy exists.',
       'Example 2: Core 0 holds a line in M. Core 1 reads it: core 0 supplies the dirty data (and it is written back), and both copies become S.',
-      'Example 3: Core 0 and core 1 hold a line in S. Core 1 writes: it sends an invalidate, core 0\'s copy becomes I, core 1\'s becomes M. If core 0 then writes a different variable in the same line, the line must come back to core 0: false sharing.',
+      'Example 3: Core 0 and core 1 hold a line in S. Core 1 writes: it sends an invalidate, core 0\'s copy becomes I, core 1\'s becomes M. If core 0 then writes a different variable in the same line, the line must come back to core 0. That is false sharing.',
       'The program ends with core0=M and core1=I. Predict both states if core 1 then reads the line, and say which core supplies the data.',
     ],
     debug: {

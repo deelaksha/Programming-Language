@@ -237,7 +237,7 @@ function SettingsMenu() {
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
   }, [open]);
   const s = prog.settings;
-  const guided = (s.lessonMode ?? 'guided') === 'guided';
+  const guided = (s.lessonMode ?? 'full') === 'guided';
   return (
     <div ref={ref} className="menu-anchor">
       <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)} data-tip="Settings" data-tip-pos="left"><Icon name="gear" /></button>
