@@ -318,7 +318,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const bookmarked = prog.bookmarks.includes(id);
   const advanced = prog.settings.advancedPanels;
   // one page by default; "one section at a time" is a setting
-  const guided = (prog.settings.lessonMode ?? (lesson.module===3 ? 'guided' : 'full')) === 'guided';
+  const guided = (prog.settings.lessonMode ?? 'guided') === 'guided';
   const cat = lessonById(id);
   // each new term becomes an expandable definition in the first intro paragraph that mentions it
   const firstDefs = useMemo(() => {
@@ -336,13 +336,13 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   const visual = VISUALS[id];
   const flow = FLOWS[id];
   const sections: SectionDef[] = [
-    { id: 'understand', label: 'Quick start', icon: 'book', tone: 'idea' },
+    { id: 'understand', label: 'Example', icon: 'book', tone: 'idea' },
     ...(lesson.lab || visual || flow ? [{ id: 'visualize', label: 'See it', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
-    ...(lesson.program ? [{ id: 'code', label: 'Run it step by step', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
-    { id: 'internals', label: 'What happens inside', icon: 'cpu', tone: 'cpu' },
-    { id: 'experiments', label: 'Try it yourself', icon: 'flask', tone: 'practice' },
-    { id: 'debug', label: 'Find the bug', icon: 'bug', tone: 'err', wide: true },
-    { id: 'check', label: 'Check your understanding', icon: 'quiz', tone: 'ok' },
+    ...(lesson.program ? [{ id: 'code', label: 'Run code', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
+    { id: 'internals', label: 'How it works', icon: 'cpu', tone: 'cpu' },
+    { id: 'experiments', label: 'Practice', icon: 'flask', tone: 'practice' },
+    { id: 'debug', label: 'Debug', icon: 'bug', tone: 'err', wide: true },
+    { id: 'check', label: 'Quiz', icon: 'quiz', tone: 'ok' },
     { id: 'summary', label: 'Summary', icon: 'repeat', tone: 'ok' },
   ];
   const sec = (sid: string) => sections.find(s => s.id === sid)!;
@@ -419,7 +419,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
       <article className="lesson-main">
         <header className="lesson-head">
           {course && <nav className="eyebrow" aria-label="Lesson location">
-            <Link href={`/courses/${course.id}`}>{course.title}</Link>{group && <><Icon name="chevronRight" size={12} /><span>{group.title}</span></>}
+            <Link href="/learn#courses">Courses</Link><Icon name="chevronRight" size={12} /><Link href={`/courses/${course.id}`}>{course.title}</Link>{group && <><Icon name="chevronRight" size={12} /><span>{group.title}</span></>}
           </nav>}
           <div className="title-row">
             <h1>{lesson.title}</h1>
@@ -579,7 +579,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           {lesson.quiz.map((q, i) => (
             <QuizQuestion key={i} q={q} index={i} total={lesson.quiz.length}
               onHint={() => { if (!prog.completed[id]) usedHint(id); }}
-              reread={[{ href: '#understand', label: 'Review quick start' }, ...(lesson.lab ? [{ href: '#visualize', label: 'Try it in the experiment' }] : []), ...(lesson.program ? [{ href: '#code', label: 'Step the program' }] : [])]}
+              reread={[{ href: '#understand', label: 'Review example' }, ...(lesson.lab ? [{ href: '#visualize', label: 'Try it in the experiment' }] : []), ...(lesson.program ? [{ href: '#code', label: 'Step the program' }] : [])]}
               onAnswer={ok => update(p => { p.quiz[id] = p.quiz[id] ?? {}; if (p.quiz[id][i] === undefined) p.quiz[id][i] = ok; })} />
           ))}
 

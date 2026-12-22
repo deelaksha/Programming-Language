@@ -6,6 +6,7 @@ import { runCase } from '@/lib/drill-run';
 import { useProgress, update, recordPractice, triedPractical, usedHint } from '@/lib/progress';
 import { runC } from '@/lib/cinterp/interp';
 import TraceBook, { ReadCode } from './TraceBook';
+import { units, worked } from '@/content/study-path';
 import Icon from './ui/Icon';
 
 const keyOf = (d:Drill) => 'scratch:'+d.id;
@@ -18,6 +19,7 @@ export default function Basics() {
     return ()=>window.removeEventListener('hashchange',sync);
   },[]);
   const d = drills.find(x=>x.id===id) ?? basics[0];
+  const [example,answer,why] = worked[d.id];
   const done = (x:Drill)=>prog.practice[keyOf(x)]?.last;
   const count = basics.filter(done).length;
   const retry = drills.filter(x=>done(x)===false);
@@ -27,18 +29,18 @@ export default function Basics() {
   }
   return <div className="basics-page">
     <aside>
-      <Link href="/courses/c">← All C lessons</Link>
+      <Link href="/learn">← Learning path</Link>
       <h1>C from scratch</h1>
-      <Link className="drill-link" href="/syntax">Try combinations in the syntax lab →</Link>
+
       <p>{count} of {basics.length} stages passed</p>
       <progress value={count} max={basics.length} />
       <select className="path-picker" aria-label="Choose exercise" value={d.id} onChange={e=>select(drills.find(x=>x.id===e.target.value)!)}>
-        {drills.map((x,i)=><option key={x.id} value={x.id}>{done(x)?'✓ ':''}{i+1}. {x.title}</option>)}
+        {units.map(u=><optgroup key={u.title} label={u.title}>{u.items.map(x=><option key={x.id} value={x.id}>{done(x)?'✓ ':''}{x.title}</option>)}</optgroup>)}
       </select>
-      <nav aria-label="C from scratch">{[basics,projects].map((group,j)=><div key={j}>
-        <h3>{j?'Mini projects':'Learning path'}</h3>
-        {group.map((x,i)=><button key={x.id} aria-current={x===d?'step':undefined} onClick={()=>select(x)}>
-          <span>{done(x)?'✓':String(i+1).padStart(2,'0')}</span>{x.title}</button>)}
+      <nav aria-label="C from scratch">{units.map(({title,items:group})=><div key={title}>
+        <h3>{title}</h3>
+        {group.map(x=><button key={x.id} aria-current={x===d?'step':undefined} onClick={()=>select(x)}>
+          <span>{done(x)?'✓':String((basics.includes(x)?basics:projects).indexOf(x)+1).padStart(2,'0')}</span>{x.title}</button>)}
       </div>)}</nav>
       <Link className="tcp-link" href="/learn/m11-tcpudp">Project 8 · TCP client &amp; server ↗</Link>
     </aside>
@@ -46,9 +48,10 @@ export default function Basics() {
       {retry.length>0 && <div className="retry-row">Revisit {retry.map(x=><button key={x.id} onClick={()=>select(x)}>{x.title}</button>)}</div>}
       <div className="studio-label"><Icon name="terminal"/>{basics.includes(d)?'Stage '+(basics.indexOf(d)+1):'Project '+(projects.indexOf(d)+1)} · C simulator</div>
       <h2>{d.title}</h2><p>{d.idea}</p>
-      {d.id==='hello' && <div className="first-task">Press <b>Run</b> to see what the code prints.</div>}
+      <div className="worked"><span>Example</span><div><code>{example}</code><span>→</span><strong>{answer}</strong></div><p>{why}</p></div>
       <Exercise key={d.id} d={d} />
       <div className="row path-footer">
+        <Link href="/syntax">Syntax lab</Link>
         <Link href={'/learn/'+d.lesson}>Full lesson &amp; lab</Link>
         {d.id==='structs' && <Link href="/learn/m3-union">Explore unions</Link>}
         {drills.indexOf(d)<drills.length-1 ? <button className="primary" onClick={()=>select(drills[drills.indexOf(d)+1])}>Next · {drills[drills.indexOf(d)+1].title} →</button> :
@@ -67,7 +70,7 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
   const [custom,setCustom]=useState('');
   const [customStdin,typeInput]=useState('');
   const [which,choose]=useState(0);
-  const [view,setView]=useState('Example');
+  const [view,setView]=useState('Edit');
   const literal = /int\s+(?:score|age)\s*=\s*(-?\d+)\s*;/.exec(code);
   const value = literal && Number(literal[1]);
   const [guess,predict]=useState('');
@@ -81,7 +84,7 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
   const full=free ? custom : source(d,code,input);
   function toggleFree(){
     if (!free) {setCustom(full);typeInput(stdin);}
-    practice(!free); clear(); setView(free?'Example':'Full program');
+    practice(!free); clear(); setView('Edit');
   }
   function clear() { setResult(undefined); setChecks([]); predict(''); }
   function edit(value:string) {
@@ -109,17 +112,17 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
     if(!failures.length) complete?.();
   }
   return <div className="exercise">
-    <div className="ex-tools">{['Example','Template','Full program'].map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v==='Example'?'Your snippet':v}</button>)}
+    <div className="ex-tools">{(free?['Edit','Full program']:['Edit','Template','Full program']).map(v=><button key={v} aria-pressed={v===view} onClick={()=>setView(v)}>{v==='Full program'?'Explain code':v}</button>)}
       <button aria-pressed={free} onClick={toggleFree}>{free?'Back to exercise':'Free play'}</button></div>
-    {view==='Template' ? <><small>Syntax guide · replace the placeholders before running</small><ReadCode code={d.template}/></> : view==='Full program' ? <ReadCode code={full}/> :
-      <ReadCode code={free?custom:[input,code,d.after].filter(Boolean).join('\n')}/>}
+    {view==='Template' ? <><small>Syntax guide · replace the placeholders before running</small><ReadCode code={d.template}/></> : view==='Full program' ? <ReadCode code={full}/> : null}
     <div className="task-panel">
       {free ? <>
         <h3>Free play</h3><p>Change any line, including the inputs. This temporary copy leaves your exercise and score unchanged.</p>
         <label>Full C program<textarea rows={12} spellCheck={false} value={custom} onChange={e=>{clear();setCustom(e.target.value);}}/></label>
         <label>Standard input<textarea rows={2} value={customStdin} onChange={e=>{clear();typeInput(e.target.value);}}/></label>
       </> : <>
-      <h3>Try it yourself</h3><p>{d.goal}</p>
+      <h3>Try it yourself</h3><p>{d.id==='hello' && 'Press Run to see the current message. '}{d.goal}</p>
+      {d.before && <details><summary>Provided code</summary><ReadCode code={d.before}/></details>}
       {(d.cases.length>1 || input || stdin) && <div className="row">
         {d.cases.length>1 && <select aria-label="Test case" value={which} onChange={e=>{choose(+e.target.value);clear();}}>
           {d.cases.map((_,i)=><option key={i} value={i}>Case {i+1}</option>)}
@@ -129,7 +132,7 @@ export function Exercise({ d, complete }: {d:Drill;complete?:()=>void}) {
       <label>Edit this part of main
         <textarea spellCheck={false} rows={Math.min(14,Math.max(3,code.split('\n').length+1))} value={code} onChange={e=>edit(e.target.value)} />
       </label>
-      {value!==null && value>=-2147483648 && value<=2147483647 && <div className="live-bytes">
+      {d.id==="memory" && value!==null && value>=-2147483648 && value<=2147483647 && <div className="live-bytes">
         <span>int · {value} · 0x{(value>>>0).toString(16).toUpperCase().padStart(8,'0')}</span>
         <div>{[0,8,16,24].map(shift=>{
           const byte=(value>>>shift)&255;

@@ -37,7 +37,7 @@ function useNarrow() {
 }
 
 const NAV = [
-  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/learn') || p === '/c-basics' || p === '/syntax' || p === '/curriculum' || p === '/map' },
+  { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/courses/') || p.startsWith('/learn') || p === '/c-basics' || p === '/syntax' || p === '/curriculum' || p === '/map' },
   { href: '/reference', label: 'Reference', match: (p: string) => p.startsWith('/reference') },
   { href: '/practice', label: 'Practice', match: (p: string) => p.startsWith('/practice') || p === '/labs' },
   { href: '/playground', label: 'Playground', match: (p: string) => p === '/playground' },
@@ -185,7 +185,7 @@ function TutorialNav({ activeId, onHide, narrow }: { activeId: string; onHide: (
         })}
         {t && !course.lessons.some(l => l.title.toLowerCase().includes(t)) && <p className="tn-empty">No lesson in this course matches “{q}”.</p>}
       </div>
-      <div className="tn-foot"><Link href="/learn">All courses</Link><Link href="/curriculum">Curriculum overview</Link></div>
+      <div className="tn-foot"><Link href="/learn#courses">All courses</Link><Link href="/curriculum">Curriculum overview</Link></div>
     </div>
   );
 }
@@ -237,8 +237,7 @@ function SettingsMenu() {
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
   }, [open]);
   const s = prog.settings;
-  const currentPath = usePathname();
-  const guided = (s.lessonMode ?? (currentPath?.startsWith('/learn/m3-') ? 'guided' : 'full')) === 'guided';
+  const guided = (s.lessonMode ?? 'guided') === 'guided';
   return (
     <div ref={ref} className="menu-anchor">
       <button className="ghost icon-btn" aria-label="Settings" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(o => !o)} data-tip="Settings" data-tip-pos="left"><Icon name="gear" /></button>

@@ -2,13 +2,12 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
-import { COURSES, COURSE_ORDER, courseById, courseOf } from '@/content/courses';
-import { lessonById } from '@/content/catalog';
-import { useProgress } from '@/lib/progress';
+import { ReadCode } from './TraceBook';
+import { StartButton, RecentLesson } from './StudyPath';
 import { runC } from '@/lib/cinterp/interp';
 import { SearchBox } from './Shell';
 import BitBoard from './BitBoard';
-import CourseCard from './CourseCard';
+
 import Icon from './ui/Icon';
 
 const CalcView = dynamic(() => import('./viz/Calc'), { ssr: false, loading: () => <div className="calc-loading" aria-hidden /> });
@@ -49,99 +48,57 @@ function LiveGreeting() {
   const safe = name.replace(/[^A-Za-z0-9 .,'-]/g, '').slice(0, 24) || 'world';
   const program = `#include <stdio.h>\n\nint main(void) {\n    printf("Hello, ${safe}!\\n");\n    return 0;\n}\n`;
   const run = useMemo(() => runC(program), [program]);
-  return (
-    <div className="live-ex greet">
-      <div className="live-code">
-        <label className="small greet-name">Your name <input value={name} onChange={e => setName(e.target.value)} maxLength={24} aria-describedby="greet-out" /></label>
-        <pre className="greet-src" aria-label="The C program">{program}</pre>
-      </div>
-      <div className="greet-run">
-        <div className="small muted">Output</div>
-        <pre className="greet-out" id="greet-out" aria-live="polite">{run.output || run.compileError?.message}</pre>
-        <p className="small"><code>printf</code> prints the text. <code>\n</code> starts a new line.</p>
-        <Link className="btn" href={`/playground?code=${encodeURIComponent(program)}`}><Icon name="code" size={15} />Step through it in the playground</Link>
-      </div>
-    </div>
-  );
+  return <div className="first-run">
+    <div className="demo-title"><span>hello.c</span><span>● Live output</span></div>
+    <ReadCode code={program}/>
+    <label>Change the name<input aria-describedby="greet-out" value={name} onChange={e=>setName(e.target.value.replace(/[^A-Za-z0-9 .,'-]/g,''))} maxLength={24}/></label>
+    <div className="demo-result"><span>Output</span><strong id="greet-out" aria-live="polite">{run.output || run.compileError?.message}</strong></div>
+    <Link href={'/playground?code='+encodeURIComponent(program)}>Step through this program →</Link>
+  </div>;
 }
 
-// courses by the skill they expect on entry (a few chapters inside a course are harder; each lesson shows its level)
-const BANDS: [string, string, string[]][] = [
-  ['Beginner', 'No experience needed.', ['fundamentals', 'binary', 'logic', 'c']],
-  ['Intermediate', 'After the C course.', ['arch', 'memory', 'stdlib', 'ds', 'compile', 'os', 'syscalls', 'debug', 'net']],
-  ['Advanced', 'After memory, the operating system and system calls.', ['kernel', 'drivers', 'hw']],
+const steps = [
+  ['01','Write your first lines','Print a message, store a value and make decisions.','C from scratch','/c-basics#hello'],
+  ['02','Experiment with C','Compare expressions, follow a loop and inspect memory.','Syntax lab','/syntax'],
+  ['03','Build a project','Make a calculator, validate an IP address or read a VLAN tag.','Mini projects','/learn#projects'],
 ];
 
 export default function HomeView() {
-  const prog = useProgress();
-  const recent = prog.recent.map(id => lessonById(id)).find(l => l && !prog.completed[l.id]) ?? prog.recent.map(id => lessonById(id)).find(Boolean);
-  const nextAfter = recent && prog.completed[recent.id] ? COURSE_ORDER[COURSE_ORDER.findIndex(l => l.id === recent.id) + 1] : recent;
-  const cont = nextAfter ?? undefined;
-  const contCourse = cont ? courseOf(cont.id) : undefined;
-  const zero = courseById('fundamentals');
-  const first = zero?.lessons[0] ?? COURSE_ORDER[0];
-
-
-  const n = new Map(COURSES.map((c, i) => [c.id, i + 1]));
-
-  return (
-    <div className="home">
-      <section className="home-hero" aria-labelledby="home-h">
-        <div className="intro-copy">
-          <span className="studio-label"><Icon name="terminal" /> C &amp; systems programming</span>
-          <h1 id="home-h">Learn C by <em>seeing it run.</em></h1>
-          <p className="lead">Change a bit, trace a program, and see what happens in memory. Start with the basics or jump into C.</p>
-          <div className="hero-actions">
-            {cont && contCourse ? <>
-              <Link className="btn primary lg" href={`/learn/${cont.id}`}>Continue · {cont.title.length > 38 ? cont.title.slice(0, 36) + '…' : cont.title}<Icon name="arrowRight" size={16} /></Link>
-              <Link className="btn lg" href="/c-basics">C from scratch</Link>
-            </> : <>
-              <Link className="btn primary lg" href={`/learn/${first.id}`}>Start from zero<Icon name="arrowRight" size={16} /></Link>
-              <Link className="btn lg" href="/c-basics">Start with C</Link>
-            </>}
-          </div>
-          {cont && contCourse && <p className="small muted">In {contCourse.title}. <Link href="/my">Your plan and progress</Link></p>}
-          <Link href="/syntax">Try operators, conditions and loops →</Link>
-          <SearchBox variant="hero" />
-        </div>
-        <BitBoard />
-      </section>
-
-      <section className="home-sec" aria-labelledby="ex-h">
-        <div className="sec-head"><h2 id="ex-h">Print your first line</h2>
-          <p>Type a name to change the output.</p></div>
-        <LiveGreeting />
-      </section>
-
-      <section className="home-sec" aria-labelledby="paths-h">
-        <div className="sec-head"><h2 id="paths-h">Courses</h2>
-          <p>Follow the courses in order or pick a topic.</p></div>
-        {BANDS.map(([band, blurb, ids]) => {
-          const cs = ids.map(id => courseById(id)).filter((c): c is NonNullable<typeof c> => !!c);
-          return cs.length ? (
-            <div key={band} className="band">
-              <h3 className="band-h">{band}<small>{blurb}</small></h3>
-              <div className="course-grid">{cs.map(c => <CourseCard key={c.id} course={c} n={n.get(c.id)!} />)}</div>
-            </div>
-          ) : null;
-        })}
-      </section>
-
-      <section className="home-sec" aria-labelledby="bits-h">
-        <details className="more-ex">
-          <summary><h2 id="bits-h">Another example: what one line of bit arithmetic does</h2></summary>
-          <p className="small muted">For when you know a little C: change the numbers or the operator and watch every bit.</p>
-          <LiveExample />
-        </details>
-      </section>
-
-      <section className="home-sec tools" aria-labelledby="tools-h">
-        <h2 id="tools-h" className="sr-only">Tools</h2>
-        <Link href="/practice" className="tool"><Icon name="target" size={20} /><b>Practice</b><span>Predict the output, find the bug, work out memory and bits — sorted by topic and difficulty.</span></Link>
-        <Link href="/playground" className="tool"><Icon name="code" size={20} /><b>Playground</b><span>Write any C program and step through it with a diagram of every operation.</span></Link>
-        <Link href="/reference" className="tool"><Icon name="book" size={20} /><b>Reference</b><span>Keywords, operators, types, format specifiers, library functions and system calls, each with tested examples.</span></Link>
-        <Link href="/map" className="tool"><Icon name="map" size={20} /><b>System map</b><span>How the layers fit together, from electricity to SONiC.</span></Link>
-      </section>
-    </div>
-  );
+  return <div className="home">
+    <section className="home-hero" aria-labelledby="home-h">
+      <div className="intro-copy">
+        <span className="studio-label"><Icon name="terminal"/> C &amp; systems programming</span>
+        <h1 id="home-h">Learn C by <em>seeing it run.</em></h1>
+        <p className="lead">Start with a greeting. Change the name and watch <code>printf</code> print your words. No setup needed.</p>
+        <div className="hero-actions"><StartButton/><Link className="btn lg" href="/learn">Learning path</Link></div>
+        <RecentLesson/>
+      </div>
+      <LiveGreeting/>
+    </section>
+    <section className="journey">
+      <h2>Where to go next</h2>
+      <div>{steps.map(([n,title,goal,label,path])=><Link key={n} href={path}>
+        <span>{n}</span><h3>{title}</h3><p>{goal}</p><b>{label} →</b>
+      </Link>)}</div>
+    </section>
+    <section className="systems-intro">
+      <div className="intro-copy">
+        <span className="studio-label">Beyond the basics</span>
+        <h2>How do numbers become bits?</h2>
+        <p>Each switch represents a value. From left to right they are 8, 4, 2 and 1. Turn bits on in either row to see how OR combines them.</p>
+        <Link href="/courses/binary">Learn binary and hexadecimal →</Link>
+      </div>
+      <BitBoard/>
+    </section>
+    <details className="more-ex"><summary>Trace bitwise operations in C</summary><LiveExample/></details>
+    <section className="journey">
+      <h2>Explore systems programming</h2>
+      <p>Follow C through memory, Linux, networking and device drivers.</p>
+      <SearchBox variant="hero"/>
+      <nav className="hero-actions" aria-label="Study resources">
+        <Link href="/learn#courses">All courses</Link><Link href="/map">System map</Link>
+        <Link href="/practice?view=labs">Interactive labs</Link><Link href="/reference">C reference</Link>
+      </nav>
+    </section>
+  </div>;
 }

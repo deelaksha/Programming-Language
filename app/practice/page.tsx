@@ -33,7 +33,8 @@ export default function Practice({ searchParams }: { searchParams: SP }) {
     <div className="page practice">
       <div className="page-head">
         <h1>Practice</h1>
-        <p>{ALL.length.toLocaleString('en')} exercises from the lessons, by kind, course and difficulty — plus every interactive laboratory. Your answers are recorded here, apart from lesson completion: retrying never takes credit away.</p>
+        <p>Choose a skill to practise. You can retry any exercise without losing lesson credit.</p>
+        <div className="hero-actions"><Link href="/c-basics">Guided exercises</Link><Link href="/syntax">C syntax lab</Link><Link href="/learn#projects">Mini projects</Link></div>
         <PracticeHistory />
       </div>
       <nav className="px-kinds" aria-label="Kind of exercise">
@@ -49,7 +50,7 @@ export default function Practice({ searchParams }: { searchParams: SP }) {
           <b>Laboratories</b><span>Interactive experiments: change the inputs and watch the bits, memory or packets change.</span><small>every lab</small>
         </Link>
       </nav>
-      {view !== 'labs' && (
+      {isKind && (
         <div className="px-filters">
           <div className="chips" role="group" aria-label="Difficulty">
             <Link className={`chip-link ${!level ? 'on' : ''}`} href={href({ level: '', page: '1' })}>All levels</Link>
