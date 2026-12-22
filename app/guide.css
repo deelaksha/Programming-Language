@@ -1,22 +1,4 @@
-/* Shared guide palette. Keep the semantic warning and error colours in the lab. */
-:root,[data-theme=light] {
-  --bg:#fff; --surface:#fff; --surface-2:#f4f7f5; --surface-3:#e1f3e9;
-  --sidebar:#f7fbf8; --code-bg:#f4f7f5; --border:#d9e3dd; --border-strong:#9eb5a9;
-  --text:#0b0b10; --text-2:#4a4f57; --text-3:#53625a;
-  --accent:#00a862; --accent-text:#007846; --accent-hover:#05683e; --accent-soft:#eafaf2;
-  --btn-primary:#0b0b10; --btn-primary-hover:#20352a; --on-accent:#fff;
-  --data:#1d5bd8; --cpu:#c81063; --term-bg:#07130d;
-  --pink:#c81063; --stage-shadow:#008a51; --heading:var(--font-heading,system-ui),var(--sans);
-}
-[data-theme=dark] {
-  --bg:#07130d; --surface:#0b1a12; --surface-2:#0f2419; --surface-3:#193828;
-  --sidebar:#0b1a12; --code-bg:#0f2419; --border:#244333; --border-strong:#527662;
-  --text:#e8f3ec; --text-2:#a9bdb1; --text-3:#acc6b6;
-  --accent:#3ad08f; --accent-text:#3ad08f; --accent-hover:#85edbb; --accent-soft:#0d291c;
-  --btn-primary:#e8f3ec; --btn-primary-hover:#bff6d6; --on-accent:#07130d;
-  --data:#7fa6ff; --cpu:#ff6aa8; --term-bg:#06140d;
-  --pink:#ff6aa8; --stage-shadow:#003a22;
-}
+/* palette tokens now live in theme.css */
 h1,h2,h3,.brand-name,.unit summary b,.cc-title { font-family:var(--heading); letter-spacing:-.025em }
 h1,h2,h3,.unit summary b { font-weight:500; line-height:1.14 }
 :focus-visible { outline-color:var(--pink) }

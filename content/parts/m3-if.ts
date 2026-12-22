@@ -7,28 +7,30 @@ const L = (l: Omit<Lesson, 'module' | 'status' | 'level'> & { level?: Lesson['le
 export const parts: Lesson[] = [
   L({
     id: 'm3-if.1', title: 'if',
-    summary: 'if (condition) { … } runs its block only when the condition is true (non-zero).',
+    summary: 'if (condition) { … } runs its block only when the condition is true. In C, 0 is false and every other value is true.',
     prerequisites: ['m3-logic.4'],
     intro: [
-      'An **if statement** lets the program decide whether to run some code. `if (temp > 85) { printf("hot\\n"); }` runs the printf only when temp > 85 is true. When it is false, the program skips the block and carries on after it.',
-      'The condition goes in parentheses and can be any expression. As in m3-logic, **non-zero means true** and 0 means false: `if (count)` runs its block whenever count is not 0.',
-      'The statements to run go in a **block**: braces `{ }`. Always write the braces. Without them, only the ONE statement right after the `if` belongs to it, whatever the indentation suggests.',
+      'An **if statement** is a gate. `if (temp > 85) { printf("hot\\n"); }` opens the gate only when `temp > 85` is true. When it is false, the program jumps past the block and carries on.',
+      'The **condition** in the parentheses can be any expression, and C reads it as a number: **0 = false, any non-zero value = true**. So `if (count)` runs whenever count is not 0, even when count is -3.',
+      'The statements to run sit in a **block**: braces `{ }`. Always write them. Without braces, only the ONE statement right after `if` belongs to it, whatever the indentation says. Each path the program can take is a **branch**.',
     ],
     terms: [
-      { term: 'if statement', meaning: 'Runs a block only when its condition is true (non-zero).' },
-      { term: 'Condition', meaning: 'The expression in the parentheses after if.' },
+      { term: 'if statement', meaning: 'Runs its block only when the condition is non-zero; otherwise jumps past it.' },
+      { term: 'Condition', meaning: 'The expression in ( ) after if. 0 is false, anything else is true.' },
       { term: 'Block', meaning: 'Statements grouped by { }. Variables declared inside exist only within it.' },
-      { term: 'Branch', meaning: 'One possible path through the code.' },
+      { term: 'Branch', meaning: 'One possible path through the code: the block runs, or it is skipped.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int temp = 90;\n    int fan = 0;\n    if (temp > 85) {\n        printf("hot\\n");\n        fan = 1;\n    }\n    if (temp < 0) {\n        printf("frozen\\n");\n    }\n    printf("fan: %d\\n", fan);\n    return 0;\n}\n`, note: 'The printf lines are the output shell. Step it: the first condition is true, so both lines of its block run and fan becomes 1. The second condition is false, so "frozen" is skipped. The last printf is after both blocks, so it always runs.' },
     internals: [
-      'gcc turns an if into a compare instruction followed by a conditional jump (such as jle, "jump if less or equal") that jumps over the block when the condition is false.',
-      'Execution always continues with the statement after the block, whether the block ran or not.',
+      '**Fetch.** The CPU reads the variables in the condition from the stack frame: `temp` is loaded from memory.',
+      '**Evaluate.** gcc turns `temp > 85` into a compare instruction, `cmp`. The CPU computes temp − 85, throws the result away and keeps only the flags: ZF (result was zero), SF (result was negative), OF (overflow).',
+      '**Branch.** A conditional jump reads those flags. For `temp > 85` gcc emits the opposite test, `jle` ("jump if less or equal"), which jumps *over* the block when the condition is false.',
+      '**Continue.** Jump taken or not, execution lands on the first statement after the block. That is why the final `printf` always runs.',
     ],
     experiments: [
-      'Example 1: `int x = 3;` then `if (x > 0) { printf("positive\\n"); }` prints `positive`. With `x = -3` it prints nothing: the block is skipped.',
-      'Example 2: `int count = 4;` then `if (count) { printf("not empty\\n"); }` prints `not empty`. 4 is non-zero, so it counts as true.',
-      'Example 3: `int a = 5, b = 0;` then `if (a > 0 && b > 0) { printf("both\\n"); }` prints nothing. The condition can use any of the operators from m3-logic; here b > 0 is false, so && gives 0.',
+      'Example 1: `int x = 3;` then `if (x > 0) { printf("positive\\n"); }` prints `positive`. Set `x = -3` and nothing prints: the gate stays shut.',
+      'Example 2: `int count = 4;` then `if (count) { printf("not empty\\n"); }` prints `not empty`. 4 is non-zero, so it counts as true. With `count = 0` nothing prints.',
+      'Example 3: `int a = 5, b = 0;` then `if (a > 0 && b > 0) { printf("both\\n"); }` prints nothing. `b > 0` is 0, so `&&` gives 0 and the block is skipped.',
     ],
     debug: { brief: 'The "port down" message prints even when the port is up. Step it.', code: `#include <stdio.h>\n\nint main(void) {\n    int up = 1;\n    if (up == 0)\n        printf("ALARM: ");\n        printf("port down\\n");\n    return 0;\n}\n`, hint: 'Without braces, how many statements belong to the if?', rootCause: 'Only the first printf belongs to the if. The second always runs, despite its indentation. gcc -Wall warns "this \'if\' clause does not guard..." (-Wmisleading-indentation).', fix: 'Put both printf calls inside { }: if (up == 0) { printf("ALARM: "); printf("port down\\n"); }' },
     quiz: [
@@ -41,23 +43,25 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-if.2', title: 'else',
-    summary: 'else gives an if a second block that runs when the condition is false.',
+    summary: 'else adds a second block that runs when the condition is false. Exactly one of the two blocks always runs.',
     prerequisites: ['m3-if.1'],
     intro: [
-      'An `if` can have an **else** block: `if (cond) { A } else { B }`. When cond is true, block A runs; when it is false, block B runs. Exactly one of the two runs, never both and never neither.',
-      'An `else` always belongs to the nearest `if` above it that does not already have one. With braces on every block, this is easy to see.',
+      '**else** turns the gate into a fork. In `if (cond) { A } else { B }`, true runs A and false runs B. **Exactly one** of them runs: never both, never neither.',
+      'An `else` pairs with the nearest `if` above it that has no `else` yet. Braces on every block make that pairing easy to see.',
     ],
     terms: [
-      { term: 'else', meaning: 'The block that runs when the if condition is false.' },
+      { term: 'else', meaning: 'The block that runs when the if condition is 0 (false).' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int link = 0;\n    if (link == 1) {\n        printf("port up\\n");\n    } else {\n        printf("port down\\n");\n    }\n    int n = 7;\n    if (n % 2 == 0) {\n        printf("%d is even\\n", n);\n    } else {\n        printf("%d is odd\\n", n);\n    }\n    return 0;\n}\n`, note: 'The printf lines are the output shell. Step it: for each if, exactly one of the two blocks runs. link == 1 is false, so the else block prints "port down". 7 % 2 is 1, not 0, so again the else block runs.' },
     internals: [
-      'gcc compiles if/else as: test the condition; if false, jump to the else block; at the end of the if block, jump over the else block. Two jumps make sure exactly one block runs.',
+      '**Evaluate.** As with a plain if, the condition becomes a `cmp` that sets the flags.',
+      '**Branch to else.** When the condition is false, a conditional jump goes straight to block B.',
+      '**Jump over else.** Block A ends with an unconditional `jmp` past block B. Two jumps, one path: exactly one block runs.',
     ],
     experiments: [
       'Example 1: `int age = 20;` then `if (age >= 18) { printf("adult\\n"); } else { printf("minor\\n"); }` prints `adult`. With `age = 12` it prints `minor`.',
       'Example 2: `int n = 10;` then `if (n % 2 == 0) { printf("even\\n"); } else { printf("odd\\n"); }` prints `even`: 10 % 2 is 0.',
-      'Example 3: `int errors = 0;` then `if (!errors) { printf("ok\\n"); } else { printf("failed\\n"); }` prints `ok`. !0 is 1, so the if block runs and the else block is skipped.',
+      'Example 3: `int errors = 0;` then `if (!errors) { printf("ok\\n"); } else { printf("failed\\n"); }` prints `ok`. `!0` is 1, so the if block runs and the else block is skipped.',
     ],
     debug: { brief: 'port is 80, so the program should print `other port`. It prints `ssh` instead. Step it and watch port.', code: `#include <stdio.h>\n\nint main(void) {\n    int port = 80;\n    if (port = 22) {\n        printf("ssh\\n");\n    } else {\n        printf("other port\\n");\n    }\n    return 0;\n}\n`, hint: 'Is the condition a comparison or an assignment?', rootCause: 'port = 22 stores 22 into port, and the condition is then 22, which is non-zero and so true: the if block runs every time. gcc -Wall warns "suggest parentheses around assignment used as truth value".', fix: 'if (port == 22)' },
     quiz: [
@@ -73,18 +77,19 @@ export const parts: Lesson[] = [
     summary: 'An else if chain tests conditions from the top and runs only the first block whose condition is true.',
     prerequisites: ['m3-if.2'],
     intro: [
-      'To choose among more than two cases, chain them with **else if**: `if (a) { … } else if (b) { … } else { … }`. The conditions are tested from the top, one by one.',
-      'Only the **first** true condition\'s block runs; the rest of the chain is skipped, even if later conditions are also true. The final `else` (optional) runs when none of them was true.',
-      'So order matters. Put the most specific test first: check `temp > 85` before `temp > 70`, or a temperature of 90 stops at the first test and never reaches the second.',
+      'For more than two cases, chain the tests with **else if**: `if (a) { … } else if (b) { … } else { … }`. The tests run from the top, one at a time.',
+      '**The first true test wins.** Its block runs and the rest of the **chain** is skipped, even later conditions that are also true. The final `else` is optional and catches "none of the above".',
+      'So order matters: put the most specific test first. Check `temp > 85` before `temp > 70`, or 90 stops at the first test and never reaches "critical".',
     ],
     terms: [
-      { term: 'else if', meaning: 'An extra condition tested only when every condition above it was false.' },
-      { term: 'Chain', meaning: 'An if followed by else if parts and an optional final else; at most one block runs.' },
+      { term: 'else if', meaning: 'An extra test, checked only when every test above it was false.' },
+      { term: 'Chain', meaning: 'if, then else if parts, then an optional else. At most one block runs.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int temp = 72;\n    if (temp > 85) {\n        printf("critical\\n");\n    } else if (temp > 70) {\n        printf("warning\\n");\n    } else if (temp < 0) {\n        printf("frozen\\n");\n    } else {\n        printf("normal\\n");\n    }\n    printf("checked %d\\n", temp);\n    return 0;\n}\n`, note: 'The printf lines are the output shell. Step it: temp > 85 is tested and is false, then temp > 70 is true, so "warning" runs. The test temp < 0 is never even evaluated: the chain stops at the first true condition.' },
     internals: [
-      'An else if is not new syntax: it is an else whose block is another if statement. if (a) {…} else if (b) {…} is if (a) {…} else { if (b) {…} }.',
-      'Each test that is false jumps to the next test; the first true one runs its block and then jumps to the end of the whole chain.',
+      '**No new syntax.** `else if` is just an `else` whose block is another `if`: `if (a) {…} else if (b) {…}` is `if (a) {…} else { if (b) {…} }`.',
+      '**False → next test.** Each false test jumps down to the next `cmp` in the chain.',
+      '**True → exit.** The first true test runs its block, then one `jmp` leaves the whole chain. The tests below it are never evaluated.',
     ],
     experiments: [
       'Example 1: with `temp = 90` the program prints `critical`. 90 > 70 is also true, but that test is never reached.',
@@ -102,22 +107,23 @@ export const parts: Lesson[] = [
 
   L({
     id: 'm3-if.4', title: 'Conditional expression',
-    summary: 'cond ? a : b is an expression that gives a when cond is true and b otherwise.',
+    summary: 'cond ? a : b is an expression: it gives a when cond is true and b when it is false.',
     prerequisites: ['m3-if.3'],
     intro: [
-      'The **conditional operator** `cond ? a : b` (also called the **ternary operator**) is an expression, not a statement: it produces a value. When cond is true it gives a, otherwise it gives b. `int max = x > y ? x : y;` stores the larger of x and y.',
-      'It is the only C operator with three operands. Only the chosen operand is evaluated; the other one is skipped, like the skipped side of `&&` and `||`.',
-      'Use it for small choices between two values. When each choice needs several statements, an if / else is clearer.',
+      'The **conditional operator** `cond ? a : b`, also called the **ternary operator**, picks a value. True gives a, false gives b. `int max = x > y ? x : y;` stores the larger of x and y.',
+      'It is an expression, not a statement: it produces a value you can store, print or pass to a function. Only the chosen side is evaluated; the other is skipped, just like the skipped side of `&&` and `||`.',
+      'Use it for small two-way choices. When a side needs several statements, write an if / else.',
     ],
     terms: [
-      { term: 'Conditional operator (?:)', meaning: 'cond ? a : b gives a if cond is true (non-zero), otherwise b.' },
+      { term: 'Conditional operator (?:)', meaning: 'cond ? a : b gives a if cond is non-zero, otherwise b.' },
       { term: 'Ternary operator', meaning: 'Another name for ?:, the only C operator with three operands.' },
-      { term: 'Expression vs statement', meaning: 'An expression produces a value that can be stored or printed; a statement (like if) only does something.' },
+      { term: 'Expression vs statement', meaning: 'An expression produces a value you can store or print; a statement (like if) only does something.' },
     ],
     program: { code: `#include <stdio.h>\n\nint main(void) {\n    int a = 4, b = 9;\n    int max = a > b ? a : b;\n    int min = a < b ? a : b;\n    printf("max: %d\\n", max);\n    printf("min: %d\\n", min);\n    int items = 1;\n    printf("%d %s\\n", items, items == 1 ? "item" : "items");\n    return 0;\n}\n`, note: 'The printf lines are the output shell; %s (new here) prints a piece of text. The new idea is ?:. a > b is false, so max gets b (9); a < b is true, so min gets a (4). On the last line the conditional chooses which word to print.' },
     internals: [
-      'max = a > b ? a : b; behaves like if (a > b) { max = a; } else { max = b; }. gcc may compile it with a cmov ("conditional move") instruction instead of a jump; at -O0 it usually uses jumps.',
-      '?: has very low precedence (only assignment and the comma operator are lower), so a > b ? a : b needs no parentheses. Adding them, (a > b) ? a : b, is fine and often clearer.',
+      '**Same logic as if / else.** `max = a > b ? a : b;` behaves like `if (a > b) { max = a; } else { max = b; }`.',
+      '**Jump or cmov.** At `-O0` gcc usually compiles it with `cmp` and jumps. With optimization it may use `cmov` (conditional move), which picks a value without jumping at all.',
+      '**Low precedence.** Only assignment and the comma operator bind more loosely, so `a > b ? a : b` needs no parentheses. `(a > b) ? a : b` is fine and often clearer.',
     ],
     experiments: [
       'Example 1: `int x = 7;` then `printf("%d\\n", x > 5 ? 100 : 200);` prints `100`. The condition is true, so the first value is chosen.',

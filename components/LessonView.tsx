@@ -179,6 +179,10 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(
 
 // Section ids are stable (deep links such as #visualize, #check keep working).
 interface SectionDef { id: string; label: string; icon: IconName; tone: string; wide?: boolean }
+const HINT: Record<string, string> = {
+  understand: 'Read it first', visualize: 'Watch it move', code: 'Step line by line', internals: 'Under the hood',
+  experiments: 'Change & predict', debug: 'Find the bug', check: 'Check yourself', summary: 'Lock it in',
+};
 
 function Section({ s, n, children, right, hidden, lead }: { s: SectionDef; n: number; children: React.ReactNode; right?: React.ReactNode; hidden?: boolean; lead?: string }) {
   return (
@@ -353,7 +357,7 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
     if (sid === 'code' && example) setStepping(example);
     setActive(sid);
     history.replaceState(null, '', `#${sid}`);
-    document.querySelector('.lesson-main')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    document.querySelector('.lesson-band')?.scrollIntoView({ block: 'start', behavior: 'auto' });
   };
   // one section at a time: the section comes from the address (#visualize …), so links and reloads land on it
   useEffect(() => {
@@ -397,16 +401,19 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
     { label: 'Practical task', ok: done },
   ];
   const bookmark = () => { toggleBookmark(id); toast(bookmarked ? 'Bookmark removed' : 'Lesson bookmarked', bookmarked ? 'info' : 'ok'); };
-  const internalsShown = lesson.internals.slice(0, 2), deep = lesson.internals.slice(2);
+  // up to four points read as one sequence of stages; longer lists keep the rest under Deep dive
+  const shownN = lesson.internals.length <= 4 ? lesson.internals.length : 2;
+  const internalsShown = lesson.internals.slice(0, shownN), deep = lesson.internals.slice(shownN);
   const labCat = cat?.lab?.category;
 
   const sectionLinks = (cls: 'bar' | 'rail') => (
     <ol>
       {sections.map((s, i) => (
         <li key={s.id}>
-          <a href={`#${s.id}`} className={active === s.id ? 'on' : ''} aria-current={active === s.id ? (guided ? 'step' : 'location') : undefined}
+          <a href={`#${s.id}`} className={[active === s.id && 'on', stageDone[s.id] && 'done'].filter(Boolean).join(' ')} aria-current={active === s.id ? (guided ? 'step' : 'location') : undefined}
             onClick={e => { if (guided) { e.preventDefault(); goStage(s.id); } else setActive(s.id); }}>
-            {cls === 'rail' ? <><span className="rail-n">{i + 1}</span>{s.label}</> : <>{i + 1}. {s.label}</>}
+            {cls === 'rail' ? <><span className="rail-n">{i + 1}</span>{s.label}</>
+              : <><span className="pnum">{stageDone[s.id] ? '✓' : i + 1}</span><span className="ptext"><strong>{s.label}</strong><small>{HINT[s.id]}</small></span></>}
             {cls === 'rail' && stageDone[s.id] && <Icon name="check" size={14} className="ok" label="done" />}
           </a>
         </li>
@@ -415,9 +422,9 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
   );
 
   return (
-    <div className="lesson">
-      <article className="lesson-main">
-        <header className="lesson-head">
+    <div className="lesson-wrap">
+      <header className="lesson-hero lesson-head">
+        <div className="in">
           {course && <nav className="eyebrow" aria-label="Lesson location">
             <Link href="/learn#courses">Courses</Link><Icon name="chevronRight" size={12} /><Link href={`/courses/${course.id}`}>{course.title}</Link>{group && <><Icon name="chevronRight" size={12} /><span>{group.title}</span></>}
           </nav>}
@@ -442,9 +449,14 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
               <Icon name="layers" size={14} />{guided ? 'Show whole lesson' : 'One section at a time'}
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {guided && <nav className="stage-nav" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
+      {guided && <nav className="stage-nav pipeline" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
+
+      <div className="lesson-band">
+    <div className="lesson">
+      <article className="lesson-main">
 
         <Section s={sec('understand')} n={num('understand')} hidden={hide('understand')}>
           <QuickExample key={id} lesson={lesson} onProgram={setExample} />
@@ -612,7 +624,12 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
         <Section s={sec('summary')} n={num('summary')} hidden={hide('summary')}>
           <div className="summary-box">
             <p><Rich text={lesson.summary} /></p>
-            {lesson.terms && <p className="small"><b>Remember:</b> {lesson.terms.map(t => t.term).join(' · ')}</p>}
+            {lesson.terms && <div className="table-wrap cheat-sheet">
+              <table>
+                <thead><tr><th>#</th><th>Term</th><th>Rule</th></tr></thead>
+                <tbody>{lesson.terms.map((t, i) => <tr key={t.term}><td>{i + 1}</td><td><b>{t.term}</b></td><td><Rich text={t.meaning} /></td></tr>)}</tbody>
+              </table>
+            </div>}
             <div className="cp-list">
               {checkpoints.map(c => <span key={c.label} className={c.ok ? 'on' : ''}><Icon name={c.ok ? 'check' : 'circle'} size={13} />{c.label}</span>)}
             </div>
@@ -648,6 +665,8 @@ export default function LessonView({ id, lesson }: { id: string; lesson: Lesson 
           {sectionLinks('rail')}
         </aside>
       )}
+    </div>
+      </div>
     </div>
   );
 }

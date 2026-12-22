@@ -1,0 +1,247 @@
+/* =====================================================================
+   Mint theme — the final style layer, loaded after globals/studio/guide.
+   Palette, type and components follow the "standalone if" guide:
+   green hero band, sticky pill nav, mist bands, lab cards, explain
+   banners, pipeline stages and cheat-sheet tables.
+   ===================================================================== */
+:root, [data-theme="light"] {
+  --bg: #ffffff; --ink: #0b0b10; --soft: #4a4f57; --mist: #eafaf2; --line: #d9e3dd;
+  --card: #ffffff; --code-bg: #f4f7f5;
+  --green: #00a862; --green-ink: #007a47; --green-soft: rgba(0, 168, 98, .14);
+  --blue: #1d5bd8; --blue-soft: rgba(29, 91, 216, .12);
+  --pink: #d1146a; --pink-soft: rgba(209, 20, 106, .13);
+  --amber: #b45309; --amber-soft: rgba(217, 119, 6, .15);
+  --console-bg: #0b1a12; --console-ink: #3ad08f;
+  --hero-ink: #04150c; --hero-soft: #08301b;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, .05);
+
+  /* the app's existing tokens, mapped onto the palette */
+  --surface: var(--card); --surface-2: var(--code-bg); --surface-3: #e1f3e9; --sidebar: #f7fbf8;
+  --border: var(--line); --border-strong: #9eb5a9;
+  --text: var(--ink); --text-2: var(--soft); --text-3: #55625a;
+  --accent: var(--green); --accent-text: var(--green-ink); --accent-hover: #05683e; --accent-soft: var(--mist);
+  --btn-primary: var(--ink); --btn-primary-hover: #20352a; --on-accent: #ffffff;
+  --data: var(--blue); --cpu: var(--pink); --practice: var(--amber);
+  --warn: var(--amber); --warn-text: #92400e; --ok: var(--green); --ok-text: var(--green-ink);
+  --term-bg: var(--console-bg); --stage-shadow: #008a51;
+  --data-soft: var(--blue-soft); --cpu-soft: var(--pink-soft); --warn-soft: var(--amber-soft);
+  --ok-soft: var(--green-soft); --practice-soft: var(--amber-soft);
+  --heading: var(--font-heading, system-ui), "Space Grotesk", var(--sans);
+  --shadow: var(--shadow-card);
+}
+[data-theme="dark"] {
+  --bg: #07130d; --ink: #e8f3ec; --soft: #a9bdb1; --mist: #0d2117; --line: #1f3a2b;
+  --card: #0b1a12; --code-bg: #0f2419;
+  --green: #00a862; --green-ink: #3ad08f; --green-soft: rgba(58, 208, 143, .16);
+  --blue: #7fa6ff; --blue-soft: rgba(127, 166, 255, .16);
+  --pink: #ff6aa8; --pink-soft: rgba(255, 106, 168, .16);
+  --amber: #fbbf24; --amber-soft: rgba(251, 191, 36, .16);
+  --console-bg: #040c08; --console-ink: #3ad08f;
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, .4);
+
+  --surface-3: #193828; --sidebar: #0b1a12; --border-strong: #3d6450; --text-3: #9fb6a8;
+  --accent-hover: #85edbb; --btn-primary: #e8f3ec; --btn-primary-hover: #bff6d6; --on-accent: #07130d;
+  --warn-text: #fbbf24; --stage-shadow: #003a22;
+}
+
+/* ---------- type ---------- */
+body { font-size: 15.5px; }
+h1, h2, h3, .brand-name { font-family: var(--heading); font-weight: 600; letter-spacing: -.02em; }
+code { background: var(--code-bg); border-color: var(--line); }
+:focus-visible { outline-color: var(--pink); }
+
+/* ---------- top bar ---------- */
+.topnav { background: var(--bg); border-bottom: 1px solid var(--line); }
+.brand-mark { background: var(--ink); color: #43e9a0; border-radius: 9px; }
+[data-theme="dark"] .brand-mark { background: var(--green); color: var(--hero-ink); }
+.primary-nav a { border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.primary-nav a:hover { border-color: var(--green); color: var(--green-ink); background: var(--mist); }
+.primary-nav a.on { background: var(--green); border-color: var(--green); color: var(--hero-ink); font-weight: 600; }
+
+/* ---------- buttons ---------- */
+button, .btn { border-radius: 10px; border-color: var(--line); background: var(--card); }
+button:hover:not(:disabled), .btn:hover { border-color: var(--green); background: var(--card); }
+.primary, button.primary, .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.primary:hover:not(:disabled), button.primary:hover:not(:disabled), .btn.primary:hover { background: var(--ink); border-color: var(--green); color: var(--bg); opacity: .92; }
+.btn.play, button.play { background: var(--green); border-color: var(--green); color: var(--hero-ink); font-weight: 600; }
+.ghost, button.ghost { background: transparent; border-color: transparent; }
+button.on, .seg button.on { background: var(--green-soft); border-color: var(--green); color: var(--ink); }
+
+/* ---------- pills / tags ---------- */
+.tag { border-radius: 999px; font-weight: 600; font-size: 12px; }
+.tag.sim { background: var(--amber-soft); color: var(--amber); border-color: var(--amber); }
+.tag.real, .status-pill.done { background: var(--green-soft); color: var(--green-ink); border-color: var(--green); }
+
+/* ---------- explain banners (callouts) ---------- */
+.callout { border: 0; border-left: 4px solid var(--amber); border-radius: 0 10px 10px 0; background: var(--amber-soft); padding: 12px 14px; }
+.callout.ok { border-left-color: var(--green); background: var(--mist); }
+.callout.info, .callout.rec { border-left-color: var(--blue); background: var(--blue-soft); }
+.callout.err { border-left-color: var(--pink); background: var(--pink-soft); }
+.callout.plain { border-left-color: var(--line); background: var(--code-bg); }
+.callout.info > .icon { color: var(--blue); }
+.callout.err > .icon { color: var(--pink); }
+
+/* ---------- cheat-sheet tables ---------- */
+.table-wrap, .ref-table, .cheat { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+table { border-collapse: collapse; }
+th { font-family: var(--heading); font-weight: 600; background: var(--mist); color: var(--ink); }
+th, td { border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+
+/* ---------- generic page heads become hero bands ---------- */
+.page-head, .pg-intro, .page > header:first-child {
+  background: var(--green); color: var(--hero-ink); border-radius: 16px;
+  padding: clamp(20px, 3vw, 32px) clamp(18px, 3vw, 32px); margin-bottom: 24px;
+}
+.page-head h1, .pg-intro h1, .page > header:first-child h1 { color: var(--hero-ink); font-size: clamp(26px, 4vw, 40px); }
+.page-head p, .pg-intro p, .page > header:first-child p { color: var(--hero-soft); }
+.page-head a, .page > header:first-child a { color: var(--hero-ink); text-decoration: underline; }
+.page-head code, .page > header:first-child code { background: rgba(255, 255, 255, .35); border: 0; color: var(--hero-ink); font-weight: 600; }
+.page-head .muted, .page-head .faint, .pg-intro .muted { color: var(--hero-soft); }
+
+/* =====================================================================
+   Lesson page
+   ===================================================================== */
+.lesson-wrap { min-width: 0; }
+
+/* hero */
+.lesson-hero { background: var(--green); color: var(--hero-ink); padding: clamp(20px, 3vw, 34px) max(4vw, 16px) clamp(22px, 3vw, 30px); }
+.lesson-hero .in { max-width: 1240px; margin: 0 auto; }
+.lesson-hero .eyebrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--hero-soft); margin-bottom: 10px; }
+.lesson-hero .eyebrow a { color: var(--hero-ink); text-decoration: none; border-bottom: 1px solid rgba(4, 21, 12, .35); }
+.lesson-hero .eyebrow .icon { color: var(--hero-soft); }
+.lesson-hero .title-row { display: flex; align-items: flex-start; gap: 16px; }
+.lesson-hero h1 { color: var(--hero-ink); font-size: clamp(28px, 4.2vw, 44px); line-height: 1.08; margin: 0 0 8px; flex: 1; min-width: 0; }
+.lesson-hero .summary { color: var(--hero-soft); font-size: 17px; line-height: 1.55; max-width: 68ch; margin: 0; }
+.lesson-hero .summary code { background: rgba(255, 255, 255, .35); border: 0; color: var(--hero-ink); font-weight: 600; }
+.lesson-hero .summary b { color: var(--hero-ink); }
+.lesson-hero .lesson-meta { margin-top: 16px; }
+.lesson-hero .tag { background: rgba(255, 255, 255, .28); border-color: rgba(4, 21, 12, .25); color: var(--hero-ink); }
+.lesson-hero .tag.sim, .lesson-hero .tag.real, .lesson-hero .status-pill.done { background: var(--hero-ink); color: #43e9a0; border-color: var(--hero-ink); }
+.lesson-hero .mode-choice, .lesson-hero .bm-btn { background: var(--hero-ink); border: 2px solid var(--hero-ink); color: #ffffff; }
+.lesson-hero .mode-choice:hover:not(:disabled), .lesson-hero .bm-btn:hover:not(:disabled) { background: var(--hero-ink); border-color: var(--hero-ink); opacity: .9; }
+.lesson-hero .bm-btn.on { color: #43e9a0; }
+
+/* pipeline: the lesson's sections as numbered stages */
+.stage-nav.pipeline { position: sticky; top: var(--topbar-h); z-index: 20; margin: 0; padding: 10px max(4vw, 16px); background: var(--bg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.stage-nav.pipeline ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, 1fr); gap: 8px; max-width: 1240px; margin: 0 auto; list-style: none; padding: 0; }
+.stage-nav.pipeline a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; height: 100%; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
+.stage-nav.pipeline a:hover { border-color: var(--green); }
+.stage-nav.pipeline .pnum { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--code-bg); border: 1px solid var(--line); color: var(--soft); font: 700 12.5px/24px var(--heading); text-align: center; }
+.stage-nav.pipeline .ptext strong { display: block; font: 600 13px var(--heading); white-space: nowrap; }
+.stage-nav.pipeline .ptext small { display: block; font-size: 11.5px; color: var(--soft); white-space: nowrap; }
+.stage-nav.pipeline a.on { border-color: var(--green); background: var(--green-soft); transform: translateY(-1px); }
+.stage-nav.pipeline a.on .pnum { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+.stage-nav.pipeline a.done .pnum { background: var(--mist); border-color: var(--green); color: var(--green-ink); }
+
+/* body: a mist band holding lab cards */
+.lesson-band { background: var(--mist); }
+.lesson-band .lesson { padding-top: 24px; }
+.lesson .lsec { padding: 0; margin: 0 0 18px; max-width: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px clamp(14px, 2vw, 22px); box-shadow: var(--shadow-card); scroll-margin-top: calc(var(--topbar-h) + 84px); }
+.lesson .lsec[hidden] { display: none; }
+.lesson .lsec-head { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 14px; }
+.lesson .lsec-head h2 { font-size: clamp(20px, 2.4vw, 24px); }
+.lesson .lsec-n { background: var(--green); color: var(--hero-ink); font-family: var(--heading); }
+.lesson .tone-data .lsec-n { background: var(--blue); color: #fff; }
+.lesson .tone-cpu .lsec-n { background: var(--pink); color: #fff; }
+.lesson .tone-practice .lsec-n { background: var(--amber); color: #fff; }
+.lesson .tone-err .lsec-n { background: var(--pink); color: #fff; }
+.lesson .lsec-lead { border-left: 4px solid var(--green); background: var(--mist); border-radius: 0 10px 10px 0; padding: 10px 14px; color: var(--ink); font-size: 14.5px; }
+.lesson .tone-data .lsec-lead, .lesson .tone-cpu .lsec-lead { border-left-color: var(--blue); background: var(--blue-soft); }
+.lesson .tone-err .lsec-lead { border-left-color: var(--pink); background: var(--pink-soft); }
+
+/* "How it works": each point is a numbered card, like the CPU stages */
+.lesson .internals { counter-reset: hiw; max-width: none; }
+.lesson .internals li { counter-increment: hiw; position: relative; padding: 12px 14px 12px 52px; background: var(--code-bg); border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 0 10px 10px 0; font-size: 15px; }
+.lesson .internals li::before { content: counter(hiw); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; font: 700 12.5px/26px var(--heading); text-align: center; }
+
+/* practice list and debug flow */
+.lesson .exp-list { max-width: none; }
+.lesson .exp-list li { background: var(--code-bg); border-color: var(--line); border-radius: 10px; }
+.lesson .exp-list li::before { background: var(--amber); color: #fff; font-family: var(--heading); }
+.lesson .dbg-flow > li { max-width: none; }
+.lesson .dbg-flow > li::before { background: var(--code-bg); border: 1px solid var(--line); color: var(--soft); font-family: var(--heading); }
+.lesson .dbg-flow > li.done::before { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+.lesson .dbg-n { font: 600 12px var(--heading); text-transform: uppercase; letter-spacing: .06em; color: var(--soft); margin-bottom: 6px; }
+
+/* quiz */
+.lesson .quiz-q { background: var(--bg); border-color: var(--line); border-radius: 12px; }
+.quiz-q .qn, .practical .qn { font-family: var(--heading); color: var(--soft); }
+.quiz-opts button { border-radius: 10px; background: var(--card); }
+.quiz-opts button:hover:not(:disabled) { border-color: var(--green); background: var(--mist); }
+.quiz-opts button.right { background: var(--green-soft); border-color: var(--green); }
+.quiz-opts button.wrong { background: var(--pink-soft); border-color: var(--pink); }
+.quiz-opts .letter { border-radius: 50%; font-family: var(--heading); }
+.lesson .practical { background: var(--mist); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.complete-banner { border-left: 4px solid var(--green); background: var(--green-soft); border-radius: 0 10px 10px 0; }
+
+/* summary: key points as a cheat sheet */
+.lesson .summary-box { background: var(--mist); border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; }
+
+/* the quick example and the parts list */
+.lesson .quick-card, .lesson .quick-flow, .lesson .branch-demo { background: var(--code-bg); border-color: var(--line); border-radius: 12px; }
+.lesson .quick-top button[aria-pressed=true] { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+.lesson .parts-list a { border-radius: 999px; }
+.lesson .parts-list .here a { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+
+/* previous / next */
+.lesson .pn a { border-radius: 12px; border-color: var(--line); background: var(--card); }
+.lesson .pn a:hover { border-color: var(--green); background: var(--card); }
+.guided-pager { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+
+/* on-this-page rail */
+.rail ol { border-left-color: var(--line); }
+.rail ol a.on { border-left-color: var(--green); background: var(--green-soft); }
+
+@media (max-width: 650px) {
+  .lesson-hero .title-row { flex-direction: column; }
+  .stage-nav.pipeline ol { grid-auto-columns: minmax(118px, 1fr); }
+}
+
+/* =====================================================================
+   Listing pages: courses, labs, practice, reference, my learning
+   ===================================================================== */
+.course-card, .guide-cards a, .lab-card, .pc-card, .ref-card {
+  border: 1px solid var(--line) !important; border-radius: 14px !important; background: var(--card); box-shadow: var(--shadow-card);
+  transition: border-color .2s ease, transform .2s ease;
+}
+.course-card:hover, .guide-cards a:hover, .lab-card:hover, .pc-card:hover, .ref-card:hover { border-color: var(--green) !important; transform: translateY(-1px); text-decoration: none; }
+.lesson-list { border-color: var(--line); border-radius: 14px; box-shadow: var(--shadow-card); }
+.lesson-list a:hover { background: var(--mist); }
+.lesson-list a.done .ll-state { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+.bar.accent > div, .bar > div { background: var(--green); }
+.chip { border-radius: 999px; }
+.chip.on, .chip[aria-pressed=true] { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+
+/* sidebar */
+.sidebar { background: var(--sidebar); border-right-color: var(--line); }
+.tn-lessons a.on, .tn-lessons a[aria-current=page] { background: var(--green-soft); color: var(--green-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-nav.pipeline a, .course-card, .guide-cards a, .lab-card { transition: none; transform: none !important; }
+}
+
+/* the hero spans the page; older rules limited .lesson-head's width */
+.lesson-hero.lesson-head { max-width: none; }
+.lesson-band { scroll-margin-top: calc(var(--topbar-h) + 72px); }
+
+/* pipeline stages and index rows are navigation: no underline */
+.stage-nav.pipeline a, .stage-nav.pipeline a *, .ref-rows a, .ref-rows a * { text-decoration: none !important; }
+/* guided mode has no rail: the cards take the full width */
+.lesson:not(:has(> .rail)) { grid-template-columns: minmax(0, 1fr); }
+/* reference */
+.ref-page .page-head { background: var(--green); }
+.ref-rows a { border-radius: 10px; }
+.ref-rows a:hover { background: var(--mist); }
+.ref-rows a code { color: var(--green-ink); background: transparent; border: 0; font-weight: 600; }
+.ref-rows a span { color: var(--soft); }
+.chips button { border-radius: 999px; }
+.chips button.on { background: var(--green); border-color: var(--green); color: var(--hero-ink); }
+.chips button.on small { color: var(--hero-soft); }
+.study .page-head,.practice .page-head { background: var(--green); }
+.cheat-sheet { margin: 12px 0; }
+.cheat-sheet table { width: 100%; font-size: 14px; }
+.cheat-sheet th, .cheat-sheet td { text-align: left; vertical-align: top; padding: 10px 14px; }
+.cheat-sheet td:first-child { font: 600 12.5px var(--mono); color: var(--soft); width: 2.5em; }
+.cheat-sheet td:nth-child(2) { white-space: nowrap; }
+@media (max-width: 560px) { .cheat-sheet td:nth-child(2) { white-space: normal; } }
