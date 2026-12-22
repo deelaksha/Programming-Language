@@ -38,7 +38,7 @@ function useNarrow() {
 
 const NAV = [
   { href: '/learn', label: 'Learn', match: (p: string) => p.startsWith('/courses/') || p.startsWith('/learn') || p === '/c-basics' || p === '/syntax' || p === '/curriculum' || p === '/map' },
-  { href: '/reference', label: 'Reference', match: (p: string) => p.startsWith('/reference') },
+  { href: '/reference', label: 'Quick reference', match: (p: string) => p.startsWith('/reference') },
   { href: '/practice', label: 'Practice', match: (p: string) => p.startsWith('/practice') || p === '/labs' },
   { href: '/playground', label: 'Playground', match: (p: string) => p === '/playground' },
   { href: '/my', label: 'My Learning', match: (p: string) => p === '/my' || p === '/review' },
@@ -51,7 +51,9 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
   const narrow = useNarrow();
   const [drawer, setDrawer] = useState(false);
   const activeId = path.startsWith('/learn/') ? path.split('/')[2] : null;
-  const lessonPage = !!activeId && !!courseOf(activeId);
+  // the sidebar lists one course's lessons: on a lesson page and on a course's own page
+  const sbCourse = (activeId && courseOf(activeId)) || (path.startsWith('/courses/') ? courseById(path.split('/')[2]) : undefined);
+  const lessonPage = !!sbCourse;
   const due = Object.values(prog.review).filter(r => r.due <= Date.now()).length;
 
   useEffect(() => { setDrawer(false); }, [path]);
@@ -77,6 +79,7 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
       <div className={`app ${lessonPage ? 'has-sb' : 'no-sb'} ${lessonPage && ui.sidebarClosed ? 'sb-closed' : ''} ${drawer ? 'sb-open' : ''}`}
         style={{ '--sidebar-w': `${sbWidth}px` } as React.CSSProperties}>
         <a href="#main" className="skip">Skip to content</a>
+        <div className="top-wrap">
         <header className="topnav">
           {(lessonPage || narrow) && (
             <button className="ghost icon-btn nav-menu" onClick={toggleSidebar} aria-expanded={sbOpen} aria-controls="tutorial-nav"
@@ -100,6 +103,7 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
             <SettingsMenu />
           </div>
         </header>
+        </div>
 
         <div className="app-frame">
           {(lessonPage || narrow) && (
@@ -109,7 +113,7 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
                   {NAV.map(n => <Link key={n.href} href={n.href} className={n.match(path) ? 'on' : ''} aria-current={n.match(path) ? 'page' : undefined}>{n.label}</Link>)}
                 </div>
               )}
-              {lessonPage && <TutorialNav activeId={activeId!} onHide={toggleSidebar} narrow={narrow} />}
+              {sbCourse && <TutorialNav course={sbCourse} activeId={activeId} />}
               {!narrow && lessonPage && <SidebarResizer width={sbWidth} />}
             </nav>
           )}
@@ -122,104 +126,45 @@ export default function Shell({ children, refIndex }: { children: React.ReactNod
   );
 }
 
-/** One course's lessons in topic groups, with a course switcher and a filter. */
-function TutorialNav({ activeId, onHide, narrow }: { activeId: string; onHide: () => void; narrow: boolean }) {
+/** One course's lessons, in order: a course picker, your progress, and the lessons under topic headings. */
+function TutorialNav({ course, activeId }: { course: Course; activeId: string | null }) {
   const prog = useProgress();
-  const ui = useUi();
-  const own = courseOf(activeId)!;
-  const [courseId, setCourseId] = useState(own.id);
-  const [q, setQ] = useState('');
-  useEffect(() => { setCourseId(own.id); setQ(''); }, [own.id]);
-  const course = courseById(courseId) ?? own;
-  const collapsed = ui.sbExpanded;    // here: group key → collapsed
-  const t = q.trim().toLowerCase();
+  const router = useRouter();
   const done = course.lessons.filter(l => prog.completed[l.id]).length;
   // keep the current lesson visible inside the list (never scrolls the page)
-  useEffect(() => { revealIn(document.querySelector('.tn-scroll'), document.querySelector('.tn-lessons a.active')); }, [activeId, courseId]);
+  useEffect(() => { revealIn(document.querySelector('.tn-scroll'), document.querySelector('.tn-lessons a.active')); }, [activeId, course.id]);
+  const open = (id: string) => { const c = courseById(id)!; router.push(`/learn/${(c.lessons.find(l => !prog.completed[l.id]) ?? c.lessons[0]).id}`); };
 
   return (
     <div className="tn">
-      <div className="tn-head">
-        <CourseSwitcher course={course} onPick={c => { setCourseId(c.id); setQ(''); }} />
-        {!narrow && <button className="ghost icon-btn sm" onClick={onHide} aria-label="Hide lesson list" data-tip="Hide" data-tip-pos="left"><Icon name="panelRightOpen" size={16} /></button>}
-      </div>
-      <div className="tn-meta">
-        <span>{done} of {course.lessons.length} lessons done</span>
-        <div className="bar" aria-hidden><div style={{ width: `${(done / course.lessons.length) * 100}%` }} /></div>
-      </div>
-      <div className="tn-filter">
-        <Icon name="search" size={14} />
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter lessons" aria-label={`Filter the lessons of ${course.title}`} />
-        {q && <button className="ghost icon-btn sm" onClick={() => setQ('')} aria-label="Clear filter"><Icon name="close" size={13} /></button>}
-      </div>
       <div className="tn-scroll">
-        {course.groups.map(g => {
-          const lessons = t ? g.lessons.filter(l => l.title.toLowerCase().includes(t)) : g.lessons;
-          if (!lessons.length) return null;
-          const key = `${course.id}:${g.title}`;
-          const isOpen = !!t || !collapsed[key];
-          const gd = g.lessons.filter(l => prog.completed[l.id]).length;
-          return (
-            <section key={key} className="tn-group">
-              <button className="tn-group-h" aria-expanded={isOpen} onClick={() => setUi({ sbExpanded: { ...collapsed, [key]: isOpen } })}>
-                <Icon name="chevronRight" size={13} className="chev" /><span>{g.title}</span><small>{gd}/{g.lessons.length}</small>
-              </button>
-              {isOpen && (
-                <ul className="tn-lessons">
-                  {lessons.map(l => {
-                    const d = !!prog.completed[l.id], active = l.id === activeId;
-                    return (
-                      <li key={l.id}>
-                        <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${d ? 'done' : ''}`} aria-current={active ? 'page' : undefined}>
-                          <span className="tn-title">{l.title}</span>
-                          {d && <Icon name="check" size={13} className="tn-done" label="completed" />}
-                          {prog.bookmarks.includes(l.id) && <Icon name="star" size={12} fill className="bm" label="bookmarked" />}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-        {t && !course.lessons.some(l => l.title.toLowerCase().includes(t)) && <p className="tn-empty">No lesson in this course matches “{q}”.</p>}
+        <label className="pk-course"><span>Course</span>
+          <select value={course.id} onChange={e => open(e.target.value)} aria-label="Choose a course">
+            {COURSES.map((c, i) => <option key={c.id} value={c.id}>{i + 1}. {c.title}</option>)}
+          </select>
+        </label>
+        <div className="pk-progress"><b>Your progress</b><span>{done} / {course.lessons.length}</span></div>
+        <div className="pk-bar" aria-hidden><div style={{ width: `${(done / course.lessons.length) * 100}%` }} /></div>
+        {course.groups.map(g => (
+          <section key={g.title} className="tn-group">
+            <h3 className="tn-group-t"><Icon name={course.icon} size={15} />{g.title}</h3>
+            <ul className="tn-lessons">
+              {g.lessons.map(l => {
+                const d = !!prog.completed[l.id], active = l.id === activeId;
+                return (
+                  <li key={l.id}>
+                    <Link href={`/learn/${l.id}`} className={`${active ? 'active' : ''} ${d ? 'done' : ''}`} aria-current={active ? 'page' : undefined}>
+                      <span className="pk-dot" aria-hidden>{d && <Icon name="check" size={10} />}</span>
+                      <span className="tn-title">{l.title}</span>
+                      {d && <span className="sr-only"> (completed)</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
-      <div className="tn-foot"><Link href="/learn#courses">All courses</Link><Link href="/curriculum">Curriculum overview</Link></div>
-    </div>
-  );
-}
-
-function CourseSwitcher({ course, onPick }: { course: Course; onPick: (c: Course) => void }) {
-  const prog = useProgress();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const listId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', close); window.addEventListener('keydown', close);
-    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); };
-  }, [open]);
-  return (
-    <div className="course-sw" ref={ref}>
-      <button className="course-sw-btn" aria-expanded={open} aria-controls={listId} aria-haspopup="true" onClick={() => setOpen(o => !o)}>
-        <Icon name={course.icon} size={16} /><span><small>Course</small>{course.title}</span><Icon name="chevronDown" size={14} className="chev" />
-      </button>
-      {open && (
-        <ul className="popover course-list" id={listId} aria-label="Courses">
-          {COURSES.map(c => {
-            const d = c.lessons.filter(l => prog.completed[l.id]).length;
-            return (
-              <li key={c.id}>
-                <button className={c.id === course.id ? 'on' : ''} aria-current={c.id === course.id ? 'true' : undefined} onClick={() => { onPick(c); setOpen(false); }}>
-                  <Icon name={c.icon} size={15} /><span>{c.title}</span><small>{d ? `${d}/${c.lessons.length}` : c.lessons.length}</small>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </div>
   );
 }

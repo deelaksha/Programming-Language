@@ -19,7 +19,7 @@ async function sweep(width, height, deep) {
   for (const l of [...PAGES, ...lessons]) {
     if (only && !only.test(l.id)) continue;
     errs = [];
-    await p.goto(`${B}${l.path}`, { waitUntil: 'networkidle0', timeout: 60000 });
+    await p.goto(`${B}${l.path}${l.lab ? '#visualize' : ''}`, { waitUntil: 'networkidle0', timeout: 60000 });
     if (l.lab) await p.waitForFunction(() => !document.querySelector('.lab-loading'), { timeout: 15000 }).catch(() => {});
     const r = await p.evaluate(async (deep) => {
       const w = () => new Promise(r => setTimeout(r, 60));

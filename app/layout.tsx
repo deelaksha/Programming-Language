@@ -3,6 +3,7 @@ import './studio.css';
 import './guide.css';
 import './theme.css';
 import './guides.css';
+import './pocket.css';
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import Shell from '@/components/Shell';

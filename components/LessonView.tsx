@@ -1,35 +1,26 @@
 'use client';
-import BitBoard from './BitBoard';
-import { labTopic, syntaxFor } from '@/content/c-templates';
-import { basics } from '@/content/c-basics';
-import { Exercise } from './Basics';
-import { ReadCode } from './TraceBook';
-import BranchDemo from './BranchDemo';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import type { Lesson, QuizQ } from '@/lib/lesson-types';
 import { lessonById } from '@/content/catalog';
-import { courseOf, groupOf, nextInCourses, prevInCourses } from '@/content/courses';
+import { courseOf, groupOf, nextInCourses } from '@/content/courses';
 import { VISUALS } from '@/content/visuals';
 import { FLOWS } from '@/content/flows';
-import { markComplete, toggleBookmark, triedPractical, update, usedHint, usedLab, useProgress, visit } from '@/lib/progress';
+import { markComplete, toggleBookmark, triedPractical, usedHint, usedLab, useProgress, visit } from '@/lib/progress';
+import { runC } from '@/lib/cinterp/interp';
 import { useExecHealth } from '@/lib/real/health-client';
-import { hasRecording } from '@/lib/real/recorded';
-import { layerOf } from '@/lib/layers';
-import { parentOf, partNumber, partsOf } from '@/lib/parts';
-import Icon, { type IconName } from './ui/Icon';
-import { revealIn } from '@/lib/scroll';
+import { hasRecording, loadRecording } from '@/lib/real/recorded';
+import { highlightLine } from './stepper/highlight';
+import Icon from './ui/Icon';
 import { toast } from '@/lib/toast';
 import { GUIDES } from './guides';
 
-// The heavy parts of a lesson load after the text, each into a box of its usual height (no layout shift).
+// Lesson-specific visuals load only when their tab is opened.
 const Hold = ({ h }: { h: number }) => <div className="lazy-hold" style={{ minHeight: h }} aria-hidden />;
-const CStepper = dynamic(() => import('./stepper/CStepper'), { ssr: false, loading: () => <Hold h={560} /> });
 const Lab = dynamic(() => import('./labs'), { ssr: false, loading: () => <Hold h={420} /> });
 const Walkthrough = dynamic(() => import('./viz/Walkthrough'), { ssr: false, loading: () => <Hold h={360} /> });
 const SystemFlow = dynamic(() => import('./viz/SystemFlow'), { ssr: false, loading: () => <Hold h={320} /> });
-const ArchMap = dynamic(() => import('./ArchMap'), { ssr: false, loading: () => <Hold h={220} /> });
 
 type Def = { term: string; meaning: string };
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -181,451 +172,238 @@ export function QuizQuestion({ q, onAnswer, index, total, onHint, reread }: {
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^"|"$/g, '');
 
-// Section ids are stable (deep links such as #visualize, #check keep working).
-interface SectionDef { id: string; label: string; icon: IconName; tone: string; wide?: boolean }
-const HINT: Record<string, string> = {
-  understand: 'Read it first', visualize: 'Watch it move', code: 'Step line by line', internals: 'Under the hood',
-  experiments: 'Change & predict', debug: 'Find the bug', check: 'Check yourself', summary: 'Lock it in',
-};
+// ---------------------------------------------------------------------------------------------
+// Playground: an editor, standard input and the program's output. No memory or call-stack panels
+// here: those are taught once, in the memory lessons, and stay available in the full Playground page.
 
-function Section({ s, n, children, right, hidden, lead, done }: { s: SectionDef; n: number; children: React.ReactNode; right?: React.ReactNode; hidden?: boolean; lead?: string; done?: boolean }) {
+/** A plain C editor: a transparent textarea over highlighted code, with line numbers. */
+function CodeEditor({ code, onChange, onRun }: { code: string; onChange: (c: string) => void; onRun: () => void }) {
+  const lines = code.split('\n');
+  const hl = useMemo(() => { const st = { v: false }; return lines.map(l => highlightLine(l, st)); }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <section className={`lsec ${s.wide ? 'wide' : ''} tone-${s.tone}`} id={s.id} aria-labelledby={`${s.id}-h`} hidden={hidden}>
-      <div className="lsec-head">
-        <span className="lsec-n" aria-hidden>{n}</span>
-        <h2 id={`${s.id}-h`}>{s.label}</h2>
-        <div className="right">{right}<span className={`sc-pill ${done ? 'pill-true' : 'pill-info'}`}>{done ? '✓ Done' : HINT[s.id]}</span></div>
+    <div className="pk-editor">
+      <ol className="pk-gutter" aria-hidden>{lines.map((_, i) => <li key={i}>{i + 1}</li>)}</ol>
+      <div className="pk-code">
+        <pre aria-hidden>{hl.map((l, i) => <div key={i}>{l.length ? l : ' '}</div>)}</pre>
+        <textarea value={code} spellCheck={false} aria-label="C source code" wrap="off"
+          onChange={e => onChange(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onRun(); }
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              const t = e.currentTarget, a = t.selectionStart, b = t.selectionEnd;
+              onChange(code.slice(0, a) + '    ' + code.slice(b));
+              requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 4; });
+            }
+          }} />
       </div>
-      {lead && <p className="lsec-lead">{lead}</p>}
-      {children}
-    </section>
+    </div>
   );
 }
 
-// labs that are teaching models of hardware, or of switch software, rather than runs of C
-const HW_MODEL = new Set(['Digital electronics', 'CPU architecture', 'Device drivers', 'ASIC']);
+interface Example { label: string; code: string; stdin: string; realOnly?: boolean; recordingId?: string }
+type Out = { text: string; tone: 'ok' | 'err' | 'info'; badge: string };
 
-/** The run-mode badge of a Real-only lesson, from the execution service's actual health. */
-function RealBadge({ id }: { id: string }) {
-  const h = useExecHealth();
-  const [rec, setRec] = useState(false);
-  useEffect(() => { hasRecording(id).then(setRec); }, [id]);
-  if (!h) return <span className="tag">Checking execution service…</span>;
-  if (h.available) return <span className="tag real" data-tip="Compiled with gcc and stepped with gdb in an isolated sandbox, live">Real execution</span>;
-  if (rec) return <span className="tag rec" data-tip={`Live execution is unavailable (${h.reason}). A genuine gcc + gdb run of this program, captured earlier in the sandbox, can be replayed.`}>Recorded real run</span>;
-  return <span className="tag unavail" data-tip={h.reason}>Execution service unavailable</span>;
+/** Runs in the browser simulator, or with real gcc when the program needs it (else its recorded run). */
+async function runExample(ex: Example, code: string, stdin: string, real: boolean): Promise<Out> {
+  if (!ex.realOnly) {
+    const r = runC(code, { stdin });
+    if (r.compileError) return { text: `line ${r.compileError.line}: ${r.compileError.message}`, tone: 'err', badge: 'Compile error' };
+    const err = r.snapshots.find(x => x.error)?.error;
+    const warn = r.allWarnings.map(w => `warning (line ${w.line}): ${w.message}`).join('\n');
+    return { text: [r.output, err && `runtime error: ${err}`, warn].filter(Boolean).join('\n') || '(no output)', tone: err ? 'err' : 'ok', badge: `exit ${r.exitCode ?? '?'}` };
+  }
+  if (real) {
+    try {
+      const res = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, std: 'c17', stdin }) });
+      const j = await res.json();
+      if (!j.ok) return { text: j.error, tone: 'err', badge: 'Error' };
+      const { compile, run } = j.result;
+      if (!compile.ok) return { text: compile.output, tone: 'err', badge: 'Compile error' };
+      return { text: [run?.stdout, run?.stderr].filter(Boolean).join('\n') || '(no output)', tone: run?.exitCode === 0 ? 'ok' : 'err', badge: `exit ${run?.exitCode ?? '?'} · gcc` };
+    } catch (e) { return { text: (e as Error).message, tone: 'err', badge: 'Error' }; }
+  }
+  if (ex.recordingId && code === ex.code && await hasRecording(ex.recordingId)) {
+    const run = (await loadRecording(ex.recordingId)).result.run;
+    return { text: [run?.stdout, run?.stderr].filter(Boolean).join('\n') || '(no output)', tone: 'info', badge: 'Recorded gcc run' };
+  }
+  return { text: 'This program needs real gcc (system calls, threads or the kernel), and the execution service is not available here. Run the original example to see its recorded output.', tone: 'info', badge: 'Unavailable' };
 }
 
-/** "Open in the playground": the learner's edited version of the program if there is one, else the original. */
-function OpenInPlayground({ code, stdin='', real }: { code: string; stdin?:string; real?:boolean }) {
-  return <Link className="btn small" href={'/playground?'+new URLSearchParams({code,stdin,mode:real?'real':'sim'}).toString()}><Icon name="code" size={14} />Open in the playground</Link>;
-}
-
-/** `lesson` is passed from the server page, so the browser receives only this lesson's body. */
-/** A topic split into short parts: on the overview, the list of parts; on a part, where it sits among them. */
-function PartsNav({ id }: { id: string }) {
+function Playground({ id, examples }: { id: string; examples: Example[] }) {
   const prog = useProgress();
-  const parent = parentOf(id);
-  const parts = partsOf(parent ?? id);
-  if (!parts.length) return null;
-  const n = partNumber(id);
-  const top = parent ? lessonById(parent) : undefined;
+  const health = useExecHealth();
+  const [pick, setPick] = useState(0);
+  const ex = examples[pick];
+  const key = `${id}:pk${pick}`;
+  const [code, setCode] = useState(ex.code);
+  const [stdin, setStdin] = useState(ex.stdin);
+  const [out, setOut] = useState<Out | null>(null);
+  const [orig, setOrig] = useState<Out | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setCode(prog.code[key] ?? ex.code); setStdin(ex.stdin); setOut(null); setOrig(null); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (c: string) => { setCode(c); };
+  const run = async () => {
+    setBusy(true);
+    const real = !!health?.available;
+    const o = await runExample(ex, code, stdin, real);
+    setOut(o);
+    if (code !== ex.code) setOrig(await runExample(ex, ex.code, ex.stdin, real)); else setOrig(null);
+    setBusy(false);
+  };
+  const copy = () => { navigator.clipboard?.writeText(code).then(() => toast('Code copied', 'ok')); };
   return (
-    <nav className="parts-nav" aria-label={parent ? 'Parts of this topic' : 'This topic in short parts'}>
-      {parent
-        ? <p className="small"><b>Part {n} of {parts.length}</b>{top && <> · <Link href={`/learn/${top.id}`}>{top.title}</Link> (overview)</>}</p>
-        : <p className="small"><b>New to this? Learn it in {parts.length} short parts</b>, one idea each. This page is the overview of all of them.</p>}
-      <ol className="parts-list">
-        {parts.map(p => (
-          <li key={p.id} className={p.id === id ? 'here' : ''}>
-            <Link href={`/learn/${p.id}`} aria-current={p.id === id ? 'page' : undefined}>
-              {prog.completed[p.id] ? <Icon name="check" size={12} className="ok-text" label="completed" /> : null}{p.title}</Link>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <div className="pk-play">
+      <div className="pk-row">
+        {examples.length > 1 ? <label className="pk-pick">Example
+          <select value={pick} onChange={e => setPick(Number(e.target.value))}>{examples.map((x, i) => <option key={i} value={i}>{x.label}</option>)}</select></label> : <span className="pk-pick">Example · {ex.label}</span>}
+        <button className="pk-link" onClick={() => { setCode(ex.code); setStdin(ex.stdin); setOut(null); setOrig(null); }}><Icon name="restart" size={15} />Reset</button>
+      </div>
+      <div className="pk-grid">
+        <div className="pk-panel dark">
+          <div className="pk-head"><span className="pk-file"><b>C</b>main.c</span>
+            <span className="pk-tools"><button className="pk-ghost" onClick={copy}><Icon name="copy" size={14} />Copy</button>
+              <button className="pk-run" onClick={run} disabled={busy}>{busy ? 'Running…' : '▶ Run'}</button></span></div>
+          <CodeEditor code={code} onChange={save} onRun={run} />
+          <div className="pk-foot">Edit code directly · Ctrl / ⌘ + Enter to run{ex.realOnly ? (health?.available ? ' · runs with real gcc' : ' · needs real gcc: shows the recorded run') : ' · runs in the browser simulator'}</div>
+        </div>
+        <div className="pk-side">
+          <div className="pk-panel">
+            <div className="pk-head"><span><Icon name="pen" size={15} />Standard input</span></div>
+            <textarea className="pk-stdin" value={stdin} onChange={e => setStdin(e.target.value)} placeholder="Input for scanf or getchar" aria-label="Standard input" />
+          </div>
+          <div className="pk-panel">
+            <div className="pk-head"><span><Icon name="terminal" size={15} />Output</span>{out && <span className={`pk-badge ${out.tone}`}>{out.badge}</span>}</div>
+            <pre className={`pk-out ${out?.tone ?? ''}`} aria-live="polite">{out ? out.text : 'Press ▶ Run to see the output.'}</pre>
+            {orig && <details className="pk-orig"><summary>Original output</summary><pre className="pk-out">{orig.text}</pre></details>}
+          </div>
+        </div>
+      </div>
+      <p className="pk-more"><Link href={'/playground?' + new URLSearchParams({ code, stdin, mode: ex.realOnly ? 'real' : 'sim' }).toString()}>Open in the full playground</Link> to step line by line with the debugger.</p>
+    </div>
   );
 }
 
-const smallPrograms: Record<string, [string,string][]> = {
-  'm3-first.1': [
-    ['printf("Hi\\n");','Hi'],
-    ['printf("Hi");\nprintf("there\\n");','Hithere'],
-    ['printf("one\\ntwo\\n");','one\ntwo'],
-  ],
-  'm3-vars.1': [
-    ['int score = 10;\nprintf("%d\\n", score);','10'],
-    ['int lives = 3;\nprintf("lives: %d\\n", lives);','lives: 3'],
-    ['int a = 4, b = 9;\nprintf("%d %d\\n", a, b);','4 9'],
-  ],
-};
+// ---------------------------------------------------------------------------------------------
 
-function QuickExample({ lesson, onProgram }: { lesson: Lesson; onProgram:(code:string)=>void }) {
-  const { id, program, experiments } = lesson;
-  const [index, setIndex] = useState(0);
-  const [full, setFull] = useState(false);
-  const [reveal, setReveal] = useState(false);
-  const [syntax, setSyntax] = useState(false);
-  const samples = smallPrograms[id];
-  const sample = samples?.[index];
-  const template = syntaxFor(id);
-  useEffect(()=>{
-    if (sample) onProgram(`#include <stdio.h>\n\nint main(void) {\n    ${sample[0].replaceAll('\n','\n    ')}\n    return 0;\n}`);
-  },[sample,onProgram]);
-  if (/^m3-if\.[1-4]$/.test(id)) return <BranchDemo onProgram={onProgram} part={Number(id.slice(-1))} />;
-  if (/^m3-bitwise\.[123]$/.test(id)) return <BitBoard onProgram={onProgram} initial={(['&','|','^'] as const)[Number(id.slice(-1))-1]} />;
-  if (id === 'f01') return <div className="quick-flow">
-    {['Input','Instruction','Output'].map((step,i) => <div key={step}>{step}<strong>{['2 and 3','Add (+)','5'][i]}</strong></div>)}
-  </div>;
-  if (samples) return <div className="quick-card">
-    <div className="quick-top"><span>Example {index+1} / {samples.length}</span>
-      <div>{samples.map((_,i)=><button key={i} aria-label={`Show example ${i+1}`} aria-pressed={i===index && !syntax} onClick={()=>{setIndex(i);setReveal(false);setSyntax(false);}}>{i+1}</button>)}</div>
-    </div>
-    <ReadCode key={syntax?'template':index} code={syntax && template ? template : sample[0]}/>
-    <div className="row">{template && <button onClick={()=>setSyntax(!syntax)}>{syntax?'Example':'Template'}</button>}
-      {!syntax && <button onClick={()=>setReveal(!reveal)}>{reveal?'Hide output':'Predict, then reveal output'}</button>}</div>
-    {reveal && !syntax && <div className="sample-pair"><div>Output<strong>{sample[1]}</strong></div></div>}
-  </div>;
-  const lines = program?.code.trimEnd().split('\n') ?? [];
-  if (program && (lesson.module===3 || !/^Example\s*\d*:/i.test(experiments[0]))) return <>
-    <div className="ex-links"><b>Example · C</b>
-      {template && <button onClick={()=>setSyntax(!syntax)}>{syntax?'Example':'Template'}</button>}
-      {!syntax && lines.length>10 && <button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Collapse':`All ${lines.length} lines`}</button>}
-    </div>
-    <ReadCode key={String(syntax)} code={syntax && template ? template : full ? program.code : lines.slice(0,10).join('\n')+(lines.length>10?'\n// …':'')}/>
-  </>;
-  const examples=experiments.filter(e=>/^Example\s*\d*:/i.test(e));
-  const choices=examples.length?examples:experiments;
-  return <div className="quick-card">
-    <div className="quick-top"><span>{examples.length?'Example':'Try it'} {index+1} / {choices.length}</span>
-      <div>{choices.map((_,i)=><button key={i} aria-pressed={i===index} onClick={()=>setIndex(i)}>{i+1}</button>)}</div></div>
-    <Rich text={choices[index]?.replace(/^Example\s*\d*:\s*/i,'') ?? lesson.summary}/>
-  </div>;
+/** "**Title.** rest" → a card title and its text; otherwise no title. */
+function splitTitle(t: string): [string | null, string] {
+  const m = /^\*\*([^*]+?)\.?\*\*\.?\s*([\s\S]*)$/.exec(t);
+  return m ? [m[1], m[2]] : [null, t];
 }
+
+type Tab = 'play' | 'explain' | 'quiz' | 'visual';
 
 export default function LessonView({ id, lesson }: { id: string; lesson: Lesson }) {
   const prog = useProgress();
-  const [example, setExample] = useState('');
-  const [stepping, setStepping] = useState('');
-  const drill = basics.find(d => d.lesson===id);
-  const graded = drill && ['hello','variables','loops','conditions','arrays','operators','pointers','functions','structs','heap','debug'].includes(drill.id);
+  const course = courseOf(id);
+  const group = groupOf(id);
+  const next = nextInCourses(id);
+  const done = !!prog.completed[id];
+  const bookmarked = prog.bookmarks.includes(id);
+  const Guide = GUIDES[id];
+  const visual = VISUALS[id], flow = FLOWS[id];
+  const hasVisual = !!(lesson.lab || visual || flow || Guide);
+  const [tab, setTab] = useState<Tab>('play');
   const [answer, setAnswer] = useState('');
   const [practical, setPractical] = useState<'idle' | 'right' | 'wrong'>('idle');
   const [showHint, setShowHint] = useState(false);
-  const [active, setActive] = useState('understand');
-  const InteractiveGuide = GUIDES[id];
-  const course = courseOf(id);
-  const group = groupOf(id);
-  const done = !!prog.completed[id];
-  const next = nextInCourses(id), prev = prevInCourses(id);
-  const bookmarked = prog.bookmarks.includes(id);
-  const advanced = prog.settings.advancedPanels;
-  // one page by default; "one section at a time" is a setting
-  const guided = (prog.settings.lessonMode ?? 'full') === 'guided';
-  const cat = lessonById(id);
-  // each new term becomes an expandable definition in the first intro paragraph that mentions it
-  const firstDefs = useMemo(() => {
-    const out: Def[][] = lesson.intro.map(() => []);
-    for (const t of lesson.terms ?? []) {
-      const re = wordRe(esc(t.term));
-      const i = lesson.intro.findIndex(p => re.test(p.replace(/`[^`]*`/g, '')));
-      if (i >= 0) out[i].push(t);
-    }
-    return out;
-  }, [lesson]);
+  useEffect(() => { visit(id); const h = location.hash.slice(1); setTab(h === 'quiz' || h === 'explain' || h === 'visual' ? h : h === 'visualize' ? 'visual' : 'play'); }, [id]);
 
-  useEffect(() => { visit(id); }, [id]);
-
-  const visual = VISUALS[id];
-  const flow = FLOWS[id];
-  const sections: SectionDef[] = [
-    { id: 'understand', label: 'Example', icon: 'book', tone: 'idea' },
-    ...(lesson.lab || visual || flow ? [{ id: 'visualize', label: 'See it', icon: 'eye' as IconName, tone: 'data', wide: true }] : []),
-    ...(lesson.program ? [{ id: 'code', label: 'Run code', icon: 'code' as IconName, tone: 'cpu', wide: true }] : []),
-    { id: 'internals', label: 'How it works', icon: 'cpu', tone: 'cpu' },
-    { id: 'experiments', label: 'Practice', icon: 'flask', tone: 'practice' },
-    { id: 'debug', label: 'Debug', icon: 'bug', tone: 'err', wide: true },
-    { id: 'check', label: 'Practical task', icon: 'quiz', tone: 'ok' },
-    { id: 'summary', label: 'Summary', icon: 'repeat', tone: 'ok' },
+  const examples: Example[] = [
+    ...(lesson.program ? [{ label: 'Lesson example', code: lesson.program.code, stdin: lesson.program.stdin ?? '', realOnly: lesson.program.realOnly, recordingId: lesson.program.realOnly ? id : undefined }] : []),
+    ...(lesson.debug.code ? [{ label: 'Find the bug', code: lesson.debug.code, stdin: '', realOnly: lesson.debug.realOnly }] : []),
   ];
-  const sec = (sid: string) => sections.find(s => s.id === sid)!;
-  const num = (sid: string) => sections.findIndex(s => s.id === sid) + 1;
-  const stageIdx = Math.max(0, sections.findIndex(s => s.id === active));
-  const hide = (sid: string) => guided && active !== sid;
-  const goStage = (sid: string) => {
-    if (sid === 'code' && example) setStepping(example);
-    setActive(sid);
-    history.replaceState(null, '', `#${sid}`);
-    document.querySelector('.lesson-band')?.scrollIntoView({ block: 'start', behavior: 'auto' });
-  };
-  // one section at a time: the section comes from the address (#visualize …), so links and reloads land on it
-  useEffect(() => {
-    if (!guided) return;
-    const fromHash = () => { const h = location.hash.slice(1); setActive(sections.some(s => s.id === h) ? h : 'understand'); };
-    fromHash();
-    window.addEventListener('hashchange', fromHash);
-    return () => window.removeEventListener('hashchange', fromHash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guided, id]);
-  const stageDone: Record<string, boolean> = {
-    check: done,
-  };
-
-  // scroll-spy: highlight the section being read in "On this page"
-  useEffect(() => {
-    if (guided) return;
-    const els = sections.map(s => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
-    const io = new IntersectionObserver(entries => {
-      const vis = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (vis[0]) setActive(vis[0].target.id);
-    }, { rootMargin: '-120px 0px -55% 0px' });
-    els.forEach(e => io.observe(e));
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, guided]);
-  useEffect(() => { revealIn(document.querySelector('.stage-nav'), document.querySelector(`.stage-nav a[href="#${active}"]`), 'x'); }, [active]);
+  // lessons without a program open on the explanation
+  const shown: Tab = tab === 'play' && !examples.length ? 'explain' : tab;
+  const index = course ? course.lessons.findIndex(l => l.id === id) + 1 : 0;
+  const firstDefs = useMemo(() => lesson.terms ?? [], [lesson]);
 
   const checkPractical = () => {
     const ok = lesson.practical.accept.some(a => norm(a) === norm(answer));
     setPractical(ok ? 'right' : 'wrong');
-    if (!prog.completed[id]) triedPractical(id);   // attempts before completion count toward mastery
+    if (!prog.completed[id]) triedPractical(id);
     if (ok) markComplete(id);
   };
-  const missingPrereqs = lesson.prerequisites.filter(p => !prog.completed[p]);
-  // lesson progress = the checkpoint the app records
-  const checkpoints = [
-    { label: 'Practical task', ok: done },
+  const go = (t: Tab) => { setTab(t); history.replaceState(null, '', t === 'play' ? location.pathname : `#${t}`); };
+  const tabs: [Tab, string, 'code' | 'book' | 'quiz' | 'eye'][] = [
+    ...(examples.length ? [['play', 'Playground', 'code'] as [Tab, string, 'code']] : []),
+    ['explain', 'Explanation', 'book'], ['quiz', 'Quiz', 'quiz'],
+    ...(hasVisual ? [['visual', 'Visualize', 'eye'] as [Tab, string, 'eye']] : []),
   ];
-  const bookmark = () => { toggleBookmark(id); toast(bookmarked ? 'Bookmark removed' : 'Lesson bookmarked', bookmarked ? 'info' : 'ok'); };
-  // up to four points read as one sequence of stages; longer lists keep the rest under Deep dive
-  const shownN = lesson.internals.length <= 4 ? lesson.internals.length : 2;
-  const internalsShown = lesson.internals.slice(0, shownN), deep = lesson.internals.slice(shownN);
-  const labCat = cat?.lab?.category;
-
-  const sectionLinks = (cls: 'bar' | 'rail') => (
-    <ol>
-      {sections.map((s, i) => (
-        <li key={s.id}>
-          <a href={`#${s.id}`} className={[active === s.id && 'on', stageDone[s.id] && 'done'].filter(Boolean).join(' ')} aria-current={active === s.id ? (guided ? 'step' : 'location') : undefined}
-            onClick={e => { if (guided) { e.preventDefault(); goStage(s.id); } else setActive(s.id); }}>
-            {cls === 'rail' ? <><span className="rail-n">{i + 1}</span>{s.label}</>
-              : <><span className="pnum">{stageDone[s.id] ? '✓' : i + 1}</span><span className="ptext"><strong>{s.label}</strong><small>{HINT[s.id]}</small></span></>}
-            {cls === 'rail' && stageDone[s.id] && <Icon name="check" size={14} className="ok" label="done" />}
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
 
   return (
-    <div className="lesson-wrap">
-      <header className="lesson-hero lesson-head">
-        <div className="in">
-          {course && <nav className="eyebrow" aria-label="Lesson location">
-            <Link href="/learn#courses">Courses</Link><Icon name="chevronRight" size={12} /><Link href={`/courses/${course.id}`}>{course.title}</Link>{group && <><Icon name="chevronRight" size={12} /><span>{group.title}</span></>}
-          </nav>}
-          <div className="title-row">
-            <h1>{lesson.title}</h1>
-            <button className={`icon-btn bm-btn ${bookmarked ? 'on' : ''}`} aria-pressed={bookmarked} onClick={bookmark}
-              aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this lesson'} data-tip={bookmarked ? 'Remove bookmark' : 'Bookmark'} data-tip-pos="left">
-              <Icon name="star" size={17} fill={bookmarked} />
-            </button>
-          </div>
-          <p className="summary"><Rich text={lesson.summary} /></p>
-
-          <div className="lesson-meta">
-            <span className="tag">{lesson.level}</span>
-            {cat && <span className="tag" data-tip="Reading plus the example, the exercises and the checks"><Icon name="clock" size={12} />about {cat.minutes} min</span>}
-            {lesson.program?.realOnly ? <RealBadge id={id} />
-              : lesson.program ? <span className="tag sim" data-tip="Stepped by the in-browser simulator: real C semantics, illustrative addresses">Simulated execution</span> : null}
-            {labCat && (HW_MODEL.has(labCat) || labCat === 'SONiC')
-              ? <span className="tag" data-tip={`The lab is a teaching model of ${labCat === 'SONiC' ? 'SONiC switch software' : 'the hardware'}, not data captured from a real device`}>{labCat === 'SONiC' ? 'Educational model' : 'Educational hardware model'}</span> : null}
-            {done && <span className="status-pill done"><Icon name="check" size={12} />Completed</span>}
-          </div>
+    <div className="pk-lesson">
+      <header className="pk-banner">
+        <div>
+          <p className="pk-kicker">Lesson {String(index).padStart(2, '0')}{group && <> &nbsp;/&nbsp; {group.title}</>}</p>
+          <h1>{lesson.title}</h1>
+          <p className="pk-summary"><Rich text={lesson.summary} /></p>
         </div>
+        <button className={`pk-star ${bookmarked ? 'on' : ''}`} aria-pressed={bookmarked} aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this lesson'}
+          onClick={() => { toggleBookmark(id); toast(bookmarked ? 'Bookmark removed' : 'Lesson bookmarked', bookmarked ? 'info' : 'ok'); }}><Icon name="star" size={17} fill={bookmarked} /></button>
       </header>
 
-      {InteractiveGuide && <div className="ig-band"><InteractiveGuide /></div>}
+      <div className="pk-tabs" role="tablist" aria-label="Lesson">
+        {tabs.map(([t, label, icon]) => (
+          <button key={t} role="tab" aria-selected={shown === t} className={shown === t ? 'on' : ''} onClick={() => go(t)}><Icon name={icon} size={16} />{label}</button>
+        ))}
+      </div>
 
-      {guided && <nav className="stage-nav pipeline" aria-label="Lesson sections">{sectionLinks('bar')}</nav>}
+      <div role="tabpanel">
+        {shown === 'play' && <Playground key={id} id={id} examples={examples} />}
 
-      <div className="lesson-band">
-    <div className="lesson">
-      <article className="lesson-main">
+        {shown === 'explain' && <div className="pk-cards">
+          <section className="pk-card"><h3>Overview</h3>
+            {lesson.intro.map((p, i) => <p key={i}><Rich text={p} defs={i === 0 ? firstDefs : undefined} /></p>)}
+            {lesson.prerequisites.some(p => lessonById(p)) && <p className="pk-watch"><b>Builds on</b> · {lesson.prerequisites.filter(p => lessonById(p)).map((p, i) => <span key={p}>{i ? ', ' : ''}<Link href={`/learn/${p}`}>{lessonById(p)!.title}</Link></span>)}</p>}
+          </section>
+          {lesson.internals.map((t, i) => { const [title, body] = splitTitle(t); return (
+            <section className="pk-card" key={i}><h3>{title ?? `How it works${lesson.internals.length > 1 ? ` (${i + 1})` : ''}`}</h3><p><Rich text={body} /></p></section>); })}
+          <section className="pk-card"><h3>Common mistake</h3>
+            <p><Rich text={lesson.debug.brief} /></p>
+            <p className="pk-watch"><b>Watch for this</b> · <Rich text={lesson.debug.rootCause} /> <Rich text={lesson.debug.fix} /></p>
+          </section>
+          {lesson.terms && lesson.terms.length > 0 && <section className="pk-card"><h3>Key terms</h3>
+            <dl className="pk-terms">{lesson.terms.map(t => <div key={t.term}><dt>{t.term}</dt><dd><Rich text={t.meaning} /></dd></div>)}</dl></section>}
+          {lesson.experiments.length > 0 && <section className="pk-card"><h3>Try this</h3>
+            <ol className="pk-list">{lesson.experiments.map((t, i) => <li key={i}><Rich text={t} /></li>)}</ol></section>}
+        </div>}
 
-        <Section s={sec('understand')} n={num('understand')} hidden={hide('understand')}>
-          <QuickExample key={id} lesson={lesson} onProgram={setExample} />
-          {(lesson.program || lesson.lab || flow || visual) && <div className="quick-actions">
-            {sections.filter(x => ['code','visualize'].includes(x.id)).map(x =>
-              <a className="btn primary" key={x.id} href={'#'+x.id} onClick={e => { if (x.id==='code') setStepping(example || (prog.code[`${id}:program`] ? lesson.program!.code : '')); if (guided) { e.preventDefault(); goStage(x.id); } }}>
-                <Icon name={x.icon} />{x.id === 'code' ? 'Step through code' : 'Explore visually'}
-              </a>)}
-          </div>}
-          {lesson.module===3 && <Link className="drill-link" href={'/syntax#'+labTopic(id)}>Try combinations →</Link>}
-          {drill && <Link className="drill-link" href={'/c-basics#'+drill.id}>Practice · {drill.title} →</Link>}
-          <details className="terms-box reading">
-            <summary>Full explanation</summary>
-            <div className="prose">{lesson.intro.map((p, i) => <p key={i}><Rich text={p} defs={firstDefs[i]} /></p>)}</div>
-          </details>
-          <PartsNav id={id} />
-          {lesson.prerequisites.length > 0 && (
-            <p className="builds-on">
-              <Icon name="layers" size={14} />Builds on{' '}
-              {lesson.prerequisites.map((p, i) => { const l = lessonById(p); return l ? (
-                <span key={p}>{i ? ', ' : ''}<Link href={`/learn/${p}`}>{l.title}</Link>{prog.completed[p] ? <Icon name="check" size={12} className="ok-text" label="completed" /> : null}</span>) : null; })}
-              {missingPrereqs.length > 0 && <span className="faint"> · {missingPrereqs.length} not completed yet</span>}
-            </p>
-          )}
-          {lesson.terms && (
-            <details className="terms-box">
-              <summary>Key terms ({lesson.terms.length})</summary>
-              <dl className="terms">
-                {lesson.terms.map(t => <div key={t.term} style={{ display: 'contents' }}><dt>{t.term}</dt><dd><Rich text={t.meaning} /></dd></div>)}
-              </dl>
-            </details>
-          )}
-        </Section>
-
-        {(lesson.lab || visual || flow) && (
-          <Section s={sec('visualize')} n={num('visualize')} hidden={hide('visualize')}
-            lead={lesson.lab ? undefined : 'Step through it: each step shows the state before, the operation, and the state after.'}>
-            {visual && <Walkthrough key={id} id={id} v={visual} />}
-            {flow && <SystemFlow key={`f-${id}`} flow={flow} />}
-            {lesson.lab && <>
-              {(visual || flow) && <h3 className="walk-lab-title">Experiment</h3>}
-              <p className="lsec-lead"><Rich text={lesson.lab.caption} /></p>
-              <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div>
-            </>}
-          </Section>
-        )}
-
-        {lesson.program && (
-          <Section s={sec('code')} n={num('code')} hidden={hide('code')}
-            right={<OpenInPlayground stdin={lesson.program.stdin} real={lesson.program.realOnly} code={stepping || prog.code[`${id}:program`] || lesson.program.code} />}>
-            {stepping && (stepping!==lesson.program.code || prog.code[`${id}:program`]) ?
-              <div className="row lsec-lead">Quick example · temporary workspace
-                <button onClick={()=>setStepping('')}>Return to lesson program</button></div> :
-              <p className="lsec-lead"><Rich text={lesson.program.note} /></p>}
-            <div className="howto" aria-label="How to use the workspace">
-              {lesson.program.realOnly && <span><Icon name="info" size={14} />Runs for real: compiled with gcc and stepped with gdb in an isolated sandbox. Press Step through (or Run to end).</span>}
-              {advanced ? (<>
-                <span><kbd>F11</kbd>/<kbd>→</kbd> step into</span><span><kbd>F10</kbd> step over</span><span><kbd>Shift</kbd>+<kbd>F11</kbd> step out</span>
-                <span><kbd>F5</kbd> continue to a breakpoint (click a line number)</span>
-              </>) : (<>
-                <span><kbd>→</kbd> next step</span><span><kbd>←</kbd> previous step</span><span>{stepping ? 'Changes here are temporary' : 'Your run is saved on this device'}</span>
-                <span className="faint">Breakpoints and watchpoints: switch the workspace to Debug</span>
-              </>)}
-            </div>
-            <CStepper key={stepping || id} initialCode={stepping || lesson.program.code} storageKey={stepping ? undefined : `${id}:program`} realOnly={lesson.program.realOnly} stdin={lesson.program.stdin} recordingId={lesson.program.realOnly ? id : undefined} />
-          </Section>
-        )}
-
-        <Section s={sec('internals')} n={num('internals')} hidden={hide('internals')}>
-          <ul className="internals">{internalsShown.map((t, i) => <li key={i}><Rich text={t} /></li>)}</ul>
-          {deep.length > 0 && (
-            <details className="deep-dive">
-              <summary><Icon name="microscope" size={16} /><span><b>Deep dive</b><small>{deep.length} more technical detail{deep.length > 1 ? 's' : ''}: the implementation, the hardware and the corner cases</small></span><Icon name="chevronDown" size={16} className="chev" /></summary>
-              <ul className="internals">{deep.map((t, i) => <li key={i}><Rich text={t} /></li>)}</ul>
-            </details>
-          )}
-          {cat && (
-            <details className="deep-dive">
-              <summary><Icon name="map" size={16} /><span><b>Where this fits in the system</b><small>The layer this lesson belongs to, from bits up to the switch</small></span><Icon name="chevronDown" size={16} className="chev" /></summary>
-              <ArchMap current={layerOf(cat)} />
-            </details>
-          )}
-        </Section>
-
-        <Section s={sec('experiments')} n={num('experiments')} hidden={hide('experiments')}
-          lead={`Predict the result first, then check it in the ${[lesson.lab && 'experiment', lesson.program && 'program'].filter(Boolean).join(' or the ') || 'lesson'} above.`}>
-          <ol className="exp-list">{lesson.experiments.map((t, i) => <li key={i}><span><Rich text={t} /></span></li>)}</ol>
-        </Section>
-
-        <Section s={sec('debug')} n={num('debug')} hidden={hide('debug')}>
-          <ol className="dbg-flow">
-            <li className="done"><div className="dbg-n">The problem</div>
-              <div className="prose"><p><Rich text={lesson.debug.brief} /></p></div></li>
-            {lesson.debug.code && (
-              <li className="done wide"><div className="dbg-n">The program</div>
-                <CStepper initialCode={lesson.debug.code} storageKey={`${id}:debug`} startInRun={false} realOnly={lesson.debug.realOnly}
-                  note="Run it as it is first. Do not fix anything yet." /></li>
-            )}
-          </ol>
-        </Section>
-
-        <Section s={sec('check')} n={num('check')} hidden={hide('check')} done={stageDone.check}>
-          {graded && drill ? <Exercise d={drill} complete={()=>{setPractical('right'); if (!done) markComplete(id);}}/> : <div className="practical">
-            <div className="qn">Practical task · completes the lesson</div>
-            <p className="ptask"><Rich text={lesson.practical.task} /></p>
-            <div className="answer">
+        {shown === 'quiz' && <div className="pk-cards">
+          {lesson.quiz.map((q, i) => <section className="pk-card pk-quiz" key={i}><QuizQuestion q={q} index={i} total={lesson.quiz.length} /></section>)}
+          <section className="pk-card">
+            <h3>Practical task</h3>
+            <p><Rich text={lesson.practical.task} /></p>
+            <div className="pk-answer">
               <input value={answer} onChange={e => { setAnswer(e.target.value); setPractical('idle'); }} onKeyDown={e => e.key === 'Enter' && answer.trim() && checkPractical()}
                 placeholder="Your answer" aria-label="Practical answer" aria-invalid={practical === 'wrong'} />
-              <button className="primary" onClick={checkPractical} disabled={!answer.trim()}>Check answer</button>
-              <button className="ghost" onClick={() => { setShowHint(true); if (!prog.completed[id]) usedHint(id); }} disabled={showHint}><Icon name="bulb" size={14} />Hint</button>
+              <button className="pk-primary" onClick={checkPractical} disabled={!answer.trim()}>Check</button>
+              <button className="pk-link" onClick={() => { setShowHint(true); if (!done) usedHint(id); }} disabled={showHint}><Icon name="bulb" size={14} />Hint</button>
             </div>
             <div aria-live="polite">
-              {showHint && <div className="callout fade-in"><Icon name="bulb" /><div><Rich text={lesson.practical.hint} /></div></div>}
-              {practical === 'wrong' && <div className="callout err fade-in"><Icon name="x" /><div>Not yet. Check with the experiment or the program, then try again.</div></div>}
+              {showHint && <p className="pk-watch"><b>Hint</b> · <Rich text={lesson.practical.hint} /></p>}
+              {practical === 'wrong' && <p className="pk-msg err">Not yet. Check it in the Playground, then try again.</p>}
+              {practical === 'right' && <p className="pk-msg ok"><b>Correct.</b> <Rich text={lesson.practical.explain} /></p>}
             </div>
-          </div>}
-          {(practical === 'right' || done) && (
-            <div className="complete-banner fade-in" role="status">
-              <Icon name="check" size={22} />
-              <div>
-                <b>{practical === 'right' ? 'Correct — lesson complete.' : `Completed on ${new Date(prog.completed[id]).toLocaleDateString()}.`}</b>
-                {practical === 'right' && !graded && <> <Rich text={lesson.practical.explain} /></>}
-                <div className="small muted">It will come back for a quick review question in My Learning.</div>
-              </div>
-            </div>
-          )}
-        </Section>
+          </section>
+        </div>}
 
-        <Section s={sec('summary')} n={num('summary')} hidden={hide('summary')}>
-          <div className="summary-box">
-            <p><Rich text={lesson.summary} /></p>
-            {lesson.terms && <div className="table-wrap cheat-sheet">
-              <table>
-                <thead><tr><th>#</th><th>Term</th><th>Rule</th></tr></thead>
-                <tbody>{lesson.terms.map((t, i) => <tr key={t.term}><td>{i + 1}</td><td><b>{t.term}</b></td><td><Rich text={t.meaning} /></td></tr>)}</tbody>
-              </table>
-            </div>}
-            <div className="cp-list">
-              {checkpoints.map(c => <span key={c.label} className={c.ok ? 'on' : ''}><Icon name={c.ok ? 'check' : 'circle'} size={13} />{c.label}</span>)}
-            </div>
-            {lesson.revisitedIn?.some(r => lessonById(r)) && <p className="small muted">This idea comes back in: {lesson.revisitedIn.filter(r => lessonById(r)).map((r, i) => <span key={r}>{i ? ', ' : ''}<Link href={`/learn/${r}`}>{lessonById(r)!.title}</Link></span>)}.</p>}
-          </div>
-          <details className="notes" open={!!prog.notes[id]}>
-            <summary className="small">My notes {prog.notes[id] ? '' : '(optional)'}</summary>
-            <textarea rows={3} value={prog.notes[id] ?? ''} onChange={e => update(p => { p.notes[id] = e.target.value; })} placeholder="Write what you learned in your own words…" aria-label="Notes" />
-          </details>
-        </Section>
-
-        {guided && (
-          <nav className="guided-pager" aria-label="Lesson sections">
-            {stageIdx > 0 ? <button onClick={() => goStage(sections[stageIdx - 1].id)}><Icon name="chevronLeft" size={14} />{sections[stageIdx - 1].label}</button> : <span />}
-            <span className="small muted">Section {stageIdx + 1} of {sections.length}</span>
-            {stageIdx < sections.length - 1
-              ? <button className="primary" onClick={() => goStage(sections[stageIdx + 1].id)}>{sections[stageIdx + 1].label}<Icon name="chevronRight" size={14} /></button>
-              : next ? <Link className="btn primary" href={`/learn/${next.id}`}>Next lesson<Icon name="arrowRight" size={14} /></Link> : <span />}
-          </nav>
-        )}
-
-        <nav className="pn" aria-label="Previous and next lesson">
-          {/* the first lesson of a course goes back to the course, not into the end of a different course */}
-          {prev && courseOf(prev.id) === course ? <Link href={`/learn/${prev.id}`}><small><Icon name="chevronLeft" size={12} />Previous</small>{prev.title}</Link>
-            : course ? <Link href={`/courses/${course.id}`}><small><Icon name="chevronLeft" size={12} />Back to the course</small>{course.title}</Link> : <span />}
-          {next ? <Link href={`/learn/${next.id}`} className="next"><small>Next{courseOf(next.id) !== course ? ` · ${courseOf(next.id)?.title}` : ''}<Icon name="chevronRight" size={12} /></small>{next.title}</Link> : <span />}
-        </nav>
-      </article>
-
-      {!guided && (
-        <aside className="rail" aria-label="On this page">
-          <h4>On this page</h4>
-          {sectionLinks('rail')}
-        </aside>
-      )}
-    </div>
+        {shown === 'visual' && <div className="pk-cards" id="visualize">
+          {Guide && <Guide />}
+          {visual && <section className="pk-card"><Walkthrough key={id} id={id} v={visual} /></section>}
+          {flow && <section className="pk-card"><SystemFlow key={`f-${id}`} flow={flow} /></section>}
+          {lesson.lab && <section className="pk-card"><p><Rich text={lesson.lab.caption} /></p>
+            <div onPointerDownCapture={() => usedLab(id)} onKeyDownCapture={() => usedLab(id)}><Lab key={id} id={lesson.lab.id} props={lesson.lab.props} /></div></section>}
+        </div>}
       </div>
+
+      <nav className="pk-bottom" aria-label="Lesson progress">
+        <button className={`pk-secondary ${done ? 'done' : ''}`} onClick={() => { if (!done) { markComplete(id); toast('Lesson marked complete', 'ok'); } }} disabled={done}>
+          {done ? <><Icon name="check" size={15} />Completed</> : 'Mark complete'}</button>
+        {next ? <Link className="pk-primary" href={`/learn/${next.id}`} title={next.title}>Next lesson</Link>
+          : <Link className="pk-primary" href="/">All courses</Link>}
+      </nav>
     </div>
   );
 }
